@@ -1187,7 +1187,7 @@ def _sd_one_call(unit, net, callee_txt, args, var_types, rung_mode):
         else:
             # Bare name in SCL: built-in instruction (user blocks are quoted in TIA SCL).
             net.constructs["SCL:BuiltinCall"] += 1
-            spec = {"pos": "r", "named": "r"}  # inputs read, '=>' outputs written
+            spec = {"pos": "r", "named": "r", "cert": CERT_HEURISTIC}  # inputs read, '=>' outputs written
     else:
         ops = siemens_operands(callee_txt, unit.name)
         tag = ops[0][0] if ops else None
@@ -1197,10 +1197,10 @@ def _sd_one_call(unit, net, callee_txt, args, var_types, rung_mode):
                           format_path(tag.parts[:-1], quote_first=(tag.scope == "global")))
             net.constructs["InstanceCall:" + tag.parts[-1][0]] += 1
             net.add(inst, "rw", CERT_CATALOGUE, "instance of " + tag.parts[-1][0])
-            spec = {"pos": "r", "named": "r"}
+            spec = {"pos": "r", "named": "r", "cert": CERT_HEURISTIC}
         elif tag is not None:
             net.constructs["Call:FB"] += 1
-            net.add(tag, "rw", CERT_CATALOGUE, "FB instance")
+            net.add(tag, "rw", CERT_CATALOGUE, "called instance or block")
             vtype = var_types.get(tag.parts[0][0].casefold(), "") if tag.scope == "local" else ""
             if vtype.startswith('"'):
                 net.calls.add((vtype.strip('"'), "FB"))
@@ -1210,7 +1210,7 @@ def _sd_one_call(unit, net, callee_txt, args, var_types, rung_mode):
                 # '"Name"(...)': FC call or single-instance DB call; recorded as a call to
                 # the named block and as rw on it (conservative). UNVERIFIED SD syntax.
                 net.calls.add((tag.parts[0][0], "FB/FC?"))
-            spec = {"pos": "r", "named": "r"}
+            spec = {"pos": "r", "named": "r", "cert": CERT_HEURISTIC}
     for arg in split_top(args):
         if not arg.strip():
             continue
@@ -1225,7 +1225,8 @@ def _sd_one_call(unit, net, callee_txt, args, var_types, rung_mode):
                 cert = CERT_CATALOGUE if pin in pins else CERT_HEURISTIC
             arg_via = "%s.%s" % (via, pin)
         else:
-            expr, eff, cert, arg_via = arg, (spec or {}).get("pos", "rw"), CERT_CATALOGUE, via
+            expr, eff, arg_via = arg, (spec or {}).get("pos", "rw"), via
+            cert = (spec or {}).get("cert", CERT_CATALOGUE)
             if spec is not None and "pos" in spec and spec["pos"] is None:
                 continue  # label arguments
         if spec is None or eff is None:
@@ -1283,6 +1284,10 @@ L5X_MNEMONICS = {
     "ESTOP": ["rw"], "RIN": ["rw"], "DCS": ["rw"], "LC": ["rw"], "ROUT": ["rw"], "CROUT": ["rw"],
 }
 L5X_SAFETY_MNEMONICS = {"ESTOP", "RIN", "DCS", "LC", "ROUT", "CROUT"}
+# Functions inside ST and CPT/CMP expressions: arguments are only read. (In RLL some of these
+# names are also box instructions with a destination operand; there the table above applies.)
+LOGIX_EXPR_FUNCTIONS = {"ABS", "SQR", "SQRT", "SIN", "COS", "TAN", "ASN", "ACS", "ATN", "LN",
+                        "LOG", "DEG", "RAD", "TRN", "MIN", "MAX"}
 LOGIX_KEYWORDS = SCL_KEYWORDS | {"HIGH", "LOW", "ELSE", "NOT"}
 
 _LOGIX_OPERAND = re.compile(
@@ -1339,7 +1344,10 @@ def _logix_st_calls(unit, net, text):
 def _logix_instruction(unit, net, name, args, prefix):
     up = name.upper()
     aois = getattr(unit, "logix_aois", {})
-    if up in L5X_MNEMONICS:
+    if prefix == "ST" and up in LOGIX_EXPR_FUNCTIONS:
+        net.constructs["ST:" + up] += 1
+        effects, cert = ["r"], CERT_CATALOGUE
+    elif up in L5X_MNEMONICS:
         net.constructs["%s:%s" % (prefix, up)] += 1
         effects = L5X_MNEMONICS[up]
         cert = CERT_CONSERVATIVE if up in L5X_SAFETY_MNEMONICS else CERT_CATALOGUE
