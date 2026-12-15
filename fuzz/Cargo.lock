@@ -197,6 +197,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lp-catalog"
+version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "lp-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -206,6 +216,7 @@ dependencies = [
  "lp-lower",
  "lp-model",
  "lp-sd",
+ "lp-simaticml",
  "lp-st",
  "lp-xml",
 ]
@@ -224,6 +235,7 @@ name = "lp-lower"
 version = "0.1.0"
 dependencies = [
  "lp-canon",
+ "lp-catalog",
  "lp-ir",
  "lp-model",
  "lp-st",
@@ -239,6 +251,18 @@ dependencies = [
 
 [[package]]
 name = "lp-sd"
+version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-ir",
+ "lp-lower",
+ "lp-model",
+ "lp-st",
+ "lp-xml",
+]
+
+[[package]]
+name = "lp-simaticml"
 version = "0.1.0"
 dependencies = [
  "lp-canon",

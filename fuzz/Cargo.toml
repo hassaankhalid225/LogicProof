@@ -24,6 +24,7 @@ lp-ir = { path = "../crates/lp-ir" }
 lp-lower = { path = "../crates/lp-lower" }
 lp-model = { path = "../crates/lp-model" }
 lp-sd = { path = "../crates/lp-sd" }
+lp-simaticml = { path = "../crates/lp-simaticml" }
 
 [workspace]
 members = ["."]
@@ -59,6 +60,13 @@ bench = false
 [[bin]]
 name = "sd_reader"
 path = "fuzz_targets/sd_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "simaticml_reader"
+path = "fuzz_targets/simaticml_reader.rs"
 test = false
 doc = false
 bench = false
