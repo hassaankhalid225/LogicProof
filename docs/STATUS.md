@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** Phase 2: Architecture and decisions (in progress)
-**Next gate:** GATE 2 (architecture, ADRs, risk-reduction plan)
+**Current phase:** Phase 3: Repository foundation (in progress); Phase 2 consistency review running
+**Next gate:** M1 demo gate (IR + ST/SCL parser)
 
 ## Task list
 
@@ -34,12 +34,17 @@
   - gap-closing research (`docs/research/09-gap-closing-log.md`);
   - public format-sample study (`docs/research/08-format-samples.md`, 117 samples studied, none committed).
 
-## In progress (parallel agents, started 2026-12-15)
-- A: `docs/architecture/ARCHITECTURE.md` + ADR-0002…
-- B: `docs/architecture/IR_SPEC.md` + `ANALYSIS_SPEC.md` (IR, semantics, slicing, diff, impact)
-- C: `docs/architecture/THREAT_MODEL.md` + `docs/security/` (CRA product-security process)
-- D: `docs/product/DESIGN_SYSTEM.md` + wireframes
-- E: `docs/validation/EVALUATION_PLAN.md` (synthetic safety corpus, seeded mutations, metrics)
+- 2026-12-15: Phase 2 complete, with these deliverables:
+  - ARCHITECTURE, RISK_REDUCTION_PLAN, IR_SPEC, ANALYSIS_SPEC, INSTRUCTION_SEMANTICS, THREAT_MODEL;
+  - ADR-0002 to ADR-0020;
+  - docs/security/*;
+  - DESIGN_SYSTEM and wireframes (private preview: https://claude.ai/artifact/5vYKE86kSwfj23jsLcmAre);
+  - EVALUATION_PLAN and the corpus schema.
+- 2026-12-15: GATE 2 passed (the founder delegated the decision). Founder-only items stay open: release root-key custody, and the CRA support period with counsel.
+
+## In progress (parallel agents)
+- Phase 2 consistency review → `docs/architecture/CONSISTENCY_REVIEW.md`
+- Phase 3 repo foundation: Cargo workspace, hardened XML reader, canonical JSON + hashing, axum skeleton, web skeleton, justfile, CI
 
 ## Next steps (after GATE 1 approval)
 1. Phase 2: `docs/architecture/ARCHITECTURE.md`, ADRs, `THREAT_MODEL.md`, design system and wireframes, then GATE 2.
