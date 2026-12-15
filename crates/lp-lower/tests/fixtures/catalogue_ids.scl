@@ -1,0 +1,42 @@
+// Synthetic fixture authored for lp-lower tests (not a vendor export).
+// System instance types and built-in functions resolve through lp-catalog
+// (crates/lp-lower/src/builtins.rs, DESIGN_NOTES.md L-09).
+FUNCTION_BLOCK "FB_CatalogueIds"
+VERSION : 0.1
+   VAR_INPUT
+      a : Bool;
+      b : Bool;
+      n : Int;
+   END_VAR
+   VAR_OUTPUT
+      done : Bool;
+      pulse : Bool;
+      fall : Bool;
+      ok : Bool;
+      r : Real;
+   END_VAR
+   VAR
+      t1 : TON_TIME;
+      t2 : TOF_TIME;
+      re : R_TRIG;
+      fe : F_TRIG;
+      es : ESTOP1;
+      door : SFDOOR;
+   END_VAR
+BEGIN
+	// catalogue id siemens.ton, the same as the LAD/FBD part TON
+	#t1(IN := #a, PT := T#1s, Q => #done);
+	// TOF_TIME is not in the catalogue: unknown, unresolved call (Top)
+	#t2(IN := #a, PT := T#1s);
+	// R_TRIG: edge op on the instance memory, Q copied out under EN
+	#re(EN := #b, CLK := #a, Q => #pulse);
+	// F_TRIG: edge op, coarse (encoding unverified)
+	#fe(CLK := #a);
+	#fall := #fe.Q;
+	// F-system instruction: stateful, coarse (catalogue-default)
+	#es(E_STOP := #a, ACK := #b, Q => #ok);
+	// known-name-unverified: stateful on the entry id, widened, warning
+	#door(OPEN_S := #a);
+	// pure function from the catalogue, and one the catalogue does not know
+	#r := INT_TO_REAL(#n) + ABS(INT_TO_REAL(#n));
+END_FUNCTION_BLOCK

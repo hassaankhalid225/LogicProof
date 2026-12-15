@@ -129,7 +129,7 @@ impl Lowerer<'_, '_, '_, '_> {
             if let Some(s) = found(self.u.scopes.ty(b)) {
                 return Some(Type::UserType { sik: s.sik.clone() });
             }
-            if let Some(id) = builtins::system_fb(b) {
+            if let Some(id) = builtins::system_type(b) {
                 return Some(Type::SysInstance {
                     catalogue_id: id,
                     version: Fact::not_recorded(),
@@ -952,28 +952,7 @@ impl Lowerer<'_, '_, '_, '_> {
                 id,
                 version,
                 instance,
-            } => {
-                let b = self.bindings(c, None, true);
-                let mut b = b;
-                b.absorb(self, &instance);
-                let guard = b.guard(self);
-                self.pending_widen.extend(b.widen.iter().cloned());
-                self.pending_widen.extend(instance.widen.iter().cloned());
-                let mut out_bind = b.outs;
-                out_bind.extend(b.inouts);
-                let op = self.emit(
-                    OpKind::Stateful {
-                        catalogue_id: id,
-                        version,
-                        instance: instance.loc,
-                        in_bind: b.ins,
-                        out_bind,
-                    },
-                    guard,
-                    range,
-                );
-                CallResult::Op(op)
-            }
+            } => CallResult::Op(self.sys_call(c, id, version, &instance, range)),
             Target::Fb {
                 fb,
                 instance,
@@ -1018,6 +997,108 @@ impl Lowerer<'_, '_, '_, '_> {
                 CallResult::Op(op)
             }
         }
+    }
+
+    /// A call of a system instance (`DESIGN_NOTES.md` L-09): the catalogue entry of the
+    /// instance type decides between a *Stateful* op, an *Edge* op (`R_TRIG`/`F_TRIG`,
+    /// `IR_SPEC.md` §6.5) and a widened *Stateful* op (`known-name-unverified`).
+    fn sys_call(
+        &mut self,
+        c: &ast::CallExpr,
+        id: String,
+        version: Fact<String>,
+        instance: &Place,
+        range: TextRange,
+    ) -> u32 {
+        let mut b = self.bindings(c, None, true);
+        b.absorb(self, instance);
+        let guard = b.guard(self);
+        let mut widen: BTreeSet<Widening> = b.widen.clone();
+        widen.extend(instance.widen.iter().cloned());
+        let kind = builtins::sys_call(&id, version.value().map(String::as_str));
+        if let builtins::SysCall::Edge {
+            edge,
+            input,
+            output,
+            coarse,
+        } = &kind
+            && b.inouts.is_empty()
+            && b.ins.keys().all(|k| k == input)
+            && b.outs.keys().all(|k| k == output)
+        {
+            let value = match b.ins.get(input) {
+                Some(PinIn::Expr(e)) => *e,
+                _ => self.e(Expr::Opaque {
+                    reason: format!("not-supplied:{input}"),
+                    inputs: Vec::new(),
+                }),
+            };
+            self.pending_widen.extend(widen.iter().cloned());
+            if *coarse {
+                self.pending_widen.insert(Widening::CatalogueDefault);
+            }
+            let op = self.emit(
+                OpKind::Edge {
+                    edge: *edge,
+                    input: value,
+                    mem: instance.loc.clone(),
+                    out: None,
+                },
+                guard,
+                range,
+            );
+            // `Q => x`: copy-out of the edge result, guarded like the call (IR-20).
+            if let Some(PinOut::Loc(target)) = b.outs.get(output) {
+                let r = self.e(Expr::OpResult {
+                    op,
+                    pin: output.clone(),
+                });
+                self.pending_widen.extend(widen.iter().cloned());
+                self.emit(
+                    OpKind::Assign {
+                        target: target.clone(),
+                        value: r,
+                    },
+                    guard,
+                    range,
+                );
+            }
+            return op;
+        }
+        match kind {
+            builtins::SysCall::Stateful { coarse } | builtins::SysCall::Edge { coarse, .. } => {
+                if coarse || matches!(kind, builtins::SysCall::Edge { .. }) {
+                    // An edge FB called with other pins than its input and output: kept as
+                    // one stateful op on the instance, coarse.
+                    widen.insert(Widening::CatalogueDefault);
+                }
+            }
+            builtins::SysCall::Unverified => {
+                widen.insert(Widening::Other("unverified-semantics".to_owned()));
+                self.u.diag(
+                    "lower.unverified-instruction",
+                    Severity::Warning,
+                    format!(
+                        "instruction '{id}' is known only by name (or this version is not covered); modelled as opaque (every output depends on every input)"
+                    ),
+                    range,
+                );
+            }
+        }
+        self.pending_widen.extend(widen);
+        let mut out_bind = b.outs;
+        out_bind.extend(b.inouts);
+        self.emit(
+            OpKind::Stateful {
+                catalogue_id: id,
+                version,
+                instance: instance.loc.clone(),
+                in_bind: b.ins,
+                out_bind,
+            },
+            guard,
+            range,
+        )
     }
 
     fn emit_call(

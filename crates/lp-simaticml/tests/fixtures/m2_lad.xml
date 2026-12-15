@@ -28,7 +28,18 @@
             <Member Name="fc_done" Datatype="Bool" />
           </Section>
           <Section Name="InOut" />
-          <Section Name="Static" />
+          <Section Name="Static">
+            <Member Name="pulse_t" Datatype="TP_TIME" Version="1.0">
+              <Sections>
+                <Section Name="None">
+                  <Member Name="PT" Datatype="Time" />
+                  <Member Name="ET" Datatype="Time" />
+                  <Member Name="IN" Datatype="Bool" />
+                  <Member Name="Q" Datatype="Bool" />
+                </Section>
+              </Sections>
+            </Member>
+          </Section>
           <Section Name="Temp" />
           <Section Name="Constant" />
         </Sections>

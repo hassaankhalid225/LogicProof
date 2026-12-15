@@ -33,7 +33,7 @@ unit FB S01_Lad (dev:cpu0/unit:::S01_Lad)
   var output motor_on: Bool
   var output vendor_out: Bool
   var static sr_mem: Bool retain=true
-  var static t1: sys[TON_TIME@1.0] {Version=1.0 (unknown)}
+  var static t1: sys[siemens.ton@1.0] {Version=1.0 (unknown)}
   var static count: Int := Int#7
   network 1 graph
     op0: #run := and(or(#start, #run), not(#stop)) @55:699 uid[29,21,22,23,24,25,26,27,28]
@@ -67,4 +67,4 @@ unit FB S01_Lad (dev:cpu0/unit:::S01_Lad)
   diag warning graph.unknown-instruction @136:334 instruction 'XYZ_VendorBox' is not in the catalogue; modelled as opaque (every output depends on every input)
 lossless true
 # unit.sem
-bf2893927296808f1271a1313699b869018c2f2060a644548dc0413fc8108ec0  dev:cpu0/unit:::S01_Lad
+805e18732034b3a00b6f4ec411d9f00293c31b71dcbd802bf6e0d353a322c42c  dev:cpu0/unit:::S01_Lad

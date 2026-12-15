@@ -19,19 +19,20 @@ unit FB M2_Lad (dev:cpu0/unit:::M2_Lad)
   var output moved: Bool
   var output fc_result: Bool
   var output fc_done: Bool
+  var static pulse_t: opaque[unknown-system-type:TP_TIME@1.0] {Version=1.0 (unknown)}
   network 1 graph
-    op0: jumplist #k_sel [L_a, L_b] when #sel_on @45:454 uid[26,21,22,23,24,25]
+    op0: jumplist #k_sel [L_a, L_b] when #sel_on @56:454 uid[26,21,22,23,24,25]
   network 2 graph
     label-decl L_a
-    op0: label L_a @54:120 uid[21]
-    op1: #level_copy := #level when and(#enable, lp.tpl:SrcType=Int[ge(#level, Int#10)]) @54:924 uid[30,22,23,24,25,26,28,29]
-    op2: #moved := and(#enable, lp.tpl:SrcType=Int[ge(#level, Int#10)], opaque:eno-ok(#level)) @54:1021 uid[31,22,23,24,25,27,28,29,30]
+    op0: label L_a @65:120 uid[21]
+    op1: #level_copy := #level when and(#enable, lp.tpl:SrcType=Int[ge(#level, Int#10)]) @65:924 uid[30,22,23,24,25,26,28,29]
+    op2: #moved := and(#enable, lp.tpl:SrcType=Int[ge(#level, Int#10)], opaque:eno-ok(#level)) @65:1021 uid[31,22,23,24,25,27,28,29,30]
   network 3 graph
     label-decl L_b
-    op0: label L_b @63:120 uid[21]
-    op1: call ?M2_Helper en=#call_on in(x := #level) inout() out(Ret_Val => #fc_result) {unresolved-symbol} @63:606 uid[27,22,23,24,26]
-    op2: #fc_done := op1.eno @63:787 uid[28,22,23,25,26,27]
+    op0: label L_b @74:120 uid[21]
+    op1: call ?M2_Helper en=#call_on in(x := #level) inout() out(Ret_Val => #fc_result) {unresolved-symbol} @74:606 uid[27,22,23,24,26]
+    op2: #fc_done := op1.eno @74:787 uid[28,22,23,25,26,27]
     order op1<op2
 lossless true
 # unit.sem
-ccc9f77318d0a14dcd1f73b3b5a54750032d4e0e770a71d2208370c6f1e6267e  dev:cpu0/unit:::M2_Lad
+73a251ce19473216dd02cd74d01e98ace0b775354776368403a4cbb9cafddf1a  dev:cpu0/unit:::M2_Lad

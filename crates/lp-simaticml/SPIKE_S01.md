@@ -116,7 +116,7 @@ check needs the TIA Portal online help for the instruction.
 | Q-S01-5 | `DisabledENO="true"`: is ENO always TRUE or always copied from EN? | ENO = EN with `DisabledENO`; otherwise `en ∧ opaque:eno-ok(inputs)` | Manual + test |
 | Q-S01-6 | Pin lists of F-system blocks (`ESTOP1`, `FDBACK`, `ACK_GL`, `TWO_H_EN`) and their versions | Stateful op; pins kept as wired; `catalogue-default` widening | Safety Programming manual + a test project with each block |
 | Q-S01-7 | Unknown instructions: every output depends on every input + fresh state (IR-36). Is Top for the outputs needed instead (Q-G1)? | All-to-all dependence + fresh state | Lead/architecture decision |
-| Q-S01-8 | Catalogue ids differ by path: SCL system FB types use `lp_lower::builtins` names (`TON_TIME`), graph ops use `siemens.ton` | Both are deterministic; a cross-language comparison of the same timer sees different ids | Align `lp_lower::builtins` with lp-catalog ids (lp-lower/lp-catalog change) |
+| Q-S01-8 | Catalogue ids differ by path: SCL system FB types use `lp_lower::builtins` names (`TON_TIME`), graph ops use `siemens.ton` | Both are deterministic; a cross-language comparison of the same timer sees different ids | Resolved in M2: `lp_lower::builtins` resolves through `lp_catalog::InstructionSemantics`; SCL and LAD/FBD now give `siemens.ton` (test `scl_and_lad_timers_share_the_catalogue_id`) |
 
 ## Estimate for 30 networks in M2
 

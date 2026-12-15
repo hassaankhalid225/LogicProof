@@ -350,6 +350,49 @@ fn m2_networks_fold_to_the_hand_derived_equations() {
     assert_eq!(safety.lowered.units[0].safety.class, SafetyClass::Safety);
 }
 
+/// The same instruction has the same catalogue id in SCL and in LAD/FBD (spike question
+/// Q-S01-8): the SCL call of a `TON_TIME` instance and the LAD `TON` part both lower to a
+/// stateful op `siemens.ton`, and the instance types carry that id too.
+#[test]
+fn scl_and_lad_timers_share_the_catalogue_id() {
+    fn stateful_ids(f: &SimaticFile) -> Vec<String> {
+        let mut out = Vec::new();
+        for u in &f.lowered.units {
+            let Some(Body::Networks(nets)) = &u.body else {
+                continue;
+            };
+            for n in nets {
+                for op in &n.ops.ops {
+                    if let lp_ir::OpKind::Stateful { catalogue_id, .. } = &op.kind {
+                        out.push(catalogue_id.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+    let scl = read_fixture("scl_block.xml");
+    let lad = read_fixture("s01_lad.xml");
+    assert_eq!(stateful_ids(&scl), ["siemens.ton"]);
+    assert!(stateful_ids(&lad).contains(&"siemens.ton".to_owned()));
+    for f in [&scl, &lad] {
+        let t1 = f.lowered.units[0]
+            .interface
+            .iter()
+            .find(|d| d.name == "t1")
+            .unwrap();
+        assert!(
+            matches!(&t1.ty, lp_ir::Type::SysInstance { catalogue_id, .. } if catalogue_id == "siemens.ton"),
+            "{:?}",
+            t1.ty
+        );
+    }
+    assert_eq!(
+        lp_lower::builtins::catalogue_version(),
+        lp_lower::graph::InstructionCatalog::version(&LpCatalog::builtin())
+    );
+}
+
 #[test]
 fn every_graph_op_has_artefact_line_and_uid_provenance() {
     let scope = global_scope();

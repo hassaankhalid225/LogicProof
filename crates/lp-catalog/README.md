@@ -84,11 +84,12 @@ Loading fails on any of:
   type or wiring). `Entry::catalogue_dir(pin)` returns a direction only for observed pins
   (IR_SPEC §7.1 step 2a). `Entry::edge_flag()` gives `K(entry)` / `W(reason)`.
 - `InstructionSemantics` (in `src/semantics.rs`) is the interface for `lp-lower`: `stamp`,
-  `resolve`, `entry_by_id`, `system_type`, `pure_function`. `lp-lower`'s interim tables
-  (`src/builtins.rs`) list more names than the spec (e.g. `TOF_TIME`, `CTUD`, `IEC_TIMER`,
-  `ABS`, `SQRT`); through the catalogue these resolve to `unknown` until the spec adds them.
-- Catalogue ids are not the upper-case names `lp-lower` uses today (`TON` → `siemens.ton`); an
-  adapter must map them, and the change of `Stateful.catalogue_id` values changes op hashes.
+  `resolve`, `entry_by_id`, `system_type`, `pure_function`. `lp-lower::builtins` resolves SCL/ST
+  system types and standard functions only through this interface (M2), so SCL, LAD/FBD and
+  SD use the same ids (`TON`/`TON_TIME` → `siemens.ton`, `INT_TO_REAL` →
+  `siemens.convert:INT_TO_REAL`). Names the spec does not list (e.g. `TOF_TIME`, `CTUD`,
+  `IEC_TIMER`, `ABS`, `LIMIT`, `SQRT`) are `unknown` there and stay unresolved until the spec
+  adds them with sources.
 
 ## Version and hash (FR-015, IR-35)
 

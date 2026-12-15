@@ -30,7 +30,7 @@ unit FB Blinker (dev:cpu0/unit:::Blinker)
   language=ST protection=none
   var input run: BOOL
   var output out: BOOL
-  var static t: sys[TON@?(not-recorded)] := AGGREGATE#raw:{"fields":{"PT":{"k":"duration","ns":"500000000","ty":"TIME"}},"k":"struct"}
+  var static t: sys[siemens.ton@?(not-recorded)] := AGGREGATE#raw:{"fields":{"PT":{"k":"duration","ns":"500000000","ty":"TIME"}},"k":"struct"}
   var static ptr: pointer[pointer] {lp.pointer.target={"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"int","name":"INT"} (semantic)}
   var static ref: pointer[ref_to] {lp.pointer.target={"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"int","name":"INT"} (semantic)}
   var static msg: WSTRING[20] := WSTRING#"hello"
@@ -38,7 +38,7 @@ unit FB Blinker (dev:cpu0/unit:::Blinker)
   network 1 text
     entry B0
     B0 -> [B1, B2]
-      op0: stateful TON@?(not-recorded) inst=#t in(IN := and(#run, not(#t.Q)), PT := TIME#500000000ns) out() @44:1
+      op0: stateful siemens.ton@?(not-recorded) inst=#t in(IN := and(#run, not(#t.Q)), PT := TIME#500000000ns) out() @44:1
       op1: jump $else if not #t.Q @45:1
     B1 -> [B3]
       op2: #out := not(#out) @46:5
@@ -68,7 +68,7 @@ unit PROGRAM Main (dev:cpu0/unit:::Main)
     B4 -> [B5]
     B5 -> []
       op5: #n := mul(mod(add(#n, 7), 3), -2) @68:1
-      op6: call dev:cpu0/unit:::Square in(x := INT_TO_LREAL[#n]) inout() out() @69:6
+      op6: call dev:cpu0/unit:::Square in(x := siemens.convert:INT_TO_LREAL[#n]) inout() out() @69:6
       op7: #r := div(op6.Ret_Val, real64:0x3fd0000000000000) @69:1
       op8: tag[dev:cpu0/tag:gLamp] := or(tag[dev:cpu0/tag:gLamp], and(ne(#n, 0), le(#n, tag[dev:cpu0/tag:MAX_ITEMS]))) @70:1
 lossless true
@@ -79,5 +79,5 @@ aed35c512ac1d22d96d3b6267b314421f325f80d706ed1c79a49d48d842bbbf5  dev:cpu0/type:
 1eee8b12a4028657638d7cfb875cf8f50427d9c00f57fe9f4099c8fe80160d2f  dev:cpu0/type:Speed
 826f50a2308ab2e0166bb24126e2940c632fc8e3d3133c7b71852b528a92b108  dev:cpu0/type:Pair
 d43a1f2114b1a1cce798e69055655c5c7dd5b5416689385fe138f876141a66cb  dev:cpu0/unit:::Square
-1415717c0d7c608a04b967348d7ff2df36a9322d3ce42a03b3af488647967c87  dev:cpu0/unit:::Blinker
-0c22299148fceb73a92818ede50cceef8de5026cb03281196bcb32106762e16b  dev:cpu0/unit:::Main
+47d6376a30428bda2321018a4d48365d67e5d5a7d0887cd7ee112583424b0f88  dev:cpu0/unit:::Blinker
+f93485c13a9d300448e3c68d9bb547b29478a282bca171cb7353ad1701ddc48b  dev:cpu0/unit:::Main

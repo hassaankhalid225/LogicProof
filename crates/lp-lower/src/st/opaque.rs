@@ -55,7 +55,7 @@ fn resolve(u: &UnitCx<'_, '_, '_>, name: &str, quoted: bool, hash: bool) -> Opti
     }
     if !quoted
         && (builtins::pure_function(name).is_some()
-            || builtins::system_fb(name).is_some()
+            || builtins::system_type(name).is_some()
             || builtins::is_elementary(name)
             || name.eq_ignore_ascii_case(builtins::ENO)
             || name.eq_ignore_ascii_case("EN"))

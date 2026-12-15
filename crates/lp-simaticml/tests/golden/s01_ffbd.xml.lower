@@ -13,7 +13,7 @@ unit FB S01_Safety (dev:cpu0/unit:::S01_Safety)
   var static last_ack: Bool
   var static last_reset: Bool
   var static fault_latch: Bool
-  var static estop_inst: sys[ESTOP1@1.6] {Version=1.6 (unknown)}
+  var static estop_inst: sys[siemens.fsys.estop1@1.6] {Version=1.6 (unknown)}
   network 1 graph
     op0: edge falling tag[dev:cpu0/tag:ack_button] mem=#last_ack @41:1124 uid[31,21,22]
     op1: #fault_latch := BOOL#FALSE when op0.out @41:1153 uid[32,21,23,31]
@@ -28,4 +28,4 @@ unit FB S01_Safety (dev:cpu0/unit:::S01_Safety)
     order op0<op1
 lossless true
 # unit.sem
-bfb541aca594d4546a3496deb8414b1156da357c9322f42a8b968566fe1349da  dev:cpu0/unit:::S01_Safety
+4e72c0998bc0a7aeb95cb3a0ee97fbd9049b3bc726e5f66de5de2ed20ef21ca3  dev:cpu0/unit:::S01_Safety

@@ -419,7 +419,7 @@ impl B<'_, '_> {
         };
         let upper = name.to_ascii_uppercase();
         let known = INSTANCE_INSTRUCTIONS.contains(&upper.as_str())
-            || lp_lower::builtins::system_fb(name).is_some();
+            || lp_lower::builtins::system_type(name).is_some();
         let sys_instance = p.segs.len() == 1
             && matches!(&p.root, PathRoot::Local(n) if self.r.is_system_instance(n));
         (known || sys_instance).then(|| name.clone())

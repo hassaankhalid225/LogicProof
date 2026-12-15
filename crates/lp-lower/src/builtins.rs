@@ -1,12 +1,20 @@
-//! Built-in names known to the ST/SCL lowering: elementary types, system function blocks and
-//! side-effect-free standard functions.
+//! Built-in names known to the ST/SCL lowering, and its view of the instruction catalogue.
 //!
-//! These small tables stand in for `lp-catalog`, which is still a skeleton. Every entry comes
-//! from general knowledge of IEC 61131-3 (the standard text was not read) or from names
-//! observed in research/08; vendor behaviour is UNVERIFIED (`INSTRUCTION_SEMANTICS.md` §1).
-//! A name that is not in a table is never guessed: it lowers to an unresolved call or an opaque
-//! type with explicit unknown effects.
+//! Elementary type names, pointer-like type names, `Ret_Val` and `ENO` are language facts kept
+//! here (from general knowledge of IEC 61131-3 and research/08; vendor behaviour UNVERIFIED,
+//! `INSTRUCTION_SEMANTICS.md` §1). System instance types and side-effect-free built-in
+//! functions are **not** listed here: they are resolved through `lp-catalog`
+//! ([`lp_catalog::InstructionSemantics`], the built-in catalogue), so an SCL call and a
+//! LAD/FBD `Part` of the same instruction carry the same catalogue id (`TON_TIME` and the `TON`
+//! part both give `siemens.ton`). A name the catalogue does not know resolves to `unknown`
+//! (IR-36): the caller lowers it as an unresolved call with unknown effects, never as identity.
+//! `INSTRUCTION_SEMANTICS.md` §4.1 lists the names the former interim tables knew and the
+//! catalogue does not (yet).
 
+use lp_catalog::{
+    Catalogue, Dialect, EntryClass, InstructionSemantics, LowersTo, NameStatus, Query, Resolution,
+    SemanticsStatus, Treatment,
+};
 use lp_ir::PointerKind;
 
 /// Elementary type names (upper case). `STRING[n]`/`WSTRING[n]` are handled separately.
@@ -68,92 +76,120 @@ pub fn pointer_kind(name: &str) -> Option<PointerKind> {
     })
 }
 
-/// System function-block types whose instances are lowered to `Stateful` ops
-/// (`IR_SPEC.md` §6.6, `INSTRUCTION_SEMANTICS.md` §3.2–§3.5, §3.9). Upper case.
-///
-/// IEC standard FBs (`TON` …, `R_TRIG`, `CTU` …, `SR`/`RS`), the Siemens IEC-timer/counter
-/// instance types (`TON_TIME` …, `IEC_TIMER` …; names from general knowledge of TIA Portal,
-/// UNVERIFIED), and the F-system instructions observed in research/08 §1.2. `SFDOOR` and
-/// `MUTING` are `known-name-unverified` (§3.9) and therefore not listed.
-const SYSTEM_FBS: &[&str] = &[
-    "TON",
-    "TOF",
-    "TP",
-    "TONR",
-    "TON_TIME",
-    "TOF_TIME",
-    "TP_TIME",
-    "TONR_TIME",
-    "TON_LTIME",
-    "TOF_LTIME",
-    "TP_LTIME",
-    "TONR_LTIME",
-    "IEC_TIMER",
-    "IEC_LTIMER",
-    "R_TRIG",
-    "F_TRIG",
-    "CTU",
-    "CTD",
-    "CTUD",
-    "CTU_INT",
-    "CTU_DINT",
-    "CTU_UDINT",
-    "CTU_LINT",
-    "CTU_ULINT",
-    "CTD_INT",
-    "CTD_DINT",
-    "CTD_UDINT",
-    "CTD_LINT",
-    "CTD_ULINT",
-    "CTUD_INT",
-    "CTUD_DINT",
-    "CTUD_UDINT",
-    "CTUD_LINT",
-    "CTUD_ULINT",
-    "IEC_COUNTER",
-    "IEC_UCOUNTER",
-    "IEC_DCOUNTER",
-    "IEC_UDCOUNTER",
-    "IEC_SCOUNTER",
-    "IEC_USCOUNTER",
-    "IEC_LCOUNTER",
-    "IEC_ULCOUNTER",
-    "SR",
-    "RS",
-    "ESTOP1",
-    "FDBACK",
-    "ACK_GL",
-    "ACK_OP",
-    "TWO_H_EN",
-];
-
-/// The catalogue id of a system FB type, if `name` is one (upper case).
-pub fn system_fb(name: &str) -> Option<String> {
-    let upper = name.to_ascii_uppercase();
-    SYSTEM_FBS.contains(&upper.as_str()).then_some(upper)
+/// The built-in instruction catalogue, or `None` if it does not load (it is validated by
+/// `lp-catalog`'s own tests; without it every system type and built-in function is unknown,
+/// which is the conservative fallback).
+pub fn catalogue() -> Option<&'static Catalogue> {
+    Catalogue::builtin().ok()
 }
 
-/// Side-effect-free IEC 61131-3 standard functions (upper case). Conversions `*_TO_*` are
-/// matched by pattern. Purity in TIA Portal is UNVERIFIED (`INSTRUCTION_SEMANTICS.md` §3.6);
-/// a call with an output argument (`=>`) is never treated as pure.
-const PURE_FUNCTIONS: &[&str] = &[
-    "ABS", "SQR", "SQRT", "EXP", "EXPT", "LN", "LOG", "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN",
-    "MIN", "MAX", "LIMIT", "SEL", "MUX", "MOVE", "TRUNC", "ROUND", "CEIL", "FLOOR", "FRAC", "SHL",
-    "SHR", "ROL", "ROR", "LEN", "LEFT", "RIGHT", "MID", "CONCAT", "INSERT", "DELETE", "REPLACE",
-    "FIND",
-];
+/// Version and content hash of the catalogue used by the ST/SCL lowering, `version+hash`
+/// (FR-015), or `none`. Same format and value as `graph::LpCatalog::builtin().version()`, so
+/// callers record one stamp next to the IR of both paths.
+pub fn catalogue_version() -> String {
+    catalogue().map_or_else(
+        || "none".to_owned(),
+        |c| {
+            let st = InstructionSemantics::stamp(c);
+            format!("{}+{}", st.version, st.hash.to_hex())
+        },
+    )
+}
 
-/// The catalogue id of a pure standard function, if `name` is one (upper case).
+/// The catalogue id of a system instance type (`TON_TIME`, `R_TRIG`, `ESTOP1` …; any case),
+/// if the catalogue lists the name in dialect `system-type`. Entries of class
+/// `known-name-unverified` (e.g. `SFDOOR`) are returned too; [`sys_call`] widens them.
+/// `None` = unknown to the catalogue.
+pub fn system_type(name: &str) -> Option<String> {
+    let hit = catalogue()?.resolve(&Query::new(Dialect::SystemType, name));
+    match hit.resolution {
+        Resolution::Matched => Some(hit.entry.id.clone()),
+        Resolution::VersionNotCovered => hit.matched.map(|m| m.id.clone()),
+        Resolution::Unknown => None,
+    }
+}
+
+/// The id of a side-effect-free built-in function called from SCL (`INT_TO_REAL` …), if the
+/// catalogue lists the name in dialect `scl-instruction` with `lowers_to: pure-call`:
+/// `<catalogue id>:<NAME>` (e.g. `siemens.convert:INT_TO_REAL`). The upper-cased name is kept
+/// because one catalogue entry covers several functions (a pattern), and a change from
+/// `INT_TO_REAL` to `DINT_TO_REAL` must stay a change. `None` = unknown to the catalogue.
 pub fn pure_function(name: &str) -> Option<String> {
-    let upper = name.to_ascii_uppercase();
-    let conversion = upper
-        .split_once("_TO_")
-        .is_some_and(|(a, b)| is_ident(a) && is_ident(b));
-    (conversion || PURE_FUNCTIONS.contains(&upper.as_str())).then_some(upper)
+    let e = InstructionSemantics::pure_function(catalogue()?, name)?;
+    Some(format!("{}:{}", e.id, name.to_ascii_uppercase()))
 }
 
-fn is_ident(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+/// How a call of a system instance is lowered (`DESIGN_NOTES.md` L-09).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SysCall {
+    /// One *Stateful* op (timers, counters, F-system instructions). `coarse` adds widening
+    /// `catalogue-default` (CR-6), as the graph fold does for the same entry.
+    Stateful {
+        /// The entry's semantics or treatment is not precise, or its name is unverified.
+        coarse: bool,
+    },
+    /// An *Edge* op with the instance as memory (`R_TRIG`/`F_TRIG`, `IR_SPEC.md` §6.5).
+    Edge {
+        /// Rising or falling.
+        edge: lp_ir::EdgeKind,
+        /// Input pin (upper case, e.g. `CLK`).
+        input: String,
+        /// Output pin (upper case, e.g. `Q`).
+        output: String,
+        /// As for [`SysCall::Stateful`].
+        coarse: bool,
+    },
+    /// `known-name-unverified`, a version the entry does not cover, or an entry the lowering
+    /// does not recognise: a *Stateful* op on the entry id with widening
+    /// `unverified-semantics` (all outputs depend on all inputs plus the instance, CR-3).
+    Unverified,
+}
+
+/// The lowering of a call of a system instance whose type has catalogue id `id`, for the
+/// instance version `version` (if recorded).
+pub fn sys_call(id: &str, version: Option<&str>) -> SysCall {
+    let Some(e) = catalogue().and_then(|c| c.entry_by_id(id)) else {
+        return SysCall::Unverified;
+    };
+    if e.class != EntryClass::Instruction {
+        return SysCall::Unverified;
+    }
+    if let Some(list) = &e.versions.applies
+        && !version.is_some_and(|v| list.iter().any(|x| x == v))
+    {
+        return SysCall::Unverified;
+    }
+    let coarse = e.semantics_status == Some(SemanticsStatus::SUnv)
+        || e.treatment != Treatment::Precise
+        || e.names
+            .iter()
+            .any(|n| n.dialect == Dialect::SystemType && n.status == NameStatus::Unverified);
+    match e.lowers_to {
+        LowersTo::Stateful => SysCall::Stateful { coarse },
+        LowersTo::Edge => {
+            let pin = |dir: lp_catalog::PinDir| {
+                e.pins
+                    .iter()
+                    .find(|p| p.dir == dir)
+                    .map(|p| p.name.to_ascii_uppercase())
+            };
+            let edge = match e.edge {
+                Some(lp_catalog::EdgeKind::Rising) => lp_ir::EdgeKind::Rising,
+                Some(lp_catalog::EdgeKind::Falling) => lp_ir::EdgeKind::Falling,
+                None => return SysCall::Unverified,
+            };
+            match (pin(lp_catalog::PinDir::In), pin(lp_catalog::PinDir::Out)) {
+                (Some(input), Some(output)) => SysCall::Edge {
+                    edge,
+                    input,
+                    output,
+                    coarse,
+                },
+                _ => SysCall::Unverified,
+            }
+        }
+        _ => SysCall::Unverified,
+    }
 }
 
 /// Name of the return-value declaration of a function (`Return` section). TIA Portal exports
@@ -173,12 +209,70 @@ mod tests {
         assert!(is_elementary("Int"));
         assert!(is_elementary("date_and_time"));
         assert!(!is_elementary("TON"));
-        assert_eq!(system_fb("ton_time").as_deref(), Some("TON_TIME"));
-        assert_eq!(system_fb("SFDOOR"), None);
-        assert_eq!(pure_function("int_to_real").as_deref(), Some("INT_TO_REAL"));
-        assert_eq!(pure_function("Limit").as_deref(), Some("LIMIT"));
-        assert_eq!(pure_function("_TO_"), None);
-        assert_eq!(pure_function("MOVE_BLK"), None);
         assert_eq!(pointer_kind("Variant"), Some(PointerKind::Variant));
+    }
+
+    #[test]
+    fn system_types_and_functions_come_from_the_catalogue() {
+        // Same id as the graph fold gives the `TON` part (`graph::LpCatalog`).
+        assert_eq!(system_type("ton_time").as_deref(), Some("siemens.ton"));
+        assert_eq!(system_type("TON").as_deref(), Some("siemens.ton"));
+        assert_eq!(system_type("R_TRIG").as_deref(), Some("siemens.r_trig"));
+        assert_eq!(
+            system_type("ESTOP1").as_deref(),
+            Some("siemens.fsys.estop1")
+        );
+        assert_eq!(
+            system_type("SFDOOR").as_deref(),
+            Some("siemens.fsys.sfdoor"),
+            "known-name-unverified is a known name"
+        );
+        // Names the former interim table knew but the catalogue does not: unknown (§4.1).
+        for n in ["TOF_TIME", "TP_TIME", "CTUD", "IEC_TIMER", "SR", "Motor"] {
+            assert_eq!(system_type(n), None, "{n}");
+        }
+        assert_eq!(
+            pure_function("int_to_real").as_deref(),
+            Some("siemens.convert:INT_TO_REAL")
+        );
+        assert_eq!(
+            pure_function("DINT_TO_LREAL").as_deref(),
+            Some("siemens.convert:DINT_TO_LREAL")
+        );
+        for n in ["ABS", "LIMIT", "MOVE_BLK", "TON", "_TO_"] {
+            assert_eq!(pure_function(n), None, "{n}");
+        }
+        let graph = crate::graph::LpCatalog::builtin();
+        assert_eq!(
+            catalogue_version(),
+            crate::graph::InstructionCatalog::version(&graph)
+        );
+    }
+
+    #[test]
+    fn sys_calls() {
+        assert_eq!(
+            sys_call("siemens.ton", Some("1.0")),
+            SysCall::Stateful { coarse: false }
+        );
+        assert_eq!(
+            sys_call("siemens.fsys.estop1", None),
+            SysCall::Stateful { coarse: true }
+        );
+        assert_eq!(
+            sys_call("siemens.r_trig", None),
+            SysCall::Edge {
+                edge: lp_ir::EdgeKind::Rising,
+                input: "CLK".to_owned(),
+                output: "Q".to_owned(),
+                coarse: false
+            }
+        );
+        assert!(matches!(
+            sys_call("siemens.f_trig", None),
+            SysCall::Edge { coarse: true, .. }
+        ));
+        assert_eq!(sys_call("siemens.fsys.sfdoor", None), SysCall::Unverified);
+        assert_eq!(sys_call("no.such.id", None), SysCall::Unverified);
     }
 }

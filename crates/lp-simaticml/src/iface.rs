@@ -79,14 +79,24 @@ impl TypeCx<'_> {
             return Type::Pointer { kind };
         }
         let nested = el.and_then(|e| e.child("Sections"));
-        if let Some(id) = builtins::system_fb(t).or_else(|| nested.map(|_| t.to_ascii_uppercase()))
-        {
+        // System instance types resolve through the catalogue (`lp_lower::builtins`), so the
+        // type carries the same catalogue id as the graph op of the instruction.
+        if let Some(id) = builtins::system_type(t) {
             let members = nested.map_or_else(Vec::new, |s| self.sys_members(s, depth + 1));
             return Type::SysInstance {
                 catalogue_id: id,
                 version: version.map_or_else(Fact::not_recorded, |v| Fact::exported(v.to_owned())),
                 member_list_incomplete: nested.is_none(),
                 members,
+            };
+        }
+        if nested.is_some() {
+            // An instance type with an exported member list that the catalogue does not know
+            // (e.g. `TP_TIME`, `CTUD_INT`): `unknown` (IR-36). Name and version stay in the
+            // type; calls through it are unresolved, with unknown effects.
+            let v = version.map_or_else(String::new, |v| format!("@{v}"));
+            return Type::Opaque {
+                reason: format!("unknown-system-type:{t}{v}"),
             };
         }
         // Any other unquoted name: kept as an elementary name of kind `other` (IR-10).

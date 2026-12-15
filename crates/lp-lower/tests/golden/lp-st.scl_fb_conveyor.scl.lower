@@ -12,7 +12,7 @@ unit FB FB_Conveyor (dev:cpu0/unit:::FB_Conveyor)
   var output fault: Bool
   var output status: Word := 0
   var inout counters: ARRAY[0..3] OF DInt
-  var static startDelay: sys[TON_TIME@1.0] {InstructionName=TON_TIME (unknown)} {LibVersion=1.0 (unknown)}
+  var static startDelay: sys[siemens.ton@1.0] {InstructionName=TON_TIME (unknown)} {LibVersion=1.0 (unknown)}
   var static lastEnable: Bool
   var static state: Int
   var static history: ARRAY[1..8, 0..1] OF Bool
@@ -26,7 +26,7 @@ unit FB FB_Conveyor (dev:cpu0/unit:::FB_Conveyor)
     B0 -> [B1, B3]
       op0: #risingEnable := and(#enable, not(#lastEnable)) @48:6
       op1: #lastEnable := #enable @49:6
-      op2: stateful TON_TIME@1.0 inst=#startDelay in(IN := and(#enable, #door closed), PT := #cfg.ramp) out(ET => _, Q => #running) @53:6
+      op2: stateful siemens.ton@1.0 inst=#startDelay in(IN := and(#enable, #door closed), PT := #cfg.ramp) out(ET => _, Q => #running) @53:6
       op3: jump $else if not not(#door closed) @59:2
     B1 -> []
       op4: #running := BOOL#FALSE @60:6
@@ -85,8 +85,8 @@ unit FB FB_Conveyor (dev:cpu0/unit:::FB_Conveyor)
     B30 -> [B29, B31]
       op29: jump $loop-head if not ge(#i, 4) @96:2
     B31 -> []
-      op30: <unresolved:"Global_DB">.conveyorSpeed := sub(div(mul(#speedSetpoint, pow(real64:0x4000000000000000, 2)), add(real64:0x3ff0000000000000, REAL#real32:0x3f000000)), INT_TO_REAL[mod(#state, 3)]) {unresolved-symbol} @100:2
+      op30: <unresolved:"Global_DB">.conveyorSpeed := sub(div(mul(#speedSetpoint, pow(real64:0x4000000000000000, 2)), add(real64:0x3ff0000000000000, REAL#real32:0x3f000000)), siemens.convert:INT_TO_REAL[mod(#state, 3)]) {unresolved-symbol} @100:2
       op31: <unresolved:"Global_DB">.motor data.enable := and(#running, #enable) {unresolved-symbol} @101:2
 lossless true
 # unit.sem
-94b0962fb11398bcae23765bc2f4d90becfc6d95d13d35557397d0f04109a21d  dev:cpu0/unit:::FB_Conveyor
+45e3168704c7d3173f0edda1fdb8a4e4bd987098321ae6f7c6bc7e82b3646ac4  dev:cpu0/unit:::FB_Conveyor

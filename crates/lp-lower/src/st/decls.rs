@@ -257,7 +257,7 @@ impl DeclCx<'_, '_, '_> {
                 fb: sym.sik.clone(),
             };
         }
-        if !quoted && let Some(id) = builtins::system_fb(name) {
+        if !quoted && let Some(id) = builtins::system_type(name) {
             return Type::SysInstance {
                 catalogue_id: id,
                 version: Fact::not_recorded(),

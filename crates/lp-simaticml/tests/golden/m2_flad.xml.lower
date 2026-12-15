@@ -18,7 +18,7 @@ unit FB M2_FLad (dev:cpu0/unit:::M2_FLad)
   var output enable_out: Bool
   var output lamp: Bool
   var output latched: Bool
-  var static ack_gl_inst: sys[ACK_GL@1.0] {Version=1.0 (unknown)}
+  var static ack_gl_inst: sys[siemens.fsys.ack_gl@1.0] {Version=1.0 (unknown)}
   network 1 graph
     op0: #enable_out := and(or(#ch1_ok, #bypass_ok), #ch2_ok) @46:774 uid[30,21,22,23,24,26,27,28,29]
     op1: #lamp := and(or(#ch1_ok, #bypass_ok), #ch2_ok) @46:803 uid[31,21,22,23,25,26,27,28,29,30]
@@ -30,4 +30,4 @@ unit FB M2_FLad (dev:cpu0/unit:::M2_FLad)
     op0: stateful siemens.fsys.ack_gl@1.0 inst=#ack_gl_inst in(ACK_GLOB := #ack) out() {catalogue-default} @64:240 uid[23,21,22]
 lossless true
 # unit.sem
-311cca7ddf4c9131c74c1f1aaea6257108fd5eb0d549d20ca949c2fe9eb2b97d  dev:cpu0/unit:::M2_FLad
+fac9ed25058e6737e6b2c590a622d6a920f849fdf5a1bd89d5b2a1d1dde0162c  dev:cpu0/unit:::M2_FLad

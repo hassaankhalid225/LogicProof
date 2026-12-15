@@ -74,9 +74,12 @@ scalar values, a BOM does not shift columns, `\n`, `\r\n` and lone `\r` end line
   and `Opaque{"subrange:INT(0..100)"}`. `POINTER TO T`/`REF_TO T` → `Pointer{pointer|ref_to}`;
   the target type has no field in `Type::Pointer` (spec gap) and goes to attribute
   `lp.pointer.target` (semantic). Unknown named types → `Opaque{"unresolved-type:<name>"}`.
-- Type names that match a system FB table entry (`TON`, `R_TRIG`, `TON_TIME`, …) →
-  `SysInstance` with `member_list_incomplete = true`; a `LibVersion` member attribute becomes
-  its version, else `not-recorded`.
+- Type names that `lp_catalog::InstructionSemantics::system_type` matches (`TON`, `TON_TIME`,
+  `R_TRIG`, `ESTOP1`, …; a version outside `versions.applies` still matches by name) →
+  `SysInstance{catalogue id}` (`siemens.ton`, …) with `member_list_incomplete = true`; a
+  `LibVersion` member attribute becomes its version, else `not-recorded`. Names the catalogue
+  does not list (`TOF_TIME`, `CTUD`, `IEC_TIMER`) → `Opaque{"unresolved-type:<name>"}`. `TON`
+  and `TON_TIME` share one type id, so the declared spelling is no longer in the type hash.
 - Start values: literal → `Known`; aggregate (`[…]`, `(a := …)`) → `Literal::raw(canonical
   JSON, ty "AGGREGATE")`; anything else → `Unknown{"non-literal:<normalised text>"}` + warning.
   Absent stays absent (IR-31).
@@ -143,12 +146,22 @@ must treat `partial-slice` as overlapping every bit of the base).
 
 ## L-09 Calls (§6.7, IR-19, IR-20)
 - Callee resolution: a variable of type `FbInstance` → `Call{Unit(fb), instance}`; of type
-  `SysInstance` → `Stateful{catalogue id, version, instance}` (EN becomes the guard; `R_TRIG`/
-  `F_TRIG` are stateful because which member holds the edge memory is UNVERIFIED); an instance
-  DB name → `Call{Unit(fb), instance: Db}`; a code block (FC/FUNCTION, or an FB called without
-  instance + warning) → `Call{Unit}`; a standard function from the built-in table → pure
-  `Expr::PureCall` (named arguments sorted by name, id `NAME(A,B)`); anything else →
-  `Call{Callee::Unresolved(name as written)}`.
+  `SysInstance` → by the catalogue entry's `lowers_to` (`builtins::sys_call`): `Stateful` →
+  `Stateful{catalogue id, version, instance}` (EN becomes the guard); `Edge` (`R_TRIG`,
+  `F_TRIG`) called with only its edge input/output pins → `Edge{rising|falling, input: CLK,
+  mem: <instance>}` plus `Q => x` as `x := op.Q`, the same form as the graph path (memory is
+  the instance as a whole; the member holding it is not modelled); an entry that is not
+  precise, has status `S-UNV` or a name of status `unverified` adds `catalogue-default`; an
+  entry whose `versions.applies` does not cover the version, or a known-name-unverified class
+  (`SFDOOR`, `MUTING`) → `Stateful` + `unverified-semantics` + warning
+  `lower.unverified-instruction`. An instance DB name → `Call{Unit(fb), instance: Db}`; a code
+  block (FC/FUNCTION, or an FB called without instance + warning) → `Call{Unit}`; a function
+  the catalogue resolves as a pure call (`InstructionSemantics::pure_function`, today the
+  `siemens.convert` conversions) → pure `Expr::PureCall` with id `<catalogue id>:<NAME>`
+  (`siemens.convert:INT_TO_REAL`); anything else, including standard functions the catalogue
+  does not list yet (`ABS`, `LIMIT`, `MAX`), → `Call{Callee::Unresolved(name as written)}`.
+- Known divergence: a known-name-unverified system type is `Stateful` + `unverified-semantics`
+  in SCL but `Opaque{UnknownInstruction}` as a graph `Part` (both widen; the op kinds differ).
 - **Unresolved callees:** the lead asked for "opaque op with explicit unknown effects". An
   unresolved call is kept as a `Call` op with `Callee::Unresolved` and widening
   `UnresolvedSymbol` instead of `OpKind::Opaque`, so its bindings stay visible in the hash and

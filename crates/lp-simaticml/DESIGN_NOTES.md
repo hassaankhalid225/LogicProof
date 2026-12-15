@@ -111,8 +111,11 @@ IEC-check change alters type checking, not the compiled behaviour of accepted co
 
 `Sections/Section/Member` → `Declaration`s with the section scope; `Datatype` parsed for
 elementary types, `Array[..] of`, `Struct` (nested members), quoted UDT/FB names (resolved
-through `externals`, else opaque `unresolved-type`), system FB types (`TON_TIME`, `ESTOP1`
-…) via `lp_lower::builtins`, and multi-instances with `Version`. `Remanence` → `retentive`.
+through `externals`, else opaque `unresolved-type`), system types (`TON_TIME`, `ESTOP1` …)
+via `lp_lower::builtins::system_type`, i.e. the lp-catalog id (`siemens.ton`), and
+multi-instances with `Version`. A type with nested `Sections` (an instance of a system or
+library type) that the catalogue does not know → `Opaque{"unknown-system-type:<name>@<ver>"}`
+rather than an elementary type of that name. `Remanence` → `retentive`.
 `StartValue` is parsed as a literal; a value that does not lex becomes
 `Fact::unknown("non-literal:…")` (never a guess). Member attributes and `AttributeList`
 entries are kept as `Unknown` attributes. `Return` of type `Void` is skipped.

@@ -12,13 +12,13 @@ unit FB S01_Scl (dev:cpu0/unit:::S01_Scl)
   var input b: Bool
   var output out: Bool
   var output done: Bool
-  var static t1: sys[TON_TIME@1.0] {Version=1.0 (unknown)}
+  var static t1: sys[siemens.ton@1.0] {Version=1.0 (unknown)}
   network 1 text
     entry B0
     B0 -> []
       op0: #out := and(#a, not(#b)) @2:1 uid[44]
-      op1: stateful TON_TIME@1.0 inst=#t1 in(IN := #a, PT := TIME#1000000000ns) out() @3:1 uid[21]
+      op1: stateful siemens.ton@1.0 inst=#t1 in(IN := #a, PT := TIME#1000000000ns) out() @3:1 uid[21]
       op2: #done := #t1.Q @4:1 uid[68]
 lossless true
 # unit.sem
-653a4e8028c9f8dc636908ba2d1c97387c219890877bc3433eead98e1d23425a  dev:cpu0/unit:::S01_Scl
+4da40edb03cc0615c0744b9ac8291c8fbba089e12305ad216e8fc27f9b1f3080  dev:cpu0/unit:::S01_Scl
