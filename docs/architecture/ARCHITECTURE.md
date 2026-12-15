@@ -897,7 +897,7 @@ Targets: NFR-001 (2,000 POUs < 5 min on the reference laptop), NFR-002 (≤ 10 c
 | Analysis result schema | `lp-result/MAJOR.MINOR` | Readers accept all MINOR versions of their MAJOR; result documents are archived, not rewritten |
 | Evidence pack schema | `lp-pack/MAJOR.MINOR` + JSON Schemas published in `schemas/evidence/` | The verifier supports **every pack version ever released**, for the retention period. Old schemas are never deleted |
 | Statement predicate types | URIs with version suffix, e.g. `<base>/analysis-run/v1` (base URI decided when the product domain is registered; ASSUMPTION) | New predicate version = new URI; old ones stay verifiable |
-| Rule sets and instruction catalogue | `ruleset/YYYY.N`, `catalog/<vendor>/YYYY.N` with content hash | Printed in every result; part of the record hash, so a change invalidates approvals (FR-054) |
+| Rule sets and instruction catalogue | `ruleset/YYYY.N`, catalogue version `YYYY.MM.N` (one version for all vendors, IR-35) with content hash | Printed in every result; part of the record hash, so a change invalidates approvals (FR-054) |
 | Database schema | Forward-only migrations | Upgrades run migrations; downgrades restore from backup |
 
 **Re-running archived records (NFR-011):** every release's analyzer image is kept in the customer's offline archive (the bundle's `previous-versions/`). `logicproof admin reproduce <record>` starts the archived analyzer version on the archived inputs and compares output hashes.

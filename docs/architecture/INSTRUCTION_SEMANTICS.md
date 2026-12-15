@@ -245,6 +245,17 @@ Mnemonics observed in L5X safety programs [08 §3]: `ESTOP`, `RIN`, `DCS`, `LC`,
 | VB-8 | Siemens temp initialisation (ANALYSIS_SPEC §b.9) | STEP 7 help | removal of `Undef` edges |
 | VB-9 | ENO behaviour per instruction (overflow, disabled outputs written or not) | STEP 7 help | fewer may-definitions |
 
+### 4.1 Spec issues found while transcribing the catalogue (2026-12-15)
+The `lp-catalog` transcription (`crates/lp-catalog/README.md`, CQ-1..CQ-8) recorded these points. Until this spec is revised, the catalogue uses the **lower** status or the more conservative reading:
+- L5X timers have a mixed status ("S-RES (IEC-like) / Logix specifics S-UNV") and `RET` appears with two statuses; both are recorded as S-UNV.
+- CR-1 (stateful ⇒ all-to-all) vs. the `exact` dependence given for set/reset coils and `Sr`/`Rs`: their state is read as operand state; exact rows are kept; the S/R coil `out?` pin got a conservative row.
+- CR-4 asks for E-OBS pins for `equiv`, but `Not`, SD `A`, `SCoil`/`RCoil` and SCL operators with E-UNV encoding have `equiv: yes`; kept as written, validated at entry level.
+- `F_TRIG` is E-UNV / S-RES and is therefore treated as widened (CR-6).
+- F-system template values have no row; E-OBS / S-UNV taken from the §3.9 introduction.
+- Rows without pin directions: directions inferred from the row's formula or dependence and noted per entry; placeholder pin names are unverified.
+- `R_TRIG`/`F_TRIG`: IR_SPEC §6.5 says *Edge* op; the interim `lp-lower` table emits *Stateful*. The catalogue says `edge`; `lp-lower` follows when it is wired to `lp-catalog`.
+- The interim `lp-lower` table knows names this spec does not list (e.g. `TOF_TIME`, `TP_TIME`, `*_LTIME`, `TONR`, `CTD`, `CTUD`, `IEC_TIMER`, `SR`/`RS` system types, pure functions such as `ABS`, `SQRT`, `MIN`, `MAX`). Through the catalogue they resolve to `unknown` and widen until entries with sources are added here.
+
 Each closed item updates the catalogue version (FR-015), changes the entry's status to vendor-verified (a new level `S-VEN` will be added then), and adds a regression test.
 
 ## 5. Sources
