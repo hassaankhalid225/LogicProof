@@ -128,3 +128,5 @@ jobs:
         run: just fuzz-secs=60 fuzz xml_reader
       - name: canon_json (60 s)
         run: just fuzz-secs=60 fuzz canon_json
+      - name: st_parser (60 s)
+        run: just fuzz-secs=60 fuzz st_parser

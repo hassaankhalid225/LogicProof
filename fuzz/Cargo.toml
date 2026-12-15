@@ -19,6 +19,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 lp-xml = { path = "../crates/lp-xml" }
 lp-canon = { path = "../crates/lp-canon" }
+lp-st = { path = "../crates/lp-st" }
 
 [workspace]
 members = ["."]
@@ -33,6 +34,13 @@ bench = false
 [[bin]]
 name = "canon_json"
 path = "fuzz_targets/canon_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "st_parser"
+path = "fuzz_targets/st_parser.rs"
 test = false
 doc = false
 bench = false
