@@ -31,7 +31,8 @@
 //! counted as out of scope whether or not it parses; the first matching probe names its class.
 //! Intentionally invalid inputs (`--expect-invalid`) form the class `expected-invalid`, where a
 //! failure is the right result. Files triaged by hand as invalid source (`--invalid`, reasons in
-//! `COVERAGE.md`) form the class `invalid-source`. The summary reports coverage per class and for the in-scope set.
+//! `COVERAGE.md`) form the class `invalid-source`. The summary reports coverage per class and for
+//! the in-scope set.
 #![allow(clippy::print_stdout, clippy::disallowed_methods)]
 
 use std::collections::BTreeMap;

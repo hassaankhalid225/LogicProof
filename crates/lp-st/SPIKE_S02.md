@@ -73,6 +73,9 @@ rowan 0.17) costs little and keeps the option to adopt truST pieces later with a
 - General knowledge of TIA Portal SCL source files (block header, `BEGIN`, member attributes).
   Everything taken only from this is marked UNVERIFIED below.
 - truST and IronPLC: manifests and documentation only (see Decision 2).
+- Coverage run (`COVERAGE.md`, 2026-12-15): public permissive ST/SCL files were used only as parser
+  **inputs** to find unsupported forms. No grammar or parser code was read or copied from them;
+  every regression fixture for the resulting fixes is self-authored and synthetic.
 
 ## Grammar facts that are UNVERIFIED (to check against the Siemens SCL reference / IEC text)
 
@@ -91,6 +94,13 @@ rowan 0.17) costs little and keeps the option to adopt truST pieces later with a
 | `REGION` title = rest of the line | As stated |
 | Literal prefixes `S5T#`, `S5TIME#`, `DTL#`, `B#`, `W#`, `DW#`, `LW#`, `L#` | Accepted as typed/duration literals |
 | `%IW256:P` peripheral suffix; `%DB1.DBX0.0` | Lexed as one direct-address token |
+| Combined assignments `+=`, `-=`, `*=`, `/=` in SCL (added after the coverage run, `COVERAGE.md`) | Accepted in SCL as `ASSIGN_STMT` with its own operator token; `ST0203` in IEC ST |
+| `(/* ... */)` between statements (TIA block templates, `REGION DESCRIPTION`) | Kept as a `PAREN_COMMENT` node in SCL and IEC; only where a statement starts |
+| Text after `END_REGION` on the same line | Kept as `REGION_END_NAME`, unless the rest of the line holds `:=` or `;` |
+| `VAR DB_SPECIFIC` / `VAR_OUTPUT DB_SPECIFIC` ("set in IDB" retentivity) | Contextual section qualifier, like `PERSISTENT` |
+| SIMATIC SD `DATA_BLOCK name : "UDT"` | Accepted; the type is the data block type |
+| Array start values without brackets (`Array[0..2] of Int := 1, 2, 3;`, seen in SD sources) | Accepted as an array initialiser |
+| IEC directly represented variable without a name (`AT %IX0.0 : BOOL;`), `n(a := 1)` repeat elements, `;` before `END_TYPE` optional | Accepted (IEC text not read; the last two are tolerance for CODESYS-style sources) |
 
 ## Sources
 
@@ -109,4 +119,6 @@ rowan 0.17) costs little and keeps the option to adopt truST pieces later with a
 
 - High: licences, crate layout, crates.io status (checked directly).
 - Medium: truST SCL coverage (documentation only, not run on our corpus).
-- Low until the corpus run: whether `lp-st` reaches the M1 bar on real exports.
+- Low until the corpus run: whether `lp-st` reaches the M1 bar on real exports. The public coverage
+  run (`COVERAGE.md`) is a first data point; native TIA exports from the private corpus are still
+  missing.
