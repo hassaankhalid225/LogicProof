@@ -75,7 +75,8 @@
 6. Founder, in parallel:
    - customer outreach (`docs/validation/`; no German cold e-mail, UWG §7);
    - functional-safety advisor;
-   - lawyer for the P0 items in `docs/legal/OPEN_QUESTIONS.md` (L-01, L-02, L-03, L-10, L-14, L-16, L-18, L-20, L-22, L-31) and the licence items L-37..L-41;
+   - lawyer for the P0 items in `docs/legal/OPEN_QUESTIONS.md` (L-01, L-02, L-03, L-10, L-14, L-16, L-18, L-20, L-22, L-31) and the licence items L-37..L-42;
+   - TIA Portal + STEP 7 Safety licence for our own test exports (strongest M2/M4 evidence), after counsel answers L-42;
    - patent FTO (EP2495625) before pilot sales;
    - buy ISO 13849-1:2023, IEC 61508-3 and EN 50742:2026;
    - manual review of the blocked sources listed in `docs/research/09-gap-closing-log.md`.
