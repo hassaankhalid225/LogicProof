@@ -1,0 +1,17 @@
+{
+  "name": "logicproof",
+  "private": true,
+  "description": "LogicProof monorepo root (pnpm workspace). Rust lives in the Cargo workspace; see justfile.",
+  "license": "SEE LICENSE IN LICENSE",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "web:lint": "pnpm --filter @logicproof/web lint",
+    "web:typecheck": "pnpm --filter @logicproof/web typecheck",
+    "web:test": "pnpm --filter @logicproof/web test",
+    "web:build": "pnpm --filter @logicproof/web build",
+    "licenses:npm": "node tools/license-check/check-npm-licenses.mjs"
+  }
+}

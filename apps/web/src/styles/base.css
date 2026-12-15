@@ -1,0 +1,175 @@
+/* Base styles built only from design tokens (DESIGN_SYSTEM.md). No inline styles: strict CSP. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--lp-font-sans);
+  font-size: 100%;
+  background: var(--lp-bg-canvas);
+  color: var(--lp-text);
+}
+
+body {
+  margin: 0;
+  font-size: var(--lp-text-base);
+  line-height: 1.43;
+}
+
+:lang(de) {
+  hyphens: auto;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--lp-focus-ring);
+  border-radius: var(--lp-radius-sm);
+}
+
+.lp-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-6);
+  padding: var(--lp-space-5) var(--lp-space-8);
+  background: var(--lp-bg-surface);
+  border-bottom: 1px solid var(--lp-border);
+  box-shadow: var(--lp-shadow-1);
+}
+
+.lp-brand {
+  font-size: var(--lp-text-lg);
+  font-weight: 600;
+  margin: 0;
+}
+
+.lp-tagline {
+  color: var(--lp-text-muted);
+  font-size: var(--lp-text-sm);
+  margin: 0;
+}
+
+.lp-controls {
+  margin-left: auto;
+  display: flex;
+  gap: var(--lp-space-6);
+}
+
+.lp-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lp-space-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.lp-segmented legend {
+  float: left;
+  margin-right: var(--lp-space-3);
+  color: var(--lp-text-muted);
+  font-size: var(--lp-text-xs);
+}
+
+.lp-button {
+  min-height: var(--lp-row-compact);
+  min-width: var(--lp-target-min);
+  padding: 0 var(--lp-space-4);
+  font: inherit;
+  font-size: var(--lp-text-sm);
+  color: var(--lp-text);
+  background: var(--lp-bg-surface);
+  border: 1px solid var(--lp-border-strong);
+  border-radius: var(--lp-radius-sm);
+  cursor: pointer;
+  transition: background var(--lp-dur-fast) var(--lp-ease);
+}
+
+.lp-button[aria-pressed="true"] {
+  background: var(--lp-accent);
+  border-color: var(--lp-accent);
+  color: var(--lp-accent-fg);
+}
+
+.lp-main {
+  flex: 1;
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--lp-space-9) var(--lp-space-8);
+}
+
+.lp-main h2 {
+  font-size: var(--lp-text-xl);
+  font-weight: 600;
+  margin: 0 0 var(--lp-space-5);
+}
+
+.lp-prose {
+  max-width: 72ch;
+  color: var(--lp-text-muted);
+}
+
+.lp-card {
+  margin-top: var(--lp-space-8);
+  padding: var(--lp-space-6) var(--lp-space-8);
+  background: var(--lp-bg-surface);
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius-md);
+}
+
+.lp-card h3 {
+  font-size: var(--lp-text-md);
+  font-weight: 500;
+  margin: 0 0 var(--lp-space-4);
+}
+
+.lp-verdicts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lp-space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Verdict pills: glyph + text + colour, never colour alone (FR-051, WCAG 1.4.1). */
+.lp-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lp-space-3);
+  padding: var(--lp-space-1) var(--lp-space-5);
+  border-radius: var(--lp-radius-full);
+  border: 1px solid currentColor;
+  font-size: var(--lp-text-xs);
+  font-weight: 500;
+}
+
+.lp-verdict--affected {
+  color: var(--lp-affected-fg);
+  background: var(--lp-affected-bg);
+}
+
+.lp-verdict--not-affected {
+  color: var(--lp-notaff-fg);
+  background: var(--lp-notaff-bg);
+}
+
+.lp-verdict--unknown {
+  color: var(--lp-unknown-fg);
+}
+
+.lp-footer {
+  padding: var(--lp-space-6) var(--lp-space-8);
+  font-size: var(--lp-text-xs);
+  color: var(--lp-text-subtle);
+  border-top: 1px solid var(--lp-border);
+}
