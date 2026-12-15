@@ -39,11 +39,15 @@ pub enum HashKind {
     /// Canonical audit-log entry including the previous entry's `entry_hash`, forming the
     /// hash chain (FR-065; composition in ADR-0010).
     AuditEntry,
+    /// Canonical form of a loaded instruction catalogue (entries sorted by id, plus its
+    /// version), so every output can name the exact catalogue content used (FR-015, IR-35).
+    /// Added by `lp-catalog` (M2); not yet listed in `IR_SPEC.md` §11 (proposal).
+    Catalogue,
 }
 
 impl HashKind {
     /// Every kind, in declaration order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Snapshot,
         Self::Op,
         Self::NetworkSem,
@@ -53,6 +57,7 @@ impl HashKind {
         Self::Analysis,
         Self::Record,
         Self::AuditEntry,
+        Self::Catalogue,
     ];
 
     /// The kind string used inside the hash input. Never contains a NUL byte.
@@ -67,6 +72,7 @@ impl HashKind {
             Self::Analysis => "analysis",
             Self::Record => "record",
             Self::AuditEntry => "audit.entry",
+            Self::Catalogue => "catalogue",
         }
     }
 }
@@ -218,6 +224,10 @@ mod tests {
             hex(semantic_hash(HashKind::AuditEntry, b"{}")),
             "a3e4a0e28091056f63ba0aeaf41fb4647c221ab619a07b098c56094350a12bef"
         );
+        assert_eq!(
+            hex(semantic_hash(HashKind::Catalogue, b"{}")),
+            "895b21f7b27f9f9505a021a033c9ac4322289affc34bb5ab5915d3b2ba41fdea"
+        );
     }
 
     /// The kind strings are part of every hash; this pins them to `IR_SPEC.md` §11.
@@ -236,6 +246,7 @@ mod tests {
                 "analysis",
                 "record",
                 "audit.entry",
+                "catalogue",
             ]
         );
     }
