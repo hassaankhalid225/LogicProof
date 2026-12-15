@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** M2: Siemens SimaticML LAD/FBD + SIMATIC SD + F-system catalogue (starting)
-**Next gate:** M2 gate (SimaticML LAD/FBD, SIMATIC SD)
+**Current phase:** M4: safety-relevance slicing (starting with project linking)
+**Next gate:** M4 gate (slicing recall ≥95% seeded, FP ≤20%)
 
 ## Task list
 
@@ -63,14 +63,15 @@
 - 2026-12-15: M2 part A merged: `lp-simaticml` (namespace-keyed handlers, FB/FC/OB/DB/UDT/tag tables, KHP → opaque, SCL token rebuild, STL/GRAPH opaque) and S-01 LAD/FBD folding in `lp-lower/src/graph` using `lp-catalog`. S-01: 12 synthetic + 9 public networks match hand-derived equations; 48/49 public sample files read without blocking diagnostics (local only). Fuzz `simaticml_reader` 316,769 runs / 621 s clean. Lead fixed an `lp-xml` `skip_element` bug (pending end tag after text; regression test; xml_reader fuzz 4.9M runs / 121 s clean). Lead re-ran: 317 tests, all gates clean.
 - 2026-12-15: **M2 gate not yet met:** master prompt needs hand-verified semantics on ≥30 representative networks; 21 so far, no own vendor exports (no TIA licence). Agent started to reach ≥30 with reproducible public-sample checks and to align SCL/graph catalogue ids.
 
+- 2026-12-15: **M2 gate passed** (delegated; `docs/decisions/ADR-0023-m2-gate.md`): 49 hand-verified SimaticML networks (31 public native exports, reproducible manifest re-checked by lead; 18 synthetic), SCL and LAD/FBD share catalogue ids. Caveats carried forward: no own vendor exports (L-42), V18–V20/F_LAD synthetic only, SD graphical networks provisional.
+
 ## In progress (parallel agents)
-- M2 completion: ≥30 hand-verified networks (public samples, reproducible manifest), catalogue-id alignment SCL ↔ LAD/FBD
 
 ## Next steps
-1. M2 (in progress, three parallel worktree agents): `lp-simaticml` + LAD/FBD folding in `lp-lower` (spike S-01); `lp-sd` SIMATIC SD reader (graphical networks provisional per IR-39); `lp-catalog` instruction catalogue incl. F-system instructions.
-2. Lead: merge each, run all gates, wire `lp-catalog` into `lp-lower` (replace the interim tables), then M2 gate.
-3. After M2: M4 safety-relevance slicing (spike S-03; standard-code feeder trace vs Siemens §11.9 list).
-4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports are the biggest open validation gap (ADR-0022 caveat 1).
+1. M4 prep (agent): `lp-model` project linking — multi-file two-pass read of a folder of exports, global symbol table, instance tree, call graph, task model (OBs, F-runtime groups); `logicproof ir <folder>`.
+2. Follow-ups (agent): SD `NAMESPACE` support (222 public files blocked); `F_TRIG` E-OBS with source + catalogue version bump; CI fuzz-smoke for `st_lower`/`sd_reader`.
+3. Then M4 slicing (spike S-03): dependence graph (`lp-graph`), conservative backward slices (`lp-slice`), standard-code feeder trace vs Siemens §11.9 list; seeded recall/FP evaluation (EVALUATION_PLAN).
+4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
 5. CI hygiene: add a secret scan (gitleaks) to CI; observe the first GitHub Actions run.
 6. Founder, in parallel:
    - customer outreach (`docs/validation/`; no German cold e-mail, UWG §7);
@@ -93,7 +94,7 @@
 | Metric | Value | Target |
 |---|---|---|
 | Parse coverage ST/SCL | 100% (470/470 in-scope public files, parse only; 97.9% incl. files judged invalid) | ≥95% |
-| Parse coverage SimaticML LAD/FBD | 21 hand-verified networks (12 synthetic, 9 public); 48/49 public files read | ≥30 hand-verified networks |
+| Parse coverage SimaticML LAD/FBD | 49 hand-verified networks (31 public, 18 synthetic) | ≥30 hand-verified networks |
 | Parse coverage L5X | — | ≥90% |
 | Slicing recall (seeded) | — | ≥95% |
 | Slicing false-positive rate | — | ≤20% |
