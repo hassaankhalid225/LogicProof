@@ -1,4 +1,4 @@
-//! `logicproof ir`: lowers one ST/SCL file and prints its IR.
+//! `logicproof ir`: lowers one ST/SCL or SIMATIC SD file and prints its IR.
 //!
 //! Output is deterministic (no clock, no environment, no network): the same file bytes and
 //! arguments give the same bytes on stdout.
@@ -18,13 +18,19 @@ use crate::Outcome;
 pub(crate) const USAGE: &str = "\
 USAGE:
     logicproof ir [--dialect scl|st] [--body] [--dump | --hashes] [--pres] <file>
+    logicproof ir [--res <file.s7res>] [--dump | --hashes] [--pres] <file.s7dcl>
+    logicproof ir [--dump | --hashes] <file.s7res>
 
-Lowers an ST/SCL source file into LogicProof IR and prints canonical JSON with the
-semantic hash (unit.sem) of every unit.
+Lowers an ST/SCL source file or a SIMATIC SD file (.s7dcl) into LogicProof IR and prints
+canonical JSON with the semantic hash (unit.sem) of every unit. SD LAD/FBD networks are
+provisional: their graph is recorded, their effects are flagged as one opaque op. For an
+.s7res file, prints its texts.
 
 OPTIONS:
     --dialect scl|st   Source dialect (default: from the extension; .st = IEC ST, else SCL)
     --body             The file is a bare statement list (lowered as the body of unit BODY)
+    --res <file>       SD only: take titles and comments from this .s7res file (never read
+                       implicitly)
     --dump             Human-readable listing instead of JSON
     --hashes           Only `<unit.sem>  <unit SIK>` lines
     --pres             Include the presentation form of every unit in the JSON
@@ -48,7 +54,27 @@ struct Args {
     dialect: Option<Dialect>,
     body: bool,
     mode: Mode,
+    res: Option<String>,
     file: Option<String>,
+}
+
+/// Input kind, from the file extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Text,
+    SdDcl,
+    SdRes,
+}
+
+fn kind_of(path: &str) -> Kind {
+    let ext = std::path::Path::new(path)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("s7dcl") => Kind::SdDcl,
+        Some("s7res") => Kind::SdRes,
+        _ => Kind::Text,
+    }
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -64,6 +90,11 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 });
             }
             "--body" => a.body = true,
+            "--res" => match it.next() {
+                Some(f) if a.res.is_none() => a.res = Some(f.clone()),
+                Some(_) => return Err("--res can be given once".to_owned()),
+                None => return Err("--res needs a file".to_owned()),
+            },
             "--dump" | "--hashes" | "--pres" => {
                 let mode = match arg.as_str() {
                     "--dump" => Mode::Dump,
@@ -114,7 +145,7 @@ pub(crate) fn lower(path: &str, bytes: &[u8], dialect: Dialect, body: bool) -> L
     }
 }
 
-fn json(file: &LoweredFile, path: &str, pres: bool) -> Result<String, String> {
+fn json(file: &LoweredFile, path: &str, pres: bool, sd: Option<Value>) -> Result<String, String> {
     let mut units = Vec::new();
     for u in &file.units {
         let mut o = Object::new();
@@ -170,6 +201,9 @@ fn json(file: &LoweredFile, path: &str, pres: bool) -> Result<String, String> {
         ),
     );
     root.insert("lossless", file.lossless);
+    if let Some(sd) = sd {
+        root.insert("sd", sd);
+    }
     Ok(to_canonical_string(&Value::Object(root)))
 }
 
@@ -192,6 +226,99 @@ fn hashes(file: &LoweredFile) -> Result<String, String> {
     Ok(out.trim_end().to_owned())
 }
 
+/// SD network summary for the JSON output.
+fn sd_value(f: &lp_sd::SdFile, res: Option<&lp_sd::ResFile>) -> Value {
+    let nets: Vec<Value> = f
+        .networks
+        .iter()
+        .map(|n| {
+            let mut o = Object::new();
+            o.insert("unit", n.unit.as_str());
+            o.insert("ordinal", n.ordinal);
+            o.insert("kind", n.kind.as_str());
+            o.insert("language", n.language.as_str());
+            if let Some(d) = &n.digest {
+                o.insert("digest", d.as_str());
+            }
+            Value::Object(o)
+        })
+        .collect();
+    let mut o = Object::new();
+    o.insert("networks", Value::Array(nets));
+    if let Some(r) = res {
+        let mut ro = Object::new();
+        ro.insert("file", r.path.as_str());
+        ro.insert("variant", r.variant.as_str());
+        ro.insert(
+            "diagnostics",
+            Value::Array(
+                r.diagnostics
+                    .iter()
+                    .map(|d| d.to_canonical(Form::Presentation))
+                    .collect(),
+            ),
+        );
+        o.insert("res", Value::Object(ro));
+    }
+    Value::Object(o)
+}
+
+/// `logicproof ir <file.s7res>`.
+fn run_res(path: &str, bytes: &[u8], mode: &Mode) -> Outcome {
+    let r = lp_sd::read_s7res(bytes, &path.replace('\\', "/"), lp_sd::SdLimits::default());
+    let text = match mode {
+        Mode::Dump => {
+            let mut s = format!("s7res {}\n", r.variant.as_str());
+            for (id, t) in &r.texts {
+                for (c, v) in &t.0 {
+                    let _ = writeln!(s, "text {id} [{c}] {}", v.replace('\n', "\\n"));
+                }
+            }
+            for d in &r.diagnostics {
+                let at = d
+                    .source
+                    .as_ref()
+                    .and_then(|x| x.span.as_ref())
+                    .map(|sp| format!("@{}:{}", sp.line, sp.col))
+                    .unwrap_or_default();
+                let _ = writeln!(
+                    s,
+                    "diag {} {} {at} {}",
+                    d.severity.as_str(),
+                    d.code,
+                    d.message
+                );
+            }
+            s.trim_end().to_owned()
+        }
+        Mode::Hashes => format!(
+            "{}  {} (texts, sha256 of canonical JSON)",
+            lp_canon::sha256(to_canonical_string(&r.to_canonical()).as_bytes()).to_hex(),
+            path
+        ),
+        Mode::Json | Mode::JsonWithPres => {
+            let mut root = Object::new();
+            root.insert("file", path);
+            root.insert("res", r.to_canonical());
+            root.insert(
+                "diagnostics",
+                Value::Array(
+                    r.diagnostics
+                        .iter()
+                        .map(|d| d.to_canonical(Form::Presentation))
+                        .collect(),
+                ),
+            );
+            to_canonical_string(&Value::Object(root))
+        }
+    };
+    if r.has_blocking() {
+        Outcome::Findings(text)
+    } else {
+        Outcome::Stdout(text)
+    }
+}
+
 /// `logicproof ir …` with `read` supplying file bytes (injected for tests).
 pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>) -> Outcome {
     let a = match parse_args(args) {
@@ -205,6 +332,44 @@ pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8
         Ok(b) => b,
         Err(e) => return Outcome::Usage(format!("logicproof ir: cannot read {path}: {e}")),
     };
+    let kind = kind_of(&path);
+    if kind != Kind::Text && (a.dialect.is_some() || a.body) {
+        return Outcome::Usage(format!(
+            "logicproof ir: --dialect and --body apply to ST/SCL files only\n\n{USAGE}"
+        ));
+    }
+    if kind != Kind::SdDcl && a.res.is_some() {
+        return Outcome::Usage(format!(
+            "logicproof ir: --res applies to .s7dcl files only\n\n{USAGE}"
+        ));
+    }
+    if kind == Kind::SdRes {
+        return run_res(&path, &bytes, &a.mode);
+    }
+    let (file, sd) = if kind == Kind::SdDcl {
+        let mut f = lp_sd::read_s7dcl(
+            &bytes,
+            &path.replace('\\', "/"),
+            &lp_sd::SdOptions::default(),
+        );
+        let res = match &a.res {
+            Some(rp) => match read(rp) {
+                Ok(rb) => {
+                    let r =
+                        lp_sd::read_s7res(&rb, &rp.replace('\\', "/"), lp_sd::SdLimits::default());
+                    lp_sd::apply_texts(&mut f, &r);
+                    Some(r)
+                }
+                Err(e) => {
+                    return Outcome::Usage(format!("logicproof ir: cannot read {rp}: {e}"));
+                }
+            },
+            None => None,
+        };
+        (Some(f), res)
+    } else {
+        (None, None)
+    };
     let dialect = a.dialect.unwrap_or_else(|| {
         if std::path::Path::new(&path)
             .extension()
@@ -215,20 +380,29 @@ pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8
             Dialect::SiemensScl
         }
     });
-    let file = lower(&path, &bytes, dialect, a.body);
+    let sd_extra = file.as_ref().map(|f| sd_value(f, sd.as_ref()));
+    let res_blocking = sd.as_ref().is_some_and(lp_sd::ResFile::has_blocking);
+    let (lowered, sd_file) = match file {
+        Some(f) => (f.lowered.clone(), Some(f)),
+        None => (lower(&path, &bytes, dialect, a.body), None),
+    };
     let text = match a.mode {
-        Mode::Dump => Ok(lp_lower::dump::file(&file).trim_end().to_owned()),
-        Mode::Hashes => hashes(&file),
-        Mode::Json => json(&file, &path, false),
-        Mode::JsonWithPres => json(&file, &path, true),
+        Mode::Dump => Ok(match &sd_file {
+            Some(f) => lp_sd::dump::file(f).trim_end().to_owned(),
+            None => lp_lower::dump::file(&lowered).trim_end().to_owned(),
+        }),
+        Mode::Hashes => hashes(&lowered),
+        Mode::Json => json(&lowered, &path, false, sd_extra),
+        Mode::JsonWithPres => json(&lowered, &path, true, sd_extra),
     };
     let text = match text {
         Ok(t) => t,
         Err(e) => return Outcome::Usage(format!("logicproof ir: internal error: {e}")),
     };
-    let blocking = file
-        .all_diagnostics()
-        .any(|d| d.severity == Severity::Blocking);
+    let blocking = res_blocking
+        || lowered
+            .all_diagnostics()
+            .any(|d| d.severity == Severity::Blocking);
     if blocking {
         Outcome::Findings(text)
     } else {

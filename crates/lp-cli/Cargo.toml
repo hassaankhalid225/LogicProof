@@ -17,6 +17,7 @@ lp-canon = { workspace = true }
 lp-ir = { workspace = true }
 lp-lower = { workspace = true }
 lp-model = { workspace = true }
+lp-sd = { workspace = true }
 lp-st = { workspace = true }
 
 [lints]
