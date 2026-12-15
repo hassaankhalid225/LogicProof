@@ -1,3 +1,26 @@
+unit UDT Recipe (dev:cpu0/type:Plant_Line1::Recipe)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var static Speed: Int
+unit FB Conveyor (dev:cpu0/unit:Plant_Line1::Conveyor)
+  language=SCL protection=none
+  attr S7_Optimized_Access = TRUE (unknown)
+  attr header:VERSION = 0.1 (presentation)
+  var input Run: Bool
+  var static Settings: type[dev:cpu0/type:Plant_Line1::Recipe]
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #Settings.Speed := 3 @21:2
+unit UDT Recipe (dev:cpu0/type:Plant_Line1%2ECell_2::Recipe)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var static Speed: Real
+unit INSTANCE_DB Conveyor_DB (dev:cpu0/unit:Plant_Line1%2ECell_2::Conveyor_DB)
+  language=DATA protection=none
+  attr S7_Optimized_Access = TRUE (unknown)
+  attr header:VERSION = 0.1 (presentation)
+  attr lp.db.based_on = Plant_Line1.Conveyor (semantic)
 unit FC RootFc (dev:cpu0/unit:::RootFc)
   language=SCL protection=none
   var temp Namespace: Bool
@@ -5,10 +28,10 @@ unit FC RootFc (dev:cpu0/unit:::RootFc)
     entry B0
     B0 -> []
       op0: #Namespace := BOOL#TRUE @46:2
-unparsed namespace-unsupported @3:1 24a6cfa6d55e1317
-unparsed namespace-unsupported @25:1 9a8d241c72a66181
-diag blocking lower.unparsed @3:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
-diag blocking lower.unparsed @25:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
 lossless true
 # unit.sem
+b8044c5b56b635aac0a93fdc63b7ae8a2a31f525e6e7411b917335c8acc11b42  dev:cpu0/type:Plant_Line1::Recipe
+630c5a2de75ce09f4d261ce95224021775fa4fdf150882f8ff974baa8d06fd0a  dev:cpu0/unit:Plant_Line1::Conveyor
+70051de7ef18cd1865e3a85b1671d274e39506de9f6a0e85544e2c0d6c705942  dev:cpu0/type:Plant_Line1%2ECell_2::Recipe
+48e91f4fdaacbfffef30ee4ea97bf77382a289198e5c86d8a9e9615937d8b49d  dev:cpu0/unit:Plant_Line1%2ECell_2::Conveyor_DB
 6ca18bd4e30f0ef3b6eb6d5cfefcd22ffea5938ba3d6729c52e23a100409c74a  dev:cpu0/unit:::RootFc

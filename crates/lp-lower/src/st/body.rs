@@ -756,10 +756,7 @@ pub fn lower_st_body(
         errors: ErrorMap::build(&root, &parse),
     };
     let empty = GlobalScope::new();
-    let scopes = Scopes {
-        file: &empty,
-        ext: externals,
-    };
+    let scopes = Scopes::new(&empty, externals, unit.namespace.as_deref().unwrap_or(""));
     let mut ucx = UnitCx::new(&f, &scopes, unit);
     let parts: Vec<SyntaxNode> = root.children().collect();
     let network = lower_text_network(&mut ucx, &parts, root.text_range());

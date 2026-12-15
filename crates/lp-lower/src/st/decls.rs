@@ -13,6 +13,7 @@ use lp_st::ast::{self, AstNode};
 
 use super::ctx::{FileCx, key, normalised_text, short_digest};
 use crate::literal::{self, Converted, RealWidth};
+use crate::namespace::NamespacedScope;
 use crate::{address, builtins};
 
 /// Attribute recording the target type of a pointer/reference declaration (the LPIR v1
@@ -25,34 +26,41 @@ pub(crate) const ATTR_UNNAMED: &str = "lp.decl.unnamed";
 /// Attribute recording raw pragma content that is not `name := value`.
 pub(crate) const ATTR_PRAGMA_RAW: &str = "lp.pragma.raw";
 
-/// Global names visible while lowering one file: the file's own symbols first, then the
-/// caller-supplied symbols of other files.
+/// Global names visible while lowering one unit of a file: the file's own symbols first, then
+/// the caller-supplied symbols of other files, seen from the unit's namespace
+/// (`crate::namespace`, `DESIGN_NOTES.md` L-17).
 pub(crate) struct Scopes<'s> {
     pub file: &'s GlobalScope,
     pub ext: &'s GlobalScope,
-}
-
-fn first<'s>(
-    a: Lookup<'s, GlobalSymbol>,
-    b: impl FnOnce() -> Lookup<'s, GlobalSymbol>,
-) -> Lookup<'s, GlobalSymbol> {
-    match a {
-        Lookup::Missing => b(),
-        other => other,
-    }
+    view: NamespacedScope<'s>,
 }
 
 impl<'s> Scopes<'s> {
+    pub(crate) fn new(file: &'s GlobalScope, ext: &'s GlobalScope, namespace: &str) -> Self {
+        Self {
+            file,
+            ext,
+            view: NamespacedScope::new(vec![file, ext], namespace),
+        }
+    }
     pub(crate) fn block(&self, name: &str) -> Lookup<'s, GlobalSymbol> {
-        first(self.file.blocks.lookup(name), || {
-            self.ext.blocks.lookup(name)
-        })
+        self.view.block(name)
     }
     pub(crate) fn ty(&self, name: &str) -> Lookup<'s, GlobalSymbol> {
-        first(self.file.types.lookup(name), || self.ext.types.lookup(name))
+        self.view.ty(name)
     }
     pub(crate) fn tag(&self, name: &str) -> Lookup<'s, GlobalSymbol> {
-        first(self.file.tags.lookup(name), || self.ext.tags.lookup(name))
+        self.view.tag(name)
+    }
+    /// The namespace names are resolved from (`""` for the root namespace).
+    pub(crate) fn namespace(&self) -> &str {
+        self.view.namespace()
+    }
+    /// `true` if a global lookup of `name` is ambiguous (L-03 letter case, L-17 namespaces).
+    pub(crate) fn ambiguous_global(&self, name: &str) -> bool {
+        [self.tag(name), self.block(name)]
+            .iter()
+            .any(|l| matches!(l, Lookup::Ambiguous))
     }
     /// A global symbol by SIK (file first).
     pub(crate) fn by_sik(&self, sik: &Sik) -> Option<&'s GlobalSymbol> {

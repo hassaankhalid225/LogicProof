@@ -1,0 +1,80 @@
+// Synthetic fixture authored for lp-lower tests (not a vendor export): name resolution with
+// NAMESPACE blocks (DESIGN_NOTES L-17). Same names in different namespaces must stay apart.
+VAR_GLOBAL
+   Lamp : Bool;
+END_VAR
+
+FUNCTION_BLOCK "Pump"
+VAR_INPUT
+   start : Bool;
+END_VAR
+BEGIN
+END_FUNCTION_BLOCK
+
+NAMESPACE Site.LineA
+TYPE "Cfg"
+VERSION : 0.1
+   STRUCT
+      limit : Int;
+   END_STRUCT;
+END_TYPE
+
+FUNCTION_BLOCK "Pump"
+VAR_INPUT
+   start : Bool;
+END_VAR
+VAR_OUTPUT
+   running : Bool;
+END_VAR
+VAR
+   cfg : "Cfg";
+END_VAR
+BEGIN
+   #running := #start AND #cfg.limit > 0;
+END_FUNCTION_BLOCK
+
+DATA_BLOCK "Pump_DB"
+"Site.LineA.Pump"
+BEGIN
+END_DATA_BLOCK
+
+DATA_BLOCK "Store"
+VAR
+   flag : Bool;
+END_VAR
+BEGIN
+END_DATA_BLOCK
+
+FUNCTION "UseNames" : Void
+BEGIN
+   "Store".flag := "Lamp";
+   "Site.LineA.Store".flag := TRUE;
+   "Pump_DB".start := TRUE;
+   "Pump"."start" := FALSE;
+END_FUNCTION
+END_NAMESPACE
+
+NAMESPACE Site.LineB
+TYPE "Cfg"
+VERSION : 0.1
+   STRUCT
+      limit : Real;
+   END_STRUCT;
+END_TYPE
+
+FUNCTION_BLOCK "Mixer"
+VAR
+   cfg : "Cfg";
+   other : "Site.LineA.Cfg";
+   pump : "Site.LineA.Pump";
+   lost : "Store";
+END_VAR
+BEGIN
+   #pump(start := TRUE);
+   "Site.LineA.Store".flag := #cfg.limit > 1.0;
+END_FUNCTION_BLOCK
+
+VAR_GLOBAL
+   Hidden : Bool;
+END_VAR
+END_NAMESPACE

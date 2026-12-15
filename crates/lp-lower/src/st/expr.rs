@@ -230,6 +230,18 @@ impl Lowerer<'_, '_, '_, '_> {
             let sym = sym.clone();
             return Place::new(Location::local(sym.name, &[]), Some(sym.ty));
         }
+        if !hash && !self.u.scopes.namespace().is_empty() && self.u.scopes.ambiguous_global(name) {
+            self.u.diag(
+                "lower.ambiguous-namespace",
+                Severity::Warning,
+                format!(
+                    "'{name}' may denote a symbol of namespace '{}' or of another namespace; it \
+                     is left unresolved (L-17)",
+                    self.u.scopes.namespace()
+                ),
+                range,
+            );
+        }
         let shown = if hash {
             format!("#{name}")
         } else if quoted {

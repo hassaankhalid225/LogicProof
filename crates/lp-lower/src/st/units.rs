@@ -21,6 +21,7 @@ use super::{LoweredFile, StOptions, TextOrigin, UnparsedRegion};
 use crate::builtins;
 use crate::lines::LineIndex;
 use crate::literal::RealWidth;
+use crate::namespace::qualified;
 
 /// Attribute set when a variable section could not be parsed completely.
 pub(crate) const ATTR_INTERFACE_PARSE_FAILURE: &str = "lp.interface.parse_failure";
@@ -29,25 +30,133 @@ pub(crate) const ATTR_UNIT_PARSE_FAILURE: &str = "lp.unit.parse_failure";
 /// Prefix of data-block start-value attributes (`BEGIN` section).
 pub(crate) const ATTR_INIT_PREFIX: &str = "init:";
 
-/// Registers a lowered unit in a global scope.
+/// Registers a lowered unit in a global scope (namespaced units under their qualified name,
+/// `crate::namespace`).
 pub(crate) fn register_unit(scope: &mut GlobalScope, unit: &Unit) -> InsertOutcome {
-    scope.add_unit(unit)
+    crate::namespace::register_unit(scope, unit)
 }
 
-/// One top-level item with its pass-1 identity.
+/// One top-level item with its pass-1 identity. `ns` is the namespace of the item (`""` for
+/// the root namespace).
 enum Planned {
     Pou {
         pou: ast::Pou,
         name: String,
         sik: Sik,
         kind: UnitKind,
+        ns: String,
     },
     Type {
         def: ast::TypeDef,
         name: String,
         sik: Sik,
+        ns: String,
     },
     Globals(ast::VarSection),
+}
+
+impl Planned {
+    fn ns(&self) -> &str {
+        match self {
+            Self::Pou { ns, .. } | Self::Type { ns, .. } => ns,
+            Self::Globals(_) => "",
+        }
+    }
+}
+
+/// Pass 1 state: the plan and the unit keys seen so far.
+struct Collect<'c, 'a> {
+    f: &'c FileCx<'a>,
+    out: &'c mut LoweredFile,
+    plan: Vec<Planned>,
+    seen_units: BTreeSet<Sik>,
+}
+
+impl Collect<'_, '_> {
+    /// Plans the items among `children` (the root's or a namespace block's) in namespace `ns`.
+    fn items(&mut self, children: impl Iterator<Item = SyntaxNode>, ns: &str) {
+        let f = self.f;
+        for child in children {
+            if child.kind() == SyntaxKind::ERROR {
+                unparsed(f, self.out, &child, "parse-failure");
+                continue;
+            }
+            let Some(item) = ast::Item::cast(child.clone()) else {
+                continue;
+            };
+            match item {
+                ast::Item::Pou(pou) => {
+                    let Some(name) = pou.name().and_then(|n| n.text()) else {
+                        unparsed(f, self.out, &child, "missing-unit-name");
+                        continue;
+                    };
+                    let sik = Sik::siemens_unit(&f.device, ns, &name);
+                    if !self.seen_units.insert(sik.clone()) {
+                        unparsed(f, self.out, &child, "duplicate-unit");
+                        continue;
+                    }
+                    let kind = pou_kind(&pou, f.options.dialect);
+                    self.plan.push(Planned::Pou {
+                        pou,
+                        name,
+                        sik,
+                        kind,
+                        ns: ns.to_owned(),
+                    });
+                }
+                ast::Item::TypeDecl(td) => {
+                    if f.errors.units.contains(&key(td.syntax().text_range())) {
+                        // Errors between type definitions: keep the definitions that parsed.
+                        unparsed(f, self.out, &child, "type-block-parse-failure");
+                    }
+                    for def in td.defs() {
+                        let Some(name) = def.name().and_then(|n| n.text()) else {
+                            unparsed(f, self.out, def.syntax(), "missing-type-name");
+                            continue;
+                        };
+                        let sik = Sik::namespaced_type(&f.device, ns, &name);
+                        if !self.seen_units.insert(sik.clone()) {
+                            unparsed(f, self.out, def.syntax(), "duplicate-type");
+                            continue;
+                        }
+                        self.plan.push(Planned::Type {
+                            def,
+                            name,
+                            sik,
+                            ns: ns.to_owned(),
+                        });
+                    }
+                }
+                ast::Item::VarSection(s) if ns.is_empty() => self.plan.push(Planned::Globals(s)),
+                ast::Item::VarSection(_) => {
+                    // Global variables have no namespace in LPIR (`Sik::tag`); a guessed key
+                    // could merge two variables (L-17).
+                    unparsed(f, self.out, &child, "namespace-globals");
+                }
+                ast::Item::Namespace(block) => self.namespace(&block),
+                ast::Item::Pragma(p) => {
+                    // A pragma between units: kept as a file-level warning, never dropped
+                    // silently.
+                    self.out.diagnostics.push(f.diag(
+                        "lower.file-pragma",
+                        Severity::Warning,
+                        format!("pragma outside any unit: {}", normalised_text(p.syntax())),
+                        p.syntax().text_range(),
+                        None,
+                    ));
+                }
+            }
+        }
+    }
+
+    /// A `NAMESPACE` block: its path is absolute (it replaces `StOptions::namespace`). Without
+    /// a well-formed path the content is not lowered (no guessed namespace).
+    fn namespace(&mut self, block: &ast::NamespaceDecl) {
+        match block.name().and_then(|n| n.path()) {
+            Some(path) => self.items(block.syntax().children(), &path),
+            None => unparsed(self.f, self.out, block.syntax(), "namespace-parse-failure"),
+        }
+    }
 }
 
 fn pou_kind(pou: &ast::Pou, dialect: Dialect) -> UnitKind {
@@ -139,79 +248,27 @@ pub(crate) fn lower_file(
     }
 
     // ---------------------------------------------------------------- pass 1: names
-    let mut plan = Vec::new();
     let mut pre = GlobalScope::new();
-    let mut seen_units: BTreeSet<Sik> = BTreeSet::new();
-    for child in root.children() {
-        if child.kind() == SyntaxKind::ERROR {
-            unparsed(&f, &mut out, &child, "parse-failure");
-            continue;
-        }
-        let Some(item) = ast::Item::cast(child.clone()) else {
-            continue;
-        };
-        match item {
-            ast::Item::Pou(pou) => {
-                let Some(name) = pou.name().and_then(|n| n.text()) else {
-                    unparsed(&f, &mut out, &child, "missing-unit-name");
-                    continue;
-                };
-                let sik = Sik::siemens_unit(&f.device, &options.namespace, &name);
-                if !seen_units.insert(sik.clone()) {
-                    unparsed(&f, &mut out, &child, "duplicate-unit");
-                    continue;
-                }
-                let kind = pou_kind(&pou, options.dialect);
-                plan.push(Planned::Pou {
-                    pou,
-                    name,
-                    sik,
-                    kind,
-                });
-            }
-            ast::Item::TypeDecl(td) => {
-                if f.errors.units.contains(&key(td.syntax().text_range())) {
-                    // Errors between type definitions: keep the definitions that parsed.
-                    unparsed(&f, &mut out, &child, "type-block-parse-failure");
-                }
-                for def in td.defs() {
-                    let Some(name) = def.name().and_then(|n| n.text()) else {
-                        unparsed(&f, &mut out, def.syntax(), "missing-type-name");
-                        continue;
-                    };
-                    let sik = Sik::type_(&f.device, &name);
-                    if !seen_units.insert(sik.clone()) {
-                        unparsed(&f, &mut out, def.syntax(), "duplicate-type");
-                        continue;
-                    }
-                    plan.push(Planned::Type { def, name, sik });
-                }
-            }
-            ast::Item::VarSection(s) => plan.push(Planned::Globals(s)),
-            ast::Item::Namespace(ns) => {
-                // Not lowered yet: listed as an unparsed region (fail-closed).
-                unparsed(&f, &mut out, ns.syntax(), "namespace-unsupported");
-            }
-            ast::Item::Pragma(p) => {
-                // A pragma between units: kept as a file-level warning, never dropped silently.
-                out.diagnostics.push(f.diag(
-                    "lower.file-pragma",
-                    Severity::Warning,
-                    format!("pragma outside any unit: {}", normalised_text(p.syntax())),
-                    p.syntax().text_range(),
-                    None,
-                ));
-            }
-        }
-    }
+    let mut collect = Collect {
+        f: &f,
+        out: &mut out,
+        plan: Vec::new(),
+        seen_units: BTreeSet::new(),
+    };
+    collect.items(root.children(), &options.namespace);
+    let mut plan = collect.plan;
     // Placeholder symbols (kinds only) so that pass 2 can resolve every name of the file.
     for p in &plan {
         match p {
             Planned::Pou {
-                name, sik, kind, ..
+                name,
+                sik,
+                kind,
+                ns,
+                ..
             } => {
                 pre.blocks.insert(GlobalSymbol {
-                    name: name.clone(),
+                    name: qualified(ns, name),
                     sik: sik.clone(),
                     kind: GlobalKind::Block {
                         kind: *kind,
@@ -219,9 +276,9 @@ pub(crate) fn lower_file(
                     },
                 });
             }
-            Planned::Type { name, sik, .. } => {
+            Planned::Type { name, sik, ns, .. } => {
                 pre.types.insert(GlobalSymbol {
-                    name: name.clone(),
+                    name: qualified(ns, name),
                     sik: sik.clone(),
                     kind: GlobalKind::Type {
                         ty: Type::Opaque {
@@ -263,14 +320,13 @@ pub(crate) fn lower_file(
     // Data block kinds: instance DB if based on a function block.
     let mut db_kinds: BTreeMap<Sik, (UnitKind, Option<String>)> = BTreeMap::new();
     for p in &plan {
-        if let Planned::Pou { pou, sik, kind, .. } = p
+        if let Planned::Pou {
+            pou, sik, kind, ns, ..
+        } = p
             && *kind == UnitKind::GlobalDb
         {
             let base = based_on(pou);
-            let scopes = Scopes {
-                file: &pre,
-                ext: externals,
-            };
+            let scopes = Scopes::new(&pre, externals, ns);
             let is_fb = base.as_ref().is_some_and(|(b, _)| {
                 matches!(
                     scopes.block(b).found().map(|s| &s.kind),
@@ -301,16 +357,15 @@ pub(crate) fn lower_file(
     let mut full = GlobalScope::new();
     let mut units: Vec<(Unit, Option<ast::Pou>)> = Vec::new();
     {
-        let scopes = Scopes {
-            file: &pre,
-            ext: externals,
-        };
         for p in &plan {
+            let scopes = Scopes::new(&pre, externals, p.ns());
             match p {
-                Planned::Type { def, name, sik } => {
-                    let (unit, ty) = lower_type_def(&f, &scopes, def, name, sik);
+                Planned::Type {
+                    def, name, sik, ns, ..
+                } => {
+                    let (unit, ty) = lower_type_def(&f, &scopes, def, name, sik, ns);
                     full.types.insert(GlobalSymbol {
-                        name: name.clone(),
+                        name: qualified(ns, name),
                         sik: sik.clone(),
                         kind: GlobalKind::Type { ty },
                     });
@@ -324,8 +379,10 @@ pub(crate) fn lower_file(
                     name,
                     sik,
                     kind,
+                    ns,
                 } => {
-                    let unit = lower_interface(&f, &scopes, pou, name, sik, *kind, &db_kinds);
+                    let mut unit = lower_interface(&f, &scopes, pou, name, sik, *kind, &db_kinds);
+                    unit.namespace = (!ns.is_empty()).then(|| ns.clone());
                     units.push((unit, Some(pou.clone())));
                 }
             }
@@ -333,17 +390,14 @@ pub(crate) fn lower_file(
     }
     for (u, _) in &units {
         if u.kind != UnitKind::Udt {
-            full.add_unit(u);
+            register_unit(&mut full, u);
         }
     }
 
     // ---------------------------------------------------------------- pass 3: bodies
-    let scopes = Scopes {
-        file: &full,
-        ext: externals,
-    };
     for (mut unit, pou) in units {
         if let Some(pou) = pou {
+            let scopes = Scopes::new(&full, externals, unit.namespace.as_deref().unwrap_or(""));
             lower_unit_body(&f, &scopes, &pou, &mut unit);
         }
         out.units.push(unit);
@@ -427,10 +481,11 @@ fn lower_type_def(
     def: &ast::TypeDef,
     name: &str,
     sik: &Sik,
+    ns: &str,
 ) -> (Unit, Type) {
     let mut unit = Unit::new(sik.clone(), UnitKind::Udt, name);
-    if !f.options.namespace.is_empty() {
-        unit.namespace = Some(f.options.namespace.clone());
+    if !ns.is_empty() {
+        unit.namespace = Some(ns.to_owned());
     }
     unit.language = Fact::exported(Language::Data);
     unit.protection = Fact::exported(Protection::None);
@@ -568,9 +623,6 @@ fn lower_interface(
     db_kinds: &BTreeMap<Sik, (UnitKind, Option<String>)>,
 ) -> Unit {
     let mut unit = Unit::new(sik.clone(), kind, name);
-    if !f.options.namespace.is_empty() {
-        unit.namespace = Some(f.options.namespace.clone());
-    }
     let is_db = matches!(kind, UnitKind::GlobalDb | UnitKind::InstanceDb);
     unit.language = Fact::exported(if is_db {
         Language::Data

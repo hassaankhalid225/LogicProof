@@ -162,6 +162,14 @@ front end that meets them should keep the literal as `LiteralValue::Raw`.
   so it may flag rare false collisions: fail closed (blocking), never a missed collision. The
   key is never stored or hashed.
 
+## D-20 Types inside a namespace (§9.1) — spec gap
+§9.1 gives types the key `dev:<d>/type:<name>` without a namespace. SIMATIC SD / SCL sources
+can declare the same type name in two namespaces (`NAMESPACE A … TYPE "T"` and `NAMESPACE A.B
+… TYPE "T"`, seen in public sources), which would then share one key and be merged silently.
+`Sik::namespaced_type` gives `dev:<d>/type:<namespace>::<name>` for a non-empty namespace (the
+form of the unit key); root types keep `dev:<d>/type:<name>`, so no existing key changes. The
+namespace is one segment as written (`Unit%2EPart`), as for units. To be folded into §9.1.
+
 ## Open questions
 - **Q-1 (IQ-1, IR-23):** if TIA does evaluate independent sub-graphs in `Parts` order, the
   `doc_order` hint becomes semantic and `network.sem` must include it (new `canon` version).

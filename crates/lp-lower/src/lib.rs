@@ -13,6 +13,7 @@ pub mod dump;
 pub mod graph;
 pub mod lines;
 pub mod literal;
+pub mod namespace;
 pub mod st;
 
 pub use st::{

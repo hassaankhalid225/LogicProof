@@ -108,6 +108,20 @@ impl Sik {
         Self(format!("{device}/type:{}", escape_segment(name)))
     }
 
+    /// Type declared inside a namespace (SIMATIC SD / SCL `NAMESPACE`):
+    /// `dev:<d>/type:<namespace>::<name>`; with an empty namespace this is [`Sik::type_`]
+    /// (`DESIGN_NOTES.md` D-20). Injective: an escaped root type name never contains `::`.
+    pub fn namespaced_type(device: &Self, namespace: &str, name: &str) -> Self {
+        if namespace.is_empty() {
+            return Self::type_(device, name);
+        }
+        Self(format!(
+            "{device}/type:{}::{}",
+            escape_segment(namespace),
+            escape_segment(name)
+        ))
+    }
+
     /// Task: `dev:<d>/task:<name>`.
     pub fn task(device: &Self, name: &str) -> Self {
         Self(format!("{device}/task:{}", escape_segment(name)))
@@ -215,6 +229,11 @@ mod tests {
         assert_eq!(Sik::l5x_aoi(&d, "X").as_str(), "dev:cpu0/aoi:X");
         assert_eq!(Sik::l5x_udt(&d, "T").as_str(), "dev:cpu0/udt:T");
         assert_eq!(Sik::type_(&d, "T").as_str(), "dev:cpu0/type:T");
+        assert_eq!(Sik::namespaced_type(&d, "", "T"), Sik::type_(&d, "T"));
+        assert_eq!(
+            Sik::namespaced_type(&d, "Unit.Part", "T").as_str(),
+            "dev:cpu0/type:Unit%2EPart::T"
+        );
         assert_eq!(Sik::task(&d, "OB1").as_str(), "dev:cpu0/task:OB1");
         assert_eq!(Sik::runtime_group(&d, "RTG1").as_str(), "dev:cpu0/rtg:RTG1");
     }
@@ -232,6 +251,8 @@ mod tests {
             Sik::declaration(&d, &["a.b"]),
             Sik::declaration(&d, &["a", "b"])
         );
+        assert_ne!(Sik::namespaced_type(&d, "a", "b"), Sik::type_(&d, "a::b"));
+        assert_ne!(Sik::namespaced_type(&d, "a", "b"), Sik::type_(&d, "a.b"));
         assert_eq!(escape_segment("%\"\n\u{7f}ä"), "%25%22%0A%7Fä");
     }
 

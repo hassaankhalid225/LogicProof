@@ -22,7 +22,7 @@ scalar values, a BOM does not shift columns, `\n`, `\r\n` and lone `\r` end line
 - `FUNCTION` → `Fc` in the SCL dialect, `Function` in IEC ST; `FUNCTION_BLOCK` → `Fb`;
   `PROGRAM` → `Program`; `ORGANIZATION_BLOCK` → `Ob`; `DATA_BLOCK` → `InstanceDb` if it is
   based on a function block in scope, else `GlobalDb`; each `TYPE` definition → `Udt`.
-- SIKs: `Sik::siemens_unit(dev, namespace, name)` for every POU (also IEC ST, which has no
+- SIKs (namespaces: L-17): `Sik::siemens_unit(dev, namespace, name)` for every POU (also IEC ST, which has no
   vendor scheme yet; the device defaults to `cpu0` because a source file names none),
   `Sik::type_` for types, `Sik::tag` for `VAR_GLOBAL` entries. Two units with one SIK in a
   file: the second is not lowered and is listed as an unparsed region (blocking).
@@ -230,6 +230,42 @@ declares that the address is used; it is kept as a declaration named by the addr
   parameter (declaration names are in the interface and locals are referenced by name, D-02),
   pragma/attribute values, types, start values.
 
+## L-17 SCL `NAMESPACE` blocks (§9.1, IR-25, IR-27, D-05) — UNVERIFIED, conservative
+SIMATIC SD / SCL sources for TIA Portal software units wrap declarations in
+`NAMESPACE Unit.Part … END_NAMESPACE` (222 public sparkz/TIA_MCP `.s7dcl` files and 27 `.scl`
+files, Apache-2.0, accessed 2026-12-15; not committed). No vendor specification was read; every
+rule below is a conservative reading of those samples and of SimaticML exports of the same
+blocks, which carry `<Namespace>Unit.Part</Namespace>` next to the plain `<Name>` and write
+global instances as one component `Unit.Part.Instance`.
+- **Keys.** A unit `X` in namespace `N` gets `Sik::siemens_unit(dev, N, X)` =
+  `dev:<d>/unit:<N escaped>::X`, the same key the SimaticML reader gives a block with
+  `Namespace = N` (the path is one segment, so `.` is escaped as `%2E`, IR-27/D-15). A type
+  gets `Sik::namespaced_type` = `dev:<d>/type:<N>::<T>` (lp-ir D-20, spec gap in §9.1); root
+  types and units keep their keys, so no existing hash changes. `Unit::namespace` = `N`.
+- **Path.** The path after `NAMESPACE` is absolute and replaces `StOptions::namespace` for the
+  items inside; `StOptions::namespace` applies to items outside namespace blocks. A malformed
+  path → the whole block is an unparsed region (`namespace-parse-failure`); a nested
+  `NAMESPACE` → parser `ST0202`, the inner block is an unparsed region. Never a guessed
+  namespace.
+- **`VAR_GLOBAL` inside a namespace** → unparsed region `namespace-globals` (blocking): tags
+  have no namespace in LPIR (`Sik::tag`), so a key would merge equal names of two namespaces.
+- **Registration.** `crate::namespace::register_unit` registers a namespaced unit under its
+  qualified name `N.X` (root units under `X`); `LoweredFile::global_scope` uses it.
+  `lp_model::scope::GlobalScope::add_unit` registers the plain name and must not be used for
+  namespaced units (two units `X` of different namespaces would collide; open question Q-L5).
+- **Resolution** (`crate::namespace::NamespacedScope`, used by every global lookup of
+  `lp-lower` and by `lp-sd` operands): inside namespace `N`, a name `R` without `.` is looked up
+  as `N.R` (blocks, types) and as the root `R` (tags, blocks, types). One candidate → that
+  symbol; both → ambiguous: unresolved with `UnresolvedSymbol` widening and a warning
+  `lower.ambiguous-namespace` (never a silent pick). Parent namespaces are not searched and a
+  partly qualified name (`Part.R` inside `Unit`) is not completed: such references stay
+  unresolved and widen. A name with `.` is looked up as written (fully qualified). If two
+  different symbols are registered under the same dotted name (a root block literally named
+  `"A.B"` and `B` in namespace `A`, possible only if the vendor allows `.` in names —
+  UNVERIFIED), every lookup of that name is ambiguous. Tags are found from the root side only.
+- What TIA does with an unqualified name that exists both in the own namespace and at the root
+  or in a parent namespace is UNVERIFIED (Q-L5); the rules above only ever widen.
+
 ## Graph folding (M2 part A, spike S-01)
 
 `graph::fold_graph` folds one LAD/FBD (`F_LAD`/`F_FBD`) network's `GraphL2` into L3 ops
@@ -383,6 +419,11 @@ network. Beyond them the network is blocking `graph.too-large` / `graph.expressi
 - Q-G2: verify against TIA documentation/exports: edge-contact signal and memory update (G-07),
   unwired `in`/`pre` (G-05), `DisabledENO` (G-06), compare `pre`/`in1`/`in2` and `Move` `in`
   pin names, `Sr`/`Rs` pin names and dominance, F-system pin lists.
+- Q-L5: namespaces (L-17): vendor name lookup rules for unqualified names (own namespace,
+  parent, root, software-unit relations), whether tags can be namespaced, whether `.` may occur
+  in block names, nested `NAMESPACE`. For project linking: `GlobalScope::add_unit` (lp-model)
+  and the SimaticML reader still register the plain name; they should use
+  `lp_lower::namespace::register_unit` so SimaticML and SD units of one namespace resolve alike.
 - Q-L4: SCL semantics to verify against vendor documentation: FOR end-value evaluation,
   untyped real literal typing, `KNOW_HOW_PROTECT` in sources, `DB_SPECIFIC`, system FB pin
   directions and member names, pass-by-reference of in/out (IR-19).

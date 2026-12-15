@@ -1,0 +1,63 @@
+tag dev:cpu0/tag:Lamp global_tag Lamp: Bool
+unit FB Pump (dev:cpu0/unit:::Pump)
+  language=SCL protection=none
+  var input start: Bool
+  network 1 text
+    entry B0
+    B0 -> []
+unit UDT Cfg (dev:cpu0/type:Site%2ELineA::Cfg)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var static limit: Int
+unit FB Pump (dev:cpu0/unit:Site%2ELineA::Pump)
+  language=SCL protection=none
+  var input start: Bool
+  var output running: Bool
+  var static cfg: type[dev:cpu0/type:Site%2ELineA::Cfg]
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #running := and(#start, gt(#cfg.limit, 0)) @33:4
+unit INSTANCE_DB Pump_DB (dev:cpu0/unit:Site%2ELineA::Pump_DB)
+  language=DATA protection=none
+  attr lp.db.based_on = Site.LineA.Pump (semantic)
+unit GLOBAL_DB Store (dev:cpu0/unit:Site%2ELineA::Store)
+  language=DATA protection=none
+  var db_member flag: Bool
+unit FC UseNames (dev:cpu0/unit:Site%2ELineA::UseNames)
+  language=SCL protection=none
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: db[dev:cpu0/unit:Site%2ELineA::Store].flag := tag[dev:cpu0/tag:Lamp] @50:4
+      op1: db[dev:cpu0/unit:Site%2ELineA::Store].flag := BOOL#TRUE @51:4
+      op2: db[dev:cpu0/unit:Site%2ELineA::Pump_DB].start := BOOL#TRUE @52:4
+      op3: <unresolved:"Pump">.start := BOOL#FALSE {unresolved-symbol} @53:4
+  diag warning lower.ambiguous-namespace @53:4 'Pump' may denote a symbol of namespace 'Site.LineA' or of another namespace; it is left unresolved (L-17)
+unit UDT Cfg (dev:cpu0/type:Site%2ELineB::Cfg)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var static limit: Real
+unit FB Mixer (dev:cpu0/unit:Site%2ELineB::Mixer)
+  language=SCL protection=none
+  var static cfg: type[dev:cpu0/type:Site%2ELineB::Cfg]
+  var static other: type[dev:cpu0/type:Site%2ELineA::Cfg]
+  var static pump: fb[dev:cpu0/unit:Site%2ELineA::Pump]
+  var static lost: opaque[unresolved-type:"Store"]
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: call dev:cpu0/unit:Site%2ELineA::Pump inst=#pump in(start := BOOL#TRUE) inout() out() @73:4
+      op1: db[dev:cpu0/unit:Site%2ELineA::Store].flag := gt(#cfg.limit, real64:0x3ff0000000000000) @74:4
+unparsed namespace-globals @77:1 3de6b892a7359a4d
+diag blocking lower.unparsed @77:1 text not lowered (namespace-globals); it is listed as an unparsed region
+lossless true
+# unit.sem
+cbc56a3764682e992ef9c7d4f6ae0e3560c8bc218392fcdbedef1f5a2bc25f99  dev:cpu0/unit:::Pump
+e8d638547d4508f15b796c01a9fe2c23d6671ff6cfb7254bce2f4f77e29f4749  dev:cpu0/type:Site%2ELineA::Cfg
+ff588839020712d1ee666b7ea3bd1cf739e3e49f9aa1d023d073d20b7843cf78  dev:cpu0/unit:Site%2ELineA::Pump
+b77163ce0d77f5f6fc7de1b4fcc23b4dfd3ba587c9827cd7f59a8650a2768997  dev:cpu0/unit:Site%2ELineA::Pump_DB
+3259ad426d16a00515c8443db64ab769a6ae6451f27c7e2efca5f8ea876acdee  dev:cpu0/unit:Site%2ELineA::Store
+392a55f09aeea88924b0b076d7d5ce1ac96a8ab54667ad01f48b2e0441ce9990  dev:cpu0/unit:Site%2ELineA::UseNames
+30ba88a5dc80d88d9f6a06c1abdcd4a6e85d6a4d66082a6a958c00db95fdc2da  dev:cpu0/type:Site%2ELineB::Cfg
+23badebe7dce77223034de25940b81c8a24196d78109847291c723bca3dfb332  dev:cpu0/unit:Site%2ELineB::Mixer

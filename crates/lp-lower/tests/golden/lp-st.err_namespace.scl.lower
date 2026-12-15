@@ -1,15 +1,27 @@
-unparsed namespace-unsupported @2:1 6380a0658eab1301
-unparsed namespace-unsupported @8:1 92e954b06ad27de6
-unparsed namespace-unsupported @20:1 9905682e9f751fba
-unparsed namespace-unsupported @26:1 b5156721e3710bee
+unit FC C (dev:cpu0/unit:Outer::C)
+  language=SCL protection=none
+  network 1 text
+    entry B0
+    B0 -> []
+unit FC E (dev:cpu0/unit:Open%2EEnded::E)
+  language=SCL protection=none
+  network 1 text
+    entry B0
+    B0 -> []
+unparsed namespace-parse-failure @2:1 6380a0658eab1301
+unparsed parse-failure @9:1 1ab96f467e9a7cb6
+unparsed parse-failure @17:1 094cd8794f070fec
+unparsed namespace-parse-failure @20:1 9905682e9f751fba
 diag blocking ST0201 @3:1 expected a namespace name segment after '.', found keyword FUNCTION
 diag blocking ST0202 @9:1 nested NAMESPACE blocks are not supported; the inner block is kept as an unparsed error node
 diag blocking ST0201 @17:1 expected a declaration such as FUNCTION_BLOCK, FUNCTION, TYPE or VAR_GLOBAL, found identifier 'garbage'
 diag blocking ST0201 @21:1 expected a namespace name such as Unit.Part, found keyword FUNCTION
 diag blocking ST0201 @30:1 expected END_NAMESPACE, found end of input
-diag blocking lower.unparsed @2:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
-diag blocking lower.unparsed @8:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
-diag blocking lower.unparsed @20:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
-diag blocking lower.unparsed @26:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
+diag blocking lower.unparsed @2:1 text not lowered (namespace-parse-failure); it is listed as an unparsed region
+diag blocking lower.unparsed @9:1 text not lowered (parse-failure); it is listed as an unparsed region
+diag blocking lower.unparsed @17:1 text not lowered (parse-failure); it is listed as an unparsed region
+diag blocking lower.unparsed @20:1 text not lowered (namespace-parse-failure); it is listed as an unparsed region
 lossless true
 # unit.sem
+6c1fc9399120dc3da251c1caf8357118b12c6305ebfa51d721178defd42c673f  dev:cpu0/unit:Outer::C
+6c1fc9399120dc3da251c1caf8357118b12c6305ebfa51d721178defd42c673f  dev:cpu0/unit:Open%2EEnded::E
