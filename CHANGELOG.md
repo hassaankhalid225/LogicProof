@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `lp-st`: ST/SCL lexer (logos) and lossless parser (rowan) with typed AST, error recovery,
   stable diagnostic codes and tighten-only resource limits; golden, pathological and
   round-trip property tests; `st_parser` fuzz target (S-02 decision in ADR-0003).
+- `lp-lower` / `lp-model`: ST/SCL AST → LPIR lowering (units, declarations, CFG bodies, calls with
+  pin bindings, def/use with conservative widening, provenance on every op, opaque ops for
+  unsupported or broken input); minimal per-file symbol scope; `st_lower` fuzz target.
+- `logicproof ir <file>` CLI: canonical semantic JSON, dump or unit hashes; deterministic, offline.
+- `lp-st`: parse-coverage tool (`examples/coverage.rs`) and `COVERAGE.md`; SCL compound
+  assignments and other coverage fixes.
 - `tools/concierge/`: M0 throw-away, stdlib-only Python scripts for concierge pilots.
 - `lp-server`: axum skeleton with `GET /healthz`, loopback default bind, no outbound network.
 - `apps/web`: React + TypeScript + Vite SPA with design tokens, Fluent EN/DE i18n, Biome,
