@@ -145,8 +145,14 @@ pub fn op(ops: &NetworkOps, o: &Op) -> String {
             expr(ops, *set),
             expr(ops, *reset)
         ),
-        OpKind::Edge { input, mem, .. } => {
-            format!("edge {} mem={}", expr(ops, *input), location(mem))
+        OpKind::Edge {
+            edge, input, mem, ..
+        } => {
+            let e = match edge {
+                lp_ir::EdgeKind::Rising => "rising",
+                lp_ir::EdgeKind::Falling => "falling",
+            };
+            format!("edge {e} {} mem={}", expr(ops, *input), location(mem))
         }
         OpKind::Stateful {
             catalogue_id,
@@ -235,6 +241,17 @@ pub fn op(ops: &NetworkOps, o: &Op) -> String {
     }
     if let Some(span) = o.provenance.first().and_then(|p| p.span.as_ref()) {
         let _ = write!(s, " @{}:{}", span.line, span.col);
+    }
+    let uids: Vec<String> = o
+        .provenance
+        .iter()
+        .filter_map(|p| match p.vendor_key {
+            lp_ir::VendorKey::Uid(u) => Some(u.to_string()),
+            _ => None,
+        })
+        .collect();
+    if !uids.is_empty() {
+        let _ = write!(s, " uid[{}]", uids.join(","));
     }
     s
 }
@@ -363,7 +380,17 @@ pub fn unit(u: &Unit) -> String {
                             }
                         }
                     }
-                    _ => {
+                    OpOrder::Partial { before } => {
+                        for (oi, o) in n.ops.ops.iter().enumerate() {
+                            let _ = writeln!(s, "    op{oi}: {}", op(&n.ops, o));
+                        }
+                        if !before.is_empty() {
+                            let pairs: Vec<String> =
+                                before.iter().map(|(a, b)| format!("op{a}<op{b}")).collect();
+                            let _ = writeln!(s, "    order {}", pairs.join(" "));
+                        }
+                    }
+                    OpOrder::Sequential => {
                         for (oi, o) in n.ops.ops.iter().enumerate() {
                             let _ = writeln!(s, "    op{oi}: {}", op(&n.ops, o));
                         }

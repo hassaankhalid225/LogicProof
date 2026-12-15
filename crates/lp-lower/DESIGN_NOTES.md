@@ -217,6 +217,138 @@ declares that the address is used; it is kept as a declaration named by the addr
   parameter (declaration names are in the interface and locals are referenced by name, D-02),
   pragma/attribute values, types, start values.
 
+## Graph folding (M2 part A, spike S-01)
+
+`graph::fold_graph` folds one LAD/FBD (`F_LAD`/`F_FBD`) network's `GraphL2` into L3 ops
+(`IR_SPEC.md` §7). The SimaticML reader (`crates/lp-simaticml`) builds the graph; the fold
+does not know about XML. Results and limits of the spike: `crates/lp-simaticml/SPIKE_S01.md`.
+
+## G-01 Catalogue interface (until `lp-catalog` lands)
+The fold sees only `trait InstructionCatalog { version(); lookup(part_name, version) }`.
+`BuiltinCatalog` (version `lp-lower-builtin/2026.12.0-draft`) holds the entries S-01 needs:
+Contact, Coil, SCoil, RCoil, A, O, Not, PBox, NBox, PContact, NContact, Sr, Rs, TON, TOF, TP,
+CTU, R_TRIG, Move, S_Move, Eq/Ne/Gt/Ge/Lt/Le, Add, Mul, Sin, Dec, Jump, JmpList, ESTOP1,
+FDBACK, ACK_GL, ACK_OP, TWO_H_EN, SFDOOR, MUTING. Each pin carries `Evidence::Observed`
+(name in research/08 §1.2 or E-OBS in `INSTRUCTION_SEMANTICS.md`) or `Unverified` (seen only
+in a local, uncommitted census of public samples, or inferred). Each entry carries
+`SemStatus::Researched|Unverified`. `lp-catalog` can implement the trait (or the trait moves
+there and is re-exported); nothing else in the fold changes.
+
+## G-02 Wire indexing and blocking shapes (IR-12, IR-14, IR-40)
+Every input pin has at most one source: the rail, an operand (`IdentCon`), another pin, or an
+`OpenCon`. A second source is blocking `graph.multi-driver-pin`. Duplicate node keys are
+blocking `graph.duplicate-uid`. A wire that ends at the rail, connects operand to operand,
+or names a node that is not in the network is blocking (`graph.unsupported-wire`,
+`graph.dangling-reference`). A blocking network becomes **one** `Opaque{ParseFailure}` op:
+reads = writes = every resolvable operand and instance of the network, state
+`<state:network:DIGEST16>` where `DIGEST16` is `graph_digest` (UId- and wire-order
+independent), so a change inside a broken network still changes `unit.sem`. The graph content
+is kept (L2), plus a blocking diagnostic.
+
+## G-03 Evaluation order and op order (IR-23)
+Nodes are evaluated in a topological order of pin-to-pin wires (Kahn's algorithm; ties by
+`Parts` position, which is not semantic because only wire-induced pairs are recorded). A cycle,
+including a self-loop, is blocking `graph.cycle` (§7.1 step 7: undeclared feedback). Each value
+carries the set of ops whose results flow into it; when an op consumes a value, every such
+producer gets a `(producer, consumer)` pair in `OpOrder::Partial`. The op list order is
+evaluation order and is not semantic; `doc_order` is the node's `Parts` position. Iterative,
+no recursion over nodes.
+
+## G-04 Pin directions (CR-2) — partly UNVERIFIED
+Order: catalogue pin → `CallInfo Parameter Section` (calls) → topology → unknown. Topology:
+a pin that drives a wire is an output. A pin fed by an operand is **not** trusted to be an
+input: the local sample census showed that an operand bound to a pin is listed first in its
+wire (`IdentCon` then `NameCon`) whatever the direction, e.g. for the operand of a `Coil`,
+which is written. So: for an unknown instruction, and for a catalogued entry whose pin list
+was observed but that meets an unlisted pin, an operand-fed pin is read **and** written
+(`DirectionUnknownPin`). For a known name whose pin list was never observed
+(`pin_list_observed = false`, e.g. F-system instructions), CR-2's "sink = input" applies.
+Pin names compare case-sensitively except where the entry says otherwise (timer pins `IN`,
+`PT`, `Q`, `ET` are matched case-insensitively; UNVERIFIED which casing exports use).
+
+## G-05 Unwired power and enable pins — UNVERIFIED
+An unwired or `OpenCon` power input (`in` of contacts/coils, `pre` of compare/edge contacts,
+`en` of boxes) is `TRUE`, following IR-20 for `en`. For `in`/`pre` this is UNVERIFIED (an
+unwired contact input could also mean "no power"). An unwired required data input becomes
+`Opaque("not-supplied:<pin>", [])` — never a default value.
+
+## G-06 Contacts, coils, `A`/`O`, compare, move, arithmetic (§7.1 steps 3–4)
+Contact: `out = in ∧ operand` (`¬operand` when the `operand` pin is negated). Coil:
+`Assign{operand := in}` with guard `TRUE` (a negated coil writes `¬in`). `SCoil`/`RCoil`:
+`Assign{operand := TRUE/FALSE}` guarded by `in`. `A`/`O`: n-ary `and`/`or` over `in1..inN`, with
+N from `Card` or the highest wired index. Boolean builders drop `TRUE` from `and`, flatten nested
+`and`/`or` and remove double negation (all exact for Booleans). Compare:
+`out = pre ∧ cmp(in1, in2)`. Move: `Assign{outK := in}` guarded by `en`. Add/Mul: a
+left-folded `Binary` chain (operand order kept; IR-18 says arithmetic is not reassociated).
+`Sin`: `PureCall("SIN")`. Template values other than `Card` (`SrcType`, `time_type` …) are
+kept in the semantic form: compare/move/arith values are wrapped in
+`PureCall("lp.tpl:K=V,…", [value])`, stateful ops get `$tpl:K` input bindings, so a type change
+is a change. When a box has a non-TRUE `en`, the value it puts on a wire to another pin is
+`ite(en, v, opaque:output-when-disabled)`; `eno` is `en ∧ opaque:eno-ok(inputs)`, or `en` when
+`DisabledENO` is set (UNVERIFIED reading of `DisabledENO`).
+
+## G-07 Edges (§7.2) — edge contacts UNVERIFIED
+`PBox`/`NBox` (P_TRIG/N_TRIG boxes): `Edge{rising|falling, input: in, mem: bit}`, `out` is
+`OpResult(op, "out")`. Edge contacts `PContact`/`NContact` (`-|P|-`): which signal is
+edge-tested (the operand or the power flow) and whether the memory updates when the rung is
+unpowered are UNVERIFIED (VB-3). The fold uses `input = opaque:edge-contact-signal(pre,
+operand)` and guard `opaque:edge-memory-update(pre)` (unless `pre` is `TRUE`), with
+`CatalogueDefault` widening: both dependences are kept, nothing is claimed about which.
+
+## G-08 Set/reset (§6.4)
+`Sr`/`Rs` boxes: `SetReset{target: operand, set, reset, dominance: Unknown}` (the box name
+suggests dominance but the spec keeps `Unknown` until verified); `q = OpResult(op, "q")`.
+
+## G-09 Stateful instructions (CR-1, IR-17)
+Timers, counters, `R_TRIG` and the F-system instructions become one
+`Stateful{catalogue_id, version (Exported or Unknown "not-in-export"), instance, in_bind,
+out_bind}` guarded by `en`. The instance is the `Part`'s `Instance` access; when it is missing
+the instance is `<state:instance:ID>` with `Other("missing-instance")`. Output pins wired to
+other pins carry `OpResult(op, pin)`; extra operands on the same output wire get an extra
+`Assign := OpResult`. `S_Move` (and any `GenericBox` entry) is not stateful: each output :=
+`opaque:<id>(all inputs)` guarded by `en`, with `CatalogueDefault`.
+
+## G-10 Calls (§6.7, IR-19, IR-20)
+`Call` nodes become `Call{callee, instance, in_bind, inout_bind, out_bind, en}` with guard
+`TRUE` (EN is a field). The callee resolves through `GlobalScope::blocks`; otherwise it stays
+`Callee::Unresolved(name)` with `UnresolvedSymbol` (lead decision Q-L2). Parameter direction
+comes from `Parameter Section` (Input/Output/InOut/Return); a pin with no `Parameter` uses
+G-04. An in/out pin fed by an operand binds the location; an in/out pin fed by a computed value
+(no location) is recorded as an input with `Other("inout-without-location")`.
+
+## G-11 Unknown instructions and `known-name-unverified` (IR-36, CR-3, b.10)
+An instruction that is not in the catalogue (or is `KnownNameUnverified`, e.g. SFDOOR,
+MUTING) becomes one `Opaque{UnknownInstruction}` op: reads = operands on input-or-unknown
+pins and the instance, writes = operands on output-or-unknown pins and the instance, state
+`<state:instr:NAME:H16>` where `H16` hashes name, version, templates, negations and pin set
+(so any change of these changes the op hash), guard `opaque:instruction-inputs(inputs)`,
+widening `Other("unknown-instruction"|"unverified-semantics")`. Every output pin carries
+`OpResult(op, pin)`: downstream logic depends on the opaque op, never on its inputs directly
+(no identity, no no-op). A `graph.unknown-instruction` warning is emitted (coverage gap).
+`Top` is **not** added to reads/writes: CR-3 and ANALYSIS_SPEC b.10 specify "outputs depend on
+all inputs + fresh state", which is what the op carries. Whether the lead's "Top-conservative"
+wording means more is open question Q-G1.
+
+## G-12 Provenance (IR-24)
+Every op's provenance is the op's own node first, then every node folded into its inputs (the
+contacts, boxes and operands of the logic cone), in canonical order. The cone is capped at 256
+nodes per value (presentation only; bounds memory on long chains). Network-level fallback ops
+carry the network reference.
+
+## G-13 Access resolution (§7.1 step 1, §5)
+`LocalVariable` → the unit interface (`Root::Local`), `GlobalVariable` → global tags
+(`Root::Decl`) then data blocks (`Root::Db`); otherwise `<unresolved:#a.b>` /
+`<unresolved:"a".b>`-style pseudo with `UnresolvedSymbol` (D-05). Literal and typed constants
+are `Const`; local/global constants fold to their integer start value when known. Constant
+array indices become `Sel::Elem`, variable ones `Sel::AnyElem` + `VariableIndex`, read as
+`PureCall("lp.index", [base, indices…])`, written with guard `opaque:target-address(indices)`
+(L-07). Index nesting is bounded (depth 32, then `VariableIndex`).
+
+## G-14 Limits
+`FoldLimits`: 20 000 nodes, expression depth 200, expanded expression size 200 000 per
+network. Beyond them the network is blocking `graph.too-large` / `graph.expression-limit`
+(G-02 fallback). Numbered-pin families are capped at 1 024 pins whatever `Card` says.
+
 ## Open questions
 - Q-L1: confirm the CFG polarity convention (L-05) or add an explicit "taken" successor to
   `CfgBlock` in a future LPIR version.
@@ -224,6 +356,11 @@ declares that the address is used; it is kept as a declaration named by the addr
   (implemented, L-09)? Analysis must treat both as Top.
 - Q-L3: LPIR types for enums/subranges and pointer targets (L-04, L-11); a selector for
   byte/word slices (L-08); a field for DB `BEGIN` start values (L-14).
+- Q-G1: "Top-conservative" for unknown instructions — G-11 follows CR-3/b.10 (all inputs →
+  all outputs + fresh state, no `Top`). Should an unknown instruction also read/write `Top`?
+- Q-G2: verify against TIA documentation/exports: edge-contact signal and memory update (G-07),
+  unwired `in`/`pre` (G-05), `DisabledENO` (G-06), compare `pre`/`in1`/`in2` and `Move` `in`
+  pin names, `Sr`/`Rs` pin names and dominance, F-system pin lists.
 - Q-L4: SCL semantics to verify against vendor documentation: FOR end-value evaluation,
   untyped real literal typing, `KNOW_HOW_PROTECT` in sources, `DB_SPECIFIC`, system FB pin
   directions and member names, pass-by-reference of in/out (IR-19).

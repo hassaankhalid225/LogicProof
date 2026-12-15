@@ -10,6 +10,7 @@ pub mod address;
 pub mod builtins;
 pub mod defuse;
 pub mod dump;
+pub mod graph;
 pub mod lines;
 pub mod literal;
 pub mod st;
