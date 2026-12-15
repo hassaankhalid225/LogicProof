@@ -423,3 +423,14 @@ Legend: "Yes [Sn]" = stated on the cited source (vendor claim unless noted). "No
 - [S58] Company directories on Comquent (village.ai / aeroleads). https://village.ai/company/comquent ; https://aeroleads.com/c/comquent. Accessed 2026-12-15 (UNVERIFIED, directory snippets)
 
 (S54, S55, S57 intentionally unused.)
+
+---
+
+## Addendum (2026-12-15): open-source INTERLOCK
+
+Found by the analysis-techniques research (see `03-analysis-techniques.md`) and confirmed by a lead fetch of https://github.com/het-P301204/interlock (accessed 2026-12-15):
+
+- **What it is:** a "PLC Safety Logic Integrity & Impact Analyzer" under Apache-2.0. It takes a baseline Rockwell L5X, a proposed L5X and a JSON safety manifest (`plant.safety.json`) that declares safety functions. It compares the firing conditions of each declared protective output and alarm symbolically, flags new inhibit terms, and traces AOI reuse to call sites. It has a browser UI, REST API and CLI, and reads exports only.
+- **Limitations stated in its README:** Rockwell L5X only (PLCopen, TIA and Schneider are "planned"). ST, FBD and SFC are parsed structurally but not interpreted. Ladder is the only language analysed semantically. Per a model-extracted summary (approximate): single-scan model, no task interleaving, synthetic fixtures only, "a review aid, not a safety verification tool".
+- **Maturity:** 1 star, 22 commits. It looks like an early single-author project.
+- **Implication:** It is the **first artefact found that does safety-function-level impact analysis of PLC changes**. That changes the summary above from "nobody does this" to **"no commercial product does this; one early open-source prototype (Rockwell-only) does"**. It validates the concept, shows the idea is easy to copy at prototype level, and confirms that the moat must come from multi-vendor depth (SimaticML LAD/FBD, ST semantics), scan and task modelling, evidence and workflow, and validation on real projects, not from the idea itself.
