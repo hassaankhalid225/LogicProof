@@ -22,6 +22,7 @@ authors = ["LogicProof"]
 lp-canon = { path = "crates/lp-canon" }
 lp-ir = { path = "crates/lp-ir" }
 lp-xml = { path = "crates/lp-xml" }
+lp-st = { path = "crates/lp-st" }
 
 # Third-party (licences checked by cargo-deny against POLICIES §2.1; see deny.toml)
 axum = { version = "0.8.9", default-features = false }
@@ -35,6 +36,8 @@ tokio = { version = "1.54.2", default-features = false }
 tower = { version = "0.5.3", default-features = false }
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 http-body-util = "0.1"
+logos = "0.16.2"
+rowan = "0.16.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
