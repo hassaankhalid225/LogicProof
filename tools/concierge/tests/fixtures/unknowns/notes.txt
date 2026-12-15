@@ -1,0 +1,1 @@
+SYNTHETIC fixture: a file type the M0 scripts do not read (hashed only).

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC fixture written by hand for the LogicProof M0 concierge tests (know-how
+     protection). NOT a TIA Portal export. UNVERIFIED: research/02 1.6 expects a protected
+     block to export its interface only; no real protected export was available. -->
+<Document>
+  <Engineering version="V19" />
+  <SW.Blocks.FC ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+        <Section Name="Input"><Member Name="inSignal" Datatype="Bool" /></Section>
+        <Section Name="Output"><Member Name="outSignal" Datatype="Bool" /></Section>
+      </Sections></Interface>
+      <IsKnowHowProtected ReadOnly="true">true</IsKnowHowProtected>
+      <Name>Protected_Block</Name>
+      <Number>99</Number>
+      <ProgrammingLanguage>LAD</ProgrammingLanguage>
+    </AttributeList>
+  </SW.Blocks.FC>
+</Document>

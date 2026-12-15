@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SYNTHETIC fixture written by hand for the LogicProof M0 concierge tests (unknown
+     constructs). NOT a Studio 5000 export: an unknown mnemonic and an SFC routine. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="37.00" TargetType="Controller" ExportDate="Thu Jan 01 08:00:00 2026">
+<Controller Use="Target" Name="OddCtrl">
+<Tags>
+<Tag Name="OddTagA" DataType="BOOL" />
+</Tags>
+<Programs>
+<Program Name="OddProg" Class="Standard">
+<Routines>
+<Routine Name="OddRung" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Text><![CDATA[ZZZ_UNKNOWN(OddTagA,OddTagB)OTE(OddTagC);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<Routine Name="OddSfc" Type="SFC">
+<SFCContent>
+<Step ID="0" Operand="OddStep1" InitialStep="true" />
+<Transition ID="1" Operand="OddTrans1"><Condition><STContent><Line Number="0"><![CDATA[OddTagA AND OddTagD]]></Line></STContent></Condition></Transition>
+</SFCContent>
+</Routine>
+</Routines>
+</Program>
+</Programs>
+</Controller>
+</RSLogix5000Content>

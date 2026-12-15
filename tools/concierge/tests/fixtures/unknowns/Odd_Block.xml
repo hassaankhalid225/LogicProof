@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC fixture written by hand for the LogicProof M0 concierge tests (unknown
+     constructs). NOT a TIA Portal export. It deliberately contains:
+     - a FlgNet namespace version (v9) not observed in research/08;
+     - an instruction (FancyNewBox) and an element (Frobnicate) not in the M0 catalogue;
+     - a GRAPH network. UNVERIFIED: the real GRAPH NetworkSource layout; only the Access
+       elements inside it matter for this test. -->
+<Document>
+  <Engineering version="V21" />
+  <SW.Blocks.FB ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+        <Section Name="Static"><Member Name="oddState" Datatype="Bool" /></Section>
+      </Sections></Interface>
+      <Name>Odd_Block</Name>
+      <Number>77</Number>
+      <ProgrammingLanguage>LAD</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID="3" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource>
+            <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v9">
+              <Parts>
+                <Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="OddInput" /></Symbol></Access>
+                <Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="OddMystery" /></Symbol></Access>
+                <Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="OddOutput" /></Symbol></Access>
+                <Part Name="FancyNewBox" UId="24" />
+              </Parts>
+              <Wires>
+                <Wire UId="25"><IdentCon UId="21" /><NameCon UId="24" Name="in1" /></Wire>
+                <Wire UId="26"><IdentCon UId="22" /><NameCon UId="24" Name="Mystery" /></Wire>
+                <Wire UId="27"><NameCon UId="24" Name="out" /><IdentCon UId="23" /></Wire>
+              </Wires>
+              <Frobnicate />
+            </FlgNet>
+          </NetworkSource>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="8" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource>
+            <Graph xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/Graph/v4">
+              <Steps><Step Number="1"><Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="OddGraphTag" /></Symbol></Access></Step></Steps>
+            </Graph>
+          </NetworkSource>
+          <ProgrammingLanguage>GRAPH</ProgrammingLanguage>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>

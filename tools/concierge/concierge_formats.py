@@ -431,6 +431,8 @@ def _parse_block(ctx, blk, kind):
     ctx.units.append(unit)
     objs = _child(blk, "ObjectList")
     if objs is None:
+        if unit.protected:
+            unit.protection_evidence.append("no networks visible (black box)")
         return
     for cu in _children(objs):
         ln = local_name(cu.tag)
@@ -653,6 +655,8 @@ def _pin_effect(nodes, pin):
     eff = PART_PIN_EFFECT.get(pname, {}).get(name)
     if eff:
         return eff, CERT_CATALOGUE, via
+    if pname not in KNOWN_PARTS:
+        return None, None, via  # unknown instruction: direction unknown, widen
     if INPUT_PIN.match(name):
         return "r", CERT_HEURISTIC, via
     if OUTPUT_PIN.match(name):
