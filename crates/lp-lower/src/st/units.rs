@@ -188,6 +188,10 @@ pub(crate) fn lower_file(
                 }
             }
             ast::Item::VarSection(s) => plan.push(Planned::Globals(s)),
+            ast::Item::Namespace(ns) => {
+                // Not lowered yet: listed as an unparsed region (fail-closed).
+                unparsed(&f, &mut out, ns.syntax(), "namespace-unsupported");
+            }
             ast::Item::Pragma(p) => {
                 // A pragma between units: kept as a file-level warning, never dropped silently.
                 out.diagnostics.push(f.diag(

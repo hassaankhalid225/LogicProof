@@ -190,6 +190,8 @@ syntax_kinds! {
         DATA_BLOCK_DECL => "`DATA_BLOCK` declaration";
         TYPE_DECL => "`TYPE ... END_TYPE` block";
         TYPE_DEF => "one type definition inside a `TYPE` block";
+        NAMESPACE_DECL => "SIMATIC SD / SCL `NAMESPACE path ... END_NAMESPACE` block";
+        NAMESPACE_NAME => "dotted namespace path after `NAMESPACE`";
         RETURN_TYPE => "function return type";
         HEADER_ATTR => "block header attribute such as `VERSION : 0.1` or `TITLE = ...`";
         HEADER_FLAG => "block header flag such as `NON_RETAIN`";

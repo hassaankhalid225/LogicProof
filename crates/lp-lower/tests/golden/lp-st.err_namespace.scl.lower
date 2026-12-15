@@ -1,0 +1,15 @@
+unparsed namespace-unsupported @2:1 6380a0658eab1301
+unparsed namespace-unsupported @8:1 92e954b06ad27de6
+unparsed namespace-unsupported @20:1 9905682e9f751fba
+unparsed namespace-unsupported @26:1 b5156721e3710bee
+diag blocking ST0201 @3:1 expected a namespace name segment after '.', found keyword FUNCTION
+diag blocking ST0202 @9:1 nested NAMESPACE blocks are not supported; the inner block is kept as an unparsed error node
+diag blocking ST0201 @17:1 expected a declaration such as FUNCTION_BLOCK, FUNCTION, TYPE or VAR_GLOBAL, found identifier 'garbage'
+diag blocking ST0201 @21:1 expected a namespace name such as Unit.Part, found keyword FUNCTION
+diag blocking ST0201 @30:1 expected END_NAMESPACE, found end of input
+diag blocking lower.unparsed @2:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
+diag blocking lower.unparsed @8:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
+diag blocking lower.unparsed @20:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
+diag blocking lower.unparsed @26:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
+lossless true
+# unit.sem

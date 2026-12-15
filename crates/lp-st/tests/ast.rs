@@ -466,3 +466,50 @@ fn iec_unnamed_located_variables_and_struct_repeat() {
     };
     assert_eq!(init.elements().count(), 1);
 }
+
+#[test]
+fn namespace_blocks_hold_items_and_a_dotted_path() {
+    let text = "NAMESPACE Unit_A.Part\nFUNCTION \"F\" : Void\nBEGIN\nEND_FUNCTION\n\
+                TYPE \"T\"\nSTRUCT\n x : Bool;\nEND_STRUCT;\nEND_TYPE\nEND_NAMESPACE\n\
+                FUNCTION \"G\" : Void\nBEGIN\nEND_FUNCTION\n";
+    let parse = lp_st::parse(text, &ParseOptions::new(Dialect::SiemensScl));
+    assert!(parse.diagnostics().is_empty(), "{:#?}", parse.diagnostics());
+    let items: Vec<_> = parse.tree().items().collect();
+    assert_eq!(items.len(), 2);
+    let Item::Namespace(ns) = &items[0] else {
+        panic!("namespace expected")
+    };
+    assert!(ns.is_terminated());
+    let name = ns.name().unwrap();
+    assert_eq!(name.segments().unwrap(), ["Unit_A", "Part"]);
+    assert_eq!(name.path().as_deref(), Some("Unit_A.Part"));
+    let inner: Vec<_> = ns.items().collect();
+    assert!(matches!(&inner[0], Item::Pou(p) if p.kind() == PouKind::Function));
+    assert!(matches!(&inner[1], Item::TypeDecl(_)));
+    assert!(matches!(&items[1], Item::Pou(_)));
+}
+
+#[test]
+fn malformed_namespace_paths_have_no_path() {
+    for (text, terminated) in [
+        ("NAMESPACE A.\nEND_NAMESPACE\n", true),
+        ("NAMESPACE A\n", false),
+    ] {
+        let parse = lp_st::parse(text, &ParseOptions::new(Dialect::SiemensScl));
+        assert!(!parse.diagnostics().is_empty(), "{text}");
+        let Some(Item::Namespace(ns)) = parse.tree().items().next() else {
+            panic!("{text}: namespace expected")
+        };
+        assert_eq!(ns.is_terminated(), terminated, "{text}");
+        if terminated {
+            assert_eq!(ns.name().and_then(|n| n.path()), None, "{text}");
+        }
+    }
+    // IEC ST: not a namespace item, an unsupported construct.
+    let parse = lp_st::parse(
+        "NAMESPACE A\nEND_NAMESPACE\n",
+        &ParseOptions::new(Dialect::Iec61131),
+    );
+    assert_eq!(parse.diagnostics()[0].code().as_str(), "ST0202");
+    assert_eq!(parse.tree().items().count(), 0);
+}

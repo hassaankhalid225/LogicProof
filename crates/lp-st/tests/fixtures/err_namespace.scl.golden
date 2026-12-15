@@ -1,0 +1,84 @@
+SOURCE_FILE@0..397
+  LINE_COMMENT@0..49 "// Synthetic fixture: malformed NAMESPACE blocks."
+  NAMESPACE_DECL@50..119
+    IDENT@50..59 "NAMESPACE"
+    NAMESPACE_NAME@60..66
+      IDENT@60..65 "Outer"
+      DOT@65..66 "."
+    FUNCTION_DECL@67..105
+      FUNCTION_KW@67..75 "FUNCTION"
+      NAME@76..79
+        QUOTED_IDENT@76..79 "\"A\""
+      RETURN_TYPE@80..86
+        COLON@80..81 ":"
+        NAMED_TYPE@82..86
+          IDENT@82..86 "Void"
+      BEGIN_KW@87..92 "BEGIN"
+      STMT_LIST@93..93
+      END_FUNCTION_KW@93..105 "END_FUNCTION"
+    IDENT@106..119 "END_NAMESPACE"
+  NAMESPACE_DECL@121..271
+    IDENT@121..130 "NAMESPACE"
+    NAMESPACE_NAME@131..136
+      IDENT@131..136 "Outer"
+    ERROR@137..205
+      IDENT@137..146 "NAMESPACE"
+      IDENT@147..152 "Inner"
+      FUNCTION_KW@153..161 "FUNCTION"
+      QUOTED_IDENT@162..165 "\"B\""
+      COLON@166..167 ":"
+      IDENT@168..172 "Void"
+      BEGIN_KW@173..178 "BEGIN"
+      END_FUNCTION_KW@179..191 "END_FUNCTION"
+      IDENT@192..205 "END_NAMESPACE"
+    FUNCTION_DECL@206..244
+      FUNCTION_KW@206..214 "FUNCTION"
+      NAME@215..218
+        QUOTED_IDENT@215..218 "\"C\""
+      RETURN_TYPE@219..225
+        COLON@219..220 ":"
+        NAMED_TYPE@221..225
+          IDENT@221..225 "Void"
+      BEGIN_KW@226..231 "BEGIN"
+      STMT_LIST@232..232
+      END_FUNCTION_KW@232..244 "END_FUNCTION"
+    ERROR@245..257
+      IDENT@245..252 "garbage"
+      IDENT@253..257 "here"
+    IDENT@258..271 "END_NAMESPACE"
+  NAMESPACE_DECL@273..335
+    IDENT@273..282 "NAMESPACE"
+    FUNCTION_DECL@283..321
+      FUNCTION_KW@283..291 "FUNCTION"
+      NAME@292..295
+        QUOTED_IDENT@292..295 "\"D\""
+      RETURN_TYPE@296..302
+        COLON@296..297 ":"
+        NAMED_TYPE@298..302
+          IDENT@298..302 "Void"
+      BEGIN_KW@303..308 "BEGIN"
+      STMT_LIST@309..309
+      END_FUNCTION_KW@309..321 "END_FUNCTION"
+    IDENT@322..335 "END_NAMESPACE"
+  NAMESPACE_DECL@337..396
+    IDENT@337..346 "NAMESPACE"
+    NAMESPACE_NAME@347..357
+      IDENT@347..351 "Open"
+      DOT@351..352 "."
+      IDENT@352..357 "Ended"
+    FUNCTION_DECL@358..396
+      FUNCTION_KW@358..366 "FUNCTION"
+      NAME@367..370
+        QUOTED_IDENT@367..370 "\"E\""
+      RETURN_TYPE@371..377
+        COLON@371..372 ":"
+        NAMED_TYPE@373..377
+          IDENT@373..377 "Void"
+      BEGIN_KW@378..383 "BEGIN"
+      STMT_LIST@384..384
+      END_FUNCTION_KW@384..396 "END_FUNCTION"
+error[ST0201] 67..75: expected a namespace name segment after '.', found keyword FUNCTION
+error[ST0202] 137..146: nested NAMESPACE blocks are not supported; the inner block is kept as an unparsed error node
+error[ST0201] 245..252: expected a declaration such as FUNCTION_BLOCK, FUNCTION, TYPE or VAR_GLOBAL, found identifier 'garbage'
+error[ST0201] 283..291: expected a namespace name such as Unit.Part, found keyword FUNCTION
+error[ST0201] 397..397: expected END_NAMESPACE, found end of input

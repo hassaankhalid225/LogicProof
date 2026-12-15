@@ -27,6 +27,8 @@ pub(super) fn item(p: &mut Parser<'_>) {
     let kind = p.current();
     if kind == LBRACE {
         pragma(p);
+    } else if p.dialect.namespaces() && p.at_word(NAMESPACE_WORD) {
+        namespace_decl(p);
     } else if item_kinds(kind).is_some() {
         pou(p, kind);
     } else if kind == TYPE_KW {
@@ -43,12 +45,89 @@ pub(super) fn item(p: &mut Parser<'_>) {
         p.start(ERROR);
         loop {
             p.bump();
-            if p.at(EOF) || p.at_set(stop) || at_unsupported_block(p) {
+            if p.at(EOF) || p.at_set(stop) || at_unsupported_block(p) || at_namespace_word(p) {
                 break;
             }
         }
         p.finish();
     }
+}
+
+/// Contextual word that opens a namespace block (an identifier, not a keyword, so names such as
+/// `#Namespace` stay valid).
+const NAMESPACE_WORD: &str = "NAMESPACE";
+/// Contextual word that closes a namespace block.
+const END_NAMESPACE_WORD: &str = "END_NAMESPACE";
+
+/// `true` at `NAMESPACE`/`END_NAMESPACE` in a dialect with namespace blocks (error recovery
+/// stops there so a broken declaration cannot swallow the end of its namespace).
+fn at_namespace_word(p: &mut Parser<'_>) -> bool {
+    p.dialect.namespaces() && (p.at_word(NAMESPACE_WORD) || p.at_word(END_NAMESPACE_WORD))
+}
+
+/// `NAMESPACE A.B <declarations> END_NAMESPACE` (SIMATIC SD / SCL; UNVERIFIED, seen in public
+/// sources only). The path is a dot-separated list of plain identifiers. A `NAMESPACE` inside a
+/// namespace is not supported: it is reported (`ST0202`) and kept as an error node up to its
+/// `END_NAMESPACE`, so its declarations are never given a guessed namespace.
+fn namespace_decl(p: &mut Parser<'_>) {
+    if !p.enter() {
+        return;
+    }
+    p.start(NAMESPACE_DECL);
+    p.bump();
+    namespace_name(p);
+    loop {
+        if p.at(EOF) {
+            p.error_expected("END_NAMESPACE");
+            break;
+        }
+        if p.at_word(END_NAMESPACE_WORD) {
+            p.bump();
+            break;
+        }
+        if p.at_word(NAMESPACE_WORD) {
+            p.error_at_current(
+                DiagnosticCode::UnsupportedConstruct,
+                "nested NAMESPACE blocks are not supported; the inner block is kept as an \
+                 unparsed error node"
+                    .to_owned(),
+            );
+            p.start(ERROR);
+            loop {
+                let is_end = p.at_word(END_NAMESPACE_WORD);
+                p.bump();
+                if is_end || p.at(EOF) {
+                    break;
+                }
+            }
+            p.finish();
+            continue;
+        }
+        item(p);
+    }
+    p.finish();
+    p.leave();
+}
+
+/// `Ident { . Ident }` on the line of `NAMESPACE`. Anything else is an error; the namespace then
+/// has no usable name and `lp-lower` does not lower its content.
+fn namespace_name(p: &mut Parser<'_>) {
+    if p.current() != IDENT || p.newline_before_current() {
+        p.error_expected("a namespace name such as Unit.Part");
+        return;
+    }
+    p.start(NAMESPACE_NAME);
+    p.bump();
+    while p.at(DOT) {
+        p.bump();
+        if p.current() == IDENT && !p.newline_before_current() {
+            p.bump();
+        } else {
+            p.error_expected("a namespace name segment after '.'");
+            break;
+        }
+    }
+    p.finish();
 }
 
 /// `FUNCTION`, `FUNCTION_BLOCK`, `PROGRAM`, `ORGANIZATION_BLOCK`, `DATA_BLOCK`.

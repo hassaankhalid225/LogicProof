@@ -99,6 +99,7 @@ rowan 0.17) costs little and keeps the option to adopt truST pieces later with a
 | Text after `END_REGION` on the same line | Kept as `REGION_END_NAME`, unless the rest of the line holds `:=` or `;` |
 | `VAR DB_SPECIFIC` / `VAR_OUTPUT DB_SPECIFIC` ("set in IDB" retentivity) | Contextual section qualifier, like `PERSISTENT` |
 | SIMATIC SD `DATA_BLOCK name : "UDT"` | Accepted; the type is the data block type |
+| SIMATIC SD / SCL `NAMESPACE A.B … END_NAMESPACE` around declarations (222 public sparkz `.s7dcl` files, 2026-12-15) | SCL only: `NAMESPACE_DECL` with a `NAMESPACE_NAME` of identifiers joined by `.` on the `NAMESPACE` line; `NAMESPACE`/`END_NAMESPACE` are contextual words, not keywords. Nested `NAMESPACE`, a malformed path or a missing `END_NAMESPACE` are errors (nested: `ST0202`). IEC ST keeps `NAMESPACE` unsupported (`ST0202`). How names resolve: `lp-lower` DESIGN_NOTES L-17 |
 | Array start values without brackets (`Array[0..2] of Int := 1, 2, 3;`, seen in SD sources) | Accepted as an array initialiser |
 | IEC directly represented variable without a name (`AT %IX0.0 : BOOL;`), `n(a := 1)` repeat elements, `;` before `END_TYPE` optional | Accepted (IEC text not read; the last two are tolerance for CODESYS-style sources) |
 

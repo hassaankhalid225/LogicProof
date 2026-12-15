@@ -1,0 +1,158 @@
+SOURCE_FILE@0..810
+  LINE_COMMENT@0..88 "// Synthetic fixture: SCL declarations inside NAMESPACE blocks (SIMATIC SD software-unit"
+  LINE_COMMENT@89..180 "// sources write this form; meaning UNVERIFIED). Two namespaces declare the same type name."
+  NAMESPACE_DECL@181..474
+    IDENT@181..190 "NAMESPACE"
+    NAMESPACE_NAME@191..202
+      IDENT@191..202 "Plant_Line1"
+    TYPE_DECL@203..272
+      TYPE_KW@203..207 "TYPE"
+      TYPE_DEF@208..263
+        NAME@208..216
+          QUOTED_IDENT@208..216 "\"Recipe\""
+        HEADER_ATTR@217..230
+          IDENT@217..224 "VERSION"
+          COLON@225..226 ":"
+          REAL_NUMBER@227..230 "0.1"
+        STRUCT_TYPE@231..262
+          STRUCT_KW@231..237 "STRUCT"
+          VAR_DECL@239..251
+            NAME@239..244
+              IDENT@239..244 "Speed"
+            COLON@245..246 ":"
+            NAMED_TYPE@247..250
+              IDENT@247..250 "Int"
+            SEMICOLON@250..251 ";"
+          END_STRUCT_KW@252..262 "END_STRUCT"
+        SEMICOLON@262..263 ";"
+      END_TYPE_KW@264..272 "END_TYPE"
+    FUNCTION_BLOCK_DECL@274..460
+      FUNCTION_BLOCK_KW@274..288 "FUNCTION_BLOCK"
+      NAME@289..299
+        QUOTED_IDENT@289..299 "\"Conveyor\""
+      PRAGMA@300..333
+        LBRACE@300..301 "{"
+        PRAGMA_ENTRY@302..331
+          NAME@302..321
+            IDENT@302..321 "S7_Optimized_Access"
+          ASSIGN@322..324 ":="
+          STRING_LIT@325..331 "'TRUE'"
+        RBRACE@332..333 "}"
+      HEADER_ATTR@334..347
+        IDENT@334..341 "VERSION"
+        COLON@342..343 ":"
+        REAL_NUMBER@344..347 "0.1"
+      VAR_SECTION@348..378
+        VAR_INPUT_KW@348..357 "VAR_INPUT"
+        VAR_DECL@359..370
+          NAME@359..362
+            IDENT@359..362 "Run"
+          COLON@363..364 ":"
+          NAMED_TYPE@365..369
+            IDENT@365..369 "Bool"
+          SEMICOLON@369..370 ";"
+        END_VAR_KW@371..378 "END_VAR"
+      VAR_SECTION@379..412
+        VAR_KW@379..382 "VAR"
+        VAR_DECL@384..404
+          NAME@384..392
+            IDENT@384..392 "Settings"
+          COLON@393..394 ":"
+          NAMED_TYPE@395..403
+            QUOTED_IDENT@395..403 "\"Recipe\""
+          SEMICOLON@403..404 ";"
+        END_VAR_KW@405..412 "END_VAR"
+      BEGIN_KW@413..418 "BEGIN"
+      STMT_LIST@420..441
+        ASSIGN_STMT@420..441
+          MEMBER_EXPR@420..435
+            LOCAL_REF@420..429
+              HASH@420..421 "#"
+              IDENT@421..429 "Settings"
+            DOT@429..430 "."
+            NAME_REF@430..435
+              IDENT@430..435 "Speed"
+          ASSIGN@436..438 ":="
+          LITERAL@439..440
+            INT_NUMBER@439..440 "3"
+          SEMICOLON@440..441 ";"
+      END_FUNCTION_BLOCK_KW@442..460 "END_FUNCTION_BLOCK"
+    IDENT@461..474 "END_NAMESPACE"
+  NAMESPACE_DECL@476..707
+    IDENT@476..485 "namespace"
+    NAMESPACE_NAME@486..504
+      IDENT@486..497 "Plant_Line1"
+      DOT@497..498 "."
+      IDENT@498..504 "Cell_2"
+    TYPE_DECL@505..575
+      TYPE_KW@505..509 "TYPE"
+      TYPE_DEF@510..566
+        NAME@510..518
+          QUOTED_IDENT@510..518 "\"Recipe\""
+        HEADER_ATTR@519..532
+          IDENT@519..526 "VERSION"
+          COLON@527..528 ":"
+          REAL_NUMBER@529..532 "0.1"
+        STRUCT_TYPE@533..565
+          STRUCT_KW@533..539 "STRUCT"
+          VAR_DECL@541..554
+            NAME@541..546
+              IDENT@541..546 "Speed"
+            COLON@547..548 ":"
+            NAMED_TYPE@549..553
+              IDENT@549..553 "Real"
+            SEMICOLON@553..554 ";"
+          END_STRUCT_KW@555..565 "END_STRUCT"
+        SEMICOLON@565..566 ";"
+      END_TYPE_KW@567..575 "END_TYPE"
+    DATA_BLOCK_DECL@577..693
+      DATA_BLOCK_KW@577..587 "DATA_BLOCK"
+      NAME@588..601
+        QUOTED_IDENT@588..601 "\"Conveyor_DB\""
+      PRAGMA@602..635
+        LBRACE@602..603 "{"
+        PRAGMA_ENTRY@604..633
+          NAME@604..623
+            IDENT@604..623 "S7_Optimized_Access"
+          ASSIGN@624..626 ":="
+          STRING_LIT@627..633 "'TRUE'"
+        RBRACE@634..635 "}"
+      HEADER_ATTR@636..649
+        IDENT@636..643 "VERSION"
+        COLON@644..645 ":"
+        REAL_NUMBER@646..649 "0.1"
+      NAMED_TYPE@650..672
+        QUOTED_IDENT@650..672 "\"Plant_Line1.Conveyor\""
+      BEGIN_KW@673..678 "BEGIN"
+      STMT_LIST@679..679
+      END_DATA_BLOCK_KW@679..693 "END_DATA_BLOCK"
+    IDENT@694..707 "End_Namespace"
+  FUNCTION_DECL@709..809
+    FUNCTION_KW@709..717 "FUNCTION"
+    NAME@718..726
+      QUOTED_IDENT@718..726 "\"RootFc\""
+    RETURN_TYPE@727..733
+      COLON@727..728 ":"
+      NAMED_TYPE@729..733
+        IDENT@729..733 "Void"
+    VAR_SECTION@734..769
+      VAR_TEMP_KW@734..742 "VAR_TEMP"
+      VAR_DECL@744..761
+        NAME@744..753
+          IDENT@744..753 "Namespace"
+        COLON@754..755 ":"
+        NAMED_TYPE@756..760
+          IDENT@756..760 "Bool"
+        SEMICOLON@760..761 ";"
+      END_VAR_KW@762..769 "END_VAR"
+    BEGIN_KW@770..775 "BEGIN"
+    STMT_LIST@777..796
+      ASSIGN_STMT@777..796
+        LOCAL_REF@777..787
+          HASH@777..778 "#"
+          IDENT@778..787 "Namespace"
+        ASSIGN@788..790 ":="
+        LITERAL@791..795
+          TRUE_KW@791..795 "TRUE"
+        SEMICOLON@795..796 ";"
+    END_FUNCTION_KW@797..809 "END_FUNCTION"

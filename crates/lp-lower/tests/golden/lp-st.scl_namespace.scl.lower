@@ -1,0 +1,14 @@
+unit FC RootFc (dev:cpu0/unit:::RootFc)
+  language=SCL protection=none
+  var temp Namespace: Bool
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #Namespace := BOOL#TRUE @46:2
+unparsed namespace-unsupported @3:1 24a6cfa6d55e1317
+unparsed namespace-unsupported @25:1 9a8d241c72a66181
+diag blocking lower.unparsed @3:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
+diag blocking lower.unparsed @25:1 text not lowered (namespace-unsupported); it is listed as an unparsed region
+lossless true
+# unit.sem
+6ca18bd4e30f0ef3b6eb6d5cfefcd22ffea5938ba3d6729c52e23a100409c74a  dev:cpu0/unit:::RootFc

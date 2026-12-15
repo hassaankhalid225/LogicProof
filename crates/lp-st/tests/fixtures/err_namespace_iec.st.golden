@@ -1,0 +1,51 @@
+SOURCE_FILE@0..246
+  BLOCK_COMMENT@0..69 "(* Synthetic fixture: IEC ST keeps NAMESPACE unsupported (ST0202). *)"
+  ERROR@70..174
+    IDENT@70..79 "NAMESPACE"
+    IDENT@80..83 "Lib"
+    FUNCTION_KW@84..92 "FUNCTION"
+    IDENT@93..98 "Twice"
+    COLON@99..100 ":"
+    IDENT@101..104 "INT"
+    VAR_INPUT_KW@105..114 "VAR_INPUT"
+    IDENT@115..116 "x"
+    COLON@117..118 ":"
+    IDENT@119..122 "INT"
+    SEMICOLON@122..123 ";"
+    END_VAR_KW@124..131 "END_VAR"
+    IDENT@132..137 "Twice"
+    ASSIGN@138..140 ":="
+    IDENT@141..142 "x"
+    STAR@143..144 "*"
+    INT_NUMBER@145..146 "2"
+    SEMICOLON@146..147 ";"
+    END_FUNCTION_KW@148..160 "END_FUNCTION"
+    IDENT@161..174 "END_NAMESPACE"
+  FUNCTION_BLOCK_DECL@176..245
+    FUNCTION_BLOCK_KW@176..190 "FUNCTION_BLOCK"
+    NAME@191..193
+      IDENT@191..193 "Fb"
+    VAR_SECTION@194..214
+      VAR_KW@194..197 "VAR"
+      VAR_DECL@198..206
+        NAME@198..199
+          IDENT@198..199 "x"
+        COLON@200..201 ":"
+        NAMED_TYPE@202..205
+          IDENT@202..205 "INT"
+        SEMICOLON@205..206 ";"
+      END_VAR_KW@207..214 "END_VAR"
+    STMT_LIST@215..226
+      ASSIGN_STMT@215..226
+        NAME_REF@215..216
+          IDENT@215..216 "x"
+        ASSIGN@217..219 ":="
+        BIN_EXPR@220..225
+          NAME_REF@220..221
+            IDENT@220..221 "x"
+          PLUS@222..223 "+"
+          LITERAL@224..225
+            INT_NUMBER@224..225 "1"
+        SEMICOLON@225..226 ";"
+    END_FUNCTION_BLOCK_KW@227..245 "END_FUNCTION_BLOCK"
+error[ST0202] 70..79: NAMESPACE blocks are not supported yet; the block is kept as an unparsed error node

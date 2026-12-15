@@ -165,8 +165,70 @@ ast_enum!(
         VarSection(VarSection),
         /// A pragma between declarations.
         Pragma(Pragma),
+        /// `NAMESPACE path … END_NAMESPACE` (Siemens SCL / SIMATIC SD only).
+        Namespace(NamespaceDecl),
     }
 );
+
+ast_node!(
+    /// `NAMESPACE path <declarations> END_NAMESPACE` (SIMATIC SD / SCL sources; the meaning of
+    /// the path is UNVERIFIED, see `SPIKE_S02.md`).
+    NamespaceDecl: NAMESPACE_DECL
+);
+
+impl NamespaceDecl {
+    /// The path after `NAMESPACE`.
+    pub fn name(&self) -> Option<NamespaceName> {
+        child(&self.0)
+    }
+
+    /// The declarations inside the block, in order. Nested namespace blocks are not supported
+    /// and appear as `ERROR` nodes, not as items.
+    pub fn items(&self) -> impl Iterator<Item = Item> + use<> {
+        children(&self.0)
+    }
+
+    /// `true` if the block is closed by `END_NAMESPACE`.
+    pub fn is_terminated(&self) -> bool {
+        self.0
+            .children_with_tokens()
+            .filter_map(rowan::NodeOrToken::into_token)
+            .any(|t| t.kind() == IDENT && t.text().eq_ignore_ascii_case("END_NAMESPACE"))
+    }
+}
+
+ast_node!(
+    /// The dotted path of a [`NamespaceDecl`] (`Unit.Part`).
+    NamespaceName: NAMESPACE_NAME
+);
+
+impl NamespaceName {
+    /// The segments as written (case kept), or `None` if the path is malformed (empty, a
+    /// trailing `.`, or anything other than identifiers separated by single dots).
+    pub fn segments(&self) -> Option<Vec<String>> {
+        let mut segments = Vec::new();
+        let mut want_ident = true;
+        for t in self
+            .0
+            .children_with_tokens()
+            .filter_map(rowan::NodeOrToken::into_token)
+            .filter(|t| !t.kind().is_trivia())
+        {
+            match (t.kind(), want_ident) {
+                (IDENT, true) => segments.push(t.text().to_owned()),
+                (DOT, false) => {}
+                _ => return None,
+            }
+            want_ident = !want_ident;
+        }
+        (!segments.is_empty() && !want_ident).then_some(segments)
+    }
+
+    /// The path joined with `.` (`Unit.Part`), or `None` if it is malformed.
+    pub fn path(&self) -> Option<String> {
+        self.segments().map(|s| s.join("."))
+    }
+}
 
 ast_node!(
     /// A program organisation unit or Siemens block.

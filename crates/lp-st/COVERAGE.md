@@ -243,7 +243,10 @@ are rejected.
   TIA Portal semantics UNVERIFIED), `AND_THEN`/`OR_ELSE` (CODESYS; deliberately unsupported,
   `SPIKE_S02.md`).
 - Out of scope by decision (§5.3): IEC configuration elements, OOP and namespaces, textual SFC, SD
-  graphical networks, CODESYS/TwinCAT extensions, truST test blocks.
+  graphical networks, CODESYS/TwinCAT extensions, truST test blocks. Exception added after this
+  run (2026-12-15): Siemens SCL `NAMESPACE … END_NAMESPACE` around declarations is parsed
+  (`SPIKE_S02.md`); the coverage probe still classes such files as `oop-namespace`, and IEC ST
+  namespaces stay `ST0202`.
 - Lenient acceptance (§5.5) is by design; the `lp-lower` or lint layer would report those cases.
 - The measurement needs repeating on native TIA Portal exports (safety programs included) once the
   private corpus exists, and with `lp-lower` in the loop for the full Q-01 definition.

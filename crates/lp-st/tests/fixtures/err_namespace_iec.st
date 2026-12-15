@@ -1,0 +1,12 @@
+(* Synthetic fixture: IEC ST keeps NAMESPACE unsupported (ST0202). *)
+NAMESPACE Lib
+FUNCTION Twice : INT
+VAR_INPUT x : INT; END_VAR
+Twice := x * 2;
+END_FUNCTION
+END_NAMESPACE
+
+FUNCTION_BLOCK Fb
+VAR x : INT; END_VAR
+x := x + 1;
+END_FUNCTION_BLOCK

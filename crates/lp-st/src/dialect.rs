@@ -47,6 +47,14 @@ impl Dialect {
         matches!(self, Self::SiemensScl)
     }
 
+    /// `NAMESPACE A.B … END_NAMESPACE` around top-level declarations is accepted (SIMATIC SD
+    /// sources for TIA Portal software units; UNVERIFIED against a vendor specification, seen in
+    /// public `.s7dcl`/`.scl` sources, see `SPIKE_S02.md`). In IEC ST, `NAMESPACE` (edition 3,
+    /// with `USING` and nesting) stays an unsupported construct (`ST0202`).
+    pub const fn namespaces(self) -> bool {
+        matches!(self, Self::SiemensScl)
+    }
+
     /// `/* ... */` is a comment. IEC 61131-3 edition 3 lists it (from memory of the standard,
     /// UNVERIFIED: the standard text was not read in research); for Siemens SCL it is UNVERIFIED
     /// and accepted for tolerance.
