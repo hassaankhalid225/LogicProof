@@ -1,0 +1,14 @@
+# Edge crate (binary): may read process arguments, environment and the clock.
+# Keeps the HashMap/HashSet ban of the root clippy.toml; drops the core-crate I/O bans.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = true
+
+# Product and vendor names that are not code identifiers ("..": keep clippy's defaults).
+doc-valid-idents = ["LogicProof", "SimaticML", "PLCopen", "TwinCAT", "GuardLogix", "OpenAPI", "WebAssembly", "ScanDG", ".."]
+
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order is random; use BTreeMap or sort before output (determinism, ARCHITECTURE §17)" },
+    { path = "std::collections::HashSet", reason = "iteration order is random; use BTreeSet or sort before output (determinism, ARCHITECTURE §17)" },
+]
