@@ -202,8 +202,38 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "lp-canon",
+ "lp-ir",
+ "lp-lower",
+ "lp-model",
  "lp-st",
  "lp-xml",
+]
+
+[[package]]
+name = "lp-ir"
+version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "thiserror",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "lp-lower"
+version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-ir",
+ "lp-model",
+ "lp-st",
+ "rowan",
+]
+
+[[package]]
+name = "lp-model"
+version = "0.1.0"
+dependencies = [
+ "lp-ir",
 ]
 
 [[package]]
@@ -404,6 +434,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -414,6 +450,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "zmij"

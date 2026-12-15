@@ -20,6 +20,9 @@ libfuzzer-sys = "0.4"
 lp-xml = { path = "../crates/lp-xml" }
 lp-canon = { path = "../crates/lp-canon" }
 lp-st = { path = "../crates/lp-st" }
+lp-ir = { path = "../crates/lp-ir" }
+lp-lower = { path = "../crates/lp-lower" }
+lp-model = { path = "../crates/lp-model" }
 
 [workspace]
 members = ["."]
@@ -41,6 +44,13 @@ bench = false
 [[bin]]
 name = "st_parser"
 path = "fuzz_targets/st_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "st_lower"
+path = "fuzz_targets/st_lower.rs"
 test = false
 doc = false
 bench = false
