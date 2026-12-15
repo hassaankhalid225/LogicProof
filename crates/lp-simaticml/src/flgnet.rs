@@ -191,7 +191,7 @@ fn part(p: &El, key: NodeKey) -> Result<Node, GraphError> {
             }
             other => {
                 // Unknown Part children are kept as template values, so they reach the hash
-                // (`DESIGN_NOTES.md` S-05).
+                // (`DESIGN_NOTES.md` SM-05).
                 template_values.insert(format!("<{other}>"), format!("{}", c.digest()));
             }
         }

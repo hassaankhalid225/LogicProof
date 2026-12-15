@@ -3,7 +3,7 @@
 //! The document and block levels are streamed. Only small, self-contained elements (one
 //! attribute, the interface, one compile unit, one tag) are read into an [`El`] tree, and
 //! each tree has a node limit (ARCHITECTURE §9.2, `THREAT_MODEL.md`: "no full DOM unless
-//! node-count limited"; `DESIGN_NOTES.md` S-02).
+//! node-count limited"; `DESIGN_NOTES.md` SM-02).
 
 use std::fmt::Write as _;
 

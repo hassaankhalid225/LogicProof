@@ -34,7 +34,7 @@ fn block_kind(name: &str) -> Option<UnitKind> {
     })
 }
 
-/// Class of a block attribute (IR-08, IR-32; `DESIGN_NOTES.md` S-06).
+/// Class of a block attribute (IR-08, IR-32; `DESIGN_NOTES.md` SM-06).
 fn attr_class(name: &str) -> AttrClass {
     match name {
         "ProgrammingLanguage"
@@ -465,8 +465,8 @@ impl Rd<'_, '_> {
         } else if matches!(kind, UnitKind::GlobalDb | UnitKind::InstanceDb) {
             u.language = Fact::known(Language::Data, FactSource::Inferred);
         }
-        // Safety (UNVERIFIED rule, S-04): F_ languages mark F-blocks; the export carries no
-        // F-signature (research/08 §1.4).
+        // Safety (UNVERIFIED rule, `DESIGN_NOTES.md` SM-04): F_ languages mark F-blocks; the
+        // export carries no F-signature (research/08 §1.4).
         u.safety = match lang_text {
             Some(l) if l.starts_with("F_") => {
                 Safety::new(SafetyClass::Safety, format!("ProgrammingLanguage {l}"))
