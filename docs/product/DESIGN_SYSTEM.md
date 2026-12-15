@@ -82,7 +82,7 @@ Contrast ratios are computed with the WCAG 2.x relative-luminance formula (scrip
 | `success-fg` | `#0A6A4C` | `#5DD6A6` | Chain intact, check passed | **6.61** / 6.16 | **9.68** / 10.48 |
 | `warning-fg` | `#8A5300` | `#FFB561` | Non-blocking warnings | **6.33** / 5.90 | **10.02** / 10.84 |
 
-Additional pairs: `text` on `bg-muted` 14.48 (light) / 11.82 (dark); `text-muted` on `bg-subtle` 7.26 / 8.10.
+Additional pairs (light / dark): `text` on `bg-muted` 14.48 / 11.82; `text-muted` on `bg-subtle` 7.26 / 8.10; `text-subtle` on `bg-subtle` 5.02 / 5.90; `accent` on `bg-subtle` 5.83 / 6.36; status `fg` on its own `bg`: danger 5.75 / 7.09, success 5.84 / 8.29, warning 5.69 / 8.67; dark overlay `#1F2630` (popovers, dialogs): `text` 12.64, `text-muted` 7.62, `text-subtle` 5.56.
 
 `border` (1.34:1) is deliberately below 3:1. It may only separate regions that are also separated by spacing or by a background change. Any border that identifies a control (input, checkbox, toggle, table cell that is editable) uses `border-strong`.
 
@@ -96,7 +96,7 @@ Hues are based on the colour-universal-design approach of Okabe & Ito (orange, v
 
 | State | Glyph (custom SVG) | Text EN / DE | Pattern / line style | Light `fg` / `solid` / `bg` | Dark `fg` / `solid` / `bg` |
 |---|---|---|---|---|---|
-| **Affected** | Filled triangle with "!" ▲ | Affected / Betroffen | Solid tinted fill + solid 1 px border; graph edge: thick solid line | `#9A4A00` / `#C76A00` / `#FFF1DE` | `#FFB561` / `#E08A2E` / `#33230F` |
+| **Affected** | Triangle (tinted fill) with "!" ▲ | Affected / Betroffen | Solid tinted fill + solid 1 px border; graph edge: thick solid line | `#9A4A00` / `#C76A00` / `#FFF1DE` | `#FFB561` / `#E08A2E` / `#33230F` |
 | **Not affected** | Hollow circle with a bar ○ | Not affected / Nicht betroffen | No fill, outline border only | `#3E5670` / `#7D90A6` / `#EEF2F6` | `#AFC0D4` / `#677A91` / `#1C2430` |
 | **Unknown** | Diamond with "?" ◇ | Unknown / Unbestimmt | Diagonal hatch fill (135°) + dashed border; graph edge: dashed line | `#8A2C72` / `#8E2F74` / `#F9EAF4` | `#F0A0D8` / `#F29AD2` / `#33172B` |
 | **Added** | Square with "+" | Added / Hinzugefügt | Solid 3 px left bar; `+` gutter sign | `#0A6A4C` / `#1A9A70` / `#E3F5EE` | `#5DD6A6` / `#45CF98` / `#0F2C22` |

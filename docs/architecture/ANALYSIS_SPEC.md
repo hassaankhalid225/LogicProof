@@ -125,8 +125,9 @@ Each edge is `(src, dst, kind, flags, provenance)`.
 | `R` | restart | "on restart" |
 
 **Flags.**
-- `W(reason)`: the edge exists only because of an over-approximation (opaque all-to-all, unknown instruction, `UNVERIFIED` catalogue entry, direction-unknown pin, `AnyElem`, `Top`, unresolved alias, collapsed array, undefined temp, provisional SD semantics). Reasons are from a closed list (IR §6.10 plus the ones above).
+- `W(reason)`: the edge exists only because of an over-approximation caused by **missing information** (opaque all-to-all, unknown or known-name-unverified instruction, direction-unknown pin, `AnyElem`, `Top`, unresolved alias, collapsed array, undefined temp, provisional SD semantics). Reasons are from a closed list (IR §6.10 plus the ones above).
 - `M(reason)`: the edge merges contexts in context-insensitive mode (shared FB storage, shared formal parameters). It is a precision limit, not missing information.
+- `K(entry)` (coarse): the edge comes from the all-to-all dependence of a **recognised** catalogue entry whose per-pin semantics is `UNVERIFIED` (`INSTRUCTION_SEMANTICS.md` CR-6). It is a precision limit, not missing information.
 
 A node can also be **widened**: an *Opaque* op node (IR §6.10). A path that passes through or starts at a widened node counts as widened (§g.2).
 
@@ -207,7 +208,7 @@ Instance-sensitive mode (IS): bodies are cloned per instance path and per FC cal
 | *Assign*(t, e, g) | `Op` | reads(e): `D`; reads(g): `C`; if may: reads(t): `D` (keep) | t: must if conditions in §b.4 hold, else may | coil = `Assign(t, power, TRUE)` |
 | *SetReset*(t, s, r, dom) | `Op` | reads(s), reads(r): `D`; t: `D` | t: must (concrete), the value depends on the old t | dominance irrelevant here |
 | *Edge*(k, in, mem, out) | `Op` | reads(in): `D`; mem: `D` | mem: must/may (per guard); out (wire location or target) | memory carries `NS` self-dependence through `Pre/Post(mem)` |
-| *Stateful*(cat, inst, ins, outs) | `Op` | reads of every bound input: `D`; every member of inst: `D`; `Clock` if timed; `en`: `C` | every member of inst (may); bound output targets (may if `en` wired) | all-to-all inside the instance unless the catalogue gives a verified dependence matrix |
+| *Stateful*(cat, inst, ins, outs) | `Op` | reads of every bound input: `D`; every member of inst: `D`; `Clock` if timed; `en`: `C` | every member of inst (may); bound output targets (may if `en` wired) | all-to-all inside the instance (catalogue CR-1); outgoing edges carry `K(entry)` when the entry's semantics is `UNVERIFIED` |
 | *Call*(u, inst, binds, en) | `Op`, `Ai`, `Ao` | `en`: `C`; actuals → `Ai`: `D` | via `Ao` (may) | §b.6 |
 | *Jump/JumpList/Return* | `Br` | condition reads: `D` | — | `C` edges to control-dependent ops (§b.5) |
 | *Zone* | `Br` | condition reads: `D` | — | `C` edges to all ops in the zone |
@@ -428,7 +429,7 @@ Applied in order; the first that matches decides.
 
 - **Unchanged status of an invisible unit** (V4) is established only by one of: equal L5X `SignatureID`; the vendor compare list not naming the unit **and** the unit being within the scope of that compare; or a recorded user attestation. Each source is shown in the evidence.
 - **AN-08. Unknown is never shown as not affected** (FR-035). A parse failure makes the unit opaque with invisible content (IR-40), so V4 covers NFR-040.
-- **Qualifiers** on *affected*: `restart-only` if every non-widened path starts at an `Init` seed; `timing` if every non-widened path starts at a timer-preset seed; `context-merged` if every non-widened path is merged (CI mode; `is` or `ci+refine` resolves it). The semantic class (§f.8) is attached when computed.
+- **Qualifiers** on *affected*: `restart-only` if every non-widened path starts at an `Init` seed; `timing` if every non-widened path starts at a timer-preset seed; `context-merged` if every non-widened path is merged (CI mode; `is` or `ci+refine` resolves it); `coarse` if every non-widened path contains a `K` edge (the dependence goes through a recognised instruction whose pin-level semantics is `UNVERIFIED`). The semantic class (§f.8) is attached when computed.
 - **Monotonicity:** adding seeds can only move a verdict from *not affected* to *unknown* or *affected*.
 
 ### g.4 Unchanged-but-affected (FR-037)
@@ -439,7 +440,7 @@ For every unit `U` with equal `unit.sem` in both versions:
 
 ### g.5 Explanation path selection (FR-036)
 
-- **Cost** of an edge `e` is the vector `(w, x, ns, m, ext, 1)`: `w = 1` if `e` has a `W` flag or enters a widened node; `x = 1` for kind `X`; `ns = 1` for kinds `NS` and `DO`; `m = 1` for an `M` flag; `ext = 1` for kinds `E`/`R`. The last component counts hops. Path cost is the component-wise sum, compared lexicographically.
+- **Cost** of an edge `e` is the vector `(w, x, ns, m, k, ext, 1)`: `w = 1` if `e` has a `W` flag or enters a widened node; `x = 1` for kind `X`; `ns = 1` for kinds `NS` and `DO`; `m = 1` for an `M` flag; `k = 1` for a `K` flag; `ext = 1` for kinds `E`/`R`. The last component counts hops. Path cost is the component-wise sum, compared lexicographically.
 - **Algorithm.** Multi-source Dijkstra from all seeds (cost 0) in `G_v`. The priority queue is ordered by (cost, NID). When two predecessors give equal cost, the one with the smaller NID is kept. The path returned is the one to the criterion node with the smallest (cost, NID). This defines the path uniquely (D-11).
 - Both versions are searched. The path shown is the cheaper one; on a tie, the path in `G_new`.
 - **Hop rendering:** each hop shows its label (§b.2), the unit, network, op, and a clickable SourceRef; `P` hops show "via instance X" or "via U"; hub paths collapse to one `X` hop.
@@ -640,7 +641,7 @@ Every oracle is a golden test: the expected values are part of the test, and any
 
 **O-10 Shared edge memory** (§b.10 *Edge*, RC-05)
 - `NW1: --[P a | m]--( "Q_SF1" )`; `NW2: --[P c | m]--( lamp )` (same memory `m`).
-- Slice(SF-1) contains `c` (via `m`). Change `c` → `c2`: **affected**; rule RC-05 fires.
+- Slice(SF-1) contains `c` (via `m`). Change `c` → `c2`: **affected (coarse)**, because `PContact` pin semantics is `UNVERIFIED` (`INSTRUCTION_SEMANTICS.md` §3.2); rule RC-05 fires.
 - O-10b (negative): NW2 uses memory `m2`. Same change → **not affected**.
 
 **O-11 System-instruction instances are never merged** (§b.6)
@@ -759,6 +760,11 @@ END_CASE;
 - `NW1: "Q_SF1" := #s3;` `NW2: #s3 := #s2;` `NW3: #s2 := #s1;` `NW4: #s1 := "In_X";` (each stage takes one scan).
 - `"In_X" ∈ Slice(SF-1)`; the shortest path has 3 `NS` hops. Change `"In_X"` → `"In_Y"`: **affected**. A one-previous-scan analysis would miss this dependence (research/03 §3, VetPLC).
 
+**O-37 F-system instruction: coarse vs widened** (`INSTRUCTION_SEMANTICS.md` CR-6, §g.3)
+- O-37a: `FB_Safe` (F_LAD) contains `Part Name="ESTOP1"` (instance `#estop1`); its output member is wired to `"Q_SF1"`; the emergency-stop input is wired from `"ES_Button_1"`. Change the input to `"ES_Button_2"`.
+- **Affected (coarse)**: the path crosses the `ESTOP1` instance through a `K(ESTOP1)` edge; category `wiring`.
+- O-37b: the same network with `Part Name="SFDOOR"` (known-name-unverified) instead of `ESTOP1`. The same kind of change gives **unknown** (`W(unverified-semantics)`), and the coverage report lists `SFDOOR` in the verification backlog.
+
 ### m.3 Coverage of the required themes
 
 | Theme | Oracles |
@@ -774,7 +780,8 @@ END_CASE;
 | multi-instance FBs | O-11, O-21, O-22 |
 | cross-scan latch | O-03, O-04, O-36 |
 | task preemption | O-12, O-23 |
-| widening / unknown | O-24, O-25, O-26, O-27 |
+| widening / unknown | O-24, O-25, O-26, O-27, O-37b |
+| F-system instructions | O-37 |
 | noise, determinism | O-06b, O-31, O-35 |
 
 ---

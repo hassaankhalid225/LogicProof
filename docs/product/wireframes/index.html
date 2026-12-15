@@ -42,6 +42,7 @@
 
 /* ===== Base ===== */
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{scroll-padding-top:calc(var(--banner-h) + var(--top-h) + 12px)}
 body{margin:0;font-family:var(--lp-font-sans);font-size:.875rem;line-height:1.43;background:var(--lp-bg-canvas);color:var(--lp-text);-webkit-font-smoothing:antialiased;font-feature-settings:"cv11" 1}
 a{color:var(--lp-accent);text-underline-offset:2px}
@@ -88,7 +89,7 @@ background:repeating-linear-gradient(135deg,var(--wf-banner-a) 0 10px,var(--wf-b
 .nav a{display:flex;align-items:center;gap:9px;padding:5px 8px;min-height:30px;border-radius:6px;color:var(--lp-text-muted);text-decoration:none;font-weight:500}
 .nav a:hover{background:var(--lp-bg-subtle);color:var(--lp-text)}
 .nav a[aria-current="page"]{background:var(--lp-accent-bg);color:var(--lp-accent);font-weight:600}
-.nav .j{margin-left:auto;font-size:.6875rem;color:var(--lp-text-subtle);font-family:var(--lp-font-mono)}
+.nav .j{white-space:nowrap;margin-left:auto;font-size:.6875rem;color:var(--lp-text-subtle);font-family:var(--lp-font-mono)}
 .nav .cnt{margin-left:auto;font-size:.6875rem;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--lp-bg-muted);color:var(--lp-text);display:inline-grid;place-items:center;font-weight:600}
 .nav .cnt+.j{margin-left:6px}
 .side-foot{margin-top:auto;font-size:.6875rem;color:var(--lp-text-subtle);padding:8px;border-top:1px solid var(--lp-border);line-height:1.5}
@@ -109,7 +110,7 @@ background:repeating-linear-gradient(135deg,var(--wf-banner-a) 0 10px,var(--wf-b
 main{padding:20px 24px 56px;max-width:1680px}
 .screen{animation:fade var(--lp-dur) var(--lp-ease)}
 @keyframes fade{from{opacity:.4}to{opacity:1}}
-.js .screen[hidden]{display:none}
+
 
 /* ===== Page header ===== */
 .ph{display:flex;align-items:flex-start;gap:16px;margin-bottom:16px;flex-wrap:wrap}
@@ -213,7 +214,7 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:.8125rem}
 .t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--lp-accent)}
 .t tr:last-child td{border-bottom:0}
 .t td.r,.t th.r{text-align:right}
-.t .nowrap{white-space:nowrap}
+.t .nowrap,.t td.mono,.t .mono{white-space:nowrap}
 .t tr.errrow td{background:var(--lp-danger-bg)}
 
 /* ===== Stat tiles ===== */
@@ -270,8 +271,8 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:.8125rem}
 
 /* ===== Graph ===== */
 .graph-wrap{border:1px solid var(--lp-border);border-radius:6px;background:var(--lp-bg-canvas);overflow:auto;position:relative}
-.graph-tools{position:absolute;right:8px;top:8px;display:flex;gap:4px}
-svg.graph{display:block;min-width:860px;width:100%;height:auto;font-family:var(--lp-font-sans)}
+.graph-tools{position:absolute;right:8px;bottom:8px;display:flex;gap:4px}
+svg.graph{display:block;min-width:760px;width:100%;height:auto;font-family:var(--lp-font-sans)}
 .g-col{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;fill:var(--lp-text-subtle)}
 .g-node rect,.g-node path{fill:var(--lp-bg-surface);stroke:var(--lp-border-strong);stroke-width:1.2}
 .g-node .nm{font-family:var(--lp-font-mono);font-size:11.5px;font-weight:700;fill:var(--lp-text)}
@@ -288,7 +289,7 @@ svg.graph{display:block;min-width:860px;width:100%;height:auto;font-family:var(-
 .g-e{fill:none;stroke:var(--lp-border-strong);stroke-width:1.4}
 .g-e.hot{stroke:var(--lp-affected-solid);stroke-width:3.2}
 .g-lbl rect{fill:var(--lp-bg-surface);stroke:var(--lp-affected-solid);stroke-width:1}
-.g-lbl text{font-size:10px;font-weight:700;fill:var(--lp-affected-fg)}
+.g-lbl text{font-size:9.5px;font-weight:700;fill:var(--lp-affected-fg)}
 .g-arrow{fill:var(--lp-border-strong)} .g-arrow.hot{fill:var(--lp-affected-solid)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.75rem;color:var(--lp-text-muted);padding:8px 2px 0}
 .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -315,8 +316,8 @@ table.diff{width:100%;border-collapse:collapse;font-family:var(--lp-font-mono);f
 .diff .kw{font-weight:700}
 .diff tr.fold td{background:var(--lp-bg-subtle);color:var(--lp-text-subtle);font-family:var(--lp-font-sans);font-size:.75rem}
 /* LAD boxes */
-.lad-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.lad{border:1px solid var(--lp-border);border-radius:6px;background:var(--lp-bg-canvas);padding:10px 10px 12px}
+.lad-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:12px}
+.lad{min-width:0;border:1px solid var(--lp-border);border-radius:6px;background:var(--lp-bg-canvas);padding:10px 10px 12px}
 .lad .lh{display:flex;align-items:center;gap:6px;font-size:.75rem;font-weight:600;color:var(--lp-text-muted);margin-bottom:10px;flex-wrap:wrap}
 .rung{display:flex;align-items:center;min-height:86px;overflow-x:auto;padding:16px 0 4px}
 .rail{width:3px;align-self:stretch;background:var(--lp-text-muted);border-radius:1px;flex:none}
@@ -400,7 +401,7 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
 @media (max-width:1320px){.review{grid-template-columns:240px minmax(0,1fr)}.review>.right{grid-column:1/-1}.review .pane-sticky{position:static;max-height:none}}
 @media (max-width:1000px){.app{grid-template-columns:1fr}.side{position:static;height:auto}.two,.three,.lad-pair{grid-template-columns:1fr}.review{grid-template-columns:1fr}.search{display:none}.user .u-txt{display:none}}
 @media (forced-colors:active){.vb,.dm,.chip,.hash{border:1px solid CanvasText}}
-@media print{.wf-banner,.side,.top{position:static}.js .screen[hidden]{display:block}}
+@media print{.wf-banner,.side,.top{position:static}}
 </style>
 </head>
 <body>
@@ -697,7 +698,7 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
           <li><a class="it" href="#connect"><svg class="i s12"><use href="#i-x"/></svg><span class="nm">HMI_TagExport.xml</span><span></span><span class="sub" data-de="Nicht gelesen. Externe Schreibpfade aus dem HMI sind nur über Tag-Attribute bekannt.">Not read. External write paths from the HMI are only known from tag attributes.</span></a></li>
         </ul>
       </div>
-      <p class="note-wf" data-de="Wireframe-Hinweis: Schritte 4 und 5 erscheinen hier nebeneinander, damit alle Zustände sichtbar sind.">Wireframe note: steps 3 and 4 are shown side by side so that all states are visible.</p>
+      <p class="note-wf" data-de="Wireframe-Hinweis: Schritte 3 und 4 erscheinen hier nebeneinander, damit alle Zustände sichtbar sind.">Wireframe note: steps 3 and 4 are shown side by side so that all states are visible.</p>
     </div>
   </div>
 </section>
@@ -725,7 +726,7 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
       <button role="tab" aria-selected="false" type="button"><span data-de="Validierungsplan">Validation plan</span><span class="cnt">12</span></button>
       <button role="tab" aria-selected="false" type="button"><span data-de="Verwaiste Elemente">Orphans</span><span class="cnt">2</span></button>
     </div>
-    <div class="card-b flush tw">
+    <div class="card-b flush tw" role="tabpanel">
       <table class="t">
         <caption class="sr-only" data-de="Zuordnungsvorschläge mit Konfidenz und Regel">Mapping suggestions with confidence and rule</caption>
         <thead><tr><th data-de="E/A-Signal">I/O signal</th><th data-de="Vorgeschlagene SF">Suggested SF</th><th data-de="Konfidenz">Confidence</th><th data-de="Regel und Begründung">Rule and rationale</th><th>Status</th><th class="r" data-de="Aktion">Action</th></tr></thead>
@@ -828,15 +829,15 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
     <div class="card pane-sticky" aria-label="Changed elements">
       <div class="card-h"><h2 data-de="Geänderte Elemente">Changed elements</h2><div class="meta"><span class="chip num">4</span></div></div>
       <div style="padding:8px 8px 0"><label class="search" style="width:100%"><svg class="i"><use href="#i-filter"/></svg><span class="sr-only" data-de="Filter">Filter</span><input type="search" placeholder="Filter elements" data-de-ph="Elemente filtern"></label></div>
-      <ul class="tree" role="tree" aria-label="Changed elements">
-        <li class="grp" role="none" data-de="Standardprogramm">Standard program</li>
-        <li role="treeitem" aria-selected="true"><a class="it cur" href="#rv-scl"><span class="dm chg" title="Changed"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FB_SetupMode</span><span class="viewed"><input type="checkbox" checked aria-label="Viewed"></span><span class="sub">C1 · SCL · <span data-de="1 Zeile geändert">1 line changed</span> · <span data-de="→ SF-05">→ SF-05</span></span></a></li>
-        <li role="treeitem"><a class="it" href="#rv-findings"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FB_ModeSelect</span><span class="viewed"><input type="checkbox" aria-label="Viewed"></span><span class="sub">C4 · SCL · +3 / −0 · <span data-de="→ SF-04 (unbestimmt)">→ SF-04 (unknown)</span></span></a></li>
-        <li role="treeitem"><a class="it" href="#rv-lad"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FC_MutingLamp / NW3</span><span class="viewed"><input type="checkbox" checked aria-label="Viewed"></span><span class="sub">C2 · LAD · <span data-de="Verhalten unverändert · in keinem Slice">behaviour unchanged · in no slice</span></span></a></li>
-        <li class="grp" role="none"><span class="chip f" style="height:16px">F</span><span data-de="Sicherheitsprogramm">Safety program</span></li>
-        <li role="treeitem"><a class="it" href="#rv-lad"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">F_Muting / NW2</span><span class="viewed"><input type="checkbox" aria-label="Viewed"></span><span class="sub">C3 · F_LAD · <span data-de="Zeitwert + 1 Kontakt">timer preset + 1 contact</span> · → SF-03</span></a></li>
-        <li class="grp" role="none" data-de="Unverändert, aber betroffen">Unchanged but affected</li>
-        <li role="treeitem"><a class="it" href="#rv-path"><span class="vb aff" style="padding:0 5px"><svg><use href="#i-aff"/></svg><span class="sr-only">affected</span></span><span class="nm">F_SafeSpeed</span><span></span><span class="sub" data-de="über C1 · Eingang IN_Limit">via C1 · input IN_Limit</span></a></li>
+      <ul class="tree">
+        <li class="grp" data-de="Standardprogramm">Standard program</li>
+        <li><a class="it cur" href="#rv-scl"><span class="dm chg" title="Changed"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FB_SetupMode</span><span class="viewed"><input type="checkbox" checked aria-label="Viewed"></span><span class="sub">C1 · SCL · <span data-de="1 Zeile geändert">1 line changed</span> · <span data-de="→ SF-05">→ SF-05</span></span></a></li>
+        <li><a class="it" href="#rv-findings"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FB_ModeSelect</span><span class="viewed"><input type="checkbox" aria-label="Viewed"></span><span class="sub">C4 · SCL · +3 / −0 · <span data-de="→ SF-04 (unbestimmt)">→ SF-04 (unknown)</span></span></a></li>
+        <li><a class="it" href="#rv-lad"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FC_MutingLamp / NW3</span><span class="viewed"><input type="checkbox" checked aria-label="Viewed"></span><span class="sub">C2 · LAD · <span data-de="Verhalten unverändert · in keinem Slice">behaviour unchanged · in no slice</span></span></a></li>
+        <li class="grp"><span class="chip f" style="height:16px">F</span><span data-de="Sicherheitsprogramm">Safety program</span></li>
+        <li><a class="it" href="#rv-lad"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">F_Muting / NW2</span><span class="viewed"><input type="checkbox" aria-label="Viewed"></span><span class="sub">C3 · F_LAD · <span data-de="Zeitwert + 1 Kontakt">timer preset + 1 contact</span> · → SF-03</span></a></li>
+        <li class="grp" data-de="Unverändert, aber betroffen">Unchanged but affected</li>
+        <li><a class="it" href="#rv-path"><span class="vb aff" style="padding:0 5px"><svg><use href="#i-aff"/></svg><span class="sr-only">affected</span></span><span class="nm">F_SafeSpeed</span><span></span><span class="sub" data-de="über C1 · Eingang IN_Limit">via C1 · input IN_Limit</span></a></li>
       </ul>
       <div class="card-f xs muted"><span data-de="2 von 4 angesehen">2 of 4 viewed</span> · <kbd>n</kbd>/<kbd>p</kbd></div>
     </div>
@@ -879,7 +880,7 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
 
           <div class="graph-wrap">
             <div class="graph-tools"><button class="btn sm icon" type="button" aria-label="Zoom in">+</button><button class="btn sm icon" type="button" aria-label="Zoom out">−</button><button class="btn sm" type="button" data-de="Einpassen">Fit</button></div>
-            <svg class="graph" viewBox="0 0 880 300" role="img" aria-labelledby="g-title g-desc">
+            <svg class="graph" viewBox="0 0 900 300" role="img" aria-labelledby="g-title g-desc">
               <title id="g-title">Traceability graph for SF-05 Safe speed in setup mode</title>
               <desc id="g-desc">Impacted path: changed block FB_SetupMode writes DB_Setup.SpeedLimit, which feeds the unchanged F-block F_SafeSpeed in another task, which drives output Q_Drive_SS1. A second impacted path starts at the HMI-writable tag SetupSpeedMax. The table below lists the same paths.</desc>
               <defs>
@@ -889,23 +890,23 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
               <text class="g-col" x="20" y="22" data-de="SENSOREN / EINGÄNGE">Sensors / inputs</text>
               <text class="g-col" x="232" y="22" data-de="STANDARDLOGIK">Standard logic</text>
               <text class="g-col" x="462" y="22" data-de="SICHERHEITSLOGIK">Safety logic</text>
-              <text class="g-col" x="692" y="22" data-de="AKTOREN / AUSGÄNGE">Actuators / outputs</text>
+              <text class="g-col" x="720" y="22" data-de="AKTOREN / AUSGÄNGE">Actuators / outputs</text>
               <!-- edges (thin first) -->
               <path class="g-e" d="M170 66 C200 66 200 62 232 62" marker-end="url(#ah)"/>
               <path class="g-e" d="M312 84 L312 110" marker-end="url(#ah)"/>
               <path class="g-e" d="M170 226 C300 226 300 270 400 270 C440 270 440 172 462 172" marker-end="url(#ah)"/>
               <path class="g-e" d="M547 88 L547 124" marker-end="url(#ah)"/>
-              <path class="g-e" d="M632 160 C660 160 660 212 692 212" marker-end="url(#ah)"/>
+              <path class="g-e" d="M632 160 C680 160 680 212 720 212" marker-end="url(#ah)"/>
               <!-- impacted path (thick) -->
               <path class="g-e hot" d="M170 146 C200 146 200 132 232 132" marker-end="url(#ahh)"/>
               <path class="g-e hot" d="M312 154 L312 186" marker-end="url(#ahh)"/>
               <path class="g-e hot" d="M392 208 C430 208 430 146 462 146" marker-end="url(#ahh)"/>
-              <path class="g-e hot" d="M632 140 C660 140 660 110 692 110" marker-end="url(#ahh)"/>
+              <path class="g-e hot" d="M632 140 C680 140 680 110 720 110" marker-end="url(#ahh)"/>
               <!-- hop labels -->
-              <g class="g-lbl"><rect x="176" y="150" width="78" height="16" rx="8"/><text x="215" y="161.5" text-anchor="middle" data-de="ext. Schreiben">external write</text></g>
-              <g class="g-lbl"><rect x="318" y="162" width="64" height="16" rx="8"/><text x="350" y="173.5" text-anchor="middle" data-de="gleicher Zyklus">same scan</text></g>
-              <g class="g-lbl"><rect x="398" y="160" width="62" height="16" rx="8"/><text x="429" y="171.5" text-anchor="middle" data-de="andere Task">other task</text></g>
-              <g class="g-lbl"><rect x="640" y="104" width="62" height="16" rx="8"/><text x="671" y="115.5" text-anchor="middle" data-de="gleicher Zyklus">same scan</text></g>
+              <g class="g-lbl"><rect x="170" y="110" width="62" height="16" rx="8"/><text x="201" y="121.5" text-anchor="middle" data-de="extern">external</text></g>
+              <g class="g-lbl"><rect x="266" y="162" width="92" height="16" rx="8"/><text x="312" y="173.5" text-anchor="middle" data-de="gleicher Zyklus">same scan</text></g>
+              <g class="g-lbl"><rect x="394" y="174" width="68" height="16" rx="8"/><text x="428" y="185.5" text-anchor="middle" data-de="andere Task">other task</text></g>
+              <g class="g-lbl"><rect x="633" y="80" width="86" height="16" rx="8"/><text x="676" y="91.5" text-anchor="middle" data-de="gleicher Zyklus">same scan</text></g>
               <!-- nodes: sensors -->
               <g class="g-node"><rect x="20" y="44" width="150" height="44" rx="22"/><text class="nm" x="38" y="63">S_ModeSel_Setup</text><text class="sb" x="38" y="78">%I2.0 · selector</text></g>
               <g class="g-node ext"><rect x="20" y="124" width="150" height="44" rx="4"/><text class="nm" x="32" y="143">HMI SetupSpeedMax</text><text class="sb" x="32" y="158" data-de="extern beschreibbar">externally writable</text></g>
@@ -920,8 +921,8 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
               <g class="g-node uba"><rect class="body" x="462" y="124" width="170" height="52" rx="4"/><rect class="inner" x="465" y="127" width="164" height="46" rx="3"/><text class="nm" x="476" y="145">F_SafeSpeed</text><text class="sb" x="476" y="161" data-de="F-FB · unverändert">F-FB · unchanged</text>
                 <g class="g-tag aff"><rect x="540" y="116" width="88" height="15" rx="3"/><text x="584" y="127" text-anchor="middle" data-de="▲ betroffen">▲ affected</text></g></g>
               <!-- outputs -->
-              <g class="g-node"><path d="M692 88 H838 L852 110 L838 132 H692 Z"/><text class="nm" x="704" y="107">Q_Drive_SS1</text><text class="sb" x="704" y="122">%Q8.2 · F-DQ</text></g>
-              <g class="g-node"><path d="M692 190 H838 L852 212 L838 234 H692 Z"/><text class="nm" x="704" y="209">Q_STO_K4</text><text class="sb" x="704" y="224">%Q8.3 · F-DQ</text></g>
+              <g class="g-node"><path d="M720 88 H866 L880 110 L866 132 H720 Z"/><text class="nm" x="732" y="107">Q_Drive_SS1</text><text class="sb" x="732" y="122">%Q8.2 · F-DQ</text></g>
+              <g class="g-node"><path d="M720 190 H866 L880 212 L866 234 H720 Z"/><text class="nm" x="732" y="209">Q_STO_K4</text><text class="sb" x="732" y="224">%Q8.3 · F-DQ</text></g>
             </svg>
           </div>
           <div class="legend" aria-label="Legend">
@@ -957,8 +958,8 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
             <tr class="hunk"><td class="ln"></td><td class="ln"></td><td class="sg"></td><td>@@ REGION SetupSpeed · lines 37–44 @@</td></tr>
             <tr><td class="ln">37</td><td class="ln">37</td><td class="sg"> </td><td><span class="cm">// Setup mode: reduced speed limit for the infeed conveyor</span></td></tr>
             <tr><td class="ln">38</td><td class="ln">38</td><td class="sg"> </td><td><span class="kw">IF</span> #ModeSetup <span class="kw">AND NOT</span> #ModeAuto <span class="kw">THEN</span></td></tr>
-            <tr class="rem"><td class="ln">39</td><td class="ln"></td><td class="sg" aria-label="removed">−</td><td>    #SpeedLimit := <del>250</del>;   <span class="cm">// mm/s</span></td></tr>
-            <tr class="add"><td class="ln"></td><td class="ln">39</td><td class="sg" aria-label="added">+</td><td>    #SpeedLimit := <ins>"DB_HMI_Params".SetupSpeedMax</ins>;   <span class="cm">// mm/s<ins>, from HMI (default 300)</ins></span></td></tr>
+            <tr class="rem"><td class="ln">39</td><td class="ln"></td><td class="sg"><span aria-hidden="true">−</span><span class="sr-only">removed</span></td><td>    #SpeedLimit := <del>250</del>;   <span class="cm">// mm/s</span></td></tr>
+            <tr class="add"><td class="ln"></td><td class="ln">39</td><td class="sg"><span aria-hidden="true">+</span><span class="sr-only">added</span></td><td>    #SpeedLimit := <ins>"DB_HMI_Params".SetupSpeedMax</ins>;   <span class="cm">// mm/s<ins>, from HMI (default 300)</ins></span></td></tr>
             <tr><td class="ln">40</td><td class="ln">40</td><td class="sg"> </td><td>    #SetupActive := TRUE;</td></tr>
             <tr><td class="ln">41</td><td class="ln">41</td><td class="sg"> </td><td><span class="kw">ELSE</span></td></tr>
             <tr><td class="ln">42</td><td class="ln">42</td><td class="sg"> </td><td>    #SetupActive := FALSE;</td></tr>
@@ -1141,7 +1142,7 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
   </div>
 
   <div class="scrim">
-    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-desc">
+    <div class="dlg" role="dialog" aria-labelledby="dlg-title" aria-describedby="dlg-desc">
       <div class="dlg-h">
         <svg class="i" style="width:20px;height:20px;color:var(--lp-accent)"><use href="#i-sign"/></svg>
         <div class="grow"><h2 id="dlg-title"><span data-de="Auswirkungsanalyse freigeben für">Approve impact analysis for</span> <span class="mono">CR-0042</span></h2>
@@ -1549,17 +1550,19 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
     d.querySelectorAll('[data-de]').forEach(function(e){if(e.dataset.en===undefined)e.dataset.en=e.textContent;e.textContent=l==='de'?e.dataset.de:e.dataset.en;});
     d.querySelectorAll('[data-de-ph]').forEach(function(e){if(e.dataset.enPh===undefined)e.dataset.enPh=e.getAttribute('placeholder')||'';e.setAttribute('placeholder',l==='de'?e.dataset.dePh:e.dataset.enPh);});
     d.querySelectorAll('[data-de-al]').forEach(function(e){if(e.dataset.enAl===undefined)e.dataset.enAl=e.getAttribute('aria-label')||'';e.setAttribute('aria-label',l==='de'?e.dataset.deAl:e.dataset.enAl);});
-    root.lang=l;d.getElementById('lang-en').setAttribute('aria-pressed',l==='en');d.getElementById('lang-de').setAttribute('aria-pressed',l==='de');route();}
+    root.lang=l;d.getElementById('lang-en').setAttribute('aria-pressed',l==='en');d.getElementById('lang-de').setAttribute('aria-pressed',l==='de');setTitle(cur);}
   d.getElementById('lang-en').addEventListener('click',function(){setLang('en');});
   d.getElementById('lang-de').addEventListener('click',function(){setLang('de');});
   /* --- Router: one screen at a time; without JS all screens are visible --- */
   var screens=[].slice.call(d.querySelectorAll('.screen')), links=[].slice.call(d.querySelectorAll('.nav a'));
+  var cur=null;
+  function setTitle(scr){if(!scr)return;var t=lang==='de'?scr.dataset.titleDe:scr.dataset.title; d.getElementById('crumb-cur').textContent=t; d.title=t+' · LogicProof (wireframe)';}
   function route(){var h=(location.hash||'#overview').slice(1), target=d.getElementById(h), scr=null;
     if(target){scr=target.classList.contains('screen')?target:target.closest('.screen');}
     if(!scr)scr=screens[0];
     screens.forEach(function(s){s.hidden=(s!==scr);});
     links.forEach(function(a){if(a.getAttribute('href')==='#'+scr.id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-    var t=lang==='de'?scr.dataset.titleDe:scr.dataset.title; d.getElementById('crumb-cur').textContent=t; d.title=t+' · LogicProof (wireframe)';
+    cur=scr; setTitle(scr);
     if(target&&target!==scr){target.scrollIntoView();}else{window.scrollTo(0,0);}}
   window.addEventListener('hashchange',route);
   /* --- Review progress --- */
@@ -1587,8 +1590,8 @@ dialog#kbd::backdrop{background:var(--lp-scrim)}
   d.addEventListener('keydown',function(e){var t=e.target, tag=(t.tagName||'').toLowerCase();
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(tag==='input'||tag==='textarea'||tag==='select'||t.isContentEditable)return;
-    if(e.key==='?'){e.preventDefault();openKbd();return;}
     if(!single.checked)return;
+    if(e.key==='?'){e.preventDefault();openKbd();return;}
     if(e.key==='/'){var s=d.querySelector('.top .search input');if(s&&s.offsetParent){e.preventDefault();s.focus();}return;}
     if(gPending&&map[e.key]){gPending=false;location.hash='#'+map[e.key];return;}
     if(e.key==='g'){gPending=true;clearTimeout(gTimer);gTimer=setTimeout(function(){gPending=false;},1200);return;}
