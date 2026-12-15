@@ -34,6 +34,13 @@ Details and context: `docs/research/02-plc-formats.md`, `05-oss-and-corpus.md`, 
 | L-27 | Repo whose MIT copyright line names a different person than the author (Marzetouna): is the licence grant valid? | 08 | 2026-12-15 | Open | P2 | — |
 | L-28 | Siemens LSafe content redistributed inside an Apache-2.0 repo: may we rely on the Apache licence for it? (Assumption: no.) | 08 | 2026-12-15 | Open | P1 | — |
 | L-29 | May we read the official SimaticML XSDs shipped with TIA into our tooling (code generation, validation)? See L-05 | 08 | 2026-12-15 | Open | P1 | — |
+| L-30 | Safe-harbour wording for security researchers in the vulnerability disclosure policy | security/VULNERABILITY_HANDLING | 2026-12-15 | Open | P1 | — |
+| L-31 | GDPR legal basis and 10-year retention of engineer identities in the audit log | security/PRIVACY_AND_DATA_FLOW | 2026-12-15 | Open | P0 | — |
+| L-32 | German works-council co-determination (§87 BetrVG, UNVERIFIED) for the audit log at customer sites | security/PRIVACY_AND_DATA_FLOW | 2026-12-15 | Open | P1 | — |
+| L-33 | Does CRA Annex I(2)(l) require a user opt-out for the audit log? | security/PRIVACY_AND_DATA_FLOW | 2026-12-15 | Open | P1 | — |
+| L-34 | Is a known analysis modelling gap a CRA "vulnerability"? What duty do we have to notify customers of analysis defects? | security/VULNERABILITY_HANDLING | 2026-12-15 | Open | P1 | — |
+| L-35 | Lawfulness of support-period option S-B (≥10 years, support through the latest version) under CRA Art. 13(8)/(10)/(11) | security/VULNERABILITY_HANDLING | 2026-12-15 | Open | P1 | — |
+| L-36 | When does the CRA Art. 14 24-hour clock start for a vendor without telemetry? | security/VULNERABILITY_HANDLING | 2026-12-15 | Open | P1 | — |
 
 ## Priority key (added 2026-12-15)
 
