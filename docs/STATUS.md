@@ -58,9 +58,10 @@
 
 - 2026-12-15: M2 part C merged: `lp-catalog` (133 entries: 61 Siemens incl. 8 F-system, 51 Rockwell, 21 generic; strict fail-closed loader; status levels never above INSTRUCTION_SEMANTICS; content hash via new additive `catalogue` hash kind, adopted in IR_SPEC §11). Spec inconsistencies logged in INSTRUCTION_SEMANTICS §4.1. Lead re-ran: 239 tests, clippy/fmt/deny/determinism clean.
 
+- 2026-12-15: M2 part B merged: `lp-sd` reads `.s7dcl`/`.s7res` into LPIR (decisions SD-01..SD-17 in `crates/lp-sd/DESIGN_NOTES.md`). SD graphical networks are one provisional opaque op per network with a content digest (IR-39) until a differential test against SimaticML passes. No YAML crate (panic paths, attack surface): hardened subset reader. Safety class only from `S7_Safety` or F-instructions, else unknown. lp-lower fix: member pragmas on the preceding line were silently dropped. Local measurement (public MIT/Apache samples, not committed): 288 graphical networks, none failed to parse; 2 files blocked by an lp-st gap (keyword `Type` as member name). Fuzz `sd_reader`: one crash fixed; 63,698 runs / 661 s clean. Lead re-ran: 276 tests, clippy/fmt/deny/determinism clean.
+
 ## In progress (parallel agents)
 - M2 part A: `lp-simaticml` + LAD/FBD folding (S-01)
-- M2 part B: `lp-sd` SIMATIC SD reader
 
 ## Next steps
 1. M2 (in progress, three parallel worktree agents): `lp-simaticml` + LAD/FBD folding in `lp-lower` (spike S-01); `lp-sd` SIMATIC SD reader (graphical networks provisional per IR-39); `lp-catalog` instruction catalogue incl. F-system instructions.
