@@ -48,9 +48,10 @@
 
 - 2026-12-15: M0 concierge tooling complete (`tools/concierge/`): inventory, xref, trace, diff, impact, report, census_export; stdlib Python, offline, hardened XML (DOCTYPE/ENTITY refused, size/depth caps), deterministic output with input hashes. 39 tests on synthetic fixtures pass (re-run by lead). Format details marked UNVERIFIED are listed in `tools/concierge/README.md` and must be checked against real pilot exports.
 
+- 2026-12-15: M1 parts A and B merged. `lp-ir` (types, canonical forms, hashes; 19 design decisions and 7 open questions in `crates/lp-ir/DESIGN_NOTES.md`; golden hashes match an independent Python script). `lp-st` (ST/SCL lexer + lossless parser; S-02: build our own, truST/IronPLC reference-only, recorded in ADR-0003; fuzz 648k runs / 15 min, no crash). Lead re-ran after merge: 161 tests pass, clippy, fmt, cargo deny clean.
+
 ## In progress (parallel agents)
-- M1 part A: `lp-ir` types, canonical serialisation, hashes (worktree)
-- M1 part B: `lp-st` ST/SCL lexer + parser, S-02 sub-spike (worktree)
+- M1 part C: lowering ST/SCL AST → IR (`lp-lower`), and coverage measurement on public permissive ST/SCL samples
 
 ## Next steps
 1. M1 (in progress, parallel worktrees): `lp-ir` types/serialisation/hashes per IR_SPEC; `lp-st` ST/SCL lexer + parser (+ S-02 truST sub-spike). Lead merges both, then an agent lowers ST/SCL AST → IR (`lp-lower`) and builds the M1 golden corpus.

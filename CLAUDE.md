@@ -81,7 +81,7 @@ Prereqs: rustup, Node 22+, pnpm 10, `cargo install just cargo-deny --locked`.
   Changing canonical form or hashing: `just determinism-bless` + bump `canon` (IR-35).
 - `just deny`, `just web-licenses`: licence/advisory gates. `just sbom`: cargo-cyclonedx.
 - `just web-install|web-lint|web-typecheck|web-test|web-build|web-dev`.
-- `just fuzz xml_reader` / `canon_json` (nightly + cargo-fuzz, Unix only; `fuzz-secs=600`).
+- `just fuzz xml_reader` / `canon_json` / `st_parser` (nightly + cargo-fuzz, Unix only; `fuzz-secs=600`).
 - `just setup` enables the pre-commit hook (`just precommit`). CI: `.github/workflows/ci.yml`.
 
 ## Research doc format

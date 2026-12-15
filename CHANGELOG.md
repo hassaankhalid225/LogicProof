@@ -17,9 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `lp-canon`: RFC 8785 canonical JSON without floats, plain SHA-256 and domain-separated
   semantic hashes for all IR_SPEC §11 kinds (incl. `record`, `audit.entry`); known-answer,
   RFC-vector and property tests; determinism vectors with a committed golden file.
+- `lp-ir`: LPIR types (SIK/NID identity, explicit unknown facts, provenance, task model,
+  safety flags, opaque markers), semantic and presentation canonical forms, and IR_SPEC §11
+  semantic hashes; golden hashes cross-checked by an independent Python script; property tests.
+- `lp-st`: ST/SCL lexer (logos) and lossless parser (rowan) with typed AST, error recovery,
+  stable diagnostic codes and tighten-only resource limits; golden, pathological and
+  round-trip property tests; `st_parser` fuzz target (S-02 decision in ADR-0003).
+- `tools/concierge/`: M0 throw-away, stdlib-only Python scripts for concierge pilots.
 - `lp-server`: axum skeleton with `GET /healthz`, loopback default bind, no outbound network.
 - `apps/web`: React + TypeScript + Vite SPA with design tokens, Fluent EN/DE i18n, Biome,
   strict typecheck and Vitest; npm licence check.
-- `justfile` task runner, pre-commit hook, cargo-fuzz targets (`xml_reader`, `canon_json`),
+- `justfile` task runner, pre-commit hook, cargo-fuzz targets (`xml_reader`, `canon_json`, `st_parser`),
   GitHub Actions CI (Linux + Windows, determinism, cargo-deny, web, fuzz smoke).
 - Placeholder proprietary `LICENSE` (pending legal review, L-01).

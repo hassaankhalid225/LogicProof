@@ -49,3 +49,11 @@ Hard limits in the parser: max tokens per file, max nesting depth, max recovery 
 - rowan: https://github.com/rust-analyzer/rowan ("library for lossless syntax trees"; MIT/Apache-2.0).
 - logos: https://github.com/maciejhirsz/logos (MIT/Apache-2.0).
 - tree-sitter: https://github.com/tree-sitter/tree-sitter (MIT; incremental, error-tolerant).
+
+## Addendum 2026-12-15: S-02 parser sub-spike result
+
+**Decision confirmed: build our own (logos 0.16 + recursive descent + rowan 0.17); truST and IronPLC are reference-only.** Full report with sources: `crates/lp-st/SPIKE_S02.md`.
+- truST (MIT OR Apache-2.0): its `trust-syntax` parser is not published on crates.io (the crates.io name belongs to an unrelated project), so it would need a git dependency, which `deny.toml` forbids (`allow-git = []`). Its documented Siemens profile treats attributes as trivia, which conflicts with IR-08 (unknown attributes must be reported). Fast-moving internal versioning is an API-stability risk.
+- IronPLC (MIT): PEG parser to an AST, not lossless; Siemens SCL is not listed in its README.
+- Only READMEs, documentation and manifests were read; no source code was read or copied, so no attribution is needed. Because we use the same stack as truST, parts may be adopted later through the licence intake process (POLICIES §2.4).
+- Known gaps and UNVERIFIED SCL grammar facts are listed in `SPIKE_S02.md`; they must be checked against the Siemens SCL reference and real exports.
