@@ -1,0 +1,69 @@
+# LogicProof Cargo workspace (ADR-0013, ARCHITECTURE §21).
+[workspace]
+resolver = "3"
+members = [
+    "crates/*",
+    "services/api",
+    "services/api/crates/*",
+]
+# cargo-fuzz targets live in their own workspace (nightly only; ADR-0014).
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "LicenseRef-LogicProof-Proprietary"
+publish = false
+authors = ["LogicProof"]
+
+[workspace.dependencies]
+# Internal crates
+lp-canon = { path = "crates/lp-canon" }
+lp-xml = { path = "crates/lp-xml" }
+
+# Third-party (licences checked by cargo-deny against POLICIES §2.1; see deny.toml)
+axum = { version = "0.8.9", default-features = false }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+quick-xml = { version = "0.42.0", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+sha2 = { version = "0.11.3", default-features = false }
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", default-features = false }
+tower = { version = "0.5.3", default-features = false }
+http-body-util = "0.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_qualifications = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints that add noise without value for this codebase:
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+struct_field_names = "allow"
+# Panic-freedom on input-derived values (SECURE_DEVELOPMENT §6.1); allowed in tests via clippy.toml.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+# Determinism: no float arithmetic in hashed data paths is enforced per crate (lp-canon denies it).
+disallowed_types = "deny"
+disallowed_methods = "deny"
+
+[profile.release]
+# SECURE_DEVELOPMENT §6.1: keep overflow checks in release for parser/analysis code.
+overflow-checks = true
+# One codegen unit helps reproducible builds (ARCHITECTURE §17, ADR-0014 release gate).
+codegen-units = 1
+
+[profile.dev.package.proptest]
+opt-level = 2

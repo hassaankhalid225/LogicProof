@@ -1,0 +1,28 @@
+# Clippy configuration for the whole workspace (ADR-0014, ARCHITECTURE §17).
+#
+# The determinism bans below apply to every crate that has no clippy.toml of its own.
+# Edge crates that legitimately touch the clock, environment or process arguments
+# (services/api, crates/lp-cli, crates/lp-analyzer) carry their own clippy.toml.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = true
+
+# Product and vendor names that are not code identifiers ("..": keep clippy's defaults).
+doc-valid-idents = ["LogicProof", "SimaticML", "PLCopen", "TwinCAT", "GuardLogix", "OpenAPI", "WebAssembly", "ScanDG", ".."]
+
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order is random; use BTreeMap or sort before output (determinism, ARCHITECTURE §17)" },
+    { path = "std::collections::HashSet", reason = "iteration order is random; use BTreeSet or sort before output (determinism, ARCHITECTURE §17)" },
+]
+
+disallowed-methods = [
+    { path = "std::time::SystemTime::now", reason = "core crates get no clock; time lives only in non-hashed run metadata (ARCHITECTURE §17)" },
+    { path = "std::time::Instant::now", reason = "core crates get no clock (ARCHITECTURE §17)" },
+    { path = "std::env::var", reason = "core crates get no environment access (ADR-0002)" },
+    { path = "std::env::var_os", reason = "core crates get no environment access (ADR-0002)" },
+    { path = "std::env::vars", reason = "core crates get no environment access (ADR-0002)" },
+    { path = "std::env::args", reason = "core crates get no process arguments; only binaries parse arguments" },
+    { path = "std::env::current_dir", reason = "core crates get no filesystem paths (ARCHITECTURE §17)" },
+]

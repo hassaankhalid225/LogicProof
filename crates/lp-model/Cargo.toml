@@ -1,0 +1,12 @@
+[package]
+name = "lp-model"
+description = "Project model: symbols, types, instance tree, tasks/OBs, F-runtime groups, call graph."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

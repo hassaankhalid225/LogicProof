@@ -1,0 +1,6 @@
+# Pinned compiler for reproducible, deterministic builds (ADR-0002, ARCHITECTURE §17).
+# Bump deliberately in its own commit; CI and local builds both read this file.
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

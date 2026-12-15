@@ -1,0 +1,41 @@
+# Rust
+/target/
+**/target/
+fuzz/artifacts/
+fuzz/corpus/
+fuzz/coverage/
+
+# Node / web
+node_modules/
+apps/web/dist/
+apps/web/coverage/
+*.tsbuildinfo
+.vite/
+
+# SBOM and local build outputs
+/sbom/
+
+# Secrets and local config (SECURE_DEVELOPMENT SH-1): never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+.claude/settings.local.json
+
+# Customer data must never enter this repository (POLICIES §7)
+/customer-data/
+/pilot-data/
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+Thumbs.db

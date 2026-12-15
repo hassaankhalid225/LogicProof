@@ -1,0 +1,12 @@
+[package]
+name = "lp-l5x"
+description = "Rockwell Studio 5000 L5X frontend (milestone M3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

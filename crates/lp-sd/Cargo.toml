@@ -1,0 +1,12 @@
+[package]
+name = "lp-sd"
+description = "SIMATIC SD (`.s7dcl`, `.s7res`) frontend."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

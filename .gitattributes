@@ -1,0 +1,5 @@
+# LF everywhere so formatting, golden files and hashes are identical on Linux and Windows.
+* text=auto eol=lf
+*.woff2 binary
+*.png binary
+*.ico binary

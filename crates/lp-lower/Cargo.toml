@@ -1,0 +1,12 @@
+[package]
+name = "lp-lower"
+description = "Lowering: LAD/FBD graphs to guarded equations, ST/SCL ASTs to CFGs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

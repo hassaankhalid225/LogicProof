@@ -1,0 +1,16 @@
+[package]
+name = "lp-analyzer"
+description = "Analysis worker: runs parsers and analysis in an isolated, network-less container and exchanges jobs via a file spool."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "lp-analyzer"
+path = "src/main.rs"
+
+[lints]
+workspace = true

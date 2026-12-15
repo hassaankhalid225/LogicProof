@@ -1,0 +1,12 @@
+[package]
+name = "lp-api-types"
+description = "Request/response types for the `/api/v1` HTTP API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

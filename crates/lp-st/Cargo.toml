@@ -1,0 +1,12 @@
+[package]
+name = "lp-st"
+description = "SCL/ST lexer and recursive-descent parser producing a lossless CST."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
