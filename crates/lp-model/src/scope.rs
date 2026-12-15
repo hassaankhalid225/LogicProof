@@ -1,0 +1,405 @@
+//! Symbol scopes used while lowering one source file (`IR_SPEC.md` §5 resolution step).
+//!
+//! Only what lowering needs today: name tables with the ST/SCL matching rule, the global
+//! symbols of one file (blocks, data blocks, types, global variables) plus symbols supplied by
+//! the caller from other files, and the local symbols of one unit. The project-wide symbol
+//! table, instance tree and call graph are later work.
+//!
+//! # Matching rule
+//!
+//! A name is looked up **exactly** first; if there is no exact match, it is looked up with
+//! ASCII case folding ([`fold_key`]). IEC 61131-3 treats identifiers as case-insensitive (from
+//! general knowledge of the standard; the standard text was not read: UNVERIFIED), while
+//! `IR_SPEC.md` IR-05 calls Siemens matching case-sensitive. Exact-then-folded is correct under
+//! both readings for code that compiles: a vendor that is case-sensitive would reject a use
+//! whose only match differs in case, and a case-insensitive vendor would reject two
+//! declarations that differ only in case. Two folded candidates and no exact match is
+//! [`Lookup::Ambiguous`]. Folding is ASCII-only, so it does not depend on a Unicode version
+//! (`ANALYSIS_SPEC.md` D-07); non-ASCII letters must match exactly.
+
+use std::collections::BTreeMap;
+
+use lp_ir::{Attributes, Declaration, Scope, Sik, Type, Unit, UnitKind};
+
+/// The case-folded lookup key of a name: ASCII letters lowercased, everything else unchanged.
+pub fn fold_key(name: &str) -> String {
+    name.to_ascii_lowercase()
+}
+
+/// Result of a name lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lookup<'a, T> {
+    /// Exactly one entry with exactly this spelling.
+    Exact(&'a T),
+    /// No exact match, exactly one entry equal after ASCII case folding.
+    Folded(&'a T),
+    /// No exact match and several case-folded matches.
+    Ambiguous,
+    /// No match.
+    Missing,
+}
+
+impl<'a, T> Lookup<'a, T> {
+    /// The entry for an exact or folded match.
+    pub fn found(self) -> Option<&'a T> {
+        match self {
+            Self::Exact(t) | Self::Folded(t) => Some(t),
+            Self::Ambiguous | Self::Missing => None,
+        }
+    }
+}
+
+/// Something with a name.
+pub trait Named {
+    /// The name as declared.
+    fn name(&self) -> &str;
+}
+
+/// A name table with the exact-then-folded rule. Insertion order is kept; the first of two
+/// entries with the same exact spelling wins (the second is reported by [`NameTable::insert`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameTable<T> {
+    entries: Vec<T>,
+    exact: BTreeMap<String, usize>,
+    folded: BTreeMap<String, Vec<usize>>,
+}
+
+impl<T> Default for NameTable<T> {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            exact: BTreeMap::new(),
+            folded: BTreeMap::new(),
+        }
+    }
+}
+
+/// Why an insertion was not plain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InsertOutcome {
+    /// New name.
+    New,
+    /// A different entry already has a name equal after case folding (both are kept).
+    FoldedClash,
+    /// An entry with exactly this name exists; the new one is ignored for lookup.
+    Duplicate,
+}
+
+impl<T: Named> NameTable<T> {
+    /// An empty table.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds an entry.
+    pub fn insert(&mut self, entry: T) -> InsertOutcome {
+        let name = entry.name().to_owned();
+        if self.exact.contains_key(&name) {
+            self.entries.push(entry);
+            return InsertOutcome::Duplicate;
+        }
+        let index = self.entries.len();
+        self.entries.push(entry);
+        self.exact.insert(name.clone(), index);
+        let slot = self.folded.entry(fold_key(&name)).or_default();
+        slot.push(index);
+        if slot.len() > 1 {
+            InsertOutcome::FoldedClash
+        } else {
+            InsertOutcome::New
+        }
+    }
+
+    /// Looks up a name (exact, then ASCII case-folded).
+    pub fn lookup(&self, name: &str) -> Lookup<'_, T> {
+        if let Some(&i) = self.exact.get(name) {
+            return self.entries.get(i).map_or(Lookup::Missing, Lookup::Exact);
+        }
+        match self.folded.get(&fold_key(name)).map(Vec::as_slice) {
+            Some([i]) => self.entries.get(*i).map_or(Lookup::Missing, Lookup::Folded),
+            Some([_, _, ..]) => Lookup::Ambiguous,
+            _ => Lookup::Missing,
+        }
+    }
+
+    /// Entries in insertion order (duplicates included).
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        self.entries.iter()
+    }
+
+    /// Number of entries (duplicates included).
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// `true` if empty.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// A formal parameter of a block, in interface order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Param {
+    /// Name as declared.
+    pub name: String,
+    /// Section.
+    pub scope: Scope,
+    /// Type.
+    pub ty: Type,
+}
+
+impl Named for Param {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// What a global name denotes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GlobalKind {
+    /// A code unit (FB, FC, FUNCTION, PROGRAM, OB).
+    Block {
+        /// Unit kind.
+        kind: UnitKind,
+        /// Every interface member in order (parameters, statics ...), for formal lookup and
+        /// member access through instances.
+        members: Vec<Param>,
+    },
+    /// A data block.
+    DataBlock {
+        /// Global or instance DB.
+        kind: UnitKind,
+        /// The FB or type it is based on, as written, if any.
+        based_on: Option<String>,
+        /// Members declared in the DB itself.
+        members: Vec<Param>,
+    },
+    /// A user data type.
+    Type {
+        /// The type definition.
+        ty: Type,
+    },
+    /// A global variable / tag.
+    Tag {
+        /// Its type.
+        ty: Type,
+        /// `CONSTANT` section.
+        constant: bool,
+        /// Start value as a literal, when it is one (constant folding of array bounds).
+        int_value: Option<i128>,
+    },
+}
+
+/// A global symbol: name, SIK and kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobalSymbol {
+    /// Name as declared.
+    pub name: String,
+    /// Stable identity key.
+    pub sik: Sik,
+    /// Kind.
+    pub kind: GlobalKind,
+}
+
+impl Named for GlobalSymbol {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// Global names visible to a file: blocks and data blocks, types, and global variables, each
+/// in its own table (whether Siemens shares one namespace for them is UNVERIFIED; separate
+/// tables never merge two symbols).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GlobalScope {
+    /// FBs, FCs, functions, programs, OBs and DBs.
+    pub blocks: NameTable<GlobalSymbol>,
+    /// User data types.
+    pub types: NameTable<GlobalSymbol>,
+    /// Global variables and tags.
+    pub tags: NameTable<GlobalSymbol>,
+}
+
+/// Members of a unit interface as [`Param`]s.
+pub fn params_of(interface: &[Declaration]) -> Vec<Param> {
+    interface
+        .iter()
+        .map(|d| Param {
+            name: d.name.clone(),
+            scope: d.scope,
+            ty: d.ty.clone(),
+        })
+        .collect()
+}
+
+/// The `based_on` attribute name `lp-lower` writes on data blocks.
+pub const ATTR_DB_BASED_ON: &str = "lp.db.based_on";
+/// The `type` attribute name `lp-lower` writes on UDT units whose definition is not a struct.
+pub const ATTR_TYPE_DEF: &str = "lp.type.def";
+
+fn attr(attrs: &Attributes, name: &str) -> Option<String> {
+    attrs.get(name).map(|a| a.value.clone())
+}
+
+impl GlobalScope {
+    /// An empty scope.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds the global symbol a lowered unit defines (pass 1 of a two-pass build: lower every
+    /// file, collect its units here, lower again with this scope).
+    pub fn add_unit(&mut self, unit: &Unit) -> InsertOutcome {
+        let members = params_of(&unit.interface);
+        let kind = match unit.kind {
+            UnitKind::GlobalDb | UnitKind::InstanceDb => GlobalKind::DataBlock {
+                kind: unit.kind,
+                based_on: attr(&unit.attributes, ATTR_DB_BASED_ON),
+                members,
+            },
+            UnitKind::Udt => GlobalKind::Type {
+                ty: Type::Struct {
+                    fields: unit
+                        .interface
+                        .iter()
+                        .map(|d| lp_ir::StructField {
+                            name: d.name.clone(),
+                            ty: d.ty.clone(),
+                            start_value: d.start_value.clone(),
+                            attributes: Attributes::new(),
+                            comment: lp_ir::MultilingualText::new(),
+                        })
+                        .collect(),
+                },
+            },
+            kind => GlobalKind::Block { kind, members },
+        };
+        let symbol = GlobalSymbol {
+            name: unit.name.clone(),
+            sik: unit.sik.clone(),
+            kind,
+        };
+        match symbol.kind {
+            GlobalKind::Type { .. } => self.types.insert(symbol),
+            _ => self.blocks.insert(symbol),
+        }
+    }
+
+    /// Adds a global variable.
+    pub fn add_tag(&mut self, sik: Sik, decl: &Declaration) -> InsertOutcome {
+        let int_value = decl
+            .start_value
+            .as_ref()
+            .and_then(|f| f.value())
+            .and_then(|l| match l.value {
+                lp_ir::LiteralValue::Int(i) => Some(i),
+                _ => None,
+            });
+        self.tags.insert(GlobalSymbol {
+            name: decl.name.clone(),
+            sik,
+            kind: GlobalKind::Tag {
+                ty: decl.ty.clone(),
+                constant: decl.constant,
+                int_value,
+            },
+        })
+    }
+}
+
+/// A local symbol of a unit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalSymbol {
+    /// Name as declared.
+    pub name: String,
+    /// Section.
+    pub scope: Scope,
+    /// Type.
+    pub ty: Type,
+    /// Constant integer value (constant section with an integer start value).
+    pub int_value: Option<i128>,
+}
+
+impl Named for LocalSymbol {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// The local names of one unit (its interface).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UnitScope {
+    /// Interface members.
+    pub locals: NameTable<LocalSymbol>,
+}
+
+impl UnitScope {
+    /// The scope of an interface. Returns the scope and the names that clash (exact
+    /// duplicates, or names equal after case folding), in declaration order.
+    pub fn from_interface(interface: &[Declaration]) -> (Self, Vec<(String, InsertOutcome)>) {
+        let mut scope = Self::default();
+        let mut clashes = Vec::new();
+        for d in interface {
+            let int_value = if d.constant {
+                d.start_value
+                    .as_ref()
+                    .and_then(|f| f.value())
+                    .and_then(|l| match l.value {
+                        lp_ir::LiteralValue::Int(i) => Some(i),
+                        _ => None,
+                    })
+            } else {
+                None
+            };
+            let outcome = scope.locals.insert(LocalSymbol {
+                name: d.name.clone(),
+                scope: d.scope,
+                ty: d.ty.clone(),
+                int_value,
+            });
+            if outcome != InsertOutcome::New {
+                clashes.push((d.name.clone(), outcome));
+            }
+        }
+        (scope, clashes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn local(name: &str) -> LocalSymbol {
+        LocalSymbol {
+            name: name.to_owned(),
+            scope: Scope::Static,
+            ty: Type::elementary("Int"),
+            int_value: None,
+        }
+    }
+
+    #[test]
+    fn exact_then_folded_lookup() {
+        let mut t = NameTable::new();
+        assert_eq!(t.insert(local("Start")), InsertOutcome::New);
+        assert!(matches!(t.lookup("Start"), Lookup::Exact(s) if s.name == "Start"));
+        assert!(matches!(t.lookup("START"), Lookup::Folded(s) if s.name == "Start"));
+        assert_eq!(t.lookup("Stop"), Lookup::Missing);
+        assert_eq!(t.insert(local("start")), InsertOutcome::FoldedClash);
+        // Exact spellings still resolve; a third spelling is ambiguous.
+        assert!(matches!(t.lookup("start"), Lookup::Exact(s) if s.name == "start"));
+        assert_eq!(t.lookup("START"), Lookup::Ambiguous);
+        assert_eq!(t.insert(local("Start")), InsertOutcome::Duplicate);
+        assert_eq!(t.len(), 3);
+    }
+
+    #[test]
+    fn folding_is_ascii_only() {
+        let mut t = NameTable::new();
+        t.insert(local("Ärger"));
+        assert_eq!(t.lookup("äRGER"), Lookup::Missing);
+        assert!(matches!(t.lookup("ÄRGER"), Lookup::Folded(_)));
+        assert_eq!(fold_key("ÄbC"), "Äbc");
+    }
+}
