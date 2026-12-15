@@ -66,6 +66,8 @@
 - 2026-12-15: **M2 gate passed** (delegated; `docs/decisions/ADR-0023-m2-gate.md`): 49 hand-verified SimaticML networks (31 public native exports, reproducible manifest re-checked by lead; 18 synthetic), SCL and LAD/FBD share catalogue ids. Caveats carried forward: no own vendor exports (L-42), V18–V20/F_LAD synthetic only, SD graphical networks provisional.
 
 ## In progress (parallel agents)
+- M4 prep: `lp-intake` folder walk + `lp-model` project linking (symbol table, instance tree, call graph, task model)
+- M2 follow-ups: SD `NAMESPACE`, `F_TRIG` E-OBS + catalogue 2026.12.1, CI fuzz smoke
 
 ## Next steps
 1. M4 prep (agent): `lp-model` project linking — multi-file two-pass read of a folder of exports, global symbol table, instance tree, call graph, task model (OBs, F-runtime groups); `logicproof ir <folder>`.
