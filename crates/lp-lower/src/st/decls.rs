@@ -103,6 +103,23 @@ pub(crate) fn pragma_value(raw: &str) -> String {
     t.to_owned()
 }
 
+/// Pragmas written on their own before a declaration inside a section or struct (the SIMATIC
+/// SD layout `{ S7_SetPoint := "True" }` on the line above `x : Bool;`). They belong to the
+/// declaration that follows; without this they were dropped silently (IR-08).
+pub(crate) fn leading_pragmas(decl: &lp_st::SyntaxNode) -> impl Iterator<Item = ast::Pragma> {
+    let mut found = Vec::new();
+    let mut prev = decl.prev_sibling();
+    while let Some(n) = prev {
+        match ast::Pragma::cast(n.clone()) {
+            Some(p) => found.push(p),
+            None => break,
+        }
+        prev = n.prev_sibling();
+    }
+    found.reverse();
+    found.into_iter()
+}
+
 /// Adds pragma entries as attributes of class `unknown` (no attribute-class table exists yet;
 /// `lp-ir` Q-5: unclassified attributes are inserted as unknown, so a change is reported).
 pub(crate) fn pragma_attrs(pragmas: impl Iterator<Item = ast::Pragma>, attrs: &mut Attributes) {
@@ -380,7 +397,7 @@ impl DeclCx<'_, '_, '_> {
         for d in s.members() {
             let broken = self.f.errors.decls.contains(&key(d.syntax().text_range()));
             let mut attrs = Attributes::new();
-            pragma_attrs(d.pragmas(), &mut attrs);
+            pragma_attrs(leading_pragmas(d.syntax()).chain(d.pragmas()), &mut attrs);
             let ty = if broken {
                 self.broken_decl(d.syntax().text_range());
                 Type::Opaque {
@@ -549,7 +566,7 @@ impl DeclCx<'_, '_, '_> {
             let range = d.syntax().text_range();
             let broken = self.f.errors.decls.contains(&key(range));
             let mut attrs = Attributes::new();
-            pragma_attrs(d.pragmas(), &mut attrs);
+            pragma_attrs(leading_pragmas(d.syntax()).chain(d.pragmas()), &mut attrs);
             let ty = if broken {
                 self.broken_decl(range);
                 Type::Opaque {
