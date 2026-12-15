@@ -1,7 +1,7 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** M1: IR + ST/SCL parser (starting); M0 concierge tooling (in progress)
+**Current phase:** M1: IR + ST/SCL parser (in progress)
 **Next gate:** M1 demo gate (IR + ST/SCL parser)
 
 ## Task list
@@ -46,13 +46,16 @@
 
 - 2026-12-15: Phase 3 foundation complete. Cargo workspace (all ARCHITECTURE §21 crates as skeletons), hardened `lp-xml`, `lp-canon` (RFC 8785, domain-separated SHA-256 incl. `record`/`audit.entry`), axum `/healthz`, Vite/React web skeleton with EN/DE, justfile, fuzz targets, CI workflow, cargo-deny. Lead re-ran `cargo test` (85 passed) and clippy (clean). GitHub CI not yet observed. Open: no secret scan in CI yet (gitleaks), L-40 (`lru-cache`, BlueOak-1.0.0, dev-only).
 
+- 2026-12-15: M0 concierge tooling complete (`tools/concierge/`): inventory, xref, trace, diff, impact, report, census_export; stdlib Python, offline, hardened XML (DOCTYPE/ENTITY refused, size/depth caps), deterministic output with input hashes. 39 tests on synthetic fixtures pass (re-run by lead). Format details marked UNVERIFIED are listed in `tools/concierge/README.md` and must be checked against real pilot exports.
+
 ## In progress (parallel agents)
-- M0 concierge tooling → `tools/concierge/` (stdlib Python, offline, synthetic test fixtures)
+- M1 part A: `lp-ir` types, canonical serialisation, hashes (worktree)
+- M1 part B: `lp-st` ST/SCL lexer + parser, S-02 sub-spike (worktree)
 
 ## Next steps
 1. M1 (in progress, parallel worktrees): `lp-ir` types/serialisation/hashes per IR_SPEC; `lp-st` ST/SCL lexer + parser (+ S-02 truST sub-spike). Lead merges both, then an agent lowers ST/SCL AST → IR (`lp-lower`) and builds the M1 golden corpus.
 2. M1 gate: ≥95% of corpus ST/SCL files parse; golden tests; fuzzing clean ≥30 min (RISK_REDUCTION_PLAN §6).
-3. M0 (in progress): concierge scripts in `tools/concierge/`.
+3. M0 done; first concierge pilot needs a signed NDA and real exports (founder).
 4. Then M2: SimaticML LAD/FBD (spike S-01) and SIMATIC SD reader.
 5. CI hygiene: add a secret scan (gitleaks) to CI; observe the first GitHub Actions run.
 6. Founder, in parallel:
