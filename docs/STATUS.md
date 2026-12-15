@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** M1: IR + ST/SCL parser (in progress)
-**Next gate:** M1 demo gate (IR + ST/SCL parser)
+**Current phase:** M2: Siemens SimaticML LAD/FBD + SIMATIC SD + F-system catalogue (starting)
+**Next gate:** M2 gate (SimaticML LAD/FBD, SIMATIC SD)
 
 ## Task list
 
@@ -54,8 +54,9 @@
 
 - 2026-12-15: M1 part C merged: ST/SCL → LPIR lowering (`lp-lower`, decisions in `crates/lp-lower/DESIGN_NOTES.md` incl. lead decisions), minimal symbol scope (`lp-model`), `logicproof ir` CLI. Fuzz `st_lower`: one crash found and fixed (invalid UTF-8 offset), final run 39,645 runs / 631 s clean. Lead re-ran after merge: 207 tests pass, clippy/fmt/deny clean; CLI checked on a sample (unknown callee → Top effects + warning).
 
+- 2026-12-15: **M1 gate passed** (delegated; `docs/decisions/ADR-0022-m1-gate.md`). `st_parser` fuzz 3,638,681 runs / 1,811 s clean. Caveats carried to M4: no native TIA safety export parsed yet; UNVERIFIED SCL facts.
+
 ## In progress (parallel agents)
-- 30-minute `st_parser` fuzz run for the M1 gate (lead)
 
 ## Next steps
 1. M1 (in progress, parallel worktrees): `lp-ir` types/serialisation/hashes per IR_SPEC; `lp-st` ST/SCL lexer + parser (+ S-02 truST sub-spike). Lead merges both, then an agent lowers ST/SCL AST → IR (`lp-lower`) and builds the M1 golden corpus.
@@ -89,4 +90,4 @@
 | Slicing false-positive rate | — | ≤20% |
 | Impact recall (mutation suite) | — | ≥95% |
 | Analysis time, 2,000 POUs | — | <5 min |
-| Crash-free fuzzing hours | — | ≥0.5 h per parser |
+| Crash-free fuzzing hours | st_parser 0.5 h; xml_reader/canon_json smoke only | ≥0.5 h per parser |
