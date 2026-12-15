@@ -224,6 +224,72 @@ mod tests {
         ));
     }
 
+    /// A minimal synthetic SimaticML block: one LAD network `#q := #a AND NOT #b`.
+    fn simatic(negated: bool) -> String {
+        let neg = if negated {
+            "<Part Name=\"Contact\" UId=\"24\"><Negated Name=\"operand\"/></Part>"
+        } else {
+            "<Part Name=\"Contact\" UId=\"24\"/>"
+        };
+        format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Document><Engineering version=\"V19\"/>\
+             <SW.Blocks.FC ID=\"0\"><AttributeList><Interface><Sections xmlns=\"http://www.siemens.com/automation/Openness/SW/Interface/v5\">\
+             <Section Name=\"Input\"><Member Name=\"a\" Datatype=\"Bool\"/><Member Name=\"b\" Datatype=\"Bool\"/></Section>\
+             <Section Name=\"Output\"><Member Name=\"q\" Datatype=\"Bool\"/></Section></Sections></Interface>\
+             <Name>Fc</Name><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList>\
+             <SW.Blocks.CompileUnit ID=\"1\" CompositionName=\"CompileUnits\"><AttributeList><NetworkSource>\
+             <FlgNet xmlns=\"http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5\"><Parts>\
+             <Access Scope=\"LocalVariable\" UId=\"21\"><Symbol><Component Name=\"a\"/></Symbol></Access>\
+             <Access Scope=\"LocalVariable\" UId=\"22\"><Symbol><Component Name=\"b\"/></Symbol></Access>\
+             <Access Scope=\"LocalVariable\" UId=\"23\"><Symbol><Component Name=\"q\"/></Symbol></Access>\
+             <Part Name=\"Contact\" UId=\"25\"/>{neg}<Part Name=\"Coil\" UId=\"26\"/></Parts><Wires>\
+             <Wire UId=\"30\"><Powerrail/><NameCon UId=\"25\" Name=\"in\"/></Wire>\
+             <Wire UId=\"31\"><IdentCon UId=\"21\"/><NameCon UId=\"25\" Name=\"operand\"/></Wire>\
+             <Wire UId=\"32\"><NameCon UId=\"25\" Name=\"out\"/><NameCon UId=\"24\" Name=\"in\"/></Wire>\
+             <Wire UId=\"33\"><IdentCon UId=\"22\"/><NameCon UId=\"24\" Name=\"operand\"/></Wire>\
+             <Wire UId=\"34\"><NameCon UId=\"24\" Name=\"out\"/><NameCon UId=\"26\" Name=\"in\"/></Wire>\
+             <Wire UId=\"35\"><IdentCon UId=\"23\"/><NameCon UId=\"26\" Name=\"operand\"/></Wire>\
+             </Wires></FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList>\
+             </SW.Blocks.CompileUnit></ObjectList></SW.Blocks.FC></Document>\n"
+        )
+    }
+
+    #[test]
+    fn ir_reads_simaticml_by_extension_and_by_content() {
+        let xml = simatic(true);
+        let Outcome::Stdout(d) = run_with(&["ir", "--dump", "fc.xml"], "fc.xml", &xml) else {
+            panic!("dump")
+        };
+        assert!(d.contains("#q := and(#a, not(#b)) "), "{d}");
+        assert!(d.contains("uid[26,21,22,23,24,25]"), "{d}");
+        // Detected by content without the `.xml` extension.
+        let by_content = run_with(&["ir", "--hashes", "export"], "export", &xml);
+        let by_ext = run_with(&["ir", "--hashes", "fc.xml"], "fc.xml", &xml);
+        assert_eq!(by_content, by_ext);
+        let Outcome::Stdout(json) = run_with(&["ir", "fc.xml"], "fc.xml", &xml) else {
+            panic!("json")
+        };
+        assert!(lp_canon::is_canonical(json.as_bytes()).unwrap());
+        // A changed contact changes the hash; renumbered UIds do not.
+        let other = run_with(&["ir", "--hashes", "fc.xml"], "fc.xml", &simatic(false));
+        assert_ne!(by_ext, other);
+        let renumbered = xml.replace("UId=\"2", "UId=\"7");
+        assert_eq!(
+            by_ext,
+            run_with(&["ir", "--hashes", "fc.xml"], "fc.xml", &renumbered)
+        );
+    }
+
+    #[test]
+    fn ir_rejects_hostile_simaticml_with_exit_1() {
+        let evil =
+            "<!DOCTYPE d [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><Document>&x;</Document>";
+        assert!(matches!(
+            run_with(&["ir", "e.xml"], "e.xml", evil),
+            Outcome::Findings(_)
+        ));
+    }
+
     #[test]
     fn version_prints_package_version() {
         assert_eq!(
