@@ -142,7 +142,7 @@ Guten Tag Frau {Name}, ich untersuche, wie CE-Teams Änderungen an Sicherheitsso
 >
 > When safety-related code on an F-CPU changes, Siemens' safety manual (V21.1, §11.10, step 2) asks the user to determine the safety-related project data affected by the change: "This can also be safety-related project data that has not been changed."
 >
-> The compare tools show which blocks changed. They do not show which safety functions are affected, or which validation tests to repeat. In most teams I have read about, that step is engineering judgement plus Excel.
+> The compare tools show which blocks changed. They do not show which safety functions are affected, or which validation tests to repeat. From what I have read so far, this step is mostly manual: experience, cross-references and spreadsheets.
 >
 > I am researching how machine builders handle this today, before building anything. Would you have 20–30 minutes in the next weeks to tell me how your team does it? I will share an anonymised summary of the results.
 >
@@ -157,7 +157,7 @@ Guten Tag Frau {Name}, ich untersuche, wie CE-Teams Änderungen an Sicherheitsso
 >
 > wenn sich sicherheitsrelevanter Code auf einer F-CPU ändert, verlangt das Siemens-Sicherheitshandbuch (V21.1, Kap. 11.10, Schritt 2) vom Anwender, die betroffenen sicherheitsrelevanten Projektdaten zu ermitteln, ausdrücklich auch solche, die nicht geändert wurden.
 >
-> Die Vergleichsfunktionen zeigen, welche Bausteine sich geändert haben. Sie zeigen nicht, welche Sicherheitsfunktionen betroffen sind und welche Validierungstests wiederholt werden sollten. In den meisten Teams ist das heute Erfahrung plus Excel.
+> Die Vergleichsfunktionen zeigen, welche Bausteine sich geändert haben. Sie zeigen nicht, welche Sicherheitsfunktionen betroffen sind und welche Validierungstests wiederholt werden sollten. Nach allem, was ich bisher gelesen habe, ist dieser Schritt weitgehend manuell: Erfahrung, Querverweise und Tabellen.
 >
 > Bevor ich etwas entwickle, möchte ich verstehen, wie Maschinenbauer das heute lösen. Hätten Sie in den nächsten Wochen 20–30 Minuten Zeit, mir zu schildern, wie Ihr Team vorgeht? Eine anonymisierte Zusammenfassung der Ergebnisse stelle ich Ihnen gern zur Verfügung.
 >
@@ -167,8 +167,8 @@ Guten Tag Frau {Name}, ich untersuche, wie CE-Teams Änderungen an Sicherheitsso
 
 *Self-check:*
 - Opens with their duty, cites a verifiable source, honest about the research phase, small ask, gives something back. **Pass.**
-- Risk: "In most teams I have read about" must stay true. If interviews show otherwise, change it.
-- Do **not** write "most teams" as if it were a statistic.
+- Risk: "From what I have read so far, this step is mostly manual" must stay true. Update it once interviews give real data.
+- Do **not** turn it into a statistic ("80% of teams…") without data.
 
 ### 3.2 E-mail 2 (day 4–6): one-question version
 
