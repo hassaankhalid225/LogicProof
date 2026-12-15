@@ -1,0 +1,201 @@
+SOURCE_FILE@0..764
+  LINE_COMMENT@0..71 "// Synthetic fixture: organization block calling FBs with instance DBs."
+  ORGANIZATION_BLOCK_DECL@72..762
+    ORGANIZATION_BLOCK_KW@72..90 "ORGANIZATION_BLOCK"
+    NAME@91..97
+      QUOTED_IDENT@91..97 "\"Main\""
+    HEADER_ATTR@98..134
+      IDENT@98..103 "TITLE"
+      EQ@104..105 "="
+      QUOTED_IDENT@106..134 "\"Main Program Sweep (Cycle)\""
+    PRAGMA@135..168
+      LBRACE@135..136 "{"
+      PRAGMA_ENTRY@137..166
+        NAME@137..156
+          IDENT@137..156 "S7_Optimized_Access"
+        ASSIGN@157..159 ":="
+        STRING_LIT@160..166 "'TRUE'"
+      RBRACE@167..168 "}"
+    HEADER_ATTR@169..182
+      IDENT@169..176 "VERSION"
+      COLON@177..178 ":"
+      REAL_NUMBER@179..182 "0.1"
+    VAR_SECTION@187..230
+      VAR_TEMP_KW@187..195 "VAR_TEMP"
+      VAR_DECL@203..219
+        NAME@203..211
+          IDENT@203..211 "startBit"
+        COLON@212..213 ":"
+        NAMED_TYPE@214..218
+          IDENT@214..218 "Bool"
+        SEMICOLON@218..219 ";"
+      END_VAR_KW@223..230 "END_VAR"
+    BEGIN_KW@232..237 "BEGIN"
+    STMT_LIST@239..739
+      ASSIGN_STMT@239..272
+        LOCAL_REF@239..248
+          HASH@239..240 "#"
+          IDENT@240..248 "startBit"
+        ASSIGN@249..251 ":="
+        BIN_EXPR@252..271
+          ADDRESS_REF@252..257
+            DIRECT_ADDRESS@252..257 "%I0.0"
+          AND_KW@258..261 "AND"
+          UNARY_EXPR@262..271
+            NOT_KW@262..265 "NOT"
+            ADDRESS_REF@266..271
+              DIRECT_ADDRESS@266..271 "%I0.1"
+        SEMICOLON@271..272 ";"
+      EXPR_STMT@274..527
+        CALL_EXPR@274..526
+          NAME_REF@274..290
+            QUOTED_IDENT@274..290 "\"FB_Conveyor_DB\""
+          ARG_LIST@290..526
+            LPAREN@290..291 "("
+            NAMED_ARG@291..310
+              NAME@291..297
+                IDENT@291..297 "enable"
+              ASSIGN@298..300 ":="
+              LOCAL_REF@301..310
+                HASH@301..302 "#"
+                IDENT@302..310 "startBit"
+            COMMA@310..311 ","
+            NAMED_ARG@330..357
+              NAME@330..343
+                QUOTED_IDENT@330..343 "\"door closed\""
+              ASSIGN@344..346 ":="
+              NAME_REF@347..357
+                QUOTED_IDENT@347..357 "\"Tag_Door\""
+            COMMA@357..358 ","
+            NAMED_ARG@377..397
+              NAME@377..390
+                IDENT@377..390 "speedSetpoint"
+              ASSIGN@391..393 ":="
+              LITERAL@394..397
+                REAL_NUMBER@394..397 "2.0"
+            COMMA@397..398 ","
+            NAMED_ARG@417..449
+              NAME@417..425
+                IDENT@417..425 "counters"
+              ASSIGN@426..428 ":="
+              MEMBER_EXPR@429..449
+                NAME_REF@429..440
+                  QUOTED_IDENT@429..440 "\"Global_DB\""
+                DOT@440..441 "."
+                NAME_REF@441..449
+                  IDENT@441..449 "counters"
+            COMMA@449..450 ","
+            OUTPUT_ARG@469..485
+              NAME@469..476
+                IDENT@469..476 "running"
+              ARROW@477..479 "=>"
+              ADDRESS_REF@480..485
+                DIRECT_ADDRESS@480..485 "%Q0.0"
+            COMMA@485..486 ","
+            OUTPUT_ARG@505..525
+              NAME@505..510
+                IDENT@505..510 "fault"
+              ARROW@511..513 "=>"
+              NAME_REF@514..525
+                QUOTED_IDENT@514..525 "\"Tag_Fault\""
+            RPAREN@525..526 ")"
+        SEMICOLON@526..527 ";"
+      ASSIGN_STMT@529..563
+        ADDRESS_REF@529..534
+          DIRECT_ADDRESS@529..534 "%Q0.1"
+        ASSIGN@535..537 ":="
+        MEMBER_EXPR@538..562
+          NAME_REF@538..554
+            QUOTED_IDENT@538..554 "\"FB_Conveyor_DB\""
+          DOT@554..555 "."
+          NAME_REF@555..562
+            IDENT@555..562 "running"
+        SEMICOLON@562..563 ";"
+      ASSIGN_STMT@565..584
+        NAME_REF@565..575
+          QUOTED_IDENT@565..575 "\"Tag_Byte\""
+        ASSIGN@576..578 ":="
+        ADDRESS_REF@579..583
+          DIRECT_ADDRESS@579..583 "%IB2"
+        SEMICOLON@583..584 ";"
+      ASSIGN_STMT@586..610
+        ADDRESS_REF@586..591
+          DIRECT_ADDRESS@586..591 "%MW10"
+        ASSIGN@592..594 ":="
+        MEMBER_EXPR@595..609
+          NAME_REF@595..605
+            QUOTED_IDENT@595..605 "\"Tag_Word\""
+          DOT@605..606 "."
+          NAME_REF@606..609
+            DIRECT_ADDRESS@606..609 "%B0"
+        SEMICOLON@609..610 ";"
+      EXPR_STMT@612..654
+        CALL_EXPR@612..653
+          NAME_REF@612..622
+            QUOTED_IDENT@612..622 "\"FC_Limit\""
+          ARG_LIST@622..653
+            LPAREN@622..623 "("
+            NAMED_ARG@623..633
+              NAME@623..628
+                IDENT@623..628 "value"
+              ASSIGN@629..631 ":="
+              LITERAL@632..633
+                INT_NUMBER@632..633 "5"
+            COMMA@633..634 ","
+            NAMED_ARG@635..642
+              NAME@635..637
+                IDENT@635..637 "lo"
+              ASSIGN@638..640 ":="
+              LITERAL@641..642
+                INT_NUMBER@641..642 "0"
+            COMMA@642..643 ","
+            NAMED_ARG@644..652
+              NAME@644..646
+                IDENT@644..646 "hi"
+              ASSIGN@647..649 ":="
+              LITERAL@650..652
+                INT_NUMBER@650..652 "10"
+            RPAREN@652..653 ")"
+        SEMICOLON@653..654 ";"
+      ASSIGN_STMT@656..739
+        MEMBER_EXPR@656..675
+          NAME_REF@656..667
+            QUOTED_IDENT@656..667 "\"Global_DB\""
+          DOT@667..668 "."
+          NAME_REF@668..675
+            IDENT@668..675 "limited"
+        ASSIGN@676..678 ":="
+        CALL_EXPR@679..738
+          NAME_REF@679..689
+            QUOTED_IDENT@679..689 "\"FC_Limit\""
+          ARG_LIST@689..738
+            LPAREN@689..690 "("
+            NAMED_ARG@690..714
+              NAME@690..695
+                IDENT@690..695 "value"
+              ASSIGN@696..698 ":="
+              MEMBER_EXPR@699..714
+                NAME_REF@699..710
+                  QUOTED_IDENT@699..710 "\"Global_DB\""
+                DOT@710..711 "."
+                NAME_REF@711..714
+                  IDENT@711..714 "raw"
+            COMMA@714..715 ","
+            NAMED_ARG@716..726
+              NAME@716..718
+                IDENT@716..718 "lo"
+              ASSIGN@719..721 ":="
+              UNARY_EXPR@722..726
+                MINUS@722..723 "-"
+                LITERAL@723..726
+                  INT_NUMBER@723..726 "100"
+            COMMA@726..727 ","
+            NAMED_ARG@728..737
+              NAME@728..730
+                IDENT@728..730 "hi"
+              ASSIGN@731..733 ":="
+              LITERAL@734..737
+                INT_NUMBER@734..737 "100"
+            RPAREN@737..738 ")"
+        SEMICOLON@738..739 ";"
+    END_ORGANIZATION_BLOCK_KW@740..762 "END_ORGANIZATION_BLOCK"

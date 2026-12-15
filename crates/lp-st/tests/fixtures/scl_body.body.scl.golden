@@ -1,0 +1,106 @@
+SOURCE_FILE@0..215
+  STMT_LIST@0..214
+    ASSIGN_STMT@0..15
+      LOCAL_REF@0..3
+        HASH@0..1 "#"
+        IDENT@1..3 "Io"
+      ASSIGN@4..6 ":="
+      BIN_EXPR@7..14
+        LOCAL_REF@7..10
+          HASH@7..8 "#"
+          IDENT@8..10 "Io"
+        PLUS@11..12 "+"
+        LITERAL@13..14
+          INT_NUMBER@13..14 "1"
+      SEMICOLON@14..15 ";"
+    ASSIGN_STMT@16..30
+      LOCAL_REF@16..21
+        HASH@16..17 "#"
+        IDENT@17..21 "Done"
+      ASSIGN@22..24 ":="
+      LITERAL@25..29
+        TRUE_KW@25..29 "TRUE"
+      SEMICOLON@29..30 ";"
+    IF_STMT@31..121
+      IF_KW@31..33 "IF"
+      BIN_EXPR@34..70
+        MEMBER_EXPR@34..52
+          NAME_REF@34..48
+            QUOTED_IDENT@34..48 "\"DataToSafety\""
+          DOT@48..49 "."
+          NAME_REF@49..52
+            IDENT@49..52 "run"
+        AND_KW@53..56 "AND"
+        LOCAL_REF@57..70
+          HASH@57..58 "#"
+          IDENT@58..70 "faults_clear"
+      THEN_KW@71..75 "THEN"
+      STMT_LIST@80..113
+        ASSIGN_STMT@80..113
+          MEMBER_EXPR@80..104
+            NAME_REF@80..96
+              QUOTED_IDENT@80..96 "\"DataFromSafety\""
+            DOT@96..97 "."
+            NAME_REF@97..104
+              IDENT@97..104 "running"
+          ASSIGN@105..107 ":="
+          LITERAL@108..112
+            TRUE_KW@108..112 "TRUE"
+          SEMICOLON@112..113 ";"
+      END_IF_KW@114..120 "END_IF"
+      SEMICOLON@120..121 ";"
+    EXPR_STMT@122..154
+      CALL_EXPR@122..153
+        MEMBER_EXPR@122..130
+          LOCAL_REF@122..127
+            HASH@122..123 "#"
+            IDENT@123..127 "inst"
+          DOT@127..128 "."
+          NAME_REF@128..130
+            IDENT@128..130 "TP"
+        ARG_LIST@130..153
+          LPAREN@130..131 "("
+          NAMED_ARG@131..144
+            NAME@131..133
+              IDENT@131..133 "pt"
+            ASSIGN@134..136 ":="
+            LITERAL@137..144
+              TIME_LIT@137..144 "T#100ms"
+          COMMA@144..145 ","
+          OUTPUT_ARG@146..151
+            NAME@146..148
+              IDENT@146..148 "et"
+            ARROW@149..151 "=>"
+          RPAREN@152..153 ")"
+      SEMICOLON@153..154 ";"
+    EXPR_STMT@155..214
+      CALL_EXPR@155..213
+        LOCAL_REF@155..176
+          HASH@155..156 "#"
+          IDENT@156..176 "IEC_Timer_0_Instance"
+        ARG_LIST@176..213
+          LPAREN@176..177 "("
+          NAMED_ARG@177..189
+            NAME@177..179
+              IDENT@177..179 "IN"
+            ASSIGN@180..182 ":="
+            LOCAL_REF@183..189
+              HASH@183..184 "#"
+              IDENT@184..189 "start"
+          COMMA@189..190 ","
+          NAMED_ARG@191..203
+            NAME@191..193
+              IDENT@191..193 "PT"
+            ASSIGN@194..196 ":="
+            LITERAL@197..203
+              TIME_LIT@197..203 "S5T#2s"
+          COMMA@203..204 ","
+          OUTPUT_ARG@205..212
+            NAME@205..206
+              IDENT@205..206 "Q"
+            ARROW@207..209 "=>"
+            LOCAL_REF@210..212
+              HASH@210..211 "#"
+              IDENT@211..212 "q"
+          RPAREN@212..213 ")"
+      SEMICOLON@213..214 ";"

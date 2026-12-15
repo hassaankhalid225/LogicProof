@@ -1,0 +1,9 @@
+FUNCTION "FC_Lex" : Void
+BEGIN
+	#s := 'bad $Q escape';
+	#t := 'unterminated
+	#u := 3 € 4;
+	#v := 16#FG + 3#12 + INT#;
+	#w := "unterminated name;
+END_FUNCTION
+(* this comment never ends

@@ -1,0 +1,25 @@
+// Synthetic fixture: organization block calling FBs with instance DBs.
+ORGANIZATION_BLOCK "Main"
+TITLE = "Main Program Sweep (Cycle)"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+
+   VAR_TEMP 
+      startBit : Bool;
+   END_VAR
+
+BEGIN
+	#startBit := %I0.0 AND NOT %I0.1;
+	"FB_Conveyor_DB"(enable := #startBit,
+	                 "door closed" := "Tag_Door",
+	                 speedSetpoint := 2.0,
+	                 counters := "Global_DB".counters,
+	                 running => %Q0.0,
+	                 fault => "Tag_Fault");
+	%Q0.1 := "FB_Conveyor_DB".running;
+	"Tag_Byte" := %IB2;
+	%MW10 := "Tag_Word".%B0;
+	"FC_Limit"(value := 5, lo := 0, hi := 10);
+	"Global_DB".limited := "FC_Limit"(value := "Global_DB".raw, lo := -100, hi := 100);
+END_ORGANIZATION_BLOCK
+

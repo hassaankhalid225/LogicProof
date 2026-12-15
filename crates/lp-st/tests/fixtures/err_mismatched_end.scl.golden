@@ -1,0 +1,37 @@
+SOURCE_FILE@0..106
+  FUNCTION_BLOCK_DECL@0..50
+    FUNCTION_BLOCK_KW@0..14 "FUNCTION_BLOCK"
+    NAME@15..21
+      QUOTED_IDENT@15..21 "\"FB_A\""
+    BEGIN_KW@22..27 "BEGIN"
+    STMT_LIST@29..37
+      ASSIGN_STMT@29..37
+        LOCAL_REF@29..31
+          HASH@29..30 "#"
+          IDENT@30..31 "x"
+        ASSIGN@32..34 ":="
+        LITERAL@35..36
+          INT_NUMBER@35..36 "1"
+        SEMICOLON@36..37 ";"
+    ERROR@38..50
+      END_FUNCTION_KW@38..50 "END_FUNCTION"
+  FUNCTION_DECL@52..105
+    FUNCTION_KW@52..60 "FUNCTION"
+    NAME@61..67
+      QUOTED_IDENT@61..67 "\"FC_B\""
+    RETURN_TYPE@68..73
+      COLON@68..69 ":"
+      NAMED_TYPE@70..73
+        IDENT@70..73 "Int"
+    BEGIN_KW@74..79 "BEGIN"
+    STMT_LIST@81..92
+      ASSIGN_STMT@81..92
+        LOCAL_REF@81..86
+          HASH@81..82 "#"
+          IDENT@82..86 "FC_B"
+        ASSIGN@87..89 ":="
+        LITERAL@90..91
+          INT_NUMBER@90..91 "2"
+        SEMICOLON@91..92 ";"
+    END_FUNCTION_KW@93..105 "END_FUNCTION"
+error[ST0201] 38..50: expected END_FUNCTION_BLOCK, found keyword END_FUNCTION

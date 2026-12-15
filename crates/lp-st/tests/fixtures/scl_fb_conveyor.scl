@@ -1,0 +1,103 @@
+// Synthetic fixture authored for lp-st tests (not a vendor export).
+FUNCTION_BLOCK "FB_Conveyor"
+TITLE = Conveyor with guard door interlock
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : LogicProof
+FAMILY : Tests
+VERSION : 0.1
+   VAR_INPUT 
+      enable : Bool;
+      "door closed" { ExternalAccessible := 'False'; ExternalVisible := 'False'} : Bool;
+      speedSetpoint : Real := 1.5;
+   END_VAR
+
+   VAR_OUTPUT 
+      running : Bool;
+      fault : Bool;
+      status : Word := 16#0000;
+   END_VAR
+
+   VAR_IN_OUT 
+      counters : Array[0..3] of DInt;
+   END_VAR
+
+   VAR 
+      startDelay {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      lastEnable : Bool;
+      state : Int;
+      history : Array[1..8, 0..1] of Bool;
+      cfg : Struct
+         ramp : Time := T#2S;
+         maxSpeed : Real := 3.0E0;
+      END_STRUCT;
+   END_VAR
+
+   VAR_TEMP 
+      i : Int;
+      risingEnable : Bool;
+   END_VAR
+
+   VAR CONSTANT 
+      STATE_IDLE : Int := 0;
+      STATE_RUN : Int := 10;
+   END_VAR
+
+
+BEGIN
+	REGION Edge detection
+	    #risingEnable := #enable AND NOT #lastEnable;
+	    #lastEnable := #enable;
+	END_REGION
+	
+	REGION Start delay (* timer *)
+	    #startDelay(IN := #enable AND #"door closed",
+	                PT := #cfg.ramp,
+	                Q => #running,
+	                ET => );
+	END_REGION
+	
+	IF NOT #"door closed" THEN
+	    #running := FALSE;
+	    #fault := TRUE;
+	    #state := #STATE_IDLE;
+	    RETURN;
+	ELSIF #risingEnable AND #state = #STATE_IDLE THEN
+	    #state := #STATE_RUN;
+	ELSE
+	    ;
+	END_IF;
+	
+	CASE #state OF
+	    0:
+	        #status := 16#0001;
+	    1, 2, 5..9:
+	        #status := WORD#16#00FF;
+	    10:
+	        #status.%X3 := TRUE;
+	        #counters[0] := #counters[0] + 1;
+	    ELSE
+	        #status := 16#FFFF;
+	END_CASE;
+	
+	FOR #i := 1 TO 8 BY 1 DO
+	    IF #history[#i, 0] THEN
+	        CONTINUE;
+	    END_IF;
+	    #history[#i, 1] := #history[#i, 0] XOR #running;
+	    IF #i >= 7 THEN
+	        EXIT;
+	    END_IF;
+	END_FOR;
+	
+	WHILE #i > 0 DO
+	    #i := #i - 1;
+	END_WHILE;
+	
+	REPEAT
+	    #i := #i + 2;
+	UNTIL #i >= 4 END_REPEAT;
+	
+	"Global_DB".conveyorSpeed := #speedSetpoint * 2.0 ** 2 / (1.0 + REAL#0.5) - INT_TO_REAL(#state MOD 3);
+	"Global_DB"."motor data".enable := #running & #enable;
+END_FUNCTION_BLOCK
+

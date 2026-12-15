@@ -1,0 +1,11 @@
+FUNCTION_BLOCK "FB_Semi"
+   VAR
+      a : Int
+      b : Bool;
+   END_VAR
+BEGIN
+	#a := 1
+	#b := TRUE;
+	#a := #a + 2 3;
+	#b := FALSE;
+END_FUNCTION_BLOCK

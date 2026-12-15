@@ -1,0 +1,188 @@
+SOURCE_FILE@0..664
+  LINE_COMMENT@0..37 "// Synthetic fixture: PLC data types."
+  TYPE_DECL@38..553
+    TYPE_KW@38..42 "TYPE"
+    TYPE_DEF@43..543
+      NAME@43..54
+        QUOTED_IDENT@43..54 "\"UDT_Motor\""
+      HEADER_ATTR@55..68
+        IDENT@55..62 "VERSION"
+        COLON@63..64 ":"
+        REAL_NUMBER@65..68 "0.1"
+      STRUCT_TYPE@72..542
+        STRUCT_KW@72..78 "STRUCT"
+        VAR_DECL@85..99
+          NAME@85..91
+            IDENT@85..91 "enable"
+          COLON@92..93 ":"
+          NAMED_TYPE@94..98
+            IDENT@94..98 "Bool"
+          SEMICOLON@98..99 ";"
+        VAR_DECL@106..126
+          NAME@106..111
+            IDENT@106..111 "speed"
+          COLON@112..113 ":"
+          NAMED_TYPE@114..118
+            IDENT@114..118 "Real"
+          ASSIGN@119..121 ":="
+          LITERAL@122..125
+            REAL_NUMBER@122..125 "0.0"
+          SEMICOLON@125..126 ";"
+        VAR_DECL@133..217
+          NAME@133..139
+            IDENT@133..139 "limits"
+          COLON@140..141 ":"
+          STRUCT_TYPE@142..216
+            STRUCT_KW@142..148 "Struct"
+            VAR_DECL@158..174
+              NAME@158..160
+                IDENT@158..160 "lo"
+              COLON@161..162 ":"
+              NAMED_TYPE@163..166
+                IDENT@163..166 "Int"
+              ASSIGN@167..169 ":="
+              UNARY_EXPR@170..173
+                MINUS@170..171 "-"
+                LITERAL@171..173
+                  INT_NUMBER@171..173 "10"
+              SEMICOLON@173..174 ";"
+            VAR_DECL@184..199
+              NAME@184..186
+                IDENT@184..186 "hi"
+              COLON@187..188 ":"
+              NAMED_TYPE@189..192
+                IDENT@189..192 "Int"
+              ASSIGN@193..195 ":="
+              LITERAL@196..198
+                INT_NUMBER@196..198 "10"
+              SEMICOLON@198..199 ";"
+            END_STRUCT_KW@206..216 "END_STRUCT"
+          SEMICOLON@216..217 ";"
+        VAR_DECL@224..253
+          NAME@224..230
+            IDENT@224..230 "faults"
+          COLON@231..232 ":"
+          ARRAY_TYPE@233..252
+            ARRAY_KW@233..238 "Array"
+            LBRACKET@238..239 "["
+            ARRAY_DIM@239..243
+              LITERAL@239..240
+                INT_NUMBER@239..240 "0"
+              DOTDOT@240..242 ".."
+              LITERAL@242..243
+                INT_NUMBER@242..243 "7"
+            RBRACKET@243..244 "]"
+            OF_KW@245..247 "of"
+            NAMED_TYPE@248..252
+              IDENT@248..252 "Bool"
+          SEMICOLON@252..253 ";"
+        VAR_DECL@260..295
+          NAME@260..271
+            QUOTED_IDENT@260..271 "\"free text\""
+          COLON@272..273 ":"
+          STRING_TYPE@274..284
+            IDENT@274..280 "String"
+            LBRACKET@280..281 "["
+            LITERAL@281..283
+              INT_NUMBER@281..283 "40"
+            RBRACKET@283..284 "]"
+          ASSIGN@285..287 ":="
+          LITERAL@288..294
+            STRING_LIT@288..294 "'none'"
+          SEMICOLON@294..295 ";"
+        VAR_DECL@302..340
+          NAME@302..310
+            IDENT@302..310 "wideText"
+          COLON@311..312 ":"
+          STRING_TYPE@313..324
+            IDENT@313..320 "WString"
+            LBRACKET@320..321 "["
+            LITERAL@321..323
+              INT_NUMBER@321..323 "10"
+            RBRACKET@323..324 "]"
+          ASSIGN@325..327 ":="
+          LITERAL@328..339
+            TYPED_LIT@328..339 "WSTRING#'x'"
+          SEMICOLON@339..340 ";"
+        VAR_DECL@347..358
+          NAME@347..351
+            IDENT@347..351 "when"
+          COLON@352..353 ":"
+          NAMED_TYPE@354..357
+            IDENT@354..357 "DTL"
+          SEMICOLON@357..358 ";"
+        VAR_DECL@365..415
+          NAME@365..372
+            IDENT@365..372 "started"
+          COLON@373..374 ":"
+          NAMED_TYPE@375..388
+            IDENT@375..388 "Date_And_Time"
+          ASSIGN@389..391 ":="
+          LITERAL@392..414
+            DT_LIT@392..414 "DT#2024-01-31-12:30:00"
+          SEMICOLON@414..415 ";"
+        VAR_DECL@422..449
+          NAME@422..425
+            IDENT@422..425 "day"
+          COLON@426..427 ":"
+          NAMED_TYPE@428..432
+            IDENT@428..432 "Date"
+          ASSIGN@433..435 ":="
+          LITERAL@436..448
+            DATE_LIT@436..448 "D#2024-01-31"
+          SEMICOLON@448..449 ";"
+        VAR_DECL@456..492
+          NAME@456..461
+            IDENT@456..461 "clock"
+          COLON@462..463 ":"
+          NAMED_TYPE@464..475
+            IDENT@464..475 "Time_Of_Day"
+          ASSIGN@476..478 ":="
+          LITERAL@479..491
+            TOD_LIT@479..491 "TOD#06:00:00"
+          SEMICOLON@491..492 ";"
+        VAR_DECL@499..528
+          NAME@499..504
+            IDENT@499..504 "delay"
+          COLON@505..506 ":"
+          NAMED_TYPE@507..512
+            IDENT@507..512 "LTime"
+          ASSIGN@513..515 ":="
+          LITERAL@516..527
+            TIME_LIT@516..527 "LT#1h_2m_3s"
+          SEMICOLON@527..528 ";"
+        END_STRUCT_KW@532..542 "END_STRUCT"
+      SEMICOLON@542..543 ";"
+    END_TYPE_KW@545..553 "END_TYPE"
+  TYPE_DECL@555..662
+    TYPE_KW@555..559 "TYPE"
+    TYPE_DEF@560..652
+      NAME@560..570
+        QUOTED_IDENT@560..570 "\"UDT_Line\""
+      HEADER_ATTR@571..584
+        IDENT@571..578 "VERSION"
+        COLON@579..580 ":"
+        REAL_NUMBER@581..584 "0.1"
+      STRUCT_TYPE@588..651
+        STRUCT_KW@588..594 "STRUCT"
+        VAR_DECL@601..637
+          NAME@601..607
+            IDENT@601..607 "motors"
+          COLON@608..609 ":"
+          ARRAY_TYPE@610..636
+            ARRAY_KW@610..615 "Array"
+            LBRACKET@615..616 "["
+            ARRAY_DIM@616..620
+              LITERAL@616..617
+                INT_NUMBER@616..617 "1"
+              DOTDOT@617..619 ".."
+              LITERAL@619..620
+                INT_NUMBER@619..620 "4"
+            RBRACKET@620..621 "]"
+            OF_KW@622..624 "of"
+            NAMED_TYPE@625..636
+              QUOTED_IDENT@625..636 "\"UDT_Motor\""
+          SEMICOLON@636..637 ";"
+        END_STRUCT_KW@641..651 "END_STRUCT"
+      SEMICOLON@651..652 ";"
+    END_TYPE_KW@654..662 "END_TYPE"

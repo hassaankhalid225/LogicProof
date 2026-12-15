@@ -1,0 +1,203 @@
+SOURCE_FILE@0..711
+  LINE_COMMENT@0..54 "// Synthetic fixture: global and instance data blocks."
+  DATA_BLOCK_DECL@55..472
+    DATA_BLOCK_KW@55..65 "DATA_BLOCK"
+    NAME@66..77
+      QUOTED_IDENT@66..77 "\"Global_DB\""
+    PRAGMA@78..111
+      LBRACE@78..79 "{"
+      PRAGMA_ENTRY@80..109
+        NAME@80..99
+          IDENT@80..99 "S7_Optimized_Access"
+        ASSIGN@100..102 ":="
+        STRING_LIT@103..109 "'TRUE'"
+      RBRACE@110..111 "}"
+    HEADER_ATTR@112..125
+      IDENT@112..119 "VERSION"
+      COLON@120..121 ":"
+      REAL_NUMBER@122..125 "0.1"
+    HEADER_FLAG@126..136
+      NON_RETAIN_KW@126..136 "NON_RETAIN"
+    VAR_SECTION@140..371
+      VAR_KW@140..143 "VAR"
+      VAR_DECL@151..172
+        NAME@151..164
+          IDENT@151..164 "conveyorSpeed"
+        COLON@165..166 ":"
+        NAMED_TYPE@167..171
+          IDENT@167..171 "Real"
+        SEMICOLON@171..172 ";"
+      VAR_DECL@179..220
+        NAME@179..187
+          IDENT@179..187 "counters"
+        COLON@188..189 ":"
+        ARRAY_TYPE@190..209
+          ARRAY_KW@190..195 "Array"
+          LBRACKET@195..196 "["
+          ARRAY_DIM@196..200
+            LITERAL@196..197
+              INT_NUMBER@196..197 "0"
+            DOTDOT@197..199 ".."
+            LITERAL@199..200
+              INT_NUMBER@199..200 "3"
+          RBRACKET@200..201 "]"
+          OF_KW@202..204 "of"
+          NAMED_TYPE@205..209
+            IDENT@205..209 "DInt"
+        ASSIGN@210..212 ":="
+        ARRAY_INIT@213..219
+          LBRACKET@213..214 "["
+          ARRAY_INIT_REPEAT@214..218
+            INT_NUMBER@214..215 "4"
+            LPAREN@215..216 "("
+            LITERAL@216..217
+              INT_NUMBER@216..217 "0"
+            RPAREN@217..218 ")"
+          RBRACKET@218..219 "]"
+        SEMICOLON@219..220 ";"
+      VAR_DECL@227..243
+        NAME@227..230
+          IDENT@227..230 "raw"
+        COLON@231..232 ":"
+        NAMED_TYPE@233..236
+          IDENT@233..236 "Int"
+        ASSIGN@237..239 ":="
+        UNARY_EXPR@240..242
+          MINUS@240..241 "-"
+          LITERAL@241..242
+            INT_NUMBER@241..242 "5"
+        SEMICOLON@242..243 ";"
+      VAR_DECL@250..264
+        NAME@250..257
+          IDENT@250..257 "limited"
+        COLON@258..259 ":"
+        NAMED_TYPE@260..263
+          IDENT@260..263 "Int"
+        SEMICOLON@263..264 ";"
+      VAR_DECL@271..298
+        NAME@271..283
+          QUOTED_IDENT@271..283 "\"motor data\""
+        COLON@284..285 ":"
+        NAMED_TYPE@286..297
+          QUOTED_IDENT@286..297 "\"UDT_Motor\""
+        SEMICOLON@297..298 ";"
+      VAR_DECL@305..360
+        NAME@305..310
+          IDENT@305..310 "names"
+        COLON@311..312 ":"
+        ARRAY_TYPE@313..338
+          ARRAY_KW@313..318 "Array"
+          LBRACKET@318..319 "["
+          ARRAY_DIM@319..323
+            LITERAL@319..320
+              INT_NUMBER@319..320 "0"
+            DOTDOT@320..322 ".."
+            LITERAL@322..323
+              INT_NUMBER@322..323 "1"
+          RBRACKET@323..324 "]"
+          OF_KW@325..327 "of"
+          STRING_TYPE@328..338
+            IDENT@328..334 "String"
+            LBRACKET@334..335 "["
+            LITERAL@335..337
+              INT_NUMBER@335..337 "16"
+            RBRACKET@337..338 "]"
+        ASSIGN@339..341 ":="
+        ARRAY_INIT@342..359
+          LBRACKET@342..343 "["
+          LITERAL@343..349
+            STRING_LIT@343..349 "'left'"
+          COMMA@349..350 ","
+          LITERAL@351..358
+            STRING_LIT@351..358 "'right'"
+          RBRACKET@358..359 "]"
+        SEMICOLON@359..360 ";"
+      END_VAR_KW@364..371 "END_VAR"
+    BEGIN_KW@373..378 "BEGIN"
+    STMT_LIST@382..457
+      ASSIGN_STMT@382..403
+        NAME_REF@382..395
+          IDENT@382..395 "conveyorSpeed"
+        ASSIGN@396..398 ":="
+        LITERAL@399..402
+          REAL_NUMBER@399..402 "1.0"
+        SEMICOLON@402..403 ";"
+      ASSIGN_STMT@407..424
+        INDEX_EXPR@407..418
+          NAME_REF@407..415
+            IDENT@407..415 "counters"
+          LBRACKET@415..416 "["
+          LITERAL@416..417
+            INT_NUMBER@416..417 "2"
+          RBRACKET@417..418 "]"
+        ASSIGN@419..421 ":="
+        LITERAL@422..423
+          INT_NUMBER@422..423 "7"
+        SEMICOLON@423..424 ";"
+      ASSIGN_STMT@428..457
+        MEMBER_EXPR@428..447
+          NAME_REF@428..440
+            QUOTED_IDENT@428..440 "\"motor data\""
+          DOT@440..441 "."
+          NAME_REF@441..447
+            IDENT@441..447 "enable"
+        ASSIGN@448..450 ":="
+        LITERAL@451..456
+          FALSE_KW@451..456 "FALSE"
+        SEMICOLON@456..457 ";"
+    END_DATA_BLOCK_KW@458..472 "END_DATA_BLOCK"
+  DATA_BLOCK_DECL@474..597
+    DATA_BLOCK_KW@474..484 "DATA_BLOCK"
+    NAME@485..501
+      QUOTED_IDENT@485..501 "\"FB_Conveyor_DB\""
+    PRAGMA@502..535
+      LBRACE@502..503 "{"
+      PRAGMA_ENTRY@504..533
+        NAME@504..523
+          IDENT@504..523 "S7_Optimized_Access"
+        ASSIGN@524..526 ":="
+        STRING_LIT@527..533 "'TRUE'"
+      RBRACE@534..535 "}"
+    HEADER_ATTR@536..549
+      IDENT@536..543 "VERSION"
+      COLON@544..545 ":"
+      REAL_NUMBER@546..549 "0.1"
+    HEADER_FLAG@550..560
+      NON_RETAIN_KW@550..560 "NON_RETAIN"
+    NAMED_TYPE@561..574
+      QUOTED_IDENT@561..574 "\"FB_Conveyor\""
+    BEGIN_KW@576..581 "BEGIN"
+    STMT_LIST@583..583
+    END_DATA_BLOCK_KW@583..597 "END_DATA_BLOCK"
+  DATA_BLOCK_DECL@599..709
+    DATA_BLOCK_KW@599..609 "DATA_BLOCK"
+    NAME@610..621
+      QUOTED_IDENT@610..621 "\"Legacy_DB\""
+    STRUCT_TYPE@625..676
+      STRUCT_KW@625..631 "STRUCT"
+      VAR_DECL@638..646
+        NAME@638..639
+          IDENT@638..639 "a"
+        COLON@640..641 ":"
+        NAMED_TYPE@642..645
+          IDENT@642..645 "Int"
+        SEMICOLON@645..646 ";"
+      VAR_DECL@653..662
+        NAME@653..654
+          IDENT@653..654 "b"
+        COLON@655..656 ":"
+        NAMED_TYPE@657..661
+          IDENT@657..661 "Bool"
+        SEMICOLON@661..662 ";"
+      END_STRUCT_KW@666..676 "END_STRUCT"
+    SEMICOLON@676..677 ";"
+    BEGIN_KW@678..683 "BEGIN"
+    STMT_LIST@687..694
+      ASSIGN_STMT@687..694
+        NAME_REF@687..688
+          IDENT@687..688 "a"
+        ASSIGN@689..691 ":="
+        LITERAL@692..693
+          INT_NUMBER@692..693 "1"
+        SEMICOLON@693..694 ";"
+    END_DATA_BLOCK_KW@695..709 "END_DATA_BLOCK"

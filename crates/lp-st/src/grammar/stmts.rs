@@ -18,6 +18,9 @@ const STMT_KEYWORDS: TokenSet = TokenSet::new(&[
     REGION_KW,
 ]);
 
+/// Tokens that start an assignment or call statement.
+const STMT_START: TokenSet = TokenSet::new(&[IDENT, QUOTED_IDENT, HASH, DIRECT_ADDRESS]);
+
 /// Statements until a closer of an enclosing construct. In a `CASE` alternative (`in_case`),
 /// the list also ends before the next case label.
 pub(crate) fn stmt_list(p: &mut Parser<'_>, in_case: bool) {
@@ -77,7 +80,12 @@ fn stmt(p: &mut Parser<'_>) {
             loop {
                 let was_semicolon = p.at(SEMICOLON);
                 p.bump();
-                if was_semicolon || p.at(EOF) || p.at_set(STMT_KEYWORDS) || p.at_closer() {
+                if was_semicolon
+                    || p.at(EOF)
+                    || p.at_set(STMT_KEYWORDS)
+                    || p.at_closer()
+                    || (p.at_set(STMT_START) && p.newline_before_current())
+                {
                     break;
                 }
             }
@@ -94,6 +102,10 @@ fn semicolon(p: &mut Parser<'_>) {
         return;
     }
     p.error_expected("';'");
+    skip_rest_of_statement(p);
+}
+
+fn skip_rest_of_statement(p: &mut Parser<'_>) {
     if !p.newline_before_current() && !p.at_set(STMT_KEYWORDS) {
         p.skip_until(TokenSet::new(&[SEMICOLON]).union(STMT_KEYWORDS));
         p.eat(SEMICOLON);
@@ -119,6 +131,12 @@ fn assign_or_call(p: &mut Parser<'_>) {
         p.start_at(checkpoint, EXPR_STMT);
         if kind.is_some() && kind != Some(CALL_EXPR) {
             p.error_expected("':=' (an expression statement must be an assignment or a call)");
+            // One error per broken statement: skip to its end without a second diagnostic.
+            if !p.eat(SEMICOLON) {
+                skip_rest_of_statement(p);
+            }
+            p.finish();
+            return;
         }
     }
     semicolon(p);

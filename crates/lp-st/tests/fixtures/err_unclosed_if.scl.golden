@@ -1,0 +1,90 @@
+SOURCE_FILE@0..211
+  FUNCTION_BLOCK_DECL@0..210
+    FUNCTION_BLOCK_KW@0..14 "FUNCTION_BLOCK"
+    NAME@15..28
+      QUOTED_IDENT@15..28 "\"FB_Unclosed\""
+    BEGIN_KW@29..34 "BEGIN"
+    STMT_LIST@36..191
+      WHILE_STMT@36..95
+        WHILE_KW@36..41 "WHILE"
+        LOCAL_REF@42..46
+          HASH@42..43 "#"
+          IDENT@43..46 "run"
+        DO_KW@47..49 "DO"
+        STMT_LIST@55..83
+          IF_STMT@55..83
+            IF_KW@55..57 "IF"
+            LOCAL_REF@58..60
+              HASH@58..59 "#"
+              IDENT@59..60 "a"
+            THEN_KW@61..65 "THEN"
+            STMT_LIST@75..83
+              ASSIGN_STMT@75..83
+                LOCAL_REF@75..77
+                  HASH@75..76 "#"
+                  IDENT@76..77 "b"
+                ASSIGN@78..80 ":="
+                LITERAL@81..82
+                  INT_NUMBER@81..82 "1"
+                SEMICOLON@82..83 ";"
+        END_WHILE_KW@85..94 "END_WHILE"
+        SEMICOLON@94..95 ";"
+      ASSIGN_STMT@97..105
+        LOCAL_REF@97..99
+          HASH@97..98 "#"
+          IDENT@98..99 "c"
+        ASSIGN@100..102 ":="
+        LITERAL@103..104
+          INT_NUMBER@103..104 "2"
+        SEMICOLON@104..105 ";"
+      ERROR@107..114
+        END_IF_KW@107..113 "END_IF"
+        SEMICOLON@113..114 ";"
+      CASE_STMT@116..191
+        CASE_KW@116..120 "CASE"
+        LOCAL_REF@121..123
+          HASH@121..122 "#"
+          IDENT@122..123 "x"
+        OF_KW@124..126 "OF"
+        CASE_ARM@132..143
+          LITERAL@132..133
+            INT_NUMBER@132..133 "1"
+          COLON@133..134 ":"
+          STMT_LIST@135..143
+            ASSIGN_STMT@135..143
+              LOCAL_REF@135..137
+                HASH@135..136 "#"
+                IDENT@136..137 "y"
+              ASSIGN@138..140 ":="
+              LITERAL@141..142
+                INT_NUMBER@141..142 "1"
+              SEMICOLON@142..143 ";"
+        CASE_ELSE@149..191
+          ELSE_KW@149..153 "ELSE"
+          STMT_LIST@154..191
+            ASSIGN_STMT@154..162
+              LOCAL_REF@154..156
+                HASH@154..155 "#"
+                IDENT@155..156 "y"
+              ASSIGN@157..159 ":="
+              LITERAL@160..161
+                INT_NUMBER@160..161 "2"
+              SEMICOLON@161..162 ";"
+            FOR_STMT@164..191
+              FOR_KW@164..167 "FOR"
+              LOCAL_REF@168..170
+                HASH@168..169 "#"
+                IDENT@169..170 "i"
+              ASSIGN@171..173 ":="
+              LITERAL@174..175
+                INT_NUMBER@174..175 "1"
+              TO_KW@176..178 "TO"
+              DO_KW@179..181 "DO"
+              STMT_LIST@183..183
+              END_FOR_KW@183..190 "END_FOR"
+              SEMICOLON@190..191 ";"
+    END_FUNCTION_BLOCK_KW@192..210 "END_FUNCTION_BLOCK"
+error[ST0201] 85..94: expected END_IF, found keyword END_WHILE
+error[ST0201] 107..113: expected a statement, found keyword END_IF
+error[ST0201] 179..181: expected an expression, found keyword DO
+error[ST0201] 192..210: expected END_CASE, found keyword END_FUNCTION_BLOCK

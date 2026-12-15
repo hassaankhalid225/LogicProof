@@ -1,0 +1,61 @@
+SOURCE_FILE@0..252
+  ERROR@0..132
+    IDENT@0..13 "CONFIGURATION"
+    IDENT@14..18 "Cell"
+    IDENT@23..31 "RESOURCE"
+    IDENT@32..35 "Cpu"
+    IDENT@36..38 "ON"
+    IDENT@39..42 "PLC"
+    IDENT@51..55 "TASK"
+    IDENT@56..60 "Fast"
+    LPAREN@61..62 "("
+    IDENT@62..70 "INTERVAL"
+    ASSIGN@71..73 ":="
+    TIME_LIT@74..80 "T#10ms"
+    COMMA@80..81 ","
+    IDENT@82..90 "PRIORITY"
+    ASSIGN@91..93 ":="
+    INT_NUMBER@94..95 "1"
+    RPAREN@95..96 ")"
+    SEMICOLON@96..97 ";"
+    IDENT@102..114 "END_RESOURCE"
+    IDENT@115..132 "END_CONFIGURATION"
+  FUNCTION_BLOCK_DECL@134..207
+    FUNCTION_BLOCK_KW@134..148 "FUNCTION_BLOCK"
+    NAME@149..151
+      IDENT@149..151 "Fb"
+    VAR_SECTION@152..176
+      VAR_KW@152..155 "VAR"
+      VAR_DECL@160..168
+        NAME@160..161
+          IDENT@160..161 "x"
+        COLON@162..163 ":"
+        NAMED_TYPE@164..167
+          IDENT@164..167 "INT"
+        SEMICOLON@167..168 ";"
+      END_VAR_KW@169..176 "END_VAR"
+    STMT_LIST@177..188
+      ASSIGN_STMT@177..188
+        NAME_REF@177..178
+          IDENT@177..178 "x"
+        ASSIGN@179..181 ":="
+        BIN_EXPR@182..187
+          NAME_REF@182..183
+            IDENT@182..183 "x"
+          PLUS@184..185 "+"
+          LITERAL@186..187
+            INT_NUMBER@186..187 "1"
+        SEMICOLON@187..188 ";"
+    END_FUNCTION_BLOCK_KW@189..207 "END_FUNCTION_BLOCK"
+  ERROR@209..251
+    IDENT@209..215 "METHOD"
+    IDENT@216..221 "Reset"
+    COLON@222..223 ":"
+    IDENT@224..228 "BOOL"
+    IDENT@233..234 "x"
+    ASSIGN@235..237 ":="
+    INT_NUMBER@238..239 "0"
+    SEMICOLON@239..240 ";"
+    IDENT@241..251 "END_METHOD"
+error[ST0202] 0..13: CONFIGURATION blocks are not supported yet; the block is kept as an unparsed error node
+error[ST0202] 209..215: METHOD blocks are not supported yet; the block is kept as an unparsed error node

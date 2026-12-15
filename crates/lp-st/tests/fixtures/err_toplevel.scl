@@ -1,0 +1,5 @@
+#x := 1;
+garbage tokens here 42
+FUNCTION_BLOCK "FB_After"
+BEGIN
+END_FUNCTION_BLOCK

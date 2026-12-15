@@ -1,0 +1,9 @@
+PROGRAM P
+VAR
+    x : INT;
+END_VAR
+#x := 1;
+REGION r
+x := 2;
+END_REGION
+END_PROGRAM

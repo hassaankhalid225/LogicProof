@@ -1,0 +1,39 @@
+// Synthetic fixture: global and instance data blocks.
+DATA_BLOCK "Global_DB"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+   VAR 
+      conveyorSpeed : Real;
+      counters : Array[0..3] of DInt := [4(0)];
+      raw : Int := -5;
+      limited : Int;
+      "motor data" : "UDT_Motor";
+      names : Array[0..1] of String[16] := ['left', 'right'];
+   END_VAR
+
+BEGIN
+   conveyorSpeed := 1.0;
+   counters[2] := 7;
+   "motor data".enable := FALSE;
+END_DATA_BLOCK
+
+DATA_BLOCK "FB_Conveyor_DB"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+"FB_Conveyor"
+
+BEGIN
+
+END_DATA_BLOCK
+
+DATA_BLOCK "Legacy_DB"
+   STRUCT
+      a : Int;
+      b : Bool;
+   END_STRUCT;
+BEGIN
+   a := 1;
+END_DATA_BLOCK
+

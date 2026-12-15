@@ -1,0 +1,30 @@
+// Synthetic fixture: PLC data types.
+TYPE "UDT_Motor"
+VERSION : 0.1
+   STRUCT
+      enable : Bool;
+      speed : Real := 0.0;
+      limits : Struct
+         lo : Int := -10;
+         hi : Int := 10;
+      END_STRUCT;
+      faults : Array[0..7] of Bool;
+      "free text" : String[40] := 'none';
+      wideText : WString[10] := WSTRING#'x';
+      when : DTL;
+      started : Date_And_Time := DT#2024-01-31-12:30:00;
+      day : Date := D#2024-01-31;
+      clock : Time_Of_Day := TOD#06:00:00;
+      delay : LTime := LT#1h_2m_3s;
+   END_STRUCT;
+
+END_TYPE
+
+TYPE "UDT_Line"
+VERSION : 0.1
+   STRUCT
+      motors : Array[1..4] of "UDT_Motor";
+   END_STRUCT;
+
+END_TYPE
+

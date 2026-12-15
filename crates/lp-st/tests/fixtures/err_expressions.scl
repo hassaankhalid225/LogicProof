@@ -1,0 +1,18 @@
+FUNCTION "FC_Expr" : Void
+   VAR_TEMP
+      arr : Array[0..] of Int;
+      e : (a, , b);
+      s : String[;
+   END_VAR
+BEGIN
+	#a := ;
+	#a = #b;
+	#a := (#b + ;
+	#a := #f(x := 1, 2, , y => );
+	#a := #b[1, ];
+	#a := NOT;
+	#a := #.x;
+	5 := #a;
+	ELSE
+	#a := #b.;
+END_FUNCTION

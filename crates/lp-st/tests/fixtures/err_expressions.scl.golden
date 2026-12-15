@@ -1,0 +1,184 @@
+SOURCE_FILE@0..271
+  FUNCTION_DECL@0..270
+    FUNCTION_KW@0..8 "FUNCTION"
+    NAME@9..18
+      QUOTED_IDENT@9..18 "\"FC_Expr\""
+    RETURN_TYPE@19..25
+      COLON@19..20 ":"
+      NAMED_TYPE@21..25
+        IDENT@21..25 "Void"
+    VAR_SECTION@29..118
+      VAR_TEMP_KW@29..37 "VAR_TEMP"
+      VAR_DECL@44..68
+        NAME@44..47
+          IDENT@44..47 "arr"
+        COLON@48..49 ":"
+        ARRAY_TYPE@50..67
+          ARRAY_KW@50..55 "Array"
+          LBRACKET@55..56 "["
+          ARRAY_DIM@56..59
+            LITERAL@56..57
+              INT_NUMBER@56..57 "0"
+            DOTDOT@57..59 ".."
+          RBRACKET@59..60 "]"
+          OF_KW@61..63 "of"
+          NAMED_TYPE@64..67
+            IDENT@64..67 "Int"
+        SEMICOLON@67..68 ";"
+      VAR_DECL@75..88
+        NAME@75..76
+          IDENT@75..76 "e"
+        COLON@77..78 ":"
+        ENUM_TYPE@79..87
+          LPAREN@79..80 "("
+          ENUM_VARIANT@80..81
+            NAME@80..81
+              IDENT@80..81 "a"
+          COMMA@81..82 ","
+          ENUM_VARIANT@83..83
+          COMMA@83..84 ","
+          ENUM_VARIANT@85..86
+            NAME@85..86
+              IDENT@85..86 "b"
+          RPAREN@86..87 ")"
+        SEMICOLON@87..88 ";"
+      VAR_DECL@95..107
+        NAME@95..96
+          IDENT@95..96 "s"
+        COLON@97..98 ":"
+        STRING_TYPE@99..106
+          IDENT@99..105 "String"
+          LBRACKET@105..106 "["
+        SEMICOLON@106..107 ";"
+      END_VAR_KW@111..118 "END_VAR"
+    BEGIN_KW@119..124 "BEGIN"
+    STMT_LIST@126..257
+      ASSIGN_STMT@126..133
+        LOCAL_REF@126..128
+          HASH@126..127 "#"
+          IDENT@127..128 "a"
+        ASSIGN@129..131 ":="
+        SEMICOLON@132..133 ";"
+      EXPR_STMT@135..143
+        BIN_EXPR@135..142
+          LOCAL_REF@135..137
+            HASH@135..136 "#"
+            IDENT@136..137 "a"
+          EQ@138..139 "="
+          LOCAL_REF@140..142
+            HASH@140..141 "#"
+            IDENT@141..142 "b"
+        SEMICOLON@142..143 ";"
+      ASSIGN_STMT@145..158
+        LOCAL_REF@145..147
+          HASH@145..146 "#"
+          IDENT@146..147 "a"
+        ASSIGN@148..150 ":="
+        PAREN_EXPR@151..157
+          LPAREN@151..152 "("
+          BIN_EXPR@152..157
+            LOCAL_REF@152..154
+              HASH@152..153 "#"
+              IDENT@153..154 "b"
+            PLUS@155..156 "+"
+        SEMICOLON@157..158 ";"
+      ASSIGN_STMT@160..189
+        LOCAL_REF@160..162
+          HASH@160..161 "#"
+          IDENT@161..162 "a"
+        ASSIGN@163..165 ":="
+        CALL_EXPR@166..188
+          LOCAL_REF@166..168
+            HASH@166..167 "#"
+            IDENT@167..168 "f"
+          ARG_LIST@168..188
+            LPAREN@168..169 "("
+            NAMED_ARG@169..175
+              NAME@169..170
+                IDENT@169..170 "x"
+              ASSIGN@171..173 ":="
+              LITERAL@174..175
+                INT_NUMBER@174..175 "1"
+            COMMA@175..176 ","
+            ARG@177..178
+              LITERAL@177..178
+                INT_NUMBER@177..178 "2"
+            COMMA@178..179 ","
+            ARG@180..180
+            COMMA@180..181 ","
+            OUTPUT_ARG@182..186
+              NAME@182..183
+                IDENT@182..183 "y"
+              ARROW@184..186 "=>"
+            RPAREN@187..188 ")"
+        SEMICOLON@188..189 ";"
+      ASSIGN_STMT@191..205
+        LOCAL_REF@191..193
+          HASH@191..192 "#"
+          IDENT@192..193 "a"
+        ASSIGN@194..196 ":="
+        INDEX_EXPR@197..204
+          LOCAL_REF@197..199
+            HASH@197..198 "#"
+            IDENT@198..199 "b"
+          LBRACKET@199..200 "["
+          LITERAL@200..201
+            INT_NUMBER@200..201 "1"
+          COMMA@201..202 ","
+          RBRACKET@203..204 "]"
+        SEMICOLON@204..205 ";"
+      ASSIGN_STMT@207..217
+        LOCAL_REF@207..209
+          HASH@207..208 "#"
+          IDENT@208..209 "a"
+        ASSIGN@210..212 ":="
+        UNARY_EXPR@213..216
+          NOT_KW@213..216 "NOT"
+        SEMICOLON@216..217 ";"
+      ASSIGN_STMT@219..229
+        LOCAL_REF@219..221
+          HASH@219..220 "#"
+          IDENT@220..221 "a"
+        ASSIGN@222..224 ":="
+        MEMBER_EXPR@225..228
+          LOCAL_REF@225..226
+            HASH@225..226 "#"
+          DOT@226..227 "."
+          NAME_REF@227..228
+            IDENT@227..228 "x"
+        SEMICOLON@228..229 ";"
+      ERROR@231..239
+        INT_NUMBER@231..232 "5"
+        ASSIGN@233..235 ":="
+        HASH@236..237 "#"
+        IDENT@237..238 "a"
+        SEMICOLON@238..239 ";"
+      ERROR@241..245
+        ELSE_KW@241..245 "ELSE"
+      ASSIGN_STMT@247..257
+        LOCAL_REF@247..249
+          HASH@247..248 "#"
+          IDENT@248..249 "a"
+        ASSIGN@250..252 ":="
+        MEMBER_EXPR@253..256
+          LOCAL_REF@253..255
+            HASH@253..254 "#"
+            IDENT@254..255 "b"
+          DOT@255..256 "."
+        SEMICOLON@256..257 ";"
+    END_FUNCTION_KW@258..270 "END_FUNCTION"
+error[ST0201] 59..60: expected an expression, found ']'
+error[ST0201] 83..84: expected an enumeration value, found ','
+error[ST0201] 106..107: expected ']', found ';'
+error[ST0201] 106..107: expected an expression, found ';'
+error[ST0201] 132..133: expected an expression, found ';'
+error[ST0201] 142..143: expected ':=' (an expression statement must be an assignment or a call), found ';'
+error[ST0201] 157..158: expected ')', found ';'
+error[ST0201] 157..158: expected an expression, found ';'
+error[ST0201] 180..181: expected an expression, found ','
+error[ST0201] 203..204: expected an expression, found ']'
+error[ST0201] 216..217: expected an expression, found ';'
+error[ST0201] 226..227: expected a local variable name after '#', found '.'
+error[ST0201] 231..232: expected a statement, found integer literal '5'
+error[ST0201] 241..245: expected a statement, found keyword ELSE
+error[ST0201] 256..257: expected a member name, found ';'

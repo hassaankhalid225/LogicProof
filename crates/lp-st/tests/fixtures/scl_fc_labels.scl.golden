@@ -1,0 +1,159 @@
+SOURCE_FILE@0..512
+  LINE_COMMENT@0..60 "// Synthetic fixture: FC with return value, GOTO and labels."
+  FUNCTION_DECL@61..463
+    FUNCTION_KW@61..69 "FUNCTION"
+    NAME@70..80
+      QUOTED_IDENT@70..80 "\"FC_Limit\""
+    RETURN_TYPE@81..86
+      COLON@81..82 ":"
+      NAMED_TYPE@83..86
+        IDENT@83..86 "Int"
+    PRAGMA@87..120
+      LBRACE@87..88 "{"
+      PRAGMA_ENTRY@89..118
+        NAME@89..108
+          IDENT@89..108 "S7_Optimized_Access"
+        ASSIGN@109..111 ":="
+        STRING_LIT@112..118 "'TRUE'"
+      RBRACE@119..120 "}"
+    HEADER_ATTR@121..134
+      IDENT@121..128 "VERSION"
+      COLON@129..130 ":"
+      REAL_NUMBER@131..134 "0.1"
+    VAR_SECTION@138..210
+      VAR_INPUT_KW@138..147 "VAR_INPUT"
+      VAR_DECL@155..167
+        NAME@155..160
+          IDENT@155..160 "value"
+        COLON@161..162 ":"
+        NAMED_TYPE@163..166
+          IDENT@163..166 "Int"
+        SEMICOLON@166..167 ";"
+      VAR_DECL@174..183
+        NAME@174..176
+          IDENT@174..176 "lo"
+        COLON@177..178 ":"
+        NAMED_TYPE@179..182
+          IDENT@179..182 "Int"
+        SEMICOLON@182..183 ";"
+      VAR_DECL@190..199
+        NAME@190..192
+          IDENT@190..192 "hi"
+        COLON@193..194 ":"
+        NAMED_TYPE@195..198
+          IDENT@195..198 "Int"
+        SEMICOLON@198..199 ";"
+      END_VAR_KW@203..210 "END_VAR"
+    VAR_SECTION@215..252
+      VAR_TEMP_KW@215..223 "VAR_TEMP"
+      VAR_DECL@231..241
+        NAME@231..234
+          IDENT@231..234 "tmp"
+        COLON@235..236 ":"
+        NAMED_TYPE@237..240
+          IDENT@237..240 "Int"
+        SEMICOLON@240..241 ";"
+      END_VAR_KW@245..252 "END_VAR"
+    BEGIN_KW@255..260 "BEGIN"
+    STMT_LIST@262..450
+      ASSIGN_STMT@262..277
+        LOCAL_REF@262..266
+          HASH@262..263 "#"
+          IDENT@263..266 "tmp"
+        ASSIGN@267..269 ":="
+        LOCAL_REF@270..276
+          HASH@270..271 "#"
+          IDENT@271..276 "value"
+        SEMICOLON@276..277 ";"
+      IF_STMT@279..326
+        IF_KW@279..281 "IF"
+        BIN_EXPR@282..292
+          LOCAL_REF@282..286
+            HASH@282..283 "#"
+            IDENT@283..286 "tmp"
+          LT@287..288 "<"
+          LOCAL_REF@289..292
+            HASH@289..290 "#"
+            IDENT@290..292 "lo"
+        THEN_KW@293..297 "THEN"
+        STMT_LIST@303..317
+          GOTO_STMT@303..317
+            GOTO_KW@303..307 "GOTO"
+            NAME_REF@308..316
+              IDENT@308..316 "clampLow"
+            SEMICOLON@316..317 ";"
+        END_IF_KW@319..325 "END_IF"
+        SEMICOLON@325..326 ";"
+      IF_STMT@328..373
+        IF_KW@328..330 "IF"
+        BIN_EXPR@331..341
+          LOCAL_REF@331..335
+            HASH@331..332 "#"
+            IDENT@332..335 "tmp"
+          GT@336..337 ">"
+          LOCAL_REF@338..341
+            HASH@338..339 "#"
+            IDENT@339..341 "hi"
+        THEN_KW@342..346 "THEN"
+        STMT_LIST@352..364
+          ASSIGN_STMT@352..364
+            LOCAL_REF@352..356
+              HASH@352..353 "#"
+              IDENT@353..356 "tmp"
+            ASSIGN@357..359 ":="
+            LOCAL_REF@360..363
+              HASH@360..361 "#"
+              IDENT@361..363 "hi"
+            SEMICOLON@363..364 ";"
+        END_IF_KW@366..372 "END_IF"
+        SEMICOLON@372..373 ";"
+      GOTO_STMT@375..385
+        GOTO_KW@375..379 "GOTO"
+        NAME_REF@380..384
+          IDENT@380..384 "done"
+        SEMICOLON@384..385 ";"
+      LABEL_STMT@387..396
+        NAME@387..395
+          IDENT@387..395 "clampLow"
+        COLON@395..396 ":"
+      ASSIGN_STMT@397..409
+        LOCAL_REF@397..401
+          HASH@397..398 "#"
+          IDENT@398..401 "tmp"
+        ASSIGN@402..404 ":="
+        LOCAL_REF@405..408
+          HASH@405..406 "#"
+          IDENT@406..408 "lo"
+        SEMICOLON@408..409 ";"
+      LABEL_STMT@411..416
+        NAME@411..415
+          IDENT@411..415 "done"
+        COLON@415..416 ":"
+      ASSIGN_STMT@418..436
+        LOCAL_REF@418..427
+          HASH@418..419 "#"
+          IDENT@419..427 "FC_Limit"
+        ASSIGN@428..430 ":="
+        LOCAL_REF@431..435
+          HASH@431..432 "#"
+          IDENT@432..435 "tmp"
+        SEMICOLON@435..436 ";"
+      ASSIGN_STMT@438..450
+        NAME_REF@438..441
+          IDENT@438..441 "ENO"
+        ASSIGN@442..444 ":="
+        LITERAL@445..449
+          TRUE_KW@445..449 "TRUE"
+        SEMICOLON@449..450 ";"
+    END_FUNCTION_KW@451..463 "END_FUNCTION"
+  FUNCTION_DECL@465..510
+    FUNCTION_KW@465..473 "FUNCTION"
+    NAME@474..484
+      QUOTED_IDENT@474..484 "\"FC_Empty\""
+    RETURN_TYPE@485..491
+      COLON@485..486 ":"
+      NAMED_TYPE@487..491
+        IDENT@487..491 "Void"
+    BEGIN_KW@492..497 "BEGIN"
+    STMT_LIST@498..498
+    END_FUNCTION_KW@498..510 "END_FUNCTION"

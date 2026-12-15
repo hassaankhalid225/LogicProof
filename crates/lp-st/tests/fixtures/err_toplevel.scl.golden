@@ -1,0 +1,19 @@
+SOURCE_FILE@0..83
+  ERROR@0..31
+    HASH@0..1 "#"
+    IDENT@1..2 "x"
+    ASSIGN@3..5 ":="
+    INT_NUMBER@6..7 "1"
+    SEMICOLON@7..8 ";"
+    IDENT@9..16 "garbage"
+    IDENT@17..23 "tokens"
+    IDENT@24..28 "here"
+    INT_NUMBER@29..31 "42"
+  FUNCTION_BLOCK_DECL@32..82
+    FUNCTION_BLOCK_KW@32..46 "FUNCTION_BLOCK"
+    NAME@47..57
+      QUOTED_IDENT@47..57 "\"FB_After\""
+    BEGIN_KW@58..63 "BEGIN"
+    STMT_LIST@64..64
+    END_FUNCTION_BLOCK_KW@64..82 "END_FUNCTION_BLOCK"
+error[ST0201] 0..1: expected a declaration such as FUNCTION_BLOCK, FUNCTION, TYPE or VAR_GLOBAL, found '#'

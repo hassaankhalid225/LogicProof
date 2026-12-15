@@ -1,0 +1,34 @@
+SOURCE_FILE@0..127
+  FUNCTION_BLOCK_DECL@0..126
+    FUNCTION_BLOCK_KW@0..14 "FUNCTION_BLOCK"
+    NAME@15..26
+      QUOTED_IDENT@15..26 "\"FB_Pragma\""
+    PRAGMA@27..58
+      LBRACE@27..28 "{"
+      PRAGMA_ENTRY@29..58
+        NAME@29..48
+          IDENT@29..48 "S7_Optimized_Access"
+        ASSIGN@49..51 ":="
+        STRING_LIT@52..58 "'TRUE'"
+    VAR_SECTION@62..91
+      VAR_KW@62..65 "VAR"
+      VAR_DECL@72..80
+        NAME@72..73
+          IDENT@72..73 "a"
+        COLON@74..75 ":"
+        NAMED_TYPE@76..79
+          IDENT@76..79 "Int"
+        SEMICOLON@79..80 ";"
+      END_VAR_KW@84..91 "END_VAR"
+    BEGIN_KW@92..97 "BEGIN"
+    STMT_LIST@99..107
+      ASSIGN_STMT@99..107
+        LOCAL_REF@99..101
+          HASH@99..100 "#"
+          IDENT@100..101 "a"
+        ASSIGN@102..104 ":="
+        LITERAL@105..106
+          INT_NUMBER@105..106 "1"
+        SEMICOLON@106..107 ";"
+    END_FUNCTION_BLOCK_KW@108..126 "END_FUNCTION_BLOCK"
+error[ST0204] 27..28: '{' is not closed by '}'

@@ -1,0 +1,716 @@
+SOURCE_FILE@0..2261
+  LINE_COMMENT@0..68 "// Synthetic fixture authored for lp-st tests (not a vendor export)."
+  FUNCTION_BLOCK_DECL@69..2259
+    FUNCTION_BLOCK_KW@69..83 "FUNCTION_BLOCK"
+    NAME@84..97
+      QUOTED_IDENT@84..97 "\"FB_Conveyor\""
+    HEADER_ATTR@98..140
+      IDENT@98..103 "TITLE"
+      EQ@104..105 "="
+      IDENT@106..114 "Conveyor"
+      IDENT@115..119 "with"
+      IDENT@120..125 "guard"
+      IDENT@126..130 "door"
+      IDENT@131..140 "interlock"
+    PRAGMA@141..174
+      LBRACE@141..142 "{"
+      PRAGMA_ENTRY@143..172
+        NAME@143..162
+          IDENT@143..162 "S7_Optimized_Access"
+        ASSIGN@163..165 ":="
+        STRING_LIT@166..172 "'TRUE'"
+      RBRACE@173..174 "}"
+    HEADER_ATTR@175..194
+      IDENT@175..181 "AUTHOR"
+      COLON@182..183 ":"
+      IDENT@184..194 "LogicProof"
+    HEADER_ATTR@195..209
+      IDENT@195..201 "FAMILY"
+      COLON@202..203 ":"
+      IDENT@204..209 "Tests"
+    HEADER_ATTR@210..223
+      IDENT@210..217 "VERSION"
+      COLON@218..219 ":"
+      REAL_NUMBER@220..223 "0.1"
+    VAR_SECTION@227..393
+      VAR_INPUT_KW@227..236 "VAR_INPUT"
+      VAR_DECL@244..258
+        NAME@244..250
+          IDENT@244..250 "enable"
+        COLON@251..252 ":"
+        NAMED_TYPE@253..257
+          IDENT@253..257 "Bool"
+        SEMICOLON@257..258 ";"
+      VAR_DECL@265..347
+        NAME@265..278
+          QUOTED_IDENT@265..278 "\"door closed\""
+        PRAGMA@279..339
+          LBRACE@279..280 "{"
+          PRAGMA_ENTRY@281..310
+            NAME@281..299
+              IDENT@281..299 "ExternalAccessible"
+            ASSIGN@300..302 ":="
+            STRING_LIT@303..310 "'False'"
+          SEMICOLON@310..311 ";"
+          PRAGMA_ENTRY@312..338
+            NAME@312..327
+              IDENT@312..327 "ExternalVisible"
+            ASSIGN@328..330 ":="
+            STRING_LIT@331..338 "'False'"
+          RBRACE@338..339 "}"
+        COLON@340..341 ":"
+        NAMED_TYPE@342..346
+          IDENT@342..346 "Bool"
+        SEMICOLON@346..347 ";"
+      VAR_DECL@354..382
+        NAME@354..367
+          IDENT@354..367 "speedSetpoint"
+        COLON@368..369 ":"
+        NAMED_TYPE@370..374
+          IDENT@370..374 "Real"
+        ASSIGN@375..377 ":="
+        LITERAL@378..381
+          REAL_NUMBER@378..381 "1.5"
+        SEMICOLON@381..382 ";"
+      END_VAR_KW@386..393 "END_VAR"
+    VAR_SECTION@398..494
+      VAR_OUTPUT_KW@398..408 "VAR_OUTPUT"
+      VAR_DECL@416..431
+        NAME@416..423
+          IDENT@416..423 "running"
+        COLON@424..425 ":"
+        NAMED_TYPE@426..430
+          IDENT@426..430 "Bool"
+        SEMICOLON@430..431 ";"
+      VAR_DECL@438..451
+        NAME@438..443
+          IDENT@438..443 "fault"
+        COLON@444..445 ":"
+        NAMED_TYPE@446..450
+          IDENT@446..450 "Bool"
+        SEMICOLON@450..451 ";"
+      VAR_DECL@458..483
+        NAME@458..464
+          IDENT@458..464 "status"
+        COLON@465..466 ":"
+        NAMED_TYPE@467..471
+          IDENT@467..471 "Word"
+        ASSIGN@472..474 ":="
+        LITERAL@475..482
+          INT_NUMBER@475..482 "16#0000"
+        SEMICOLON@482..483 ";"
+      END_VAR_KW@487..494 "END_VAR"
+    VAR_SECTION@499..559
+      VAR_IN_OUT_KW@499..509 "VAR_IN_OUT"
+      VAR_DECL@517..548
+        NAME@517..525
+          IDENT@517..525 "counters"
+        COLON@526..527 ":"
+        ARRAY_TYPE@528..547
+          ARRAY_KW@528..533 "Array"
+          LBRACKET@533..534 "["
+          ARRAY_DIM@534..538
+            LITERAL@534..535
+              INT_NUMBER@534..535 "0"
+            DOTDOT@535..537 ".."
+            LITERAL@537..538
+              INT_NUMBER@537..538 "3"
+          RBRACKET@538..539 "]"
+          OF_KW@540..542 "of"
+          NAMED_TYPE@543..547
+            IDENT@543..547 "DInt"
+        SEMICOLON@547..548 ";"
+      END_VAR_KW@552..559 "END_VAR"
+    VAR_SECTION@564..850
+      VAR_KW@564..567 "VAR"
+      VAR_DECL@575..650
+        NAME@575..585
+          IDENT@575..585 "startDelay"
+        PRAGMA@586..638
+          LBRACE@586..587 "{"
+          PRAGMA_ENTRY@587..616
+            NAME@587..602
+              IDENT@587..602 "InstructionName"
+            ASSIGN@603..605 ":="
+            STRING_LIT@606..616 "'TON_TIME'"
+          SEMICOLON@616..617 ";"
+          PRAGMA_ENTRY@618..637
+            NAME@618..628
+              IDENT@618..628 "LibVersion"
+            ASSIGN@629..631 ":="
+            STRING_LIT@632..637 "'1.0'"
+          RBRACE@637..638 "}"
+        COLON@639..640 ":"
+        NAMED_TYPE@641..649
+          IDENT@641..649 "TON_TIME"
+        SEMICOLON@649..650 ";"
+      VAR_DECL@657..675
+        NAME@657..667
+          IDENT@657..667 "lastEnable"
+        COLON@668..669 ":"
+        NAMED_TYPE@670..674
+          IDENT@670..674 "Bool"
+        SEMICOLON@674..675 ";"
+      VAR_DECL@682..694
+        NAME@682..687
+          IDENT@682..687 "state"
+        COLON@688..689 ":"
+        NAMED_TYPE@690..693
+          IDENT@690..693 "Int"
+        SEMICOLON@693..694 ";"
+      VAR_DECL@701..737
+        NAME@701..708
+          IDENT@701..708 "history"
+        COLON@709..710 ":"
+        ARRAY_TYPE@711..736
+          ARRAY_KW@711..716 "Array"
+          LBRACKET@716..717 "["
+          ARRAY_DIM@717..721
+            LITERAL@717..718
+              INT_NUMBER@717..718 "1"
+            DOTDOT@718..720 ".."
+            LITERAL@720..721
+              INT_NUMBER@720..721 "8"
+          COMMA@721..722 ","
+          ARRAY_DIM@723..727
+            LITERAL@723..724
+              INT_NUMBER@723..724 "0"
+            DOTDOT@724..726 ".."
+            LITERAL@726..727
+              INT_NUMBER@726..727 "1"
+          RBRACKET@727..728 "]"
+          OF_KW@729..731 "of"
+          NAMED_TYPE@732..736
+            IDENT@732..736 "Bool"
+        SEMICOLON@736..737 ";"
+      VAR_DECL@744..839
+        NAME@744..747
+          IDENT@744..747 "cfg"
+        COLON@748..749 ":"
+        STRUCT_TYPE@750..838
+          STRUCT_KW@750..756 "Struct"
+          VAR_DECL@766..786
+            NAME@766..770
+              IDENT@766..770 "ramp"
+            COLON@771..772 ":"
+            NAMED_TYPE@773..777
+              IDENT@773..777 "Time"
+            ASSIGN@778..780 ":="
+            LITERAL@781..785
+              TIME_LIT@781..785 "T#2S"
+            SEMICOLON@785..786 ";"
+          VAR_DECL@796..821
+            NAME@796..804
+              IDENT@796..804 "maxSpeed"
+            COLON@805..806 ":"
+            NAMED_TYPE@807..811
+              IDENT@807..811 "Real"
+            ASSIGN@812..814 ":="
+            LITERAL@815..820
+              REAL_NUMBER@815..820 "3.0E0"
+            SEMICOLON@820..821 ";"
+          END_STRUCT_KW@828..838 "END_STRUCT"
+        SEMICOLON@838..839 ";"
+      END_VAR_KW@843..850 "END_VAR"
+    VAR_SECTION@855..917
+      VAR_TEMP_KW@855..863 "VAR_TEMP"
+      VAR_DECL@871..879
+        NAME@871..872
+          IDENT@871..872 "i"
+        COLON@873..874 ":"
+        NAMED_TYPE@875..878
+          IDENT@875..878 "Int"
+        SEMICOLON@878..879 ";"
+      VAR_DECL@886..906
+        NAME@886..898
+          IDENT@886..898 "risingEnable"
+        COLON@899..900 ":"
+        NAMED_TYPE@901..905
+          IDENT@901..905 "Bool"
+        SEMICOLON@905..906 ";"
+      END_VAR_KW@910..917 "END_VAR"
+    VAR_SECTION@922..1004
+      VAR_KW@922..925 "VAR"
+      CONSTANT_KW@926..934 "CONSTANT"
+      VAR_DECL@942..964
+        NAME@942..952
+          IDENT@942..952 "STATE_IDLE"
+        COLON@953..954 ":"
+        NAMED_TYPE@955..958
+          IDENT@955..958 "Int"
+        ASSIGN@959..961 ":="
+        LITERAL@962..963
+          INT_NUMBER@962..963 "0"
+        SEMICOLON@963..964 ";"
+      VAR_DECL@971..993
+        NAME@971..980
+          IDENT@971..980 "STATE_RUN"
+        COLON@981..982 ":"
+        NAMED_TYPE@983..986
+          IDENT@983..986 "Int"
+        ASSIGN@987..989 ":="
+        LITERAL@990..992
+          INT_NUMBER@990..992 "10"
+        SEMICOLON@992..993 ";"
+      END_VAR_KW@997..1004 "END_VAR"
+    BEGIN_KW@1007..1012 "BEGIN"
+    STMT_LIST@1014..2240
+      REGION_STMT@1014..1127
+        REGION_KW@1014..1020 "REGION"
+        REGION_NAME@1021..1035
+          IDENT@1021..1025 "Edge"
+          IDENT@1026..1035 "detection"
+        STMT_LIST@1041..1115
+          ASSIGN_STMT@1041..1086
+            LOCAL_REF@1041..1054
+              HASH@1041..1042 "#"
+              IDENT@1042..1054 "risingEnable"
+            ASSIGN@1055..1057 ":="
+            BIN_EXPR@1058..1085
+              LOCAL_REF@1058..1065
+                HASH@1058..1059 "#"
+                IDENT@1059..1065 "enable"
+              AND_KW@1066..1069 "AND"
+              UNARY_EXPR@1070..1085
+                NOT_KW@1070..1073 "NOT"
+                LOCAL_REF@1074..1085
+                  HASH@1074..1075 "#"
+                  IDENT@1075..1085 "lastEnable"
+            SEMICOLON@1085..1086 ";"
+          ASSIGN_STMT@1092..1115
+            LOCAL_REF@1092..1103
+              HASH@1092..1093 "#"
+              IDENT@1093..1103 "lastEnable"
+            ASSIGN@1104..1106 ":="
+            LOCAL_REF@1107..1114
+              HASH@1107..1108 "#"
+              IDENT@1108..1114 "enable"
+            SEMICOLON@1114..1115 ";"
+        END_REGION_KW@1117..1127 "END_REGION"
+      REGION_STMT@1131..1316
+        REGION_KW@1131..1137 "REGION"
+        REGION_NAME@1138..1149
+          IDENT@1138..1143 "Start"
+          IDENT@1144..1149 "delay"
+        BLOCK_COMMENT@1150..1161 "(* timer *)"
+        STMT_LIST@1167..1304
+          EXPR_STMT@1167..1304
+            CALL_EXPR@1167..1303
+              LOCAL_REF@1167..1178
+                HASH@1167..1168 "#"
+                IDENT@1168..1178 "startDelay"
+              ARG_LIST@1178..1303
+                LPAREN@1178..1179 "("
+                NAMED_ARG@1179..1211
+                  NAME@1179..1181
+                    IDENT@1179..1181 "IN"
+                  ASSIGN@1182..1184 ":="
+                  BIN_EXPR@1185..1211
+                    LOCAL_REF@1185..1192
+                      HASH@1185..1186 "#"
+                      IDENT@1186..1192 "enable"
+                    AND_KW@1193..1196 "AND"
+                    LOCAL_REF@1197..1211
+                      HASH@1197..1198 "#"
+                      QUOTED_IDENT@1198..1211 "\"door closed\""
+                COMMA@1211..1212 ","
+                NAMED_ARG@1230..1245
+                  NAME@1230..1232
+                    IDENT@1230..1232 "PT"
+                  ASSIGN@1233..1235 ":="
+                  MEMBER_EXPR@1236..1245
+                    LOCAL_REF@1236..1240
+                      HASH@1236..1237 "#"
+                      IDENT@1237..1240 "cfg"
+                    DOT@1240..1241 "."
+                    NAME_REF@1241..1245
+                      IDENT@1241..1245 "ramp"
+                COMMA@1245..1246 ","
+                OUTPUT_ARG@1264..1277
+                  NAME@1264..1265
+                    IDENT@1264..1265 "Q"
+                  ARROW@1266..1268 "=>"
+                  LOCAL_REF@1269..1277
+                    HASH@1269..1270 "#"
+                    IDENT@1270..1277 "running"
+                COMMA@1277..1278 ","
+                OUTPUT_ARG@1296..1301
+                  NAME@1296..1298
+                    IDENT@1296..1298 "ET"
+                  ARROW@1299..1301 "=>"
+                RPAREN@1302..1303 ")"
+            SEMICOLON@1303..1304 ";"
+        END_REGION_KW@1306..1316 "END_REGION"
+      IF_STMT@1320..1532
+        IF_KW@1320..1322 "IF"
+        UNARY_EXPR@1323..1341
+          NOT_KW@1323..1326 "NOT"
+          LOCAL_REF@1327..1341
+            HASH@1327..1328 "#"
+            QUOTED_IDENT@1328..1341 "\"door closed\""
+        THEN_KW@1342..1346 "THEN"
+        STMT_LIST@1352..1432
+          ASSIGN_STMT@1352..1370
+            LOCAL_REF@1352..1360
+              HASH@1352..1353 "#"
+              IDENT@1353..1360 "running"
+            ASSIGN@1361..1363 ":="
+            LITERAL@1364..1369
+              FALSE_KW@1364..1369 "FALSE"
+            SEMICOLON@1369..1370 ";"
+          ASSIGN_STMT@1376..1391
+            LOCAL_REF@1376..1382
+              HASH@1376..1377 "#"
+              IDENT@1377..1382 "fault"
+            ASSIGN@1383..1385 ":="
+            LITERAL@1386..1390
+              TRUE_KW@1386..1390 "TRUE"
+            SEMICOLON@1390..1391 ";"
+          ASSIGN_STMT@1397..1419
+            LOCAL_REF@1397..1403
+              HASH@1397..1398 "#"
+              IDENT@1398..1403 "state"
+            ASSIGN@1404..1406 ":="
+            LOCAL_REF@1407..1418
+              HASH@1407..1408 "#"
+              IDENT@1408..1418 "STATE_IDLE"
+            SEMICOLON@1418..1419 ";"
+          RETURN_STMT@1425..1432
+            RETURN_KW@1425..1431 "RETURN"
+            SEMICOLON@1431..1432 ";"
+        ELSIF_BRANCH@1434..1510
+          ELSIF_KW@1434..1439 "ELSIF"
+          BIN_EXPR@1440..1478
+            LOCAL_REF@1440..1453
+              HASH@1440..1441 "#"
+              IDENT@1441..1453 "risingEnable"
+            AND_KW@1454..1457 "AND"
+            BIN_EXPR@1458..1478
+              LOCAL_REF@1458..1464
+                HASH@1458..1459 "#"
+                IDENT@1459..1464 "state"
+              EQ@1465..1466 "="
+              LOCAL_REF@1467..1478
+                HASH@1467..1468 "#"
+                IDENT@1468..1478 "STATE_IDLE"
+          THEN_KW@1479..1483 "THEN"
+          STMT_LIST@1489..1510
+            ASSIGN_STMT@1489..1510
+              LOCAL_REF@1489..1495
+                HASH@1489..1490 "#"
+                IDENT@1490..1495 "state"
+              ASSIGN@1496..1498 ":="
+              LOCAL_REF@1499..1509
+                HASH@1499..1500 "#"
+                IDENT@1500..1509 "STATE_RUN"
+              SEMICOLON@1509..1510 ";"
+        ELSE_BRANCH@1512..1523
+          ELSE_KW@1512..1516 "ELSE"
+          STMT_LIST@1522..1523
+            EMPTY_STMT@1522..1523
+              SEMICOLON@1522..1523 ";"
+        END_IF_KW@1525..1531 "END_IF"
+        SEMICOLON@1531..1532 ";"
+      CASE_STMT@1536..1770
+        CASE_KW@1536..1540 "CASE"
+        LOCAL_REF@1541..1547
+          HASH@1541..1542 "#"
+          IDENT@1542..1547 "state"
+        OF_KW@1548..1550 "OF"
+        CASE_ARM@1556..1587
+          LITERAL@1556..1557
+            INT_NUMBER@1556..1557 "0"
+          COLON@1557..1558 ":"
+          STMT_LIST@1568..1587
+            ASSIGN_STMT@1568..1587
+              LOCAL_REF@1568..1575
+                HASH@1568..1569 "#"
+                IDENT@1569..1575 "status"
+              ASSIGN@1576..1578 ":="
+              LITERAL@1579..1586
+                INT_NUMBER@1579..1586 "16#0001"
+              SEMICOLON@1586..1587 ";"
+        CASE_ARM@1593..1638
+          LITERAL@1593..1594
+            INT_NUMBER@1593..1594 "1"
+          COMMA@1594..1595 ","
+          LITERAL@1596..1597
+            INT_NUMBER@1596..1597 "2"
+          COMMA@1597..1598 ","
+          CASE_RANGE@1599..1603
+            LITERAL@1599..1600
+              INT_NUMBER@1599..1600 "5"
+            DOTDOT@1600..1602 ".."
+            LITERAL@1602..1603
+              INT_NUMBER@1602..1603 "9"
+          COLON@1603..1604 ":"
+          STMT_LIST@1614..1638
+            ASSIGN_STMT@1614..1638
+              LOCAL_REF@1614..1621
+                HASH@1614..1615 "#"
+                IDENT@1615..1621 "status"
+              ASSIGN@1622..1624 ":="
+              LITERAL@1625..1637
+                TYPED_LIT@1625..1637 "WORD#16#00FF"
+              SEMICOLON@1637..1638 ";"
+        CASE_ARM@1644..1720
+          LITERAL@1644..1646
+            INT_NUMBER@1644..1646 "10"
+          COLON@1646..1647 ":"
+          STMT_LIST@1657..1720
+            ASSIGN_STMT@1657..1677
+              MEMBER_EXPR@1657..1668
+                LOCAL_REF@1657..1664
+                  HASH@1657..1658 "#"
+                  IDENT@1658..1664 "status"
+                DOT@1664..1665 "."
+                NAME_REF@1665..1668
+                  DIRECT_ADDRESS@1665..1668 "%X3"
+              ASSIGN@1669..1671 ":="
+              LITERAL@1672..1676
+                TRUE_KW@1672..1676 "TRUE"
+              SEMICOLON@1676..1677 ";"
+            ASSIGN_STMT@1687..1720
+              INDEX_EXPR@1687..1699
+                LOCAL_REF@1687..1696
+                  HASH@1687..1688 "#"
+                  IDENT@1688..1696 "counters"
+                LBRACKET@1696..1697 "["
+                LITERAL@1697..1698
+                  INT_NUMBER@1697..1698 "0"
+                RBRACKET@1698..1699 "]"
+              ASSIGN@1700..1702 ":="
+              BIN_EXPR@1703..1719
+                INDEX_EXPR@1703..1715
+                  LOCAL_REF@1703..1712
+                    HASH@1703..1704 "#"
+                    IDENT@1704..1712 "counters"
+                  LBRACKET@1712..1713 "["
+                  LITERAL@1713..1714
+                    INT_NUMBER@1713..1714 "0"
+                  RBRACKET@1714..1715 "]"
+                PLUS@1716..1717 "+"
+                LITERAL@1718..1719
+                  INT_NUMBER@1718..1719 "1"
+              SEMICOLON@1719..1720 ";"
+        CASE_ELSE@1726..1759
+          ELSE_KW@1726..1730 "ELSE"
+          STMT_LIST@1740..1759
+            ASSIGN_STMT@1740..1759
+              LOCAL_REF@1740..1747
+                HASH@1740..1741 "#"
+                IDENT@1741..1747 "status"
+              ASSIGN@1748..1750 ":="
+              LITERAL@1751..1758
+                INT_NUMBER@1751..1758 "16#FFFF"
+              SEMICOLON@1758..1759 ";"
+        END_CASE_KW@1761..1769 "END_CASE"
+        SEMICOLON@1769..1770 ";"
+      FOR_STMT@1774..1972
+        FOR_KW@1774..1777 "FOR"
+        LOCAL_REF@1778..1780
+          HASH@1778..1779 "#"
+          IDENT@1779..1780 "i"
+        ASSIGN@1781..1783 ":="
+        LITERAL@1784..1785
+          INT_NUMBER@1784..1785 "1"
+        TO_KW@1786..1788 "TO"
+        LITERAL@1789..1790
+          INT_NUMBER@1789..1790 "8"
+        BY_KW@1791..1793 "BY"
+        LITERAL@1794..1795
+          INT_NUMBER@1794..1795 "1"
+        DO_KW@1796..1798 "DO"
+        STMT_LIST@1804..1962
+          IF_STMT@1804..1859
+            IF_KW@1804..1806 "IF"
+            INDEX_EXPR@1807..1822
+              LOCAL_REF@1807..1815
+                HASH@1807..1808 "#"
+                IDENT@1808..1815 "history"
+              LBRACKET@1815..1816 "["
+              LOCAL_REF@1816..1818
+                HASH@1816..1817 "#"
+                IDENT@1817..1818 "i"
+              COMMA@1818..1819 ","
+              LITERAL@1820..1821
+                INT_NUMBER@1820..1821 "0"
+              RBRACKET@1821..1822 "]"
+            THEN_KW@1823..1827 "THEN"
+            STMT_LIST@1837..1846
+              CONTINUE_STMT@1837..1846
+                CONTINUE_KW@1837..1845 "CONTINUE"
+                SEMICOLON@1845..1846 ";"
+            END_IF_KW@1852..1858 "END_IF"
+            SEMICOLON@1858..1859 ";"
+          ASSIGN_STMT@1865..1913
+            INDEX_EXPR@1865..1880
+              LOCAL_REF@1865..1873
+                HASH@1865..1866 "#"
+                IDENT@1866..1873 "history"
+              LBRACKET@1873..1874 "["
+              LOCAL_REF@1874..1876
+                HASH@1874..1875 "#"
+                IDENT@1875..1876 "i"
+              COMMA@1876..1877 ","
+              LITERAL@1878..1879
+                INT_NUMBER@1878..1879 "1"
+              RBRACKET@1879..1880 "]"
+            ASSIGN@1881..1883 ":="
+            BIN_EXPR@1884..1912
+              INDEX_EXPR@1884..1899
+                LOCAL_REF@1884..1892
+                  HASH@1884..1885 "#"
+                  IDENT@1885..1892 "history"
+                LBRACKET@1892..1893 "["
+                LOCAL_REF@1893..1895
+                  HASH@1893..1894 "#"
+                  IDENT@1894..1895 "i"
+                COMMA@1895..1896 ","
+                LITERAL@1897..1898
+                  INT_NUMBER@1897..1898 "0"
+                RBRACKET@1898..1899 "]"
+              XOR_KW@1900..1903 "XOR"
+              LOCAL_REF@1904..1912
+                HASH@1904..1905 "#"
+                IDENT@1905..1912 "running"
+            SEMICOLON@1912..1913 ";"
+          IF_STMT@1919..1962
+            IF_KW@1919..1921 "IF"
+            BIN_EXPR@1922..1929
+              LOCAL_REF@1922..1924
+                HASH@1922..1923 "#"
+                IDENT@1923..1924 "i"
+              GE@1925..1927 ">="
+              LITERAL@1928..1929
+                INT_NUMBER@1928..1929 "7"
+            THEN_KW@1930..1934 "THEN"
+            STMT_LIST@1944..1949
+              EXIT_STMT@1944..1949
+                EXIT_KW@1944..1948 "EXIT"
+                SEMICOLON@1948..1949 ";"
+            END_IF_KW@1955..1961 "END_IF"
+            SEMICOLON@1961..1962 ";"
+        END_FOR_KW@1964..1971 "END_FOR"
+        SEMICOLON@1971..1972 ";"
+      WHILE_STMT@1976..2022
+        WHILE_KW@1976..1981 "WHILE"
+        BIN_EXPR@1982..1988
+          LOCAL_REF@1982..1984
+            HASH@1982..1983 "#"
+            IDENT@1983..1984 "i"
+          GT@1985..1986 ">"
+          LITERAL@1987..1988
+            INT_NUMBER@1987..1988 "0"
+        DO_KW@1989..1991 "DO"
+        STMT_LIST@1997..2010
+          ASSIGN_STMT@1997..2010
+            LOCAL_REF@1997..1999
+              HASH@1997..1998 "#"
+              IDENT@1998..1999 "i"
+            ASSIGN@2000..2002 ":="
+            BIN_EXPR@2003..2009
+              LOCAL_REF@2003..2005
+                HASH@2003..2004 "#"
+                IDENT@2004..2005 "i"
+              MINUS@2006..2007 "-"
+              LITERAL@2008..2009
+                INT_NUMBER@2008..2009 "1"
+            SEMICOLON@2009..2010 ";"
+        END_WHILE_KW@2012..2021 "END_WHILE"
+        SEMICOLON@2021..2022 ";"
+      REPEAT_STMT@2026..2078
+        REPEAT_KW@2026..2032 "REPEAT"
+        STMT_LIST@2038..2051
+          ASSIGN_STMT@2038..2051
+            LOCAL_REF@2038..2040
+              HASH@2038..2039 "#"
+              IDENT@2039..2040 "i"
+            ASSIGN@2041..2043 ":="
+            BIN_EXPR@2044..2050
+              LOCAL_REF@2044..2046
+                HASH@2044..2045 "#"
+                IDENT@2045..2046 "i"
+              PLUS@2047..2048 "+"
+              LITERAL@2049..2050
+                INT_NUMBER@2049..2050 "2"
+            SEMICOLON@2050..2051 ";"
+        UNTIL_KW@2053..2058 "UNTIL"
+        BIN_EXPR@2059..2066
+          LOCAL_REF@2059..2061
+            HASH@2059..2060 "#"
+            IDENT@2060..2061 "i"
+          GE@2062..2064 ">="
+          LITERAL@2065..2066
+            INT_NUMBER@2065..2066 "4"
+        END_REPEAT_KW@2067..2077 "END_REPEAT"
+        SEMICOLON@2077..2078 ";"
+      ASSIGN_STMT@2082..2184
+        MEMBER_EXPR@2082..2107
+          NAME_REF@2082..2093
+            QUOTED_IDENT@2082..2093 "\"Global_DB\""
+          DOT@2093..2094 "."
+          NAME_REF@2094..2107
+            IDENT@2094..2107 "conveyorSpeed"
+        ASSIGN@2108..2110 ":="
+        BIN_EXPR@2111..2183
+          BIN_EXPR@2111..2155
+            BIN_EXPR@2111..2136
+              LOCAL_REF@2111..2125
+                HASH@2111..2112 "#"
+                IDENT@2112..2125 "speedSetpoint"
+              STAR@2126..2127 "*"
+              BIN_EXPR@2128..2136
+                LITERAL@2128..2131
+                  REAL_NUMBER@2128..2131 "2.0"
+                POWER@2132..2134 "**"
+                LITERAL@2135..2136
+                  INT_NUMBER@2135..2136 "2"
+            SLASH@2137..2138 "/"
+            PAREN_EXPR@2139..2155
+              LPAREN@2139..2140 "("
+              BIN_EXPR@2140..2154
+                LITERAL@2140..2143
+                  REAL_NUMBER@2140..2143 "1.0"
+                PLUS@2144..2145 "+"
+                LITERAL@2146..2154
+                  TYPED_LIT@2146..2154 "REAL#0.5"
+              RPAREN@2154..2155 ")"
+          MINUS@2156..2157 "-"
+          CALL_EXPR@2158..2183
+            NAME_REF@2158..2169
+              IDENT@2158..2169 "INT_TO_REAL"
+            ARG_LIST@2169..2183
+              LPAREN@2169..2170 "("
+              ARG@2170..2182
+                BIN_EXPR@2170..2182
+                  LOCAL_REF@2170..2176
+                    HASH@2170..2171 "#"
+                    IDENT@2171..2176 "state"
+                  MOD_KW@2177..2180 "MOD"
+                  LITERAL@2181..2182
+                    INT_NUMBER@2181..2182 "3"
+              RPAREN@2182..2183 ")"
+        SEMICOLON@2183..2184 ";"
+      ASSIGN_STMT@2186..2240
+        MEMBER_EXPR@2186..2217
+          MEMBER_EXPR@2186..2210
+            NAME_REF@2186..2197
+              QUOTED_IDENT@2186..2197 "\"Global_DB\""
+            DOT@2197..2198 "."
+            NAME_REF@2198..2210
+              QUOTED_IDENT@2198..2210 "\"motor data\""
+          DOT@2210..2211 "."
+          NAME_REF@2211..2217
+            IDENT@2211..2217 "enable"
+        ASSIGN@2218..2220 ":="
+        BIN_EXPR@2221..2239
+          LOCAL_REF@2221..2229
+            HASH@2221..2222 "#"
+            IDENT@2222..2229 "running"
+          AMP@2230..2231 "&"
+          LOCAL_REF@2232..2239
+            HASH@2232..2233 "#"
+            IDENT@2233..2239 "enable"
+        SEMICOLON@2239..2240 ";"
+    END_FUNCTION_BLOCK_KW@2241..2259 "END_FUNCTION_BLOCK"

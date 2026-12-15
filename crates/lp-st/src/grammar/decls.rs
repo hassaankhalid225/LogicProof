@@ -194,12 +194,11 @@ fn enum_values(p: &mut Parser<'_>) {
     p.bump();
     while !p.at(RPAREN) {
         p.start(ENUM_VARIANT);
-        let ok = name(p, "an enumeration value");
-        if ok && p.eat(ASSIGN) {
+        if name(p, "an enumeration value") && p.eat(ASSIGN) {
             exprs::expr(p);
         }
         p.finish();
-        if !ok || !p.eat(COMMA) {
+        if !p.eat(COMMA) {
             break;
         }
     }
@@ -210,10 +209,14 @@ fn enum_values(p: &mut Parser<'_>) {
 fn string_type(p: &mut Parser<'_>) {
     p.start(STRING_TYPE);
     p.bump();
-    let close = if p.at(LBRACKET) { RBRACKET } else { RPAREN };
+    let (close, what) = if p.at(LBRACKET) {
+        (RBRACKET, "']'")
+    } else {
+        (RPAREN, "')'")
+    };
     p.bump();
     exprs::expr(p);
-    p.expect(close, close.describe());
+    p.expect(close, what);
     p.finish();
 }
 

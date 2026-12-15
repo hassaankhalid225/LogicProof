@@ -1,0 +1,7 @@
+#Io := #Io + 1;
+#Done := TRUE;
+IF "DataToSafety".run AND #faults_clear THEN
+    "DataFromSafety".running := TRUE;
+END_IF;
+#inst.TP(pt := T#100ms, et => );
+#IEC_Timer_0_Instance(IN := #start, PT := S5T#2s, Q => #q);

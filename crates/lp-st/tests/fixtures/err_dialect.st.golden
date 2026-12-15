@@ -1,0 +1,40 @@
+SOURCE_FILE@0..84
+  PROGRAM_DECL@0..83
+    PROGRAM_KW@0..7 "PROGRAM"
+    NAME@8..9
+      IDENT@8..9 "P"
+    VAR_SECTION@10..34
+      VAR_KW@10..13 "VAR"
+      VAR_DECL@18..26
+        NAME@18..19
+          IDENT@18..19 "x"
+        COLON@20..21 ":"
+        NAMED_TYPE@22..25
+          IDENT@22..25 "INT"
+        SEMICOLON@25..26 ";"
+      END_VAR_KW@27..34 "END_VAR"
+    STMT_LIST@35..71
+      ASSIGN_STMT@35..43
+        LOCAL_REF@35..37
+          HASH@35..36 "#"
+          IDENT@36..37 "x"
+        ASSIGN@38..40 ":="
+        LITERAL@41..42
+          INT_NUMBER@41..42 "1"
+        SEMICOLON@42..43 ";"
+      EXPR_STMT@44..60
+        NAME_REF@44..50
+          IDENT@44..50 "REGION"
+        ERROR@51..59
+          IDENT@51..52 "r"
+          IDENT@53..54 "x"
+          ASSIGN@55..57 ":="
+          INT_NUMBER@58..59 "2"
+        SEMICOLON@59..60 ";"
+      EXPR_STMT@61..71
+        NAME_REF@61..71
+          IDENT@61..71 "END_REGION"
+    END_PROGRAM_KW@72..83 "END_PROGRAM"
+error[ST0203] 35..36: '#name' local references are Siemens SCL syntax, not IEC 61131-3 ST
+error[ST0201] 51..52: expected ':=' (an expression statement must be an assignment or a call), found identifier 'r'
+error[ST0201] 72..83: expected ':=' (an expression statement must be an assignment or a call), found keyword END_PROGRAM

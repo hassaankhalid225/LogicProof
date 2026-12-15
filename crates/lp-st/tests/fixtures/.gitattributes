@@ -1,0 +1,2 @@
+# Fixtures and goldens are compared byte-for-byte (offsets in goldens): never convert line endings.
+* -text

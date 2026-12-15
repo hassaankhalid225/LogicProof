@@ -1,0 +1,594 @@
+SOURCE_FILE@0..1420
+  BLOCK_COMMENT@0..56 "(* Synthetic IEC 61131-3 ST fixture. /* not nested */ *)"
+  TYPE_DECL@57..285
+    TYPE_KW@57..61 "TYPE"
+    TYPE_DEF@66..105
+      NAME@66..71
+        IDENT@66..71 "Color"
+      COLON@72..73 ":"
+      ENUM_TYPE@74..97
+        LPAREN@74..75 "("
+        ENUM_VARIANT@75..78
+          NAME@75..78
+            IDENT@75..78 "Red"
+        COMMA@78..79 ","
+        ENUM_VARIANT@80..90
+          NAME@80..85
+            IDENT@80..85 "Green"
+          ASSIGN@86..88 ":="
+          LITERAL@89..90
+            INT_NUMBER@89..90 "5"
+        COMMA@90..91 ","
+        ENUM_VARIANT@92..96
+          NAME@92..96
+            IDENT@92..96 "Blue"
+        RPAREN@96..97 ")"
+      ASSIGN@98..100 ":="
+      NAME_REF@101..104
+        IDENT@101..104 "Red"
+      SEMICOLON@104..105 ";"
+    TYPE_DEF@110..133
+      NAME@110..117
+        IDENT@110..117 "Percent"
+      COLON@118..119 ":"
+      SUBRANGE_TYPE@120..132
+        NAMED_TYPE@120..123
+          IDENT@120..123 "INT"
+        LPAREN@124..125 "("
+        LITERAL@125..126
+          INT_NUMBER@125..126 "0"
+        DOTDOT@126..128 ".."
+        LITERAL@128..131
+          INT_NUMBER@128..131 "100"
+        RPAREN@131..132 ")"
+      SEMICOLON@132..133 ";"
+    TYPE_DEF@138..173
+      NAME@138..143
+        IDENT@138..143 "Level"
+      COLON@144..145 ":"
+      ENUM_TYPE@146..172
+        NAMED_TYPE@146..150
+          IDENT@146..150 "UINT"
+        LPAREN@151..152 "("
+        ENUM_VARIANT@152..160
+          NAME@152..155
+            IDENT@152..155 "Low"
+          ASSIGN@156..158 ":="
+          LITERAL@159..160
+            INT_NUMBER@159..160 "1"
+        COMMA@160..161 ","
+        ENUM_VARIANT@162..171
+          NAME@162..166
+            IDENT@162..166 "High"
+          ASSIGN@167..169 ":="
+          LITERAL@170..171
+            INT_NUMBER@170..171 "2"
+        RPAREN@171..172 ")"
+      SEMICOLON@172..173 ";"
+    TYPE_DEF@178..191
+      NAME@178..183
+        IDENT@178..183 "Speed"
+      COLON@184..185 ":"
+      NAMED_TYPE@186..190
+        IDENT@186..190 "REAL"
+      SEMICOLON@190..191 ";"
+    TYPE_DEF@196..276
+      NAME@196..200
+        IDENT@196..200 "Pair"
+      COLON@201..202 ":"
+      STRUCT_TYPE@203..275
+        STRUCT_KW@203..209 "STRUCT"
+        VAR_DECL@218..226
+          NAME@218..219
+            IDENT@218..219 "a"
+          COLON@220..221 ":"
+          NAMED_TYPE@222..225
+            IDENT@222..225 "INT"
+          SEMICOLON@225..226 ";"
+        VAR_DECL@235..260
+          NAME@235..236
+            IDENT@235..236 "b"
+          COLON@237..238 ":"
+          ARRAY_TYPE@239..259
+            ARRAY_KW@239..244 "ARRAY"
+            LBRACKET@245..246 "["
+            ARRAY_DIM@246..250
+              LITERAL@246..247
+                INT_NUMBER@246..247 "1"
+              DOTDOT@247..249 ".."
+              LITERAL@249..250
+                INT_NUMBER@249..250 "2"
+            RBRACKET@250..251 "]"
+            OF_KW@252..254 "OF"
+            NAMED_TYPE@255..259
+              IDENT@255..259 "BOOL"
+          SEMICOLON@259..260 ";"
+        END_STRUCT_KW@265..275 "END_STRUCT"
+      SEMICOLON@275..276 ";"
+    END_TYPE_KW@277..285 "END_TYPE"
+  VAR_SECTION@287..341
+    VAR_GLOBAL_KW@287..297 "VAR_GLOBAL"
+    CONSTANT_KW@298..306 "CONSTANT"
+    VAR_DECL@311..333
+      NAME@311..320
+        IDENT@311..320 "MAX_ITEMS"
+      COLON@321..322 ":"
+      NAMED_TYPE@323..326
+        IDENT@323..326 "INT"
+      ASSIGN@327..329 ":="
+      LITERAL@330..332
+        INT_NUMBER@330..332 "10"
+      SEMICOLON@332..333 ";"
+    END_VAR_KW@334..341 "END_VAR"
+  VAR_SECTION@343..452
+    VAR_GLOBAL_KW@343..353 "VAR_GLOBAL"
+    VAR_DECL@358..382
+      NAME@358..364
+        IDENT@358..364 "gStart"
+      AT_CLAUSE@365..374
+        AT_KW@365..367 "AT"
+        DIRECT_ADDRESS@368..374 "%IX0.0"
+      COLON@375..376 ":"
+      NAMED_TYPE@377..381
+        IDENT@377..381 "BOOL"
+      SEMICOLON@381..382 ";"
+    VAR_DECL@387..410
+      NAME@387..392
+        IDENT@387..392 "gLamp"
+      AT_CLAUSE@393..402
+        AT_KW@393..395 "AT"
+        DIRECT_ADDRESS@396..402 "%QX0.1"
+      COLON@403..404 ":"
+      NAMED_TYPE@405..409
+        IDENT@405..409 "BOOL"
+      SEMICOLON@409..410 ";"
+    VAR_DECL@415..444
+      NAME@415..423
+        IDENT@415..423 "gTimeout"
+      COLON@424..425 ":"
+      NAMED_TYPE@426..430
+        IDENT@426..430 "TIME"
+      ASSIGN@431..433 ":="
+      LITERAL@434..443
+        TIME_LIT@434..443 "T#1s500ms"
+      SEMICOLON@443..444 ";"
+    END_VAR_KW@445..452 "END_VAR"
+  FUNCTION_DECL@454..541
+    FUNCTION_KW@454..462 "FUNCTION"
+    NAME@463..469
+      IDENT@463..469 "Square"
+    RETURN_TYPE@470..477
+      COLON@470..471 ":"
+      NAMED_TYPE@472..477
+        IDENT@472..477 "LREAL"
+    VAR_SECTION@478..510
+      VAR_INPUT_KW@478..487 "VAR_INPUT"
+      VAR_DECL@492..502
+        NAME@492..493
+          IDENT@492..493 "x"
+        COLON@494..495 ":"
+        NAMED_TYPE@496..501
+          IDENT@496..501 "LREAL"
+        SEMICOLON@501..502 ";"
+      END_VAR_KW@503..510 "END_VAR"
+    STMT_LIST@511..528
+      ASSIGN_STMT@511..528
+        NAME_REF@511..517
+          IDENT@511..517 "Square"
+        ASSIGN@518..520 ":="
+        BIN_EXPR@521..527
+          NAME_REF@521..522
+            IDENT@521..522 "x"
+          POWER@523..525 "**"
+          LITERAL@526..527
+            INT_NUMBER@526..527 "2"
+        SEMICOLON@527..528 ";"
+    END_FUNCTION_KW@529..541 "END_FUNCTION"
+  FUNCTION_BLOCK_DECL@543..909
+    FUNCTION_BLOCK_KW@543..557 "FUNCTION_BLOCK"
+    NAME@558..565
+      IDENT@558..565 "Blinker"
+    VAR_SECTION@566..606
+      VAR_INPUT_KW@566..575 "VAR_INPUT"
+      VAR_DECL@580..598
+        NAME@580..583
+          IDENT@580..583 "run"
+        COLON@584..585 ":"
+        NAMED_TYPE@586..590
+          IDENT@586..590 "BOOL"
+        IDENT@591..597 "R_EDGE"
+        SEMICOLON@597..598 ";"
+      END_VAR_KW@599..606 "END_VAR"
+    VAR_SECTION@607..641
+      VAR_OUTPUT_KW@607..617 "VAR_OUTPUT"
+      VAR_DECL@622..633
+        NAME@622..625
+          IDENT@622..625 "out"
+        COLON@626..627 ":"
+        NAMED_TYPE@628..632
+          IDENT@628..632 "BOOL"
+        SEMICOLON@632..633 ";"
+      END_VAR_KW@634..641 "END_VAR"
+    VAR_SECTION@642..798
+      VAR_KW@642..645 "VAR"
+      VAR_DECL@650..677
+        NAME@650..651
+          IDENT@650..651 "t"
+        COLON@652..653 ":"
+        NAMED_TYPE@654..657
+          IDENT@654..657 "TON"
+        ASSIGN@658..660 ":="
+        STRUCT_INIT@661..676
+          LPAREN@661..662 "("
+          STRUCT_INIT_FIELD@662..675
+            NAME@662..664
+              IDENT@662..664 "PT"
+            ASSIGN@665..667 ":="
+            LITERAL@668..675
+              TIME_LIT@668..675 "T#500ms"
+          RPAREN@675..676 ")"
+        SEMICOLON@676..677 ";"
+      VAR_DECL@682..703
+        NAME@682..685
+          IDENT@682..685 "ptr"
+        COLON@686..687 ":"
+        POINTER_TYPE@688..702
+          IDENT@688..695 "POINTER"
+          TO_KW@696..698 "TO"
+          NAMED_TYPE@699..702
+            IDENT@699..702 "INT"
+        SEMICOLON@702..703 ";"
+      VAR_DECL@708..725
+        NAME@708..711
+          IDENT@708..711 "ref"
+        COLON@712..713 ":"
+        REF_TYPE@714..724
+          IDENT@714..720 "REF_TO"
+          NAMED_TYPE@721..724
+            IDENT@721..724 "INT"
+        SEMICOLON@724..725 ";"
+      VAR_DECL@730..759
+        NAME@730..733
+          IDENT@730..733 "msg"
+        COLON@734..735 ":"
+        STRING_TYPE@736..747
+          IDENT@736..743 "WSTRING"
+          LPAREN@743..744 "("
+          LITERAL@744..746
+            INT_NUMBER@744..746 "20"
+          RPAREN@746..747 ")"
+        ASSIGN@748..750 ":="
+        LITERAL@751..758
+          WSTRING_LIT@751..758 "\"hello\""
+        SEMICOLON@758..759 ";"
+      VAR_DECL@764..790
+        NAME@764..765
+          IDENT@764..765 "s"
+        COLON@766..767 ":"
+        STRING_TYPE@768..778
+          IDENT@768..774 "STRING"
+          LBRACKET@774..775 "["
+          LITERAL@775..777
+            INT_NUMBER@775..777 "10"
+          RBRACKET@777..778 "]"
+        ASSIGN@779..781 ":="
+        LITERAL@782..789
+          STRING_LIT@782..789 "'it$'s'"
+        SEMICOLON@789..790 ";"
+      END_VAR_KW@791..798 "END_VAR"
+    STMT_LIST@799..890
+      EXPR_STMT@799..839
+        CALL_EXPR@799..838
+          NAME_REF@799..800
+            IDENT@799..800 "t"
+          ARG_LIST@800..838
+            LPAREN@800..801 "("
+            NAMED_ARG@801..822
+              NAME@801..803
+                IDENT@801..803 "IN"
+              ASSIGN@804..806 ":="
+              BIN_EXPR@807..822
+                NAME_REF@807..810
+                  IDENT@807..810 "run"
+                AND_KW@811..814 "AND"
+                UNARY_EXPR@815..822
+                  NOT_KW@815..818 "NOT"
+                  MEMBER_EXPR@819..822
+                    NAME_REF@819..820
+                      IDENT@819..820 "t"
+                    DOT@820..821 "."
+                    NAME_REF@821..822
+                      IDENT@821..822 "Q"
+            COMMA@822..823 ","
+            NAMED_ARG@824..837
+              NAME@824..826
+                IDENT@824..826 "PT"
+              ASSIGN@827..829 ":="
+              LITERAL@830..837
+                TIME_LIT@830..837 "T#500ms"
+            RPAREN@837..838 ")"
+        SEMICOLON@838..839 ";"
+      IF_STMT@840..879
+        IF_KW@840..842 "IF"
+        MEMBER_EXPR@843..846
+          NAME_REF@843..844
+            IDENT@843..844 "t"
+          DOT@844..845 "."
+          NAME_REF@845..846
+            IDENT@845..846 "Q"
+        THEN_KW@847..851 "THEN"
+        STMT_LIST@856..871
+          ASSIGN_STMT@856..871
+            NAME_REF@856..859
+              IDENT@856..859 "out"
+            ASSIGN@860..862 ":="
+            UNARY_EXPR@863..870
+              NOT_KW@863..866 "NOT"
+              NAME_REF@867..870
+                IDENT@867..870 "out"
+            SEMICOLON@870..871 ";"
+        END_IF_KW@872..878 "END_IF"
+        SEMICOLON@878..879 ";"
+      ASSIGN_STMT@880..890
+        DEREF_EXPR@880..884
+          NAME_REF@880..883
+            IDENT@880..883 "ref"
+          CARET@883..884 "^"
+        ASSIGN@885..887 ":="
+        LITERAL@888..889
+          INT_NUMBER@888..889 "3"
+        SEMICOLON@889..890 ";"
+    END_FUNCTION_BLOCK_KW@891..909 "END_FUNCTION_BLOCK"
+  PROGRAM_DECL@911..1419
+    PROGRAM_KW@911..918 "PROGRAM"
+    NAME@919..923
+      IDENT@919..923 "Main"
+    VAR_SECTION@924..1117
+      VAR_KW@924..927 "VAR"
+      VAR_DECL@932..948
+        NAME@932..937
+          IDENT@932..937 "blink"
+        COLON@938..939 ":"
+        NAMED_TYPE@940..947
+          IDENT@940..947 "Blinker"
+        SEMICOLON@947..948 ";"
+      VAR_DECL@953..978
+        NAME@953..954
+          IDENT@953..954 "c"
+        COLON@955..956 ":"
+        NAMED_TYPE@957..962
+          IDENT@957..962 "Color"
+        ASSIGN@963..965 ":="
+        ENUM_VALUE@966..977
+          IDENT@966..971 "Color"
+          HASH@971..972 "#"
+          IDENT@972..977 "Green"
+        SEMICOLON@977..978 ";"
+      VAR_DECL@983..1035
+        NAME@983..988
+          IDENT@983..988 "items"
+        COLON@989..990 ":"
+        ARRAY_TYPE@991..1018
+          ARRAY_KW@991..996 "ARRAY"
+          LBRACKET@997..998 "["
+          ARRAY_DIM@998..1010
+            LITERAL@998..999
+              INT_NUMBER@998..999 "0"
+            DOTDOT@999..1001 ".."
+            NAME_REF@1001..1010
+              IDENT@1001..1010 "MAX_ITEMS"
+          RBRACKET@1010..1011 "]"
+          OF_KW@1012..1014 "OF"
+          NAMED_TYPE@1015..1018
+            IDENT@1015..1018 "INT"
+        ASSIGN@1019..1021 ":="
+        ARRAY_INIT@1022..1034
+          LBRACKET@1022..1023 "["
+          ARRAY_INIT_REPEAT@1023..1027
+            INT_NUMBER@1023..1024 "3"
+            LPAREN@1024..1025 "("
+            LITERAL@1025..1026
+              INT_NUMBER@1025..1026 "0"
+            RPAREN@1026..1027 ")"
+          COMMA@1027..1028 ","
+          LITERAL@1029..1030
+            INT_NUMBER@1029..1030 "1"
+          COMMA@1030..1031 ","
+          LITERAL@1032..1033
+            INT_NUMBER@1032..1033 "2"
+          RBRACKET@1033..1034 "]"
+        SEMICOLON@1034..1035 ";"
+      VAR_DECL@1040..1081
+        NAME@1040..1041
+          IDENT@1040..1041 "p"
+        COLON@1042..1043 ":"
+        NAMED_TYPE@1044..1048
+          IDENT@1044..1048 "Pair"
+        ASSIGN@1049..1051 ":="
+        STRUCT_INIT@1052..1080
+          LPAREN@1052..1053 "("
+          STRUCT_INIT_FIELD@1053..1059
+            NAME@1053..1054
+              IDENT@1053..1054 "a"
+            ASSIGN@1055..1057 ":="
+            LITERAL@1058..1059
+              INT_NUMBER@1058..1059 "1"
+          COMMA@1059..1060 ","
+          STRUCT_INIT_FIELD@1061..1079
+            NAME@1061..1062
+              IDENT@1061..1062 "b"
+            ASSIGN@1063..1065 ":="
+            ARRAY_INIT@1066..1079
+              LBRACKET@1066..1067 "["
+              LITERAL@1067..1071
+                TRUE_KW@1067..1071 "TRUE"
+              COMMA@1071..1072 ","
+              LITERAL@1073..1078
+                FALSE_KW@1073..1078 "FALSE"
+              RBRACKET@1078..1079 "]"
+          RPAREN@1079..1080 ")"
+        SEMICOLON@1080..1081 ";"
+      VAR_DECL@1086..1094
+        NAME@1086..1087
+          IDENT@1086..1087 "n"
+        COLON@1088..1089 ":"
+        NAMED_TYPE@1090..1093
+          IDENT@1090..1093 "INT"
+        SEMICOLON@1093..1094 ";"
+      VAR_DECL@1099..1109
+        NAME@1099..1100
+          IDENT@1099..1100 "r"
+        COLON@1101..1102 ":"
+        NAMED_TYPE@1103..1108
+          IDENT@1103..1108 "LREAL"
+        SEMICOLON@1108..1109 ";"
+      END_VAR_KW@1110..1117 "END_VAR"
+    VAR_SECTION@1118..1157
+      VAR_EXTERNAL_KW@1118..1130 "VAR_EXTERNAL"
+      VAR_DECL@1135..1149
+        NAME@1135..1141
+          IDENT@1135..1141 "gStart"
+        COLON@1142..1143 ":"
+        NAMED_TYPE@1144..1148
+          IDENT@1144..1148 "BOOL"
+        SEMICOLON@1148..1149 ";"
+      END_VAR_KW@1150..1157 "END_VAR"
+    STMT_LIST@1158..1387
+      EXPR_STMT@1158..1193
+        CALL_EXPR@1158..1192
+          NAME_REF@1158..1163
+            IDENT@1158..1163 "blink"
+          ARG_LIST@1163..1192
+            LPAREN@1163..1164 "("
+            NAMED_ARG@1164..1177
+              NAME@1164..1167
+                IDENT@1164..1167 "run"
+              ASSIGN@1168..1170 ":="
+              NAME_REF@1171..1177
+                IDENT@1171..1177 "gStart"
+            COMMA@1177..1178 ","
+            OUTPUT_ARG@1179..1191
+              NAME@1179..1182
+                IDENT@1179..1182 "out"
+              ARROW@1183..1185 "=>"
+              NAME_REF@1186..1191
+                IDENT@1186..1191 "gLamp"
+            RPAREN@1191..1192 ")"
+        SEMICOLON@1192..1193 ";"
+      CASE_STMT@1194..1273
+        CASE_KW@1194..1198 "CASE"
+        NAME_REF@1199..1200
+          IDENT@1199..1200 "c"
+        OF_KW@1201..1203 "OF"
+        CASE_ARM@1208..1226
+          ENUM_VALUE@1208..1217
+            IDENT@1208..1213 "Color"
+            HASH@1213..1214 "#"
+            IDENT@1214..1217 "Red"
+          COLON@1217..1218 ":"
+          STMT_LIST@1219..1226
+            ASSIGN_STMT@1219..1226
+              NAME_REF@1219..1220
+                IDENT@1219..1220 "n"
+              ASSIGN@1221..1223 ":="
+              LITERAL@1224..1225
+                INT_NUMBER@1224..1225 "1"
+              SEMICOLON@1225..1226 ";"
+        CASE_ARM@1231..1263
+          ENUM_VALUE@1231..1242
+            IDENT@1231..1236 "Color"
+            HASH@1236..1237 "#"
+            IDENT@1237..1242 "Green"
+          COMMA@1242..1243 ","
+          ENUM_VALUE@1244..1254
+            IDENT@1244..1249 "Color"
+            HASH@1249..1250 "#"
+            IDENT@1250..1254 "Blue"
+          COLON@1254..1255 ":"
+          STMT_LIST@1256..1263
+            ASSIGN_STMT@1256..1263
+              NAME_REF@1256..1257
+                IDENT@1256..1257 "n"
+              ASSIGN@1258..1260 ":="
+              LITERAL@1261..1262
+                INT_NUMBER@1261..1262 "2"
+              SEMICOLON@1262..1263 ";"
+        END_CASE_KW@1264..1272 "END_CASE"
+        SEMICOLON@1272..1273 ";"
+      ASSIGN_STMT@1274..1298
+        NAME_REF@1274..1275
+          IDENT@1274..1275 "n"
+        ASSIGN@1276..1278 ":="
+        BIN_EXPR@1279..1297
+          BIN_EXPR@1279..1292
+            PAREN_EXPR@1279..1286
+              LPAREN@1279..1280 "("
+              BIN_EXPR@1280..1285
+                NAME_REF@1280..1281
+                  IDENT@1280..1281 "n"
+                PLUS@1282..1283 "+"
+                LITERAL@1284..1285
+                  INT_NUMBER@1284..1285 "7"
+              RPAREN@1285..1286 ")"
+            MOD_KW@1287..1290 "MOD"
+            LITERAL@1291..1292
+              INT_NUMBER@1291..1292 "3"
+          STAR@1293..1294 "*"
+          UNARY_EXPR@1295..1297
+            MINUS@1295..1296 "-"
+            LITERAL@1296..1297
+              INT_NUMBER@1296..1297 "2"
+        SEMICOLON@1297..1298 ";"
+      ASSIGN_STMT@1299..1342
+        NAME_REF@1299..1300
+          IDENT@1299..1300 "r"
+        ASSIGN@1301..1303 ":="
+        BIN_EXPR@1304..1341
+          CALL_EXPR@1304..1332
+            NAME_REF@1304..1310
+              IDENT@1304..1310 "Square"
+            ARG_LIST@1310..1332
+              LPAREN@1310..1311 "("
+              NAMED_ARG@1311..1331
+                NAME@1311..1312
+                  IDENT@1311..1312 "x"
+                ASSIGN@1313..1315 ":="
+                CALL_EXPR@1316..1331
+                  NAME_REF@1316..1328
+                    IDENT@1316..1328 "INT_TO_LREAL"
+                  ARG_LIST@1328..1331
+                    LPAREN@1328..1329 "("
+                    ARG@1329..1330
+                      NAME_REF@1329..1330
+                        IDENT@1329..1330 "n"
+                    RPAREN@1330..1331 ")"
+              RPAREN@1331..1332 ")"
+          SLASH@1333..1334 "/"
+          LITERAL@1335..1341
+            REAL_NUMBER@1335..1341 "2.5E-1"
+        SEMICOLON@1341..1342 ";"
+      ASSIGN_STMT@1343..1387
+        NAME_REF@1343..1348
+          IDENT@1343..1348 "gLamp"
+        ASSIGN@1349..1351 ":="
+        BIN_EXPR@1352..1386
+          NAME_REF@1352..1357
+            IDENT@1352..1357 "gLamp"
+          OR_KW@1358..1360 "OR"
+          BIN_EXPR@1361..1386
+            BIN_EXPR@1361..1367
+              NAME_REF@1361..1362
+                IDENT@1361..1362 "n"
+              NEQ@1363..1365 "<>"
+              LITERAL@1366..1367
+                INT_NUMBER@1366..1367 "0"
+            AND_KW@1368..1371 "AND"
+            BIN_EXPR@1372..1386
+              NAME_REF@1372..1373
+                IDENT@1372..1373 "n"
+              LE@1374..1376 "<="
+              NAME_REF@1377..1386
+                IDENT@1377..1386 "MAX_ITEMS"
+        SEMICOLON@1386..1387 ";"
+    BLOCK_COMMENT@1388..1407 "/* block comment */"
+    END_PROGRAM_KW@1408..1419 "END_PROGRAM"

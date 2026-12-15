@@ -12,7 +12,7 @@ use crate::{Dialect, Limits, SyntaxKind};
 
 /// Lookahead calls without progress before the parser declares itself stuck. Loops in the
 /// grammar always consume a token, so this only guards against grammar bugs.
-const STUCK_LIMIT: u32 = 4_096;
+const STUCK_LIMIT: u32 = 100_000;
 
 /// Set of token kinds (up to 256 kinds).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -317,11 +317,8 @@ impl<'a> Parser<'a> {
             kind if kind.is_keyword() => {
                 format!("keyword {}", self.nth_text(0).to_ascii_uppercase())
             }
-            kind => format!(
-                "{} '{}'",
-                kind.describe().trim_matches('`'),
-                echo(self.nth_text(0))
-            ),
+            kind if kind.describe().starts_with('`') => format!("'{}'", echo(self.nth_text(0))),
+            kind => format!("{} '{}'", kind.describe(), echo(self.nth_text(0))),
         }
     }
 

@@ -1,0 +1,14 @@
+FUNCTION_BLOCK "FB_Unclosed"
+BEGIN
+	WHILE #run DO
+	    IF #a THEN
+	        #b := 1;
+	END_WHILE;
+	#c := 2;
+	END_IF;
+	CASE #x OF
+	    1: #y := 1;
+	    ELSE #y := 2;
+	FOR #i := 1 TO DO
+	END_FOR;
+END_FUNCTION_BLOCK

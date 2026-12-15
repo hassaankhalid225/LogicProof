@@ -1,0 +1,48 @@
+SOURCE_FILE@0..134
+  PRAGMA@0..28
+    LBRACE@0..1 "{"
+    PRAGMA_ITEM@1..27
+      IDENT@1..10 "attribute"
+      STRING_LIT@11..27 "'qualified_only'"
+    RBRACE@27..28 "}"
+  VAR_SECTION@29..60
+    VAR_GLOBAL_KW@29..39 "VAR_GLOBAL"
+    VAR_DECL@44..52
+      NAME@44..45
+        IDENT@44..45 "g"
+      COLON@46..47 ":"
+      NAMED_TYPE@48..51
+        IDENT@48..51 "INT"
+      SEMICOLON@51..52 ";"
+    END_VAR_KW@53..60 "END_VAR"
+  PROGRAM_DECL@61..133
+    PROGRAM_KW@61..68 "PROGRAM"
+    NAME@69..70
+      IDENT@69..70 "P"
+    VAR_SECTION@71..113
+      VAR_KW@71..74 "VAR"
+      VAR_DECL@79..87
+        NAME@79..80
+          IDENT@79..80 "x"
+        COLON@81..82 ":"
+        NAMED_TYPE@83..86
+          IDENT@83..86 "INT"
+        SEMICOLON@86..87 ";"
+      PRAGMA@88..105
+        LBRACE@88..89 "{"
+        PRAGMA_ITEM@89..104
+          IDENT@89..96 "warning"
+          STRING_LIT@97..104 "'check'"
+        RBRACE@104..105 "}"
+      END_VAR_KW@106..113 "END_VAR"
+    STMT_LIST@114..121
+      ASSIGN_STMT@114..121
+        NAME_REF@114..115
+          IDENT@114..115 "x"
+        ASSIGN@116..118 ":="
+        NAME_REF@119..120
+          IDENT@119..120 "g"
+        SEMICOLON@120..121 ";"
+    END_PROGRAM_KW@122..133 "END_PROGRAM"
+warning[ST0301] 1..27: pragma content is not 'name := value'; it is kept uninterpreted
+warning[ST0301] 89..104: pragma content is not 'name := value'; it is kept uninterpreted

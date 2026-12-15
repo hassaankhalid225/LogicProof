@@ -1,0 +1,34 @@
+// Synthetic fixture: FC with return value, GOTO and labels.
+FUNCTION "FC_Limit" : Int
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      value : Int;
+      lo : Int;
+      hi : Int;
+   END_VAR
+
+   VAR_TEMP 
+      tmp : Int;
+   END_VAR
+
+
+BEGIN
+	#tmp := #value;
+	IF #tmp < #lo THEN
+	    GOTO clampLow;
+	END_IF;
+	IF #tmp > #hi THEN
+	    #tmp := #hi;
+	END_IF;
+	GOTO done;
+	clampLow: #tmp := #lo;
+	done:
+	#FC_Limit := #tmp;
+	ENO := TRUE;
+END_FUNCTION
+
+FUNCTION "FC_Empty" : Void
+BEGIN
+END_FUNCTION
+
