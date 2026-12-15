@@ -227,3 +227,19 @@ declares that the address is used; it is kept as a declaration named by the addr
 - Q-L4: SCL semantics to verify against vendor documentation: FOR end-value evaluation,
   untyped real literal typing, `KNOW_HOW_PROTECT` in sources, `DB_SPECIFIC`, system FB pin
   directions and member names, pass-by-reference of in/out (IR-19).
+
+## Lead decisions (2026-12-15, M1 merge)
+- **Q-L2 accepted:** unresolved callees stay `Call{Callee::Unresolved}` with `UnresolvedSymbol`
+  widening. Condition (checked on a sample): `defuse` reports `unknown_effects`, `Top` read and
+  may-write, plus a `lower.unresolved-callee` warning. Analysis must treat it as Top; a test
+  that asserts this must stay in place.
+- **Unnamed `AT` declarations (L-15) accepted:** keyed by the address as written, with
+  `lp.decl.unnamed`. Revisit if pilot exports show conflicts.
+- **New artefact formats `scl-source` / `st-source`:** no `canon` bump (hashes of existing inputs
+  are unchanged) and no schema bump before the first pilot release. From the first release that
+  reaches a pilot, IR_SPEC IR-35 applies strictly.
+- **Q-L1, Q-L3:** deferred to M2/M4 (CFG polarity and LPIR type additions), when LAD/FBD lowering
+  and slicing need them.
+- **Q-L4 and every `UNVERIFIED` vendor-semantics item:** stay open; verify against the Siemens
+  SCL reference and real pilot exports before M4 acceptance. Identifier case folding is
+  ASCII-only until verified.
