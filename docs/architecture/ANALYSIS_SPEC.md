@@ -275,7 +275,7 @@ Chop(G, S, T) = Fwd(G, S) ∩ Back(G, T)
 
 *Unrolled graph* `G^n`: copy every node once per scan `k = 1..n`. Intra-activation edges (`D`, `DO`, `C`, `P`, `IO`, `E`) stay inside copy `k`. `NS` edges go from `Post(l)_k` to `Pre(l)_{k+1}`. `X` edges go from copy `k` to copies `k` and `k+1`. `DO` edges also go from `k` to `k+1`.
 
-*Projection:* mapping each copy to its original node maps every path of `G^n` to a path of `G` with the same edge kinds. *Lifting:* a path in `G` that contains `m` edges of kinds `NS`, `X` or `DO` lifts to a path in `G^n` for every `n ≥ m + 1`, by assigning scan indices backwards from the criterion. Because a machine runs for an unbounded number of scans, every path of `G` is realised for some `n`. Therefore plain reachability on `G` is the exact closure, computed in `O(|N| + |E|)`.
+*Projection:* mapping each copy to its original node maps every path of `G^n` to a path of `G` with the same edge kinds. *Lifting:* a path in `G` that contains `m` edges of kinds `NS`, `X` or `DO` lifts to a path in `G^n` for every `n ≥ m + 1`, by assigning scan indices backwards from the criterion. Because a machine runs for an unbounded number of scans, every path of `G` is realised for some `n`. Therefore plain reachability on `G` is the exact closure, computed in `O(#N + #E)`.
 
 VetPLC limited itself to one previous scan and noted it "may miss some dependencies" (research/03 §3). The folded graph has no such limit and costs no more (oracle O-36).
 
@@ -518,19 +518,19 @@ The engineer's final scope (additions and removals, each with a justification) i
 
 ## (k) Complexity and performance targets
 
-Let `S` = input size, `n` = number of ops, `L` = persistent leaf locations, `T` = tasks, `k` = mapped safety functions, `|N|`, `|E|` = graph size.
+Let `S` = input size, `n` = number of ops, `L` = persistent leaf locations, `T` = tasks, `k` = mapped safety functions, `#N`, `#E` = numbers of graph nodes and edges.
 
 | Phase | Complexity | Notes |
 |---|---|---|
 | Parse + fold | `O(S)` | streaming XML with size, depth and attribute limits (NFR-020) |
 | Symbol resolution | `O(accesses × path length)` | indexed symbol tables; output order canonical |
 | Reaching definitions | `O(b · d)` per body per iteration (bit vectors), few iterations | bodies are small |
-| Graph | `|N| = O(n + call-site params + L)`; `|E| = O(Σ uses × reaching defs + T² · L)` | hubs keep cross-task and `Top` edges linear in defs + uses |
+| Graph | `#N = O(n + call-site params + L)`; `#E = O(Σ uses × reaching defs + T² · L)` | hubs keep cross-task and `Top` edges linear in defs + uses |
 | `is` cloning | `O(Σ body sizes over the instance/call tree)` | capped by AN-04 |
-| Slices | `O(|N| + |E|)` per criterion; all criteria in one pass with `k`-bit vectors over the SCC condensation: `O((|N| + |E|) · ⌈k/64⌉)` | |
+| Slices | `O(#N + #E)` per criterion; all criteria in one pass with `k`-bit vectors over the SCC condensation: `O((#N + #E) · ⌈k/64⌉)` | |
 | Diff | Myers `O((a + b) · D)` per unit; GumTree `O(m²)` per changed network, `m` capped | |
 | Equivalence | worst case exponential; capped by BDD node limit | not classified when over the limit |
-| Explanation | Dijkstra `O(|E| log |N|)` per verdict | |
+| Explanation | Dijkstra `O(#E log #N)` per verdict | |
 
 **Targets** (from PRD NFR-001–NFR-003; reference project size is an assumption to validate in pilots: 2,000 POUs, about 150,000 ops, about 1,000,000 edges):
 
