@@ -37,7 +37,7 @@ tower = { version = "0.5.3", default-features = false }
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 http-body-util = "0.1"
 logos = "0.16.2"
-rowan = "0.16.1"
+rowan = "0.17.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
