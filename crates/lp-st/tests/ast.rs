@@ -145,6 +145,28 @@ fn names_locals_and_member_paths() {
 }
 
 #[test]
+fn keywords_are_member_names_after_dot() {
+    // Seen in SIMATIC SD exports (`#Settings.Scaling.Type`); self-authored snippet.
+    for (text, name) in [
+        ("#x := #Settings.Scaling.Type;", "Type"),
+        ("#Cfg.Return := 1;", "Return"),
+        ("#y := \"DB\".Data.End_If;", "End_If"),
+    ] {
+        let stmts = scl_body(text);
+        let Stmt::Assign(a) = &stmts[0] else { panic!() };
+        let member = match (a.target().unwrap(), a.value().unwrap()) {
+            (Expr::Member(m), _) if name == "Return" => m,
+            (_, Expr::Member(m)) => m,
+            other => panic!("{text}: {other:?}"),
+        };
+        let Expr::NameRef(n) = member.member().unwrap() else {
+            panic!("{text}")
+        };
+        assert_eq!(n.text().as_deref(), Some(name), "{text}");
+    }
+}
+
+#[test]
 fn calls_with_formal_informal_and_output_args() {
     let stmts = scl_body("#t(IN := #a, T#5s, Q => #q, NOT ENO => #nok, ET => );");
     let Stmt::Expr(call_stmt) = &stmts[0] else {

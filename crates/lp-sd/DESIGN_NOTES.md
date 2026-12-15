@@ -227,6 +227,6 @@ YAML subset and the XML variant; F-instruction names in SD; `F_LAD`/`F_FBD` in S
 - Q-4 KHP representation in SD; F-blocks and F-languages in SD.
 - Q-5 Attribute-class table for `S7_*` pragmas (Access, Visibility, Setpoint, MLC).
 - Q-6 `lp-lower`: pragma after the last declaration of a section is dropped.
-- Q-7 `lp-st`: keywords as member names (`.Type`) after `.`.
+- Q-7 `lp-st`: keywords as member names (`.Type`) after `.` — fixed by the lead 2026-12-15 (member references; bare keyword member *declarations* remain unsupported, UNVERIFIED how TIA writes them).
 - Q-8 `Node::Call` has no negated pins/template values (spec gap, §4.11).
 - Q-9 `S7_MLC` member texts: id or free text?

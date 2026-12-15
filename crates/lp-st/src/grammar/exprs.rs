@@ -132,9 +132,18 @@ fn postfix(p: &mut Parser<'_>) -> Option<SyntaxKind> {
 }
 
 /// Member after `.`: a name, a quoted name, a bit or slice access (`.%X3`, `.0`), or `#name`.
+///
+/// After `.` a keyword is a member name (e.g. `#Settings.Scaling.Type`, seen in SIMATIC SD
+/// exports): a member position cannot start a statement or an expression, so this is
+/// unambiguous. The token keeps its keyword kind in the lossless tree; `NameRef::text` reads it.
 fn member(p: &mut Parser<'_>) {
     match p.current() {
         IDENT | QUOTED_IDENT | DIRECT_ADDRESS | INT_NUMBER => {
+            p.start(NAME_REF);
+            p.bump();
+            p.finish();
+        }
+        k if k.is_keyword() => {
             p.start(NAME_REF);
             p.bump();
             p.finish();
