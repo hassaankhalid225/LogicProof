@@ -1,0 +1,2 @@
+variant yaml
+{"texts":{"MLC_c1":{"en-US":"Start button"},"MLC_n1":{"en-US":"Run latch"},"MLC_n2":{"en-US":"Start sets Run.\nStop resets it."},"MLC_t1":{"de-DE":"Förderband-Steuerung","en-US":"Conveyor control"}},"variant":"yaml"}

@@ -1,0 +1,20 @@
+unit UDT UDT_State (dev:cpu0/type:UDT_State)
+  language=DATA protection=none
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_Version = 0.1 (presentation)
+  var static Fault: Bool {S7_MLC=MLC_s1 (unknown)}
+  var static Code: Int
+unit GLOBAL_DB Sensors (dev:cpu0/unit:::Sensors)
+  language=DATA protection=none
+  attr S7_BlockNumber = 5 (presentation)
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_Version = 0.1 (presentation)
+  var db_member Edge: Bool {S7_Access=ReadOnly := External (unknown)}
+  var db_member Items: ARRAY[1..2] OF type[dev:cpu0/type:UDT_State]
+diag info sd.root-namespace @15:32 1 type reference(s) written `_.Name` are read as `Name` (root namespace; UNVERIFIED)
+lossless true
+sd-unit dev:cpu0/type:UDT_State safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+sd-unit dev:cpu0/unit:::Sensors safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+# unit.sem
+b54375f165085cc9c9f2cee502504890906fc0a691b957f16f43a9c77494532c  dev:cpu0/type:UDT_State
+f269fda1ca6fee15f001727ace239a846219262b2c2d48cacf67179ce06ac338  dev:cpu0/unit:::Sensors

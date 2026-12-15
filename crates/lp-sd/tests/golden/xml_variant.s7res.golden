@@ -1,0 +1,3 @@
+variant xml-empty
+{"texts":{},"variant":"xml-empty"}
+diag info sdres.xml-variant @1:1 XML resource variant with an empty <root> element: no texts

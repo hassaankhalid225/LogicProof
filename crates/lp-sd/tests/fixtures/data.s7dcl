@@ -1,0 +1,17 @@
+{ S7_Optimized := "TRUE"; S7_Version := "0.1" }
+TYPE "UDT_State"
+    STRUCT
+        { S7_MLC := "MLC_s1" }
+        Fault : Bool;
+        Code : Int;
+    END_STRUCT;
+END_TYPE
+
+{ S7_BlockNumber := "5"; S7_Optimized := "TRUE"; S7_Version := "0.1" }
+DATA_BLOCK Sensors
+    VAR
+        { S7_Access := "ReadOnly := External" }
+        Edge : Bool;
+        Items : Array[1..2] of _.UDT_State;
+    END_VAR
+END_DATA_BLOCK

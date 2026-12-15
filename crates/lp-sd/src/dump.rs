@@ -94,6 +94,18 @@ fn node(n: &Node) -> String {
 /// Renders the file.
 pub fn file(f: &SdFile) -> String {
     let mut s = lp_lower::dump::file(&f.lowered);
+    for u in &f.lowered.units {
+        let _ = writeln!(
+            s,
+            "sd-unit {} safety={} ({})",
+            u.sik.as_str(),
+            u.safety.class.as_str(),
+            u.safety.reason
+        );
+        for (c, t) in &u.comment.0 {
+            let _ = writeln!(s, "  comment[{c}] {}", t.replace('\n', "\\n"));
+        }
+    }
     for info in &f.networks {
         let _ = writeln!(
             s,
@@ -116,10 +128,10 @@ pub fn file(f: &SdFile) -> String {
             continue;
         };
         for (c, t) in &n.title.0 {
-            let _ = writeln!(s, "  title[{c}] {t}");
+            let _ = writeln!(s, "  title[{c}] {}", t.replace('\n', "\\n"));
         }
         for (c, t) in &n.comment.0 {
-            let _ = writeln!(s, "  comment[{c}] {t}");
+            let _ = writeln!(s, "  comment[{c}] {}", t.replace('\n', "\\n"));
         }
         if let NetworkContent::Graph(g) = &n.content {
             for nd in &g.nodes {

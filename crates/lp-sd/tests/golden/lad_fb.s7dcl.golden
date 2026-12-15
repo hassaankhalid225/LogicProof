@@ -1,0 +1,100 @@
+unit FB ConveyorCtl (dev:cpu0/unit:::ConveyorCtl)
+  language=LAD protection=none
+  title[de-DE] Förderband-Steuerung
+  title[en-US] Conveyor control
+  attr S7_BlockNumber = 12 (presentation)
+  attr S7_BlockTitle = MLC_t1 (presentation)
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_PreferredLanguage = LAD (presentation)
+  attr S7_Version = 0.1 (presentation)
+  var input Start: Bool {S7_MLC=MLC_c1 (unknown)}
+  var input Stop: Bool
+  var input Delay: Time := TIME#2000000000ns {S7_Setpoint=True (unknown)}
+  var output Run: Bool
+  var output Alarm: Bool
+  var static state: opaque[unresolved-type:UDT_State]
+  var static tmr: sys[TON_TIME@?(not-recorded)]
+  var static edge: Bool
+  var static count: Int
+  var static helper: opaque[unresolved-type:"HelperFb"]
+  network 1 graph
+    op0: opaque sd-graphical-provisional (visible) reads[#Run, #Start, #Stop] writes[#Run, #Start, #Stop] state=<state:sd-graphical:48dd3a6cd9d1182b> {sd-graphical-provisional} @28:5
+  network 2 graph
+    op0: opaque sd-graphical-provisional (visible) reads[#Alarm, #Delay, #Run, #tmr] writes[#Alarm, #Delay, #Run, #tmr] state=<state:sd-graphical:ab04dfc2efcb4ed8> {sd-graphical-provisional} @48:5
+  network 3 graph
+    op0: opaque sd-graphical-provisional (visible) reads[#count, #edge, #helper, #state, <top:>, <unresolved:"Sensors">] writes[#count, #edge, #helper, #state, <top:>, <unresolved:"Sensors">] state=<state:sd-graphical:6508cfc9d589dad3> {sd-call-effects,sd-graphical-provisional} @61:5
+  network 4 empty
+  network 5 text
+    entry B0
+    B0 -> [B1, B2]
+      op0: jump $else if not #Stop @91:9
+    B1 -> [B3]
+      op1: #count := 0 @92:13
+    B2 -> [B3]
+    B3 -> []
+  diag info sd.graphical-provisional @8:1 3 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+  diag info sd.text-missing  text ids not found in lad_fb.s7res: MLC_n3
+diag info sd.root-namespace @21:17 1 type reference(s) written `_.Name` are read as `Name` (root namespace; UNVERIFIED)
+lossless true
+sd-unit dev:cpu0/unit:::ConveyorCtl safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+sd-network dev:cpu0/unit:::ConveyorCtl 1 graphical lang=LAD digest=48dd3a6cd9d1182b
+  title[en-US] Run latch
+  comment[en-US] Start sets Run.\nStop resets it.
+  node r0.0 instr sd:wire name=w1
+  node r1.1 operand LocalVariable:Run
+  node r1.0 instr Coil
+  node r2.1 operand LocalVariable:Start
+  node r2.0 instr Contact
+  node r3.1 operand LocalVariable:Run
+  node r3.0 instr Contact
+  node r3.3 operand LocalVariable:Stop
+  node r3.2 instr I_Contact
+  wire powerrail -> r2.0.$in, r3.0.$in
+  wire r1.1 -> r1.0.$arg1
+  wire r2.1 -> r2.0.$arg1
+  wire r3.1 -> r3.0.$arg1
+  wire r3.3 -> r3.2.$arg1
+  wire r0.0.$out -> r1.0.$in
+  wire r2.0.$out -> r0.0.$in1
+  wire r3.0.$out -> r3.2.$in
+  wire r3.2.$out -> r0.0.$in2
+sd-network dev:cpu0/unit:::ConveyorCtl 2 graphical lang=LAD digest=ab04dfc2efcb4ed8
+  node r1.1 operand LocalVariable:Run
+  node r1.0 instr Contact
+  node r1.3 operand LocalVariable:Delay
+  node r1.2 instr TON instance=LocalVariable:tmr time_type=Time
+  node r1.6 operand LocalVariable:Alarm
+  node r1.5 instr S_Coil
+  wire powerrail -> r1.0.$in
+  wire r1.1 -> r1.0.$arg1
+  wire r1.3 -> r1.2.PT
+  wire r1.6 -> r1.5.$arg1
+  wire r1.0.$out -> r1.2.$in
+  wire r1.2.$out -> r1.5.$in
+  wire r1.2.ET -> open(r1.4)
+sd-network dev:cpu0/unit:::ConveyorCtl 3 graphical lang=LAD digest=6508cfc9d589dad3
+  node r1.1 operand GlobalVariable:Sensors.Edge
+  node r1.2 operand LocalVariable:edge
+  node r1.0 instr P_Contact
+  node r1.4 operand LocalVariable:count
+  node r1.3 instr Inc DestType=Int
+  node r2.1 operand LocalVariable:state.Fault
+  node r2.0 instr Contact
+  node r2.3 operand LocalVariable:count
+  node r2.4 operand LocalVariable:state.Code
+  node r2.2 call HelperFb instance=LocalVariable:helper (in1:=, out1=>)
+  wire powerrail -> r1.0.$in, r2.0.$in
+  wire r1.1 -> r1.0.operand
+  wire r1.2 -> r1.0.bit
+  wire r1.4 -> r1.3.$arg1
+  wire r2.1 -> r2.0.$arg1
+  wire r2.3 -> r2.2.in1
+  wire r1.0.$out -> r1.3.$in
+  wire r2.0.$out -> r2.2.$in
+  wire r2.2.out1 -> r2.4
+sd-network dev:cpu0/unit:::ConveyorCtl 4 empty lang=LAD digest=05085b6aa4f898da
+sd-network dev:cpu0/unit:::ConveyorCtl 5 scl lang=SCL digest=-
+  title[x-mlc] MLC_n3
+# texts applied: 3
+# unit.sem
+5c858a88efa04ff218493b935729ca87bfda99624523d5344076145d42681c29  dev:cpu0/unit:::ConveyorCtl

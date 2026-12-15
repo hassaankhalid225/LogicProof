@@ -194,7 +194,10 @@ impl B<'_, '_> {
         let mut current: Option<(Endpoint, bool)> = match &r.start {
             Start::None => None,
             Start::Wire { name, start, end } => {
-                self.out.empty = false;
+                // `RUNG wire#powerrail END_RUNG` is how SD writes an empty network.
+                if name != "powerrail" {
+                    self.out.empty = false;
+                }
                 if name == "powerrail" {
                     Some((Endpoint::Powerrail, false))
                 } else {

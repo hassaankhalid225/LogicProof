@@ -1,0 +1,22 @@
+{ S7_Optimized := "TRUE"; S7_Version := "0.1" }
+FUNCTION_BLOCK "GuardLogic"
+    VAR_INPUT
+        Door : Bool;
+    END_VAR
+    VAR_OUTPUT
+        Ok : Bool;
+    END_VAR
+    VAR
+        fb : FDBACK;
+    END_VAR
+
+    { S7_Language := "FBD" }
+    NETWORK
+        RUNG
+            #fb.FDBACK(
+                ON := #Door,
+                Q => #Ok
+            )
+        END_RUNG
+    END_NETWORK
+END_FUNCTION_BLOCK

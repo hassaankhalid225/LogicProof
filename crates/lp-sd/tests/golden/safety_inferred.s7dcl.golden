@@ -1,0 +1,21 @@
+unit FB GuardLogic (dev:cpu0/unit:::GuardLogic)
+  language=FBD protection=none
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_Version = 0.1 (presentation)
+  var input Door: Bool
+  var output Ok: Bool
+  var static fb: sys[FDBACK@?(not-recorded)]
+  network 1 graph
+    op0: opaque sd-graphical-provisional (visible) reads[#Door, #Ok, #fb] writes[#Door, #Ok, #fb] state=<state:sd-graphical:d5dddadd5dc0170c> {sd-graphical-provisional} @13:5
+  diag warning sd.safety-inferred @2:1 no S7_Safety pragma, but F-system evidence was found (instruction FDBACK); the unit is flagged as safety (inferred)
+  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+lossless true
+sd-unit dev:cpu0/unit:::GuardLogic safety=safety (sd-inferred:instruction FDBACK)
+sd-network dev:cpu0/unit:::GuardLogic 1 graphical lang=FBD digest=d5dddadd5dc0170c
+  node r1.1 operand LocalVariable:Door
+  node r1.2 operand LocalVariable:Ok
+  node r1.0 instr FDBACK instance=LocalVariable:fb
+  wire r1.1 -> r1.0.ON
+  wire r1.0.Q -> r1.2
+# unit.sem
+8c329377b4344c5246a702a777dba1460d2156b45b8cd34b05c0e5213ea34bf9  dev:cpu0/unit:::GuardLogic

@@ -455,7 +455,8 @@ fn set_language(unit: &mut Unit, h: &HeaderInfo, seen: &BTreeSet<Language>) {
     match (it.next(), it.next()) {
         (Some(l), None) => unit.language = Fact::known(l.clone(), FactSource::Inferred),
         (Some(_), Some(_)) => unit.language = Fact::known(Language::Mixed, FactSource::Inferred),
-        _ => {}
+        // lp-lower's default (SCL) is not evidence for an SD block.
+        _ => unit.language = Fact::unknown("sd-no-language"),
     }
 }
 
@@ -557,6 +558,10 @@ fn token_operands(t: &Toks<'_>, from: usize, to: usize, r: &Resolver<'_>) -> BTr
     let mut out = BTreeSet::new();
     let mut i = from;
     while i < to {
+        if t.is_wire(i) {
+            i += 3;
+            continue;
+        }
         let prev_dot = i > from && t.kind(i - 1) == SyntaxKind::DOT;
         match t.kind(i) {
             SyntaxKind::HASH

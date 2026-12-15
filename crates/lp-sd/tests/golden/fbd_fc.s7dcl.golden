@@ -1,0 +1,46 @@
+unit FC MixLogic (dev:cpu0/unit:::MixLogic)
+  language=FBD protection=none
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_PreferredLanguage = FBD (presentation)
+  attr S7_Version = 0.1 (presentation)
+  var input a: Bool
+  var input b: Bool
+  var input c: Bool
+  var input level: Real
+  var output q: Bool
+  var output r: Bool
+  var output out: Int
+  network 1 graph
+    op0: opaque sd-graphical-provisional (visible) reads[#a, #b, #c, #q, #r] writes[#a, #b, #c, #q, #r] state=<state:sd-graphical:4da38b3aceea89ac> {sd-graphical-provisional} @15:5
+  network 2 graph
+    op0: opaque sd-graphical-provisional (visible) reads[#level, #out] writes[#level, #out] state=<state:sd-graphical:c50a4bd0784ae6ea> {sd-graphical-provisional} @28:5
+  diag info sd.graphical-provisional @2:1 2 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+lossless true
+sd-unit dev:cpu0/unit:::MixLogic safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+sd-network dev:cpu0/unit:::MixLogic 1 graphical lang=FBD digest=4da38b3aceea89ac
+  node r1.0 operand LocalVariable:a
+  node r0.0 instr sd:wire name=w2
+  node r1.1 instr A
+  node r1.3 operand LocalVariable:q
+  node r1.2 instr Coil
+  node r2.0 operand LocalVariable:b
+  node r2.2 operand LocalVariable:c
+  node r2.1 instr O not:$out not:in2
+  node r2.4 operand LocalVariable:r
+  node r2.3 instr Coil not:$in
+  wire r1.0 -> r1.1.$in
+  wire r1.3 -> r1.2.$arg1
+  wire r2.0 -> r2.1.$in
+  wire r2.2 -> r2.1.in2
+  wire r2.4 -> r2.3.$arg1
+  wire r0.0.$out -> r1.1.in2, r2.3.$in
+  wire r1.1.$out -> r1.2.$in
+  wire r2.1.$out -> r0.0.$in1
+sd-network dev:cpu0/unit:::MixLogic 2 graphical lang=FBD digest=c50a4bd0784ae6ea
+  node r1.1 operand LocalVariable:level
+  node r1.2 operand LocalVariable:out
+  node r1.0 instr Convert DestType=Int SrcType=Real
+  wire r1.1 -> r1.0.in
+  wire r1.0.out -> r1.2
+# unit.sem
+fb51292d0e67ea078a48916f0c31fd7d1091af927df95d706d58f3f7b9d20e95  dev:cpu0/unit:::MixLogic

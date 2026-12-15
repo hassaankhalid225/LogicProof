@@ -1,0 +1,3 @@
+variant rejected
+{"texts":{},"variant":"rejected"}
+diag blocking sdres.unsupported @3:11 value starting with `&` is not supported; the resource file is not read (supported: the MultiLingualTexts subset described in lp-sd DESIGN_NOTES SD-10)

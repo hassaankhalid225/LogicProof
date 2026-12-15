@@ -657,55 +657,7 @@ fn scalar(v: &str, no: usize, col: usize) -> Result<String, Reject> {
         ));
     }
     if let Some(inner) = v.strip_prefix('"') {
-        let mut out = String::new();
-        let mut chars = inner.char_indices();
-        while let Some((p, c)) = chars.next() {
-            match c {
-                '"' => return after_quote(&inner[p + 1..], no, col).map(|()| out),
-                '\\' => {
-                    let e = chars.next().map(|(_, e)| e);
-                    match e {
-                        Some('\\') => out.push('\\'),
-                        Some('"') => out.push('"'),
-                        Some('/') => out.push('/'),
-                        Some('n') => out.push('\n'),
-                        Some('t') => out.push('\t'),
-                        Some('r') => out.push('\r'),
-                        Some('u') => {
-                            let hex: String = (0..4)
-                                .filter_map(|_| chars.next().map(|(_, h)| h))
-                                .collect();
-                            match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
-                                Some(ch) if hex.len() == 4 => out.push(ch),
-                                _ => {
-                                    return Err(reject(
-                                        "sdres.unsupported",
-                                        "bad \\u escape",
-                                        no,
-                                        col,
-                                    ));
-                                }
-                            }
-                        }
-                        _ => {
-                            return Err(reject(
-                                "sdres.unsupported",
-                                "escape sequence not supported",
-                                no,
-                                col,
-                            ));
-                        }
-                    }
-                }
-                c => out.push(c),
-            }
-        }
-        return Err(reject(
-            "sdres.unsupported",
-            "multi-line quoted scalar",
-            no,
-            col,
-        ));
+        return double_quoted(inner, no, col);
     }
     let first = v.chars().next().unwrap_or(' ');
     if "[]{},#&*!|>%@`".contains(first)
@@ -737,6 +689,54 @@ fn scalar(v: &str, no: usize, col: usize) -> Result<String, Reject> {
         ));
     }
     Ok(plain.to_owned())
+}
+
+/// The rest of a double-quoted scalar after the opening quote (small escape set only).
+fn double_quoted(inner: &str, no: usize, col: usize) -> Result<String, Reject> {
+    let mut out = String::new();
+    let mut chars = inner.char_indices();
+    while let Some((p, c)) = chars.next() {
+        match c {
+            '"' => return after_quote(&inner[p + 1..], no, col).map(|()| out),
+            '\\' => {
+                let e = chars.next().map(|(_, e)| e);
+                match e {
+                    Some('\\') => out.push('\\'),
+                    Some('"') => out.push('"'),
+                    Some('/') => out.push('/'),
+                    Some('n') => out.push('\n'),
+                    Some('t') => out.push('\t'),
+                    Some('r') => out.push('\r'),
+                    Some('u') => {
+                        let hex: String = (0..4)
+                            .filter_map(|_| chars.next().map(|(_, h)| h))
+                            .collect();
+                        match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                            Some(ch) if hex.len() == 4 => out.push(ch),
+                            _ => {
+                                return Err(reject("sdres.unsupported", "bad \\u escape", no, col));
+                            }
+                        }
+                    }
+                    _ => {
+                        return Err(reject(
+                            "sdres.unsupported",
+                            "escape sequence not supported",
+                            no,
+                            col,
+                        ));
+                    }
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    Err(reject(
+        "sdres.unsupported",
+        "multi-line quoted scalar",
+        no,
+        col,
+    ))
 }
 
 fn after_quote(rest: &str, no: usize, col: usize) -> Result<(), Reject> {

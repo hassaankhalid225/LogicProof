@@ -1,0 +1,5 @@
+MultiLingualTexts:
+  - id: MLC_a
+    en-US: &anchor shared
+  - id: MLC_b
+    en-US: *anchor

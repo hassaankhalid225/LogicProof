@@ -1,0 +1,47 @@
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "LAD"; S7_BlockNumber := "x1" }
+FUNCTION_BLOCK "Broken"
+    VAR
+        a : Bool;
+        b : Bool;
+    END_VAR
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#nowhere
+            Coil( #a )
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#x
+            Contact( #a )
+            wire#y
+        END_RUNG
+        RUNG wire#y
+            Contact( #b )
+            wire#x
+        END_RUNG
+    END_NETWORK
+
+    #a := #b;
+
+    { S7_Language := "STL" }
+    NETWORK
+        A #a
+        = #b
+    END_NETWORK
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#powerrail
+            Contact( #a
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#powerrail
+            Coil( #b )
+        END_RUNG
+END_FUNCTION_BLOCK

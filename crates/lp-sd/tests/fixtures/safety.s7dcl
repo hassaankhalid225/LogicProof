@@ -1,0 +1,25 @@
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "FBD"; S7_Safety := "TRUE"; S7_Version := "0.1" }
+FUNCTION_BLOCK "EStopLogic"
+    VAR_INPUT
+        EStop : Bool;
+        Ack : Bool;
+    END_VAR
+    VAR_OUTPUT
+        Enable : Bool;
+    END_VAR
+    VAR
+        es : ESTOP1;
+    END_VAR
+
+    { S7_Language := "FBD" }
+    NETWORK
+        RUNG
+            #es.ESTOP1(
+                E_STOP := #EStop,
+                ACK_NEC := TRUE,
+                ACK := #Ack,
+                Q => #Enable
+            )
+        END_RUNG
+    END_NETWORK
+END_FUNCTION_BLOCK

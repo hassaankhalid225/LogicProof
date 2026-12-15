@@ -1,0 +1,95 @@
+﻿{
+    S7_BlockNumber := "12";
+    S7_BlockTitle := "MLC_t1";
+    S7_Optimized := "TRUE";
+    S7_PreferredLanguage := "LAD";
+    S7_Version := "0.1"
+}
+FUNCTION_BLOCK "ConveyorCtl"
+    VAR_INPUT
+        { S7_MLC := "MLC_c1" }
+        Start : Bool;
+        Stop : Bool;
+        { S7_Setpoint := "True" }
+        Delay : Time := T#2S;
+    END_VAR
+    VAR_OUTPUT
+        Run : Bool;
+        Alarm : Bool;
+    END_VAR
+    VAR
+        state : _.UDT_State;
+        tmr : TON_TIME;
+        edge : Bool;
+        count : Int;
+        helper : "HelperFb";
+    END_VAR
+
+    {
+        S7_Language := "LAD";
+        S7_NetworkTitle := "MLC_n1";
+        S7_NetworkComment := "MLC_n2"
+    }
+    NETWORK
+        // run latch: wire#w1 is used before the rung that defines it
+        RUNG wire#w1
+            Coil( #Run )
+        END_RUNG
+        RUNG wire#powerrail
+            Contact( #Start )
+            wire#w1
+        END_RUNG
+        RUNG wire#powerrail
+            Contact( #Run )
+            I_Contact( #Stop )
+        END_RUNG wire#w1
+    END_NETWORK
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#powerrail
+            Contact( #Run )
+            { S7_Templates := "time_type := Time" }
+            #tmr.TON(
+                PT := #Delay,
+                ET =>
+            )
+            S_Coil( #Alarm )
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#powerrail
+            P_Contact(
+                operand := "Sensors".Edge,
+                bit := #edge
+            )
+            { S7_Templates := "DestType := Int" }
+            Inc( #count )
+        END_RUNG
+        RUNG wire#powerrail
+            Contact( #state.Fault )
+            #helper(
+                in1 := #count,
+                out1 => #state.Code
+            )
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#powerrail
+        END_RUNG
+    END_NETWORK
+
+    {
+        S7_Language := "SCL";
+        S7_NetworkTitle := "MLC_n3"
+    }
+    NETWORK
+        IF #Stop THEN
+            #count := 0;
+        END_IF;
+    END_NETWORK
+END_FUNCTION_BLOCK

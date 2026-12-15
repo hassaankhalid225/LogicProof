@@ -1,0 +1,27 @@
+unit FB EStopLogic (dev:cpu0/unit:::EStopLogic)
+  language=FBD protection=none
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_PreferredLanguage = FBD (presentation)
+  attr S7_Safety = TRUE (semantic)
+  attr S7_Version = 0.1 (presentation)
+  var input EStop: Bool
+  var input Ack: Bool
+  var output Enable: Bool
+  var static es: sys[ESTOP1@?(not-recorded)]
+  network 1 graph
+    op0: opaque sd-graphical-provisional (visible) reads[#Ack, #EStop, #Enable, #es] writes[#Ack, #EStop, #Enable, #es] state=<state:sd-graphical:1efc70d0d716678c> {sd-graphical-provisional} @14:5
+  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+lossless true
+sd-unit dev:cpu0/unit:::EStopLogic safety=safety (sd-pragma:S7_Safety=TRUE)
+sd-network dev:cpu0/unit:::EStopLogic 1 graphical lang=FBD digest=1efc70d0d716678c
+  node r1.1 operand LocalVariable:EStop
+  node r1.2 operand LiteralConstant:BOOL#TRUE
+  node r1.3 operand LocalVariable:Ack
+  node r1.4 operand LocalVariable:Enable
+  node r1.0 instr ESTOP1 instance=LocalVariable:es
+  wire r1.1 -> r1.0.E_STOP
+  wire r1.2 -> r1.0.ACK_NEC
+  wire r1.3 -> r1.0.ACK
+  wire r1.0.Q -> r1.4
+# unit.sem
+2c2e66ffb4595da1ea15d2e9973f57158f0b034394aa82eb730206c536595036  dev:cpu0/unit:::EStopLogic

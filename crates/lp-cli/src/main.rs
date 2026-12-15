@@ -159,6 +159,71 @@ mod tests {
         ));
     }
 
+    fn run_files(args: &[&str], files: &[(&str, &str)]) -> Outcome {
+        let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let files: Vec<(String, Vec<u8>)> = files
+            .iter()
+            .map(|(n, t)| ((*n).to_owned(), t.as_bytes().to_vec()))
+            .collect();
+        super::run(&args, &move |p: &str| {
+            files
+                .iter()
+                .find(|(n, _)| n == p)
+                .map(|(_, b)| b.clone())
+                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no file"))
+        })
+    }
+
+    const SD: &str = "{ S7_Optimized := \"TRUE\"; S7_PreferredLanguage := \"LAD\" }\nFUNCTION_BLOCK \"Fb\"\n    VAR a : Bool; q : Bool; END_VAR\n    { S7_Language := \"LAD\"; S7_NetworkTitle := \"MLC_1\" }\n    NETWORK\n        RUNG wire#powerrail\n            Contact( #a )\n            Coil( #q )\n        END_RUNG\n    END_NETWORK\nEND_FUNCTION_BLOCK\n";
+    const RES: &str = "MultiLingualTexts:\n  - id: MLC_1\n    en-US: Latch\n";
+
+    #[test]
+    fn ir_reads_simatic_sd_files() {
+        let Outcome::Stdout(json) = run_files(&["ir", "fb.s7dcl"], &[("fb.s7dcl", SD)]) else {
+            panic!("s7dcl json")
+        };
+        assert!(lp_canon::is_canonical(json.as_bytes()).unwrap());
+        assert!(json.contains("\"kind\":\"graphical\""), "{json}");
+        let Outcome::Stdout(dump) = run_files(
+            &["ir", "--dump", "--res", "fb.s7res", "fb.s7dcl"],
+            &[("fb.s7dcl", SD), ("fb.s7res", RES)],
+        ) else {
+            panic!("s7dcl dump")
+        };
+        assert!(dump.contains("title[en-US] Latch"), "{dump}");
+        assert!(dump.contains("sd-graphical-provisional"), "{dump}");
+        let a = run_files(&["ir", "--hashes", "fb.s7dcl"], &[("fb.s7dcl", SD)]);
+        let b = run_files(
+            &["ir", "--hashes", "fb.s7dcl"],
+            &[("fb.s7dcl", &SD.replace("Contact( #a )", "Contact(#a) // c"))],
+        );
+        assert_eq!(a, b);
+        let Outcome::Stdout(res) = run_files(&["ir", "--dump", "fb.s7res"], &[("fb.s7res", RES)])
+        else {
+            panic!("s7res")
+        };
+        assert!(res.contains("text MLC_1 [en-US] Latch"), "{res}");
+        assert!(matches!(
+            run_files(&["ir", "x.s7res"], &[("x.s7res", "Other: 1\n")]),
+            Outcome::Findings(_)
+        ));
+        assert!(matches!(
+            run_files(&["ir", "--body", "fb.s7dcl"], &[("fb.s7dcl", SD)]),
+            Outcome::Usage(_)
+        ));
+        assert!(matches!(
+            run_files(&["ir", "--res", "fb.s7res", "fb.scl"], &[("fb.scl", FB)]),
+            Outcome::Usage(_)
+        ));
+        assert!(matches!(
+            run_files(
+                &["ir", "--res", "missing.s7res", "fb.s7dcl"],
+                &[("fb.s7dcl", SD)]
+            ),
+            Outcome::Usage(_)
+        ));
+    }
+
     #[test]
     fn version_prints_package_version() {
         assert_eq!(

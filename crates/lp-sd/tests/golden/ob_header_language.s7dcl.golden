@@ -1,0 +1,27 @@
+unit OB Main (dev:cpu0/unit:::Main)
+  language=LAD protection=none
+  attr S7_Language = LAD (presentation)
+  attr S7_Optimized = TRUE (semantic)
+  network 1 graph
+    op0: opaque sd-graphical-provisional (visible) reads[<top:>, <unresolved:"Sensors">] writes[<top:>, <unresolved:"Sensors">] state=<state:sd-graphical:0f9062711537b547> {sd-call-effects,sd-graphical-provisional} @3:5
+  network 2 graph
+    op0: opaque sd-graphical-provisional (visible) reads[%I@0:1, %Q@0:1] writes[%I@0:1, %Q@0:1] state=<state:sd-graphical:167c531845f7ceaa> {sd-graphical-provisional} @12:5
+  diag info sd.graphical-provisional @2:1 2 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+lossless true
+sd-unit dev:cpu0/unit:::Main safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+sd-network dev:cpu0/unit:::Main 1 graphical lang=LAD digest=0f9062711537b547
+  node r1.1 operand GlobalVariable:Sensors.Edge
+  node r1.0 call ConveyorCtl_DB (Start:=)
+  wire powerrail -> r1.0.$in
+  wire r1.1 -> r1.0.Start
+sd-network dev:cpu0/unit:::Main 2 graphical lang=LAD digest=167c531845f7ceaa
+  node r1.1 operand Address:%I0.0
+  node r1.0 instr Contact
+  node r1.3 operand Address:%Q0.0
+  node r1.2 instr Coil
+  wire powerrail -> r1.0.$in
+  wire r1.1 -> r1.0.$arg1
+  wire r1.3 -> r1.2.$arg1
+  wire r1.0.$out -> r1.2.$in
+# unit.sem
+3758100552a6305b50c7241591fe3ea7cc7779a7194d22603440d07ffe7545e4  dev:cpu0/unit:::Main

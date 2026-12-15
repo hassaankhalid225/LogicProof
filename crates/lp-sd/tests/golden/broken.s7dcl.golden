@@ -1,0 +1,36 @@
+unit FB Broken (dev:cpu0/unit:::Broken)
+  language=LAD protection=none
+  attr S7_BlockNumber = x1 (presentation)
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_PreferredLanguage = LAD (presentation)
+  var static a: Bool
+  var static b: Bool
+  network 1 opaque:parse-failure
+    op0: opaque parse-failure (visible) reads[#a] writes[#a] state=<state:sd-network:7170a12cd2caf1bd> @8:5
+  network 2 opaque:parse-failure
+    op0: opaque parse-failure (visible) reads[#a, #b] writes[#a, #b] state=<state:sd-network:cb69b39752abaeab> @15:5
+  network 3 opaque:parse-failure
+    op0: opaque parse-failure (visible) reads[#a, #b] writes[#a, #b] state=<state:sd-stray:053d4a330cc886a7> @27:5
+  network 4 opaque:stl
+    op0: opaque stl (visible) reads[#a, #b] writes[#a, #b] state=<state:sd-network:3219203c18b9fc35> @29:5
+  network 5 opaque:parse-failure
+    op0: opaque parse-failure (visible) reads[#a] writes[#a] state=<state:sd-network:fe17db48237cadd3> @35:5
+  network 6 opaque:parse-failure
+    op0: opaque parse-failure (visible) reads[#b] writes[#b] state=<state:sd-network:d8e6aa7dc82e3f39> @42:5
+  diag warning sd.block-number @1:58 S7_BlockNumber `x1` is not a block number
+  diag blocking sd.wire-undefined @10:14 wire#nowhere is used but no rung drives it
+  diag blocking sd.wire-cycle @17:14 wire#x feeds back into itself (junction cycle)
+  diag blocking sd.stray-content @27:5 content between networks that is not a network; kept as an opaque network
+  diag warning sd.language-unsupported @29:5 network language `STL` is not modelled; the network is kept opaque
+  diag blocking sd.rung-syntax @39:9 expected ',' or ')', found 'END_RUNG'
+  diag blocking sd.network-unterminated @42:5 NETWORK without END_NETWORK; the network is kept opaque
+lossless true
+sd-unit dev:cpu0/unit:::Broken safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+sd-network dev:cpu0/unit:::Broken 1 opaque lang=LAD digest=7170a12cd2caf1bd
+sd-network dev:cpu0/unit:::Broken 2 opaque lang=LAD digest=cb69b39752abaeab
+sd-network dev:cpu0/unit:::Broken 3 opaque lang= digest=053d4a330cc886a7
+sd-network dev:cpu0/unit:::Broken 4 opaque lang=STL digest=3219203c18b9fc35
+sd-network dev:cpu0/unit:::Broken 5 opaque lang=LAD digest=fe17db48237cadd3
+sd-network dev:cpu0/unit:::Broken 6 opaque lang=LAD digest=d8e6aa7dc82e3f39
+# unit.sem
+9bc392f533a516c625d214e250a6969bf89b465180157da99ec79a3d4396e315  dev:cpu0/unit:::Broken

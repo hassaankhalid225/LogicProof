@@ -1,0 +1,11 @@
+unit FC Secret (dev:cpu0/unit:::Secret)
+  language=?(sd-no-language) protection=know-how-protected
+  attr S7_KnowHowProtected = TRUE (unknown)
+  attr S7_Optimized = TRUE (semantic)
+  var input x: Bool
+  body opaque know-how-protected (invisible) operands[?(know-how-protected)]
+  diag warning sd.know-how-protected @1:1 know-how-protected block: its body is kept opaque and is not read
+lossless true
+sd-unit dev:cpu0/unit:::Secret safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+# unit.sem
+e7c38160778f77deb0197898dd71f0aaa37930446842c8d4220602e7ed453e71  dev:cpu0/unit:::Secret

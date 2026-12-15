@@ -1,0 +1,13 @@
+﻿MultiLingualTexts:
+  - id: MLC_t1
+    en-US: Conveyor control
+    de-DE: 'Förderband-Steuerung'
+  - id: MLC_n1
+    en-US: 'Run latch'
+  - id: MLC_n2
+    en-US: |-
+      Start sets Run.
+      Stop resets it.
+  # MLC_n3 intentionally missing
+  - id: MLC_c1
+    en-US: Start button
