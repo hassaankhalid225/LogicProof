@@ -209,6 +209,10 @@ Apache-2.0), cloned into a local scratch directory only: 84 `.s7dcl`, 31 `.s7res
   `//` comments, which is not YAML). With `--res`, 86 of 87 referenced titles/comments
   resolved.
 
+Fuzzing (`fuzz/fuzz_targets/sd_reader.rs`, seeds = the synthetic fixtures): the first run
+crashed after 25 runs (op without provenance, fixed in "fix(sd): give the opaque network …");
+the run after the fix was clean: 63,698 runs in 661 s, no crash, no leak.
+
 ## UNVERIFIED format facts (summary)
 Header/network/member pragma names and meanings; `S7_Safety` semantics; the rung grammar
 (SD-03); `wire#` junction semantics incl. OR-joins; FBD `RUNG #var` start; trailing/leading
