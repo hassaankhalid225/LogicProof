@@ -20,7 +20,7 @@ Change impact records and release packs need human-readable HTML and PDF in EN o
 
 ## Decision
 
-- **PDF: Typst**, invoked by `lp-report` in the analyzer. Default target **PDF/A-2b**; PDF/A-3 (embedding the signed JSON in the PDF) and PDF/UA-1 evaluated in S-10. Fonts bundled (licences checked at intake; OFL fonts need an approval note since OFL is not on the POLICIES §2.1 list → handle under POLICIES §2.2 or choose fonts with allowed licences).
+- **PDF: Typst**, invoked by `lp-report` in the analyzer. Default target **PDF/A-2b**; PDF/A-3 (embedding the signed JSON in the PDF) and PDF/UA-1 evaluated in S-10. Fonts bundled (licences checked at intake; OFL-1.1 fonts are not on the POLICIES §2.1 list, so they wait for L-38 or we choose fonts under allowed licences).
 - **HTML:** one self-contained file per record: inline CSS and SVG, no JavaScript needed, no external resources.
 - **Diagrams:** SVG from `lp-render` (Rust), used by HTML, PDF and the web UI.
 - **Status of renderings:** PDF and HTML are hashed and listed in the signed manifest **after** rendering; they are not part of the analysis output hash. Byte-identical re-rendering is a goal (S-10), not a requirement.

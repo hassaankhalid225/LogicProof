@@ -32,7 +32,7 @@ Patent note: we sign **documents and artefact hashes**, not "signatures formed a
 2. **Predicate types** (base URI fixed once the product domain is registered; ASSUMPTION):
    - `<base>/analysis-run/v1`: inputs, tool build, rule-set and catalogue versions, configuration hash, output hash (EP-13);
    - `<base>/change-record/v1`: record hash and status;
-   - `<base>/approval/v1`: approver identity as authenticated, role, policy in force, reason, re-authentication time, record hash (FR-053);
+   - `<base>/approval/v1`: approver's pseudonymous person ID as authenticated (name resolved from the identity register at render time; PRIVACY_AND_DATA_FLOW.md PD-1), role, policy in force, reason, re-authentication time, record hash (FR-053);
    - `<base>/release/v1`: manifest of all pack elements (EP-15), serial range, previous pack;
    - `<base>/audit-checkpoint/v1`: `(seq, entry_hash, time)` (ADR-0010).
 3. **Algorithms:** **Ed25519** by default (`ed25519-dalek`, BSD-3-Clause; we use `verify_strict`). **ECDSA P-256/SHA-256** as an alternative for customer CAs that cannot issue Ed25519 certificates (ASSUMPTION, confirm per pilot). Crypto crates other than ed25519-dalek are chosen at intake under POLICIES §2.5.

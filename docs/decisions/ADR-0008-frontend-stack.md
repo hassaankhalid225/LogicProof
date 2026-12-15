@@ -32,7 +32,7 @@ The web app is a data-dense review tool for expert engineers: change summaries, 
 | Option | Licence | Notes |
 |---|---|---|
 | **React Flow (`@xyflow/react`) + dagre** | MIT + MIT | React Flow shows a small attribution link by default; removing it is "a support expectation rather than a legal requirement" per the README. dagre: only the `@dagrejs` package is receiving updates |
-| React Flow + ELK (`elkjs`) | MIT + **EPL-2.0** | Better layered layout for large graphs, but EPL-2.0 needs owner + counsel approval (POLICIES §2.2) → new question **L-30** |
+| React Flow + ELK (`elkjs`) | MIT + **EPL-2.0** | Better layered layout for large graphs, but EPL-2.0 needs owner + counsel approval (POLICIES §2.2) → new question **L-37** |
 | Own SVG renderer in Rust (`lp-render`) | ours | Used for LAD/FBD networks anyway (ladder/FBD layout is a grid, not a general graph) |
 
 ### Code and diff viewer
@@ -46,7 +46,7 @@ The web app is a data-dense review tool for expert engineers: change summaries, 
 - **React + TypeScript (strict) + Vite SPA**, built at release time and embedded in / served by `lp-server`.
 - **TanStack Router** (MIT) and **TanStack Query**; API client generated from the committed OpenAPI document.
 - **shadcn/ui with Base UI primitives + Tailwind**, themed with tokens from `DESIGN_SYSTEM.md`; dark and light themes.
-- **React Flow + dagre** for the safety-function traceability graph and evidence-path views; ELK only if L-30 is answered positively. Every graph has an equivalent table view (FR-055).
+- **React Flow + dagre** for the safety-function traceability graph and evidence-path views; ELK only if L-37 is answered positively. Every graph has an equivalent table view (FR-055).
 - **LAD/FBD rendering and diffs: SVG from `lp-render`** (Rust), the same SVG used in PDF/HTML reports, with interactive overlays in React. Changed elements are marked by shape + text label (FR-051).
 - **CodeMirror 6** with `@codemirror/merge` for SCL/ST diffs (read-only).
 - **Fluent** for UI strings (`@fluent/react`; ADR-0017).

@@ -41,6 +41,8 @@ Details and context: `docs/research/02-plc-formats.md`, `05-oss-and-corpus.md`, 
 | L-34 | Is a known analysis modelling gap a CRA "vulnerability"? What duty do we have to notify customers of analysis defects? | security/VULNERABILITY_HANDLING | 2026-12-15 | Open | P1 | — |
 | L-35 | Lawfulness of support-period option S-B (≥10 years, support through the latest version) under CRA Art. 13(8)/(10)/(11) | security/VULNERABILITY_HANDLING | 2026-12-15 | Open | P1 | — |
 | L-36 | When does the CRA Art. 14 24-hour clock start for a vendor without telemetry? | security/VULNERABILITY_HANDLING | 2026-12-15 | Open | P1 | — |
+| L-37 | May we bundle `elkjs` (EPL-2.0, unmodified) in the web app for graph layout? POLICIES §2.2 requires owner + counsel approval; default until answered: dagre (MIT) | architecture/ARCHITECTURE §13.2, ADR-0008 | 2026-12-15 | Open | P2 | — |
+| L-38 | May we bundle fonts under the SIL Open Font License 1.1 (unmodified) in the web app and in generated PDFs? OFL is not on the POLICIES §2.1 list | ADR-0020 | 2026-12-15 | Open | P1 | — |
 
 ## Priority key (added 2026-12-15)
 

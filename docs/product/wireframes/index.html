@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Self-contained wireframe: the CSP below forbids every network request (no fonts, images, scripts or styles from elsewhere). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>LogicProof · Wireframes (example data)</title>
+<style>
+/* ===== Tokens (mirror docs/product/DESIGN_SYSTEM.md §5) ===== */
+:root,[data-theme="light"]{color-scheme:light;
+--lp-bg-canvas:#F6F7F9;--lp-bg-surface:#FFFFFF;--lp-bg-subtle:#F0F2F5;--lp-bg-muted:#E6E9EE;--lp-bg-overlay:#FFFFFF;
+--lp-border:#DADFE6;--lp-border-strong:#8A93A1;--lp-text:#141922;--lp-text-muted:#465061;--lp-text-subtle:#5E6878;
+--lp-accent:#3A4FD0;--lp-accent-fg:#FFFFFF;--lp-accent-bg:#ECEFFD;--lp-focus:#3A4FD0;
+--lp-danger-fg:#B42318;--lp-danger-bg:#FDECEA;--lp-success-fg:#0A6A4C;--lp-success-bg:#E3F5EE;--lp-warning-fg:#8A5300;--lp-warning-bg:#FFF1DE;
+--lp-affected-fg:#9A4A00;--lp-affected-solid:#C76A00;--lp-affected-bg:#FFF1DE;
+--lp-notaff-fg:#3E5670;--lp-notaff-solid:#7D90A6;--lp-notaff-bg:#EEF2F6;
+--lp-unknown-fg:#8A2C72;--lp-unknown-solid:#8E2F74;--lp-unknown-bg:#F9EAF4;--lp-unknown-stripe:#F1D3E7;
+--lp-added-fg:#0A6A4C;--lp-added-solid:#1A9A70;--lp-added-bg:#E3F5EE;--lp-added-emph:#BFE8D6;
+--lp-removed-fg:#B0262F;--lp-removed-solid:#A8232D;--lp-removed-bg:#FCE8E9;--lp-removed-emph:#F6C9CC;
+--lp-changed-fg:#1C5FB8;--lp-changed-solid:#2F74D0;--lp-changed-bg:#E8F0FC;--lp-changed-emph:#CFE0FA;
+--lp-shadow-1:0 1px 0 rgba(16,24,40,.06);--lp-shadow-2:0 4px 12px rgba(16,24,40,.12);--lp-shadow-3:0 12px 32px rgba(16,24,40,.18);--lp-scrim:rgba(14,17,22,.45);
+--wf-banner-a:#FFE9A8;--wf-banner-b:#FFF4CC;--wf-banner-fg:#3D2E00;--wf-banner-bd:#C9A227}
+[data-theme="dark"]{color-scheme:dark;
+--lp-bg-canvas:#0E1116;--lp-bg-surface:#151A21;--lp-bg-subtle:#1B212A;--lp-bg-muted:#242B36;--lp-bg-overlay:#1F2630;
+--lp-border:#2C3440;--lp-border-strong:#6B7585;--lp-text:#E7EAF0;--lp-text-muted:#B0B8C5;--lp-text-subtle:#939DAC;
+--lp-accent:#8C9BFF;--lp-accent-fg:#0E1116;--lp-accent-bg:#1F2547;--lp-focus:#8C9BFF;
+--lp-danger-fg:#FF8A80;--lp-danger-bg:#3A1513;--lp-success-fg:#5DD6A6;--lp-success-bg:#0F2C22;--lp-warning-fg:#FFB561;--lp-warning-bg:#33230F;
+--lp-affected-fg:#FFB561;--lp-affected-solid:#E08A2E;--lp-affected-bg:#33230F;
+--lp-notaff-fg:#AFC0D4;--lp-notaff-solid:#677A91;--lp-notaff-bg:#1C2430;
+--lp-unknown-fg:#F0A0D8;--lp-unknown-solid:#F29AD2;--lp-unknown-bg:#33172B;--lp-unknown-stripe:#4A2140;
+--lp-added-fg:#5DD6A6;--lp-added-solid:#45CF98;--lp-added-bg:#0F2C22;--lp-added-emph:#17533D;
+--lp-removed-fg:#FF9AA0;--lp-removed-solid:#C8434D;--lp-removed-bg:#3A1518;--lp-removed-emph:#5E1F26;
+--lp-changed-fg:#8DB8FF;--lp-changed-solid:#4C8DEB;--lp-changed-bg:#132440;--lp-changed-emph:#1E3F70;
+--lp-shadow-1:none;--lp-shadow-2:0 0 0 1px #6B7585;--lp-shadow-3:0 0 0 1px #6B7585;--lp-scrim:rgba(0,0,0,.6);
+--wf-banner-a:#3A2F0B;--wf-banner-b:#2B2308;--wf-banner-fg:#FFE7A3;--wf-banner-bd:#6B5715}
+:root{--lp-font-sans:Inter,ui-sans-serif,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--lp-font-mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;
+--lp-dur:160ms;--lp-ease:cubic-bezier(.2,0,0,1);--banner-h:34px;--top-h:48px}
+@media (prefers-reduced-motion:reduce){:root{--lp-dur:0ms}*{scroll-behavior:auto!important}}
+
+/* ===== Base ===== */
+*{box-sizing:border-box}
+html{scroll-padding-top:calc(var(--banner-h) + var(--top-h) + 12px)}
+body{margin:0;font-family:var(--lp-font-sans);font-size:.875rem;line-height:1.43;background:var(--lp-bg-canvas);color:var(--lp-text);-webkit-font-smoothing:antialiased;font-feature-settings:"cv11" 1}
+a{color:var(--lp-accent);text-underline-offset:2px}
+h1,h2,h3,h4{margin:0;font-weight:600;letter-spacing:-.005em}
+h1{font-size:1.375rem;line-height:1.36}
+h2{font-size:1rem;line-height:1.5}
+h3{font-size:.875rem;line-height:1.43}
+p{margin:0}
+:focus-visible{outline:2px solid var(--lp-focus);outline-offset:2px;border-radius:3px}
+.mono,code,kbd{font-family:var(--lp-font-mono);font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0,"zero" 1}
+.mono{font-size:.78rem}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--lp-text-muted)} .subtle{color:var(--lp-text-subtle)}
+.xs{font-size:.75rem} .sm{font-size:.8125rem}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip{position:absolute;left:8px;top:-60px;z-index:100;background:var(--lp-accent);color:var(--lp-accent-fg);padding:8px 12px;border-radius:4px}
+.skip:focus{top:8px}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+svg.i.s12{width:12px;height:12px;vertical-align:-1px}
+.row{display:flex;align-items:center;gap:8px}
+.wrap{flex-wrap:wrap}
+.grow{flex:1 1 auto;min-width:0}
+.stack>*+*{margin-top:12px}
+.stack-16>*+*{margin-top:16px}
+.grid{display:grid;gap:16px}
+hr.sep{border:0;border-top:1px solid var(--lp-border);margin:12px 0}
+
+/* ===== Wireframe banner ===== */
+.wf-banner{position:sticky;top:0;z-index:60;height:var(--banner-h);display:flex;align-items:center;justify-content:center;gap:10px;padding:0 12px;
+background:repeating-linear-gradient(135deg,var(--wf-banner-a) 0 10px,var(--wf-banner-b) 10px 20px);color:var(--wf-banner-fg);border-bottom:1px solid var(--wf-banner-bd);font-weight:650;font-size:.8125rem;text-align:center}
+.wf-banner .wf-tag{background:var(--wf-banner-fg);color:var(--wf-banner-b);border-radius:3px;padding:1px 6px;font-size:.6875rem;letter-spacing:.04em;text-transform:uppercase}
+
+/* ===== Shell ===== */
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:calc(100vh - var(--banner-h))}
+.side{background:var(--lp-bg-surface);border-right:1px solid var(--lp-border);padding:12px 10px;position:sticky;top:var(--banner-h);height:calc(100vh - var(--banner-h));overflow:auto;display:flex;flex-direction:column;gap:12px}
+.brand{display:flex;gap:10px;align-items:center;padding:2px 6px;font-weight:700;font-size:.95rem}
+.logo{width:24px;height:24px;border-radius:6px;background:var(--lp-accent);color:var(--lp-accent-fg);display:grid;place-items:center}
+.logo svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8}
+.proj{border:1px solid var(--lp-border-strong);border-radius:6px;padding:7px 9px;background:var(--lp-bg-surface);display:flex;gap:8px;align-items:center;color:var(--lp-text);font:inherit;width:100%;text-align:left;cursor:pointer}
+.proj .p-name{font-weight:600;font-size:.8125rem;line-height:1.2}
+.proj .p-sub{font-size:.6875rem;color:var(--lp-text-subtle)}
+.nav-h{font-size:.6875rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--lp-text-subtle);padding:6px 8px 2px}
+.nav{list-style:none;margin:0;padding:0}
+.nav a{display:flex;align-items:center;gap:9px;padding:5px 8px;min-height:30px;border-radius:6px;color:var(--lp-text-muted);text-decoration:none;font-weight:500}
+.nav a:hover{background:var(--lp-bg-subtle);color:var(--lp-text)}
+.nav a[aria-current="page"]{background:var(--lp-accent-bg);color:var(--lp-accent);font-weight:600}
+.nav .j{margin-left:auto;font-size:.6875rem;color:var(--lp-text-subtle);font-family:var(--lp-font-mono)}
+.nav .cnt{margin-left:auto;font-size:.6875rem;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--lp-bg-muted);color:var(--lp-text);display:inline-grid;place-items:center;font-weight:600}
+.nav .cnt+.j{margin-left:6px}
+.side-foot{margin-top:auto;font-size:.6875rem;color:var(--lp-text-subtle);padding:8px;border-top:1px solid var(--lp-border);line-height:1.5}
+.top{position:sticky;top:var(--banner-h);z-index:40;height:var(--top-h);display:flex;align-items:center;gap:8px;padding:0 16px;background:var(--lp-bg-surface);border-bottom:1px solid var(--lp-border);box-shadow:var(--lp-shadow-1)}
+.crumbs{display:flex;align-items:center;gap:6px;color:var(--lp-text-muted);font-size:.8125rem;min-width:0;white-space:nowrap;overflow:hidden}
+.crumbs b{color:var(--lp-text);font-weight:600}
+.search{display:flex;align-items:center;gap:6px;height:30px;border:1px solid var(--lp-border-strong);border-radius:6px;padding:0 8px;background:var(--lp-bg-surface);color:var(--lp-text-subtle);width:min(300px,30vw)}
+.search input{border:0;background:transparent;color:var(--lp-text);font:inherit;outline:none;width:100%}
+.search:focus-within{outline:2px solid var(--lp-focus);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--lp-border-strong);border-radius:6px;overflow:hidden;height:30px}
+.seg button{border:0;background:transparent;color:var(--lp-text-muted);font:inherit;font-weight:600;font-size:.75rem;padding:0 10px;cursor:pointer;min-width:34px}
+.seg button+button{border-left:1px solid var(--lp-border-strong)}
+.seg button[aria-pressed="true"]{background:var(--lp-accent-bg);color:var(--lp-accent)}
+.user{display:flex;align-items:center;gap:8px;padding-left:8px;border-left:1px solid var(--lp-border);margin-left:4px}
+.avatar{width:26px;height:26px;border-radius:50%;background:var(--lp-bg-muted);color:var(--lp-text);display:grid;place-items:center;font-size:.6875rem;font-weight:700}
+.user .u-n{font-size:.8125rem;font-weight:600;line-height:1.1}
+.user .u-r{font-size:.6875rem;color:var(--lp-text-subtle)}
+main{padding:20px 24px 56px;max-width:1680px}
+.screen{animation:fade var(--lp-dur) var(--lp-ease)}
+@keyframes fade{from{opacity:.4}to{opacity:1}}
+.js .screen[hidden]{display:none}
+
+/* ===== Page header ===== */
+.ph{display:flex;align-items:flex-start;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+.ph .eyebrow{font-size:.75rem;color:var(--lp-text-subtle);font-weight:500;margin-bottom:2px;display:flex;gap:6px;align-items:center}
+.ph .desc{color:var(--lp-text-muted);margin-top:4px;max-width:80ch}
+.ph .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.journey{display:inline-flex;align-items:center;gap:4px;font-size:.6875rem;font-weight:700;color:var(--lp-text-muted);border:1px solid var(--lp-border-strong);border-radius:4px;padding:0 5px;height:18px}
+
+/* ===== Cards ===== */
+.card{background:var(--lp-bg-surface);border:1px solid var(--lp-border);border-radius:6px;min-width:0}
+.card-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--lp-border);flex-wrap:wrap}
+.card-h h2,.card-h h3{font-size:.875rem}
+.card-h .meta{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card-b{padding:12px 14px}
+.card-b.flush{padding:0}
+.card-f{padding:10px 14px;border-top:1px solid var(--lp-border);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* ===== Buttons & controls ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:0 12px;border-radius:4px;border:1px solid var(--lp-border-strong);background:var(--lp-bg-surface);color:var(--lp-text);font:inherit;font-weight:500;cursor:pointer;white-space:nowrap;text-decoration:none;transition:background var(--lp-dur) var(--lp-ease)}
+.btn:hover{background:var(--lp-bg-subtle)}
+.btn.primary{background:var(--lp-accent);border-color:var(--lp-accent);color:var(--lp-accent-fg)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--lp-text-muted)}
+.btn.ghost:hover{background:var(--lp-bg-subtle);color:var(--lp-text)}
+.btn.danger{color:var(--lp-danger-fg);border-color:var(--lp-danger-fg)}
+.btn.sm{min-height:26px;padding:0 8px;font-size:.75rem}
+.btn.icon{padding:0;width:30px}
+.btn[aria-disabled="true"]{opacity:.62;cursor:not-allowed}
+.btn .kb{margin-left:4px}
+kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border:1px solid var(--lp-border-strong);border-bottom-width:2px;border-radius:4px;font-size:.6875rem;color:var(--lp-text-muted);background:var(--lp-bg-surface);line-height:1}
+.btn.primary kbd{background:transparent;color:inherit;border-color:currentColor;opacity:.85}
+label.lbl{display:block;font-weight:600;font-size:.8125rem;margin-bottom:4px}
+.req{color:var(--lp-text-subtle);font-weight:500}
+.input,select.input,textarea.input{width:100%;min-height:30px;border:1px solid var(--lp-border-strong);border-radius:4px;background:var(--lp-bg-surface);color:var(--lp-text);font:inherit;padding:5px 8px}
+textarea.input{min-height:76px;resize:vertical;line-height:1.45}
+.input[aria-invalid="true"]{border-color:var(--lp-danger-fg);box-shadow:0 0 0 1px var(--lp-danger-fg)}
+.help{font-size:.75rem;color:var(--lp-text-subtle);margin-top:4px}
+.err{font-size:.75rem;color:var(--lp-danger-fg);margin-top:4px;font-weight:500;display:flex;gap:4px;align-items:center}
+.chk{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.chk input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--lp-accent);flex:none}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--lp-border);padding:0 14px;overflow-x:auto}
+.tabs [role="tab"]{border:0;background:transparent;font:inherit;color:var(--lp-text-muted);font-weight:500;padding:9px 10px;border-bottom:2px solid transparent;cursor:pointer;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.tabs [role="tab"][aria-selected="true"]{color:var(--lp-text);border-bottom-color:var(--lp-accent);font-weight:600}
+.tabs .cnt{font-size:.6875rem;background:var(--lp-bg-muted);border-radius:9px;padding:0 6px;color:var(--lp-text)}
+
+/* ===== Badges: verdicts (glyph + text + pattern + colour) ===== */
+.vb{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px 0 6px;border-radius:999px;font-size:.75rem;font-weight:600;border:1px solid;white-space:nowrap;line-height:1}
+.vb svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.vb.md{height:24px;font-size:.8125rem;padding:0 10px 0 8px}
+.vb.aff{color:var(--lp-affected-fg);background:var(--lp-affected-bg);border-color:var(--lp-affected-solid)}
+.vb.not{color:var(--lp-notaff-fg);background:transparent;border-color:var(--lp-notaff-solid)}
+.vb.unk{color:var(--lp-unknown-fg);border:1px dashed var(--lp-unknown-solid);background:repeating-linear-gradient(135deg,var(--lp-unknown-stripe) 0 3px,var(--lp-unknown-bg) 3px 6px)}
+.vb.sug{border-style:dashed}
+/* Diff marks (square glyph + label) */
+.dm{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px 0 6px;border-radius:3px;font-size:.75rem;font-weight:600;white-space:nowrap}
+.dm svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.dm.add{color:var(--lp-added-fg);background:var(--lp-added-bg);box-shadow:inset 3px 0 0 var(--lp-added-solid)}
+.dm.rem{color:var(--lp-removed-fg);background:var(--lp-removed-bg);border-left:3px dashed var(--lp-removed-solid)}
+.dm.chg{color:var(--lp-changed-fg);background:var(--lp-changed-bg);outline:2px dotted var(--lp-changed-solid);outline-offset:-2px}
+/* Generic chips */
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:4px;font-size:.75rem;font-weight:500;border:1px solid var(--lp-border-strong);color:var(--lp-text-muted);background:var(--lp-bg-surface);white-space:nowrap}
+.chip.f{font-family:var(--lp-font-mono);font-weight:700;padding:0 5px;color:var(--lp-text)}
+.chip.ok{color:var(--lp-success-fg);border-color:currentColor}
+.chip.bad{color:var(--lp-danger-fg);border-color:currentColor}
+.chip.warn{color:var(--lp-warning-fg);border-color:currentColor}
+.chip.acc{color:var(--lp-accent);border-color:currentColor}
+.hop{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:9px;background:var(--lp-bg-muted);color:var(--lp-text-muted);font-size:.6875rem;font-weight:600;white-space:nowrap}
+.hash{display:inline-flex;align-items:center;gap:4px;font-family:var(--lp-font-mono);font-variant-ligatures:none;font-feature-settings:"zero" 1;font-size:.75rem;color:var(--lp-text-muted);background:var(--lp-bg-subtle);border:1px solid var(--lp-border);border-radius:4px;padding:0 5px;height:20px;white-space:nowrap}
+/* Severity bars & confidence meter (text always visible) */
+.sev{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:600;white-space:nowrap}
+.sev .bars{display:inline-flex;gap:2px}
+.sev .bars i{width:4px;height:10px;border-radius:1px;background:var(--lp-bg-muted);border:1px solid var(--lp-border-strong)}
+.sev .bars i.on{background:var(--lp-text-muted);border-color:var(--lp-text-muted)}
+.sev.block{color:var(--lp-danger-fg)} .sev.block .bars i.on{background:var(--lp-danger-fg);border-color:var(--lp-danger-fg)}
+.conf{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:600;white-space:nowrap}
+.conf .m{display:inline-flex;gap:2px}
+.conf .m i{width:10px;height:6px;border-radius:1px;border:1px solid var(--lp-border-strong)}
+.conf .m i.on{background:var(--lp-text-muted);border-color:var(--lp-text-muted)}
+
+/* ===== Banners ===== */
+.banner{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:6px;border:1px solid;font-size:.8125rem}
+.banner .bt{font-weight:600}
+.banner.danger{background:var(--lp-danger-bg);border-color:var(--lp-danger-fg);color:var(--lp-text)}
+.banner.danger>svg{color:var(--lp-danger-fg)}
+.banner.ok{background:var(--lp-success-bg);border-color:var(--lp-success-fg)}
+.banner.ok>svg{color:var(--lp-success-fg)}
+.banner.info{background:var(--lp-accent-bg);border-color:var(--lp-accent)}
+.banner.info>svg{color:var(--lp-accent)}
+.banner.warn{background:var(--lp-warning-bg);border-color:var(--lp-warning-fg)}
+.banner.warn>svg{color:var(--lp-warning-fg)}
+.banner ul{margin:4px 0 0;padding-left:18px}
+
+/* ===== Tables ===== */
+.tw{overflow:auto;max-width:100%}
+table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:.8125rem}
+.t caption{text-align:left;padding:0 0 6px;font-weight:600;color:var(--lp-text-muted);font-size:.75rem}
+.t th{text-align:left;font-weight:500;color:var(--lp-text-muted);background:var(--lp-bg-subtle);padding:6px 10px;border-bottom:1px solid var(--lp-border);white-space:nowrap;font-size:.75rem;position:sticky;top:0}
+.t td{padding:5px 10px;border-bottom:1px solid var(--lp-border);height:32px;vertical-align:middle}
+.t tbody tr:hover td{background:var(--lp-bg-subtle)}
+.t tr.sel td{background:var(--lp-bg-muted)}
+.t tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--lp-accent)}
+.t tr:last-child td{border-bottom:0}
+.t td.r,.t th.r{text-align:right}
+.t .nowrap{white-space:nowrap}
+.t tr.errrow td{background:var(--lp-danger-bg)}
+
+/* ===== Stat tiles ===== */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--lp-bg-surface);border:1px solid var(--lp-border);border-radius:6px;padding:12px 14px}
+.tile .tl{font-size:.75rem;color:var(--lp-text-muted);font-weight:500;display:flex;gap:6px;align-items:center}
+.tile .tv{font-size:1.75rem;font-weight:600;line-height:1.25;margin-top:4px;font-variant-numeric:tabular-nums}
+.tile .ts{font-size:.75rem;color:var(--lp-text-subtle);margin-top:2px}
+
+/* ===== Stepper ===== */
+.steps{display:flex;list-style:none;margin:0;padding:0;gap:0;flex-wrap:wrap}
+.steps li{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--lp-text-subtle);font-weight:500}
+.steps li+li::before{content:"";width:22px;height:1px;background:var(--lp-border-strong);margin:0 8px}
+.steps .n{width:18px;height:18px;border-radius:50%;border:1px solid var(--lp-border-strong);display:grid;place-items:center;font-size:.6875rem;font-weight:700}
+.steps .done{color:var(--lp-text-muted)} .steps .done .n{background:var(--lp-bg-muted)}
+.steps .cur{color:var(--lp-accent);font-weight:700} .steps .cur .n{background:var(--lp-accent);color:var(--lp-accent-fg);border-color:var(--lp-accent)}
+
+/* ===== Change review layout ===== */
+.review{display:grid;grid-template-columns:270px minmax(0,1fr) 320px;gap:16px;align-items:start}
+.pane-sticky{position:sticky;top:calc(var(--banner-h) + var(--top-h) + 16px);max-height:calc(100vh - var(--banner-h) - var(--top-h) - 32px);overflow:auto}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 14px;font-size:.8125rem}
+.checks .ck{display:flex;align-items:center;gap:6px}
+.ck.ok svg{color:var(--lp-success-fg)} .ck.bad svg{color:var(--lp-danger-fg)} .ck.warn svg{color:var(--lp-warning-fg)} .ck.unk svg{color:var(--lp-unknown-fg)}
+.tree{list-style:none;margin:0;padding:6px}
+.tree .grp{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--lp-text-subtle);padding:8px 8px 4px;display:flex;align-items:center;gap:6px}
+.tree a.it{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center;padding:6px 8px;border-radius:6px;color:var(--lp-text);text-decoration:none}
+.tree a.it:hover{background:var(--lp-bg-subtle)}
+.tree a.it.cur{background:var(--lp-bg-muted);box-shadow:inset 3px 0 0 var(--lp-accent)}
+.tree .nm{font-family:var(--lp-font-mono);font-size:.78rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree .sub{grid-column:2/4;font-size:.6875rem;color:var(--lp-text-subtle)}
+.tree .viewed{font-size:.6875rem;color:var(--lp-text-subtle);display:flex;gap:4px;align-items:center}
+.tree .viewed input{width:14px;height:14px;margin:0;accent-color:var(--lp-accent)}
+.sfc{padding:10px 12px;border-bottom:1px solid var(--lp-border)}
+.sfc:last-child{border-bottom:0}
+.sfc .sft{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sfc .sfid{font-family:var(--lp-font-mono);font-weight:700;font-size:.78rem}
+.sfc .sfn{font-weight:600;font-size:.8125rem}
+.sfc .why{font-size:.75rem;color:var(--lp-text-muted);margin:6px 0}
+.sfc.cur{background:var(--lp-bg-subtle);box-shadow:inset 3px 0 0 var(--lp-accent)}
+.progress{height:6px;border-radius:3px;background:var(--lp-bg-muted);overflow:hidden;border:1px solid var(--lp-border)}
+.progress>i{display:block;height:100%;background:var(--lp-accent)}
+.sec-nav{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+.sec-nav a{font-size:.75rem;font-weight:600;color:var(--lp-text-muted);text-decoration:none;padding:3px 8px;border-radius:4px;border:1px solid var(--lp-border)}
+.sec-nav a:hover{color:var(--lp-text);border-color:var(--lp-border-strong)}
+
+/* ===== Evidence path breadcrumb ===== */
+.epath ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.epath li{display:flex;align-items:center;gap:6px}
+.epath .node{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--lp-border-strong);border-radius:4px;padding:2px 7px;background:var(--lp-bg-surface);font-family:var(--lp-font-mono);font-size:.75rem;color:var(--lp-text);text-decoration:none;min-height:24px}
+.epath .node:hover{border-color:var(--lp-accent)}
+.epath .node.chg{outline:2px dotted var(--lp-changed-solid);outline-offset:-2px;background:var(--lp-changed-bg)}
+.epath .node.uba{border-color:var(--lp-affected-solid);background:var(--lp-affected-bg)}
+.epath .sepr{color:var(--lp-text-subtle)}
+
+/* ===== Graph ===== */
+.graph-wrap{border:1px solid var(--lp-border);border-radius:6px;background:var(--lp-bg-canvas);overflow:auto;position:relative}
+.graph-tools{position:absolute;right:8px;top:8px;display:flex;gap:4px}
+svg.graph{display:block;min-width:860px;width:100%;height:auto;font-family:var(--lp-font-sans)}
+.g-col{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;fill:var(--lp-text-subtle)}
+.g-node rect,.g-node path{fill:var(--lp-bg-surface);stroke:var(--lp-border-strong);stroke-width:1.2}
+.g-node .nm{font-family:var(--lp-font-mono);font-size:11.5px;font-weight:700;fill:var(--lp-text)}
+.g-node .sb{font-size:10.5px;fill:var(--lp-text-subtle)}
+.g-node.ext rect{stroke-dasharray:4 3}
+.g-node.chg rect.body{fill:var(--lp-changed-bg);stroke:var(--lp-changed-solid);stroke-width:2;stroke-dasharray:2 3}
+.g-node.uba rect.body{fill:var(--lp-affected-bg);stroke:var(--lp-affected-solid);stroke-width:2}
+.g-node .inner{fill:none!important;stroke:var(--lp-border-strong)}
+.g-node.uba .inner{stroke:var(--lp-affected-solid)}
+.g-tag rect{stroke:none!important}
+.g-tag.chg rect{fill:var(--lp-changed-solid)!important} .g-tag.aff rect{fill:var(--lp-affected-solid)!important}
+.g-tag text{font-size:9.5px;font-weight:700;fill:var(--lp-bg-surface)}
+[data-theme="dark"] .g-tag text{fill:#0E1116}
+.g-e{fill:none;stroke:var(--lp-border-strong);stroke-width:1.4}
+.g-e.hot{stroke:var(--lp-affected-solid);stroke-width:3.2}
+.g-lbl rect{fill:var(--lp-bg-surface);stroke:var(--lp-affected-solid);stroke-width:1}
+.g-lbl text{font-size:10px;font-weight:700;fill:var(--lp-affected-fg)}
+.g-arrow{fill:var(--lp-border-strong)} .g-arrow.hot{fill:var(--lp-affected-solid)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.75rem;color:var(--lp-text-muted);padding:8px 2px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.lg-line{width:26px;height:0;border-top:3px solid var(--lp-affected-solid);display:inline-block}
+.lg-line.thin{border-top:1.5px solid var(--lp-border-strong)}
+.lg-box{width:16px;height:12px;border:2px dotted var(--lp-changed-solid);background:var(--lp-changed-bg);display:inline-block;border-radius:2px}
+.lg-box.uba{border:2px solid var(--lp-affected-solid);background:var(--lp-affected-bg)}
+.lg-box.ext{border:1.5px dashed var(--lp-border-strong);background:transparent}
+details.alt>summary{cursor:pointer;font-weight:600;font-size:.8125rem;color:var(--lp-accent);padding:8px 0;list-style:none;display:flex;gap:6px;align-items:center}
+details.alt>summary::-webkit-details-marker{display:none}
+
+/* ===== Diffs ===== */
+table.diff{width:100%;border-collapse:collapse;font-family:var(--lp-font-mono);font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0,"zero" 1;font-size:.78rem}
+.diff td{padding:0 8px;white-space:pre;line-height:21px;vertical-align:top}
+.diff td.ln{width:1%;text-align:right;color:var(--lp-text-subtle);background:var(--lp-bg-subtle);user-select:none;padding:0 6px}
+.diff td.sg{width:1%;text-align:center;font-weight:700;padding:0 4px}
+.diff tr.hunk td{background:var(--lp-accent-bg);color:var(--lp-text-muted);font-style:italic}
+.diff tr.add td{background:var(--lp-added-bg)} .diff tr.add td.sg{color:var(--lp-added-fg);box-shadow:inset 3px 0 0 var(--lp-added-solid)}
+.diff tr.rem td{background:var(--lp-removed-bg)} .diff tr.rem td.sg{color:var(--lp-removed-fg);background-image:linear-gradient(var(--lp-removed-solid) 50%,transparent 50%);background-size:3px 6px;background-repeat:repeat-y}
+.diff tr.add td.ln,.diff tr.rem td.ln{filter:none}
+.diff ins{text-decoration:underline 2px var(--lp-added-solid);text-underline-offset:3px;background:var(--lp-added-emph);border-radius:2px}
+.diff del{text-decoration:underline 2px var(--lp-removed-solid);text-underline-offset:3px;background:var(--lp-removed-emph);border-radius:2px}
+.diff .cm{color:var(--lp-text-subtle)}
+.diff .kw{font-weight:700}
+.diff tr.fold td{background:var(--lp-bg-subtle);color:var(--lp-text-subtle);font-family:var(--lp-font-sans);font-size:.75rem}
+/* LAD boxes */
+.lad-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lad{border:1px solid var(--lp-border);border-radius:6px;background:var(--lp-bg-canvas);padding:10px 10px 12px}
+.lad .lh{display:flex;align-items:center;gap:6px;font-size:.75rem;font-weight:600;color:var(--lp-text-muted);margin-bottom:10px;flex-wrap:wrap}
+.rung{display:flex;align-items:center;min-height:86px;overflow-x:auto;padding:16px 0 4px}
+.rail{width:3px;align-self:stretch;background:var(--lp-text-muted);border-radius:1px;flex:none}
+.wire{flex:1 1 10px;min-width:10px;height:2px;background:var(--lp-text-muted)}
+.el{position:relative;flex:none;border:1.5px solid var(--lp-text-muted);border-radius:3px;background:var(--lp-bg-surface);padding:4px 6px;text-align:center;font-family:var(--lp-font-mono);font-size:.6875rem;line-height:1.25}
+.el .sym{display:block;font-weight:700;font-size:.8125rem;letter-spacing:.05em}
+.el .tg{display:block;color:var(--lp-text-muted);max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.el.box{padding:0;min-width:96px;text-align:left}
+.el.box .bh{background:var(--lp-bg-muted);padding:2px 6px;font-weight:700;border-bottom:1px solid var(--lp-text-muted)}
+.el.box .bi{padding:2px 6px;color:var(--lp-text-muted)}
+.el.box .pin{padding:1px 6px;display:flex;justify-content:space-between;gap:8px}
+.el.chg{outline:2px dotted var(--lp-changed-solid);outline-offset:2px;background:var(--lp-changed-bg)}
+.el.add{border-color:var(--lp-added-solid);border-width:2px;background:var(--lp-added-bg)}
+.el .mk{position:absolute;top:-17px;left:-2px;display:inline-flex;align-items:center;gap:2px;font-family:var(--lp-font-sans);font-size:.625rem;font-weight:700;padding:0 4px;border-radius:3px;height:14px;white-space:nowrap}
+.el .mk.chg{background:var(--lp-changed-bg);color:var(--lp-changed-fg);outline:1px dotted var(--lp-changed-solid)}
+.el .mk.add{background:var(--lp-added-bg);color:var(--lp-added-fg);box-shadow:inset 2px 0 0 var(--lp-added-solid)}
+.pv{font-weight:700}
+.pv.new{background:var(--lp-changed-emph);text-decoration:underline 2px var(--lp-changed-solid);text-underline-offset:2px;border-radius:2px;padding:0 2px}
+.chg-list{margin:8px 0 0;padding-left:18px;font-size:.8125rem}
+.chg-list li+li{margin-top:2px}
+
+/* ===== Dropzone ===== */
+.drop{border:1.5px dashed var(--lp-border-strong);border-radius:8px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:var(--lp-bg-subtle)}
+.drop .big{width:28px;height:28px;color:var(--lp-text-muted)}
+.src-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.src{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--lp-border-strong);border-radius:6px;padding:10px;cursor:pointer;background:var(--lp-bg-surface)}
+.src input{margin-top:2px;accent-color:var(--lp-accent)}
+.src:has(input:checked){border-color:var(--lp-accent);box-shadow:inset 0 0 0 1px var(--lp-accent);background:var(--lp-accent-bg)}
+.src .st{font-weight:600}
+.src .sd{font-size:.75rem;color:var(--lp-text-subtle)}
+.bar{height:8px;border-radius:4px;background:var(--lp-bg-muted);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--lp-accent);width:68%}
+.skel{height:10px;border-radius:3px;background:var(--lp-bg-muted)}
+@media (prefers-reduced-motion:no-preference){.skel{background:linear-gradient(90deg,var(--lp-bg-muted) 0,var(--lp-bg-subtle) 50%,var(--lp-bg-muted) 100%);background-size:200% 100%;animation:shim 1.6s linear infinite}}
+@keyframes shim{to{background-position:-200% 0}}
+
+/* ===== Dialog (static, for wireframe) ===== */
+.scrim{position:relative;border-radius:8px;background:var(--lp-scrim);padding:36px 16px;display:flex;justify-content:center;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.dlg{width:min(620px,100%);background:var(--lp-bg-overlay);border:1px solid var(--lp-border);border-radius:10px;box-shadow:var(--lp-shadow-3);overflow:hidden}
+.dlg-h{padding:16px 20px 10px;display:flex;gap:10px;align-items:flex-start}
+.dlg-h h2{font-size:1.0625rem}
+.dlg-b{padding:4px 20px 16px}
+.dlg-f{padding:12px 20px;border-top:1px solid var(--lp-border);display:flex;gap:8px;justify-content:flex-end;background:var(--lp-bg-subtle);flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:.8125rem}
+.kv dt{color:var(--lp-text-muted)} .kv dd{margin:0;min-width:0}
+.rc{list-style:none;margin:0;padding:0;border:1px solid var(--lp-border);border-radius:6px}
+.rc li{display:flex;gap:8px;align-items:center;padding:6px 10px;font-size:.8125rem}
+.rc li+li{border-top:1px solid var(--lp-border)}
+.rc .pass{color:var(--lp-success-fg)} .rc .fail{color:var(--lp-danger-fg)}
+.rc .res{margin-left:auto;font-size:.75rem;font-weight:600}
+.errsum{border:1px solid var(--lp-danger-fg);background:var(--lp-danger-bg);border-radius:6px;padding:10px 12px;margin-bottom:12px}
+.errsum ul{margin:4px 0 0;padding-left:18px}
+.sigblock{border:1px solid var(--lp-border-strong);border-radius:6px;padding:10px 12px;font-size:.8125rem;display:grid;gap:4px}
+
+/* ===== Timeline ===== */
+.tl{list-style:none;margin:0;padding:0 0 0 4px}
+.tl li{position:relative;padding:0 0 14px 22px}
+.tl li::before{content:"";position:absolute;left:6px;top:16px;bottom:-2px;width:2px;background:var(--lp-border)}
+.tl li:last-child::before{display:none}
+.tl .dot{position:absolute;left:0;top:2px;width:14px;height:14px;border-radius:50%;background:var(--lp-bg-surface);border:2px solid var(--lp-border-strong)}
+.tl .dot.ok{border-color:var(--lp-success-fg)} .tl .dot.bad{border-color:var(--lp-danger-fg);background:var(--lp-danger-bg)} .tl .dot.acc{border-color:var(--lp-accent);background:var(--lp-accent-bg)}
+.tl .tt{font-weight:600;font-size:.8125rem}
+.tl .td{font-size:.75rem;color:var(--lp-text-subtle)}
+
+/* ===== Misc ===== */
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filter{display:inline-flex;align-items:center;gap:6px;height:28px;border:1px solid var(--lp-border-strong);border-radius:14px;padding:0 10px;font-size:.75rem;background:var(--lp-bg-surface);color:var(--lp-text);font-weight:500;font-family:inherit;cursor:pointer}
+.filter.on{border-color:var(--lp-accent);background:var(--lp-accent-bg);color:var(--lp-accent);font-weight:600}
+.disclaimer{margin-top:16px;padding:10px 12px;border:1px solid var(--lp-border);border-radius:6px;background:var(--lp-bg-surface);font-size:.75rem;color:var(--lp-text-muted);display:flex;gap:8px;align-items:flex-start}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:28px 16px}
+.empty .ei{width:36px;height:36px;border-radius:8px;background:var(--lp-bg-muted);display:grid;place-items:center;color:var(--lp-text-muted)}
+.note-wf{font-size:.75rem;color:var(--lp-text-subtle);border-left:3px solid var(--wf-banner-bd);padding:2px 8px;margin-top:8px}
+.dispo{display:inline-flex;gap:4px;flex-wrap:wrap}
+dialog#kbd{border:1px solid var(--lp-border);border-radius:10px;padding:0;background:var(--lp-bg-overlay);color:var(--lp-text);box-shadow:var(--lp-shadow-3);width:min(720px,94vw)}
+dialog#kbd::backdrop{background:var(--lp-scrim)}
+.kbd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;padding:12px 20px 18px;font-size:.8125rem}
+.kbd-grid h3{grid-column:1/-1;margin-top:8px;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--lp-text-subtle)}
+.kbd-grid div{display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--lp-border);padding:3px 0}
+@media (max-width:1320px){.review{grid-template-columns:240px minmax(0,1fr)}.review>.right{grid-column:1/-1}.review .pane-sticky{position:static;max-height:none}}
+@media (max-width:1000px){.app{grid-template-columns:1fr}.side{position:static;height:auto}.two,.three,.lad-pair{grid-template-columns:1fr}.review{grid-template-columns:1fr}.search{display:none}.user .u-txt{display:none}}
+@media (forced-colors:active){.vb,.dm,.chip,.hash{border:1px solid CanvasText}}
+@media print{.wf-banner,.side,.top{position:static}.js .screen[hidden]{display:block}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main" data-de="Zum Hauptinhalt springen">Skip to main content</a>
+<div class="wf-banner" role="note">
+  <span class="wf-tag">Wireframe</span>
+  <span data-de="Wireframe — Beispieldaten. Maschine, Bausteine, Personen und Hashes sind erfunden.">Wireframe — example data. Machine, blocks, people and hashes are invented.</span>
+</div>
+
+<!-- ===== Icon sprite (LogicProof's own glyphs) ===== -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-aff" viewBox="0 0 16 16"><path d="M8 1.8 14.8 13.8H1.2Z" fill="currentColor" fill-opacity=".18"/><path d="M8 1.8 14.8 13.8H1.2Z"/><path d="M8 6.2v3.4M8 11.6v.1"/></symbol>
+    <symbol id="i-not" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M5 8h6"/></symbol>
+    <symbol id="i-unk" viewBox="0 0 16 16"><path d="M8 1.2 14.8 8 8 14.8 1.2 8Z"/><path d="M6.5 6.4a1.6 1.6 0 1 1 2.3 1.4c-.5.3-.8.6-.8 1.2"/><path d="M8 10.9v.1"/></symbol>
+    <symbol id="i-add" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M8 5v6M5 8h6"/></symbol>
+    <symbol id="i-rem" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 8h6"/></symbol>
+    <symbol id="i-chg" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M4.8 8.8c1-1.6 2.1-1.6 3.2 0s2.2 1.6 3.2 0"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.2 8.6 6.4 11.8 12.8 4.4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 16 16"><path d="M8 10.5V2.5M4.8 5.6 8 2.5l3.2 3.1M2.5 10.5v3h11v-3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.8 7.4 8 10.5l3.2-3.1M2.5 10.5v3h11v-3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.6 13.4 3.6v4c0 3.4-2.4 5.8-5.4 6.8-3-1-5.4-3.4-5.4-6.8v-4Z"/><path d="M5.6 8.2 7.4 10l3-3.4"/></symbol>
+    <symbol id="i-shieldx" viewBox="0 0 16 16"><path d="M8 1.6 13.4 3.6v4c0 3.4-2.4 5.8-5.4 6.8-3-1-5.4-3.4-5.4-6.8v-4Z"/><path d="M6 6.2l4 4M10 6.2l-4 4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 10A6 6 0 0 1 6 2.5a6 6 0 1 0 7.5 7.5Z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M1.8 8h12.4M8 1.7c1.8 1.8 2.6 4 2.6 6.3S9.8 12.5 8 14.3C6.2 12.5 5.4 10.3 5.4 8S6.2 3.5 8 1.7Z"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/><path d="M4 6.8h.1M6.5 6.8h.1M9 6.8h.1M11.5 6.8h.1M5 9.6h6"/></symbol>
+    <symbol id="i-home" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 16 16"><path d="M6 1.5v3M10 1.5v3M4 4.5h8v2.5a4 4 0 0 1-8 0ZM8 11v3.5"/></symbol>
+    <symbol id="i-map" viewBox="0 0 16 16"><circle cx="3.5" cy="4" r="1.8"/><circle cx="3.5" cy="12" r="1.8"/><circle cx="12.5" cy="8" r="1.8"/><path d="M5.3 4.4 10.7 7.4M5.3 11.6l5.4-3"/></symbol>
+    <symbol id="i-diff" viewBox="0 0 16 16"><path d="M4 2v12M12 2v12M2 5h4M10 11h4M12 3v0"/><circle cx="4" cy="11" r="0.1"/></symbol>
+    <symbol id="i-sign" viewBox="0 0 16 16"><path d="M2 13.5h12M3.5 11 10.8 3.7a1.4 1.4 0 0 1 2 2L5.5 13H3.5Z"/></symbol>
+    <symbol id="i-pack" viewBox="0 0 16 16"><path d="M2 4.8 8 2l6 2.8v6.4L8 14l-6-2.8Z"/><path d="M2 4.8 8 7.6l6-2.8M8 7.6V14"/></symbol>
+    <symbol id="i-log" viewBox="0 0 16 16"><rect x="2.5" y="1.8" width="11" height="12.4" rx="1.5"/><path d="M5 5h6M5 8h6M5 11h3.5"/></symbol>
+    <symbol id="i-field" viewBox="0 0 16 16"><path d="M10.5 2.2a3.3 3.3 0 0 0-3.9 4.3L2 11.1 4.9 14l4.6-4.6a3.3 3.3 0 0 0 4.3-3.9l-2 2-2.2-.6-.6-2.2Z"/></symbol>
+    <symbol id="i-states" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M2 6h12M6 6v8"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></symbol>
+    <symbol id="i-chevd" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6"/></symbol>
+    <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 1.8h5l3 3v9.4H4Z"/><path d="M9 1.8v3h3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.8 4h4l1.4 1.6h7v7.6H1.8Z"/></symbol>
+    <symbol id="i-git" viewBox="0 0 16 16"><circle cx="4" cy="3.5" r="1.6"/><circle cx="4" cy="12.5" r="1.6"/><circle cx="12" cy="6" r="1.6"/><path d="M4 5.1v5.8M12 7.6c0 2.4-3 2.4-6.6 3.8"/></symbol>
+    <symbol id="i-agent" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3"/></symbol>
+    <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M8 7.2v4M8 4.9v.1"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M8 4.6v4.2M8 11.2v.1"/></symbol>
+    <symbol id="i-block" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M3.6 12.4 12.4 3.6"/></symbol>
+    <symbol id="i-neq" viewBox="0 0 16 16"><path d="M3 6h10M3 10h10M10.5 2.5l-5 11"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.3"/><path d="M11 5V3.3c0-.7-.5-1.3-1.3-1.3H3.3C2.6 2 2 2.6 2 3.3v6.4c0 .8.6 1.3 1.3 1.3H5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2 3h12L9.5 8.5V13l-3 1.2V8.5Z"/></symbol>
+    <symbol id="i-in" viewBox="0 0 16 16"><path d="M1.5 8h8M6.5 5l3 3-3 3M10.5 2.5h3v11h-3"/></symbol>
+    <symbol id="i-out" viewBox="0 0 16 16"><path d="M6 8h8.5M11.5 5l3 3-3 3M5.5 2.5h-3v11h3"/></symbol>
+    <symbol id="i-comment" viewBox="0 0 16 16"><path d="M2 3h12v8H7l-3 2.5V11H2Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M8 4.5V8l2.4 1.6"/></symbol>
+    <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.3-2.3a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.2 9.1a2.6 2.6 0 0 0 3.7 3.7l.8-.8"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 16 16"><path d="M3 2.5v11h4M9 4.5h3.5M9 8h3.5M9 11.5h2"/><circle cx="7.5" cy="4.5" r=".1"/></symbol>
+    <symbol id="i-play" viewBox="0 0 16 16"><path d="M4.5 2.8v10.4L13 8Z"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <!-- ===== Sidebar ===== -->
+  <aside class="side" aria-label="Primary">
+    <div class="brand"><span class="logo"><svg viewBox="0 0 16 16"><use href="#i-logo"/></svg></span>LogicProof</div>
+    <button class="proj" type="button" aria-haspopup="listbox">
+      <svg class="i"><use href="#i-pack"/></svg>
+      <span class="grow"><span class="p-name">Demo Palletizer PX-200</span><br><span class="p-sub" data-de="Sicherheitsprogramm · Siemens">Safety program · Siemens</span></span>
+      <svg class="i s12"><use href="#i-chevd"/></svg>
+    </button>
+    <nav aria-label="Screens">
+      <div class="nav-h" data-de="Projekt">Project</div>
+      <ul class="nav">
+        <li><a href="#overview"><svg class="i"><use href="#i-home"/></svg><span data-de="Übersicht">Overview</span><span class="j">g o</span></a></li>
+        <li><a href="#connect"><svg class="i"><use href="#i-plug"/></svg><span data-de="Projekt verbinden">Connect project</span><span class="j">g c</span></a></li>
+        <li><a href="#mapping"><svg class="i"><use href="#i-map"/></svg><span data-de="SF-Zuordnung">SF mapping</span><span class="cnt">4</span><span class="j">g m</span></a></li>
+      </ul>
+      <div class="nav-h" data-de="Änderungen">Changes</div>
+      <ul class="nav">
+        <li><a href="#review"><svg class="i"><use href="#i-diff"/></svg><span data-de="Änderungsprüfung">Change review</span><span class="cnt">3</span><span class="j">g r</span></a></li>
+        <li><a href="#approval"><svg class="i"><use href="#i-sign"/></svg><span data-de="Vier-Augen-Freigabe">Four-eyes approval</span></a></li>
+        <li><a href="#release"><svg class="i"><use href="#i-pack"/></svg><span data-de="Release &amp; Nachweise">Release &amp; evidence</span><span class="j">g e</span></a></li>
+      </ul>
+      <div class="nav-h" data-de="Nachverfolgung">Traceability</div>
+      <ul class="nav">
+        <li><a href="#audit"><svg class="i"><use href="#i-log"/></svg><span data-de="Audit-Protokoll">Audit log</span><span class="j">g a</span></a></li>
+        <li><a href="#field"><svg class="i"><use href="#i-field"/></svg><span data-de="Feldabgleich">Field reconciliation</span><span class="cnt">1</span><span class="j">g f</span></a></li>
+      </ul>
+      <div class="nav-h" data-de="Design-Referenz">Design reference</div>
+      <ul class="nav">
+        <li><a href="#states"><svg class="i"><use href="#i-states"/></svg><span data-de="Zustände &amp; Komponenten">States &amp; components</span></a></li>
+      </ul>
+    </nav>
+    <div class="side-foot">
+      <div>LogicProof 0.1 · <span data-de="Wireframe">wireframe</span></div>
+      <div data-de="On-Prem · keine Telemetrie · offline">On-prem · no telemetry · offline</div>
+      <div><span data-de="Regelsatz">Rule set</span> 2026.4 · <span data-de="Katalog">catalogue</span> 12</div>
+    </div>
+  </aside>
+
+  <div class="mainwrap">
+    <!-- ===== Top bar ===== -->
+    <header class="top">
+      <div class="crumbs grow" aria-label="Location">
+        <span>Demo Palletizer PX-200</span><svg class="i s12"><use href="#i-chev"/></svg><b id="crumb-cur">Overview</b>
+      </div>
+      <label class="search"><svg class="i"><use href="#i-search"/></svg><span class="sr-only" data-de="Suche">Search</span><input type="search" placeholder="Search records, blocks, serials…" data-de-ph="Vorgänge, Bausteine, Seriennummern suchen…"><kbd>/</kbd></label>
+      <div class="seg" role="group" aria-label="Language / Sprache">
+        <button type="button" id="lang-en" aria-pressed="true" lang="en">EN</button>
+        <button type="button" id="lang-de" aria-pressed="false" lang="de">DE</button>
+      </div>
+      <button type="button" class="btn icon ghost" id="theme-btn" aria-label="Switch to dark theme" data-de-al="Zum dunklen Design wechseln" title="Theme"><svg class="i" id="theme-ico"><use href="#i-moon"/></svg></button>
+      <button type="button" class="btn icon ghost" id="kbd-btn" aria-label="Keyboard shortcuts (?)" data-de-al="Tastenkürzel (?)" title="?"><svg class="i"><use href="#i-kbd"/></svg></button>
+      <div class="user">
+        <span class="avatar" aria-hidden="true">AE</span>
+        <span class="u-txt"><span class="u-n">A. Example</span><br><span class="u-r" data-de="Freigebende/r (Sicherheit)">Safety approver</span></span>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+
+<!-- =====================================================================
+     SCREEN 1 — OVERVIEW / DASHBOARD
+     ===================================================================== -->
+<section class="screen" id="overview" aria-labelledby="h-overview" data-title="Overview" data-title-de="Übersicht">
+  <div class="ph">
+    <div>
+      <div class="eyebrow"><span class="journey">J1–J7</span><span data-de="Projektübersicht">Project overview</span></div>
+      <h1 id="h-overview">Demo Palletizer PX-200</h1>
+      <p class="desc"><span data-de="Sicherheitsprogramm · Siemens (SimaticML- und SIMATIC-SD-Export) · abgenommener Referenzstand R-2026.3 vom 2026-10-02">Safety program · Siemens (SimaticML and SIMATIC SD export) · accepted baseline R-2026.3 of 2026-10-02</span></p>
+    </div>
+    <div class="actions">
+      <a class="btn" href="#connect"><svg class="i"><use href="#i-upload"/></svg><span data-de="Export hochladen">Upload export</span></a>
+      <a class="btn primary" href="#review"><svg class="i"><use href="#i-plus"/></svg><span data-de="Neue Änderungsprüfung">New change review</span></a>
+    </div>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="tl"><svg class="i s12"><use href="#i-diff"/></svg><span data-de="Offene Änderungsvorgänge">Open change records</span></div><div class="tv">3</div><div class="ts" data-de="1 wartet auf Ihre Freigabe">1 waiting for your approval</div></div>
+    <div class="tile"><div class="tl"><svg class="i s12"><use href="#i-map"/></svg><span data-de="Sicherheitsfunktionen">Safety functions</span></div><div class="tv">5</div><div class="ts" data-de="Zuordnung v3 freigegeben · v4 im Entwurf">Mapping v3 approved · v4 in draft</div></div>
+    <div class="tile"><div class="tl"><svg class="i s12"><use href="#i-pack"/></svg><span data-de="Letztes Release">Last release</span></div><div class="tv mono" style="font-size:1.25rem;line-height:2.2rem">R-2026.3</div><div class="ts" data-de="12 Seriennummern · 2026-10-02">12 serial numbers · 2026-10-02</div></div>
+    <div class="tile"><div class="tl"><svg class="i s12"><use href="#i-field"/></svg><span data-de="Feldabgleich">Field reconciliation</span></div><div class="tv">1</div><div class="ts"><span class="chip bad"><svg class="i s12"><use href="#i-neq"/></svg><span data-de="ungeklärte Abweichung">unexplained divergence</span></span></div></div>
+    <div class="tile"><div class="tl"><svg class="i s12"><use href="#i-shield"/></svg><span data-de="Audit-Hash-Kette">Audit hash chain</span></div><div class="tv" style="font-size:1.25rem;line-height:2.2rem;color:var(--lp-success-fg)"><span data-de="Intakt">Intact</span></div><div class="ts num" data-de="1.284 Einträge · geprüft 09:12">1,284 entries · verified 09:12</div></div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <div class="card-h"><h2 data-de="Änderungsvorgänge">Change records</h2>
+        <div class="meta"><div class="filters"><button class="filter on" type="button" aria-pressed="true" data-de="Offen">Open</button><button class="filter" type="button" aria-pressed="false" data-de="Alle">All</button></div></div></div>
+      <div class="tw">
+      <table class="t">
+        <caption class="sr-only" data-de="Änderungsvorgänge mit Status und Urteilen je Sicherheitsfunktion">Change records with status and per-safety-function verdicts</caption>
+        <thead><tr><th>ID</th><th data-de="Titel">Title</th><th>Status</th><th data-de="Sicherheitsfunktionen">Safety functions</th><th data-de="Autor/in">Author</th><th class="r" data-de="Aktualisiert">Updated</th></tr></thead>
+        <tbody>
+          <tr class="sel"><td class="mono"><a href="#review">CR-0042</a></td><td data-de="Einricht-Geschwindigkeitsgrenze aus HMI; Muting-Zeit verlängert">Setup-mode speed limit from HMI; longer muting time</td><td><span class="chip acc" data-de="In Prüfung">In review</span></td>
+            <td><span class="row wrap" style="gap:4px"><span class="vb unk"><svg><use href="#i-unk"/></svg>1</span><span class="vb aff"><svg><use href="#i-aff"/></svg>2</span><span class="vb not"><svg><use href="#i-not"/></svg>2</span></span></td><td>B. Example</td><td class="r num subtle nowrap">2026-12-15 10:31</td></tr>
+          <tr><td class="mono"><a href="#approval">CR-0041</a></td><td data-de="HMI-Meldetexte überarbeitet">HMI message texts revised</td><td><span class="chip ok" data-de="Auswirkung freigegeben">Impact approved</span></td>
+            <td><span class="vb not"><svg><use href="#i-not"/></svg>5</span></td><td>B. Example</td><td class="r num subtle nowrap">2026-12-12 16:05</td></tr>
+          <tr><td class="mono"><a href="#release">CR-0040</a></td><td data-de="Schutztür 3 ergänzt">Guard door 3 added</td><td><span class="chip ok" data-de="Tests erfasst">Tests recorded</span></td>
+            <td><span class="row" style="gap:4px"><span class="vb aff"><svg><use href="#i-aff"/></svg>1</span><span class="vb not"><svg><use href="#i-not"/></svg>4</span></span></td><td>D. Example</td><td class="r num subtle nowrap">2026-12-03 08:47</td></tr>
+          <tr><td class="mono">CR-0039</td><td data-de="Not-Halt-Quittierung zentralisiert">E-stop acknowledgement centralised</td><td><span class="chip" data-de="Released">Released</span></td>
+            <td><span class="row" style="gap:4px"><span class="vb aff"><svg><use href="#i-aff"/></svg>1</span><span class="vb not"><svg><use href="#i-not"/></svg>4</span></span></td><td>B. Example</td><td class="r num subtle nowrap">2026-09-28 14:12</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+
+    <div class="stack-16">
+      <div class="card">
+        <div class="card-h"><h2 data-de="Erfordert Ihre Aufmerksamkeit">Needs your attention</h2></div>
+        <ul class="tree" style="padding:4px 6px">
+          <li><a class="it" href="#review"><svg class="i" style="color:var(--lp-danger-fg)"><use href="#i-block"/></svg><span><b class="mono">CR-0042</b> · <span data-de="2 Befunde ohne Bewertung, 1 Herstellervergleich-Differenz">2 findings without disposition, 1 vendor-compare difference</span></span><span></span></a></li>
+          <li><a class="it" href="#field"><svg class="i" style="color:var(--lp-danger-fg)"><use href="#i-neq"/></svg><span><b class="mono">PX200-0007</b> · <span data-de="vorgefundene F-Gesamtsignatur weicht von R-2026.3 ab (ungeklärt)">as-found collective F-signature differs from R-2026.3 (unexplained)</span></span><span></span></a></li>
+          <li><a class="it" href="#mapping"><svg class="i" style="color:var(--lp-warning-fg)"><use href="#i-alert"/></svg><span><b data-de="Zuordnung v4">Mapping v4</b> · <span data-de="1 Sicherheitsausgang ohne Sicherheitsfunktion">1 safety output mapped to no safety function</span></span><span></span></a></li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2 data-de="Sicherheitsfunktionen">Safety functions</h2><div class="meta"><span class="subtle xs" data-de="Zuordnung v3">mapping v3</span></div></div>
+        <div class="tw"><table class="t">
+          <thead><tr><th>SF</th><th data-de="Name">Name</th><th>PLr</th><th data-de="Abdeckung">Coverage</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">SF-01</td><td data-de="Not-Halt">E-Stop</td><td class="mono">PL e</td><td class="num">100%</td></tr>
+            <tr><td class="mono">SF-02</td><td data-de="Schutztürverriegelung">Guard door interlock</td><td class="mono">PL d</td><td class="num">100%</td></tr>
+            <tr><td class="mono">SF-03</td><td data-de="Lichtgitter-Muting">Light curtain muting</td><td class="mono">PL d</td><td class="num">96%</td></tr>
+            <tr><td class="mono">SF-04</td><td data-de="Zweihandschaltung">Two-hand control</td><td class="mono">PL e</td><td><span class="row" style="gap:6px"><span class="num">71%</span><svg class="i s12" aria-hidden="true"><use href="#i-lock"/></svg><span class="xs subtle" data-de="1 geschützter Baustein">1 protected block</span></span></td></tr>
+            <tr><td class="mono">SF-05</td><td data-de="Sichere Geschwindigkeit im Einrichtbetrieb">Safe speed in setup mode</td><td class="mono">PL d</td><td class="num">100%</td></tr>
+          </tbody></table></div>
+        <div class="card-f xs subtle" data-de="Abdeckung = Anteil präzise modellierter Anweisungen im Slice. PLr-Werte sind Beispieldaten.">Coverage = share of statements in the slice modelled precisely. PLr values are example data.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =====================================================================
+     SCREEN 2 — CONNECT PROJECT (J1)
+     ===================================================================== -->
+<section class="screen" id="connect" aria-labelledby="h-connect" data-title="Connect project" data-title-de="Projekt verbinden">
+  <div class="ph">
+    <div>
+      <div class="eyebrow"><span class="journey">J1</span><span>FR-001–FR-010, FR-016, FR-017</span></div>
+      <h1 id="h-connect" data-de="Projekt verbinden">Connect project</h1>
+      <p class="desc" data-de="Laden Sie einen Export hoch. Jede Datei wird mit SHA-256 gehasht und bleibt auf diesem Server. Nicht lesbare Dateien werden aufgelistet, nie still übersprungen.">Upload an export. Every file is hashed with SHA-256 and stays on this server. Files that cannot be read are listed, never skipped silently.</p>
+    </div>
+  </div>
+  <ol class="steps" aria-label="Progress" style="margin-bottom:16px">
+    <li class="done"><span class="n"><svg class="i s12"><use href="#i-check"/></svg></span><span data-de="Quelle">Source</span></li>
+    <li class="done"><span class="n"><svg class="i s12"><use href="#i-check"/></svg></span><span data-de="Hochladen">Upload</span></li>
+    <li class="cur" aria-current="step"><span class="n">3</span><span data-de="Inventar">Inventory</span></li>
+    <li><span class="n">4</span><span data-de="Referenzstand &amp; Signatur">Baseline &amp; signature</span></li>
+    <li><span class="n">5</span><span data-de="Erste Analyse">First analysis</span></li>
+  </ol>
+
+  <div class="two">
+    <div class="stack-16">
+      <div class="card">
+        <div class="card-h"><h2 data-de="1 · Quelle wählen">1 · Choose source</h2></div>
+        <div class="card-b">
+          <fieldset style="border:0;padding:0;margin:0"><legend class="sr-only" data-de="Exportquelle">Export source</legend>
+          <div class="src-opts">
+            <label class="src"><input type="radio" name="src" checked><span><span class="st" data-de="SimaticML-Export">SimaticML export</span><br><span class="sd" data-de="ZIP oder Ordner aus TIA Portal V19–V21">Zip or folder from TIA Portal V19–V21</span></span></label>
+            <label class="src"><input type="radio" name="src"><span><span class="st">SIMATIC SD</span><br><span class="sd" data-de="VCI-Arbeitsbereich (.s7dcl / .s7res)">VCI workspace (.s7dcl / .s7res)</span></span></label>
+            <label class="src"><input type="radio" name="src"><span><span class="st" data-de="Git-Repository">Git repository</span><br><span class="sd" data-de="Nur Hosts im lokalen Netz, die Sie konfigurieren">Only hosts on your local network that you configure</span></span></label>
+            <label class="src"><input type="radio" name="src"><span><span class="st" data-de="Export-Agent (optional)">Export agent (optional)</span><br><span class="sd" data-de="Nur lesend, auf dem Engineering-PC">Read-only, on the engineering PC</span></span></label>
+          </div>
+          </fieldset>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2 data-de="2 · Hochladen">2 · Upload</h2><div class="meta"><span class="chip"><svg class="i s12"><use href="#i-lock"/></svg><span data-de="Bleibt auf diesem Server">Stays on this server</span></span></div></div>
+        <div class="card-b stack">
+          <div class="drop">
+            <svg class="i big"><use href="#i-folder"/></svg>
+            <div><b data-de="Exportordner hierher ziehen">Drop the export folder here</b> <span class="muted" data-de="oder">or</span></div>
+            <button class="btn" type="button"><svg class="i"><use href="#i-upload"/></svg><span data-de="Ordner auswählen…">Choose folder…</span></button>
+            <div class="xs subtle" data-de="Ziehen ist optional; die Schaltfläche öffnet die Dateiauswahl (Tastatur).">Dragging is optional; the button opens the file picker (keyboard).</div>
+          </div>
+          <div>
+            <div class="row xs" style="justify-content:space-between;margin-bottom:6px"><b>PX200_Safety_2026-12-15.zip</b><span class="num muted" data-de="214 von 312 Dateien analysiert">Parsed 214 of 312 files</span></div>
+            <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="312" aria-valuenow="214" aria-label="Parsing progress"><i></i></div>
+            <ol class="steps" style="margin-top:8px">
+              <li class="done"><span class="n"><svg class="i s12"><use href="#i-check"/></svg></span><span data-de="Hashen">Hashing</span></li>
+              <li class="cur"><span class="n">2</span><span data-de="Parsen">Parsing</span></li>
+              <li><span class="n">3</span><span data-de="Abhängigkeitsgraph">Dependence graph</span></li>
+              <li><span class="n">4</span><span data-de="Slices">Slices</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2 data-de="3 · Inventar">3 · Inventory</h2>
+          <div class="meta"><span class="chip num">312 <span data-de="Dateien">files</span></span><span class="chip"><span class="chip f" style="border:0;height:auto;padding:0">F</span>46 <span data-de="F-Bausteine">F-blocks</span></span><span class="chip"><svg class="i s12"><use href="#i-lock"/></svg>2 <span data-de="geschützt">protected</span></span><span class="chip bad"><svg class="i s12"><use href="#i-x"/></svg>1 <span data-de="Parse-Fehler">parse error</span></span></div></div>
+        <div class="tw">
+        <table class="t">
+          <caption class="sr-only" data-de="Dateiinventar">File inventory</caption>
+          <thead><tr><th data-de="Baustein">Block</th><th data-de="Typ">Type</th><th data-de="Sprache">Lang.</th><th>F</th><th data-de="Namespace">Namespace</th><th>SHA-256</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">F_EStop_Main</td><td>FB</td><td class="mono">F_LAD</td><td><span class="chip f">F</span></td><td class="mono xs">FlgNet v5</td><td><span class="hash">3f9a0c71e2b4…</span></td><td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Modelliert">Modelled</span></span></td></tr>
+            <tr><td class="mono">F_Door_Interlock</td><td>FB</td><td class="mono">F_LAD</td><td><span class="chip f">F</span></td><td class="mono xs">FlgNet v5</td><td><span class="hash">a07d55e19c30…</span></td><td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Modelliert">Modelled</span></span></td></tr>
+            <tr><td class="mono">F_SafeSpeed</td><td>FB</td><td class="mono">F_FBD</td><td><span class="chip f">F</span></td><td class="mono xs">FlgNet v5</td><td><span class="hash">c4e8b2071f6d…</span></td><td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Modelliert">Modelled</span></span></td></tr>
+            <tr><td class="mono">FB_SetupMode</td><td>FB</td><td class="mono">SCL</td><td class="subtle">—</td><td class="mono xs">StructuredText v4</td><td><span class="hash">91b0d6ae4473…</span></td><td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Modelliert">Modelled</span></span></td></tr>
+            <tr><td class="mono"><span class="row" style="gap:4px"><svg class="i s12" aria-hidden="true"><use href="#i-lock"/></svg>FB_TwoHand_Lib</span></td><td>FB</td><td class="mono">LAD</td><td class="subtle">—</td><td class="mono xs">Interface v5</td><td><span class="hash">0e6c9a2f8b15…</span></td><td><span class="chip warn"><svg class="i s12"><use href="#i-lock"/></svg><span data-de="Undurchsichtig: Know-how-geschützt">Opaque: know-how protected</span></span></td></tr>
+            <tr><td class="mono">FC_Legacy_Diag</td><td>FC</td><td class="mono">STL</td><td class="subtle">—</td><td class="mono xs">—</td><td><span class="hash">5d21f07ba9c8…</span></td><td><span class="chip warn" data-de="Konservativ erweitert (STL)">Widened (STL)</span></td></tr>
+            <tr class="errrow"><td class="mono">HMI_TagExport.xml</td><td>—</td><td class="mono">—</td><td class="subtle">—</td><td class="mono xs">Tags v9 ?</td><td><span class="hash">e88a40c1d732…</span></td><td><span class="chip bad"><svg class="i s12"><use href="#i-x"/></svg><span data-de="Nicht unterstützte Namespace-Version">Unsupported namespace version</span></span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="card-f xs muted"><span data-de="7 von 312 gezeigt">Showing 7 of 312</span> · <a href="#connect" data-de="Alle anzeigen">Show all</a></div>
+      </div>
+    </div>
+
+    <div class="stack-16">
+      <div class="card">
+        <div class="card-h"><h2 data-de="4 · Als abgenommenen Referenzstand markieren">4 · Mark as accepted baseline</h2></div>
+        <div class="card-b stack">
+          <div>
+            <label class="lbl" for="fsig"><span data-de="F-Gesamtsignatur aus dem Sicherheitsausdruck">Collective F-signature from the safety printout</span> <span class="req" data-de="(Pflichtfeld)">(required)</span></label>
+            <input class="input mono" id="fsig" value="5A3C91F2" aria-describedby="fsig-h">
+            <p class="help" id="fsig-h" data-de="Von einer Person aus dem Sicherheitsausdruck abgeschrieben und bestätigt. Werte, die über eine API gelesen werden, gelten nur als erster Hinweis.">Typed and confirmed by a person from the safety printout. Values read through an API are only a first indication.</p>
+          </div>
+          <div class="row wrap"><button class="btn" type="button"><svg class="i"><use href="#i-file"/></svg><span data-de="Sicherheitsausdruck (PDF) anhängen">Attach safety printout (PDF)</span></button><span class="hash">printout 77ac0e42d1f9…</span></div>
+          <div class="banner info"><svg class="i"><use href="#i-info"/></svg><div><span class="bt" data-de="Agent-Wert: nicht verfügbar">Agent value: not available</span><br><span class="xs" data-de="Kein Export-Agent verwendet. Es wird kein Vergleich durchgeführt.">No export agent used. No comparison is made.</span></div></div>
+          <button class="btn primary" type="button"><span data-de="Als Referenzstand markieren">Mark as baseline</span></button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2 data-de="Abdeckungslücken">Coverage gaps</h2><div class="meta"><span class="chip num">3</span></div></div>
+        <ul class="tree">
+          <li><a class="it" href="#review"><svg class="i s12"><use href="#i-lock"/></svg><span class="nm">FB_TwoHand_Lib</span><span></span><span class="sub" data-de="Know-how-geschützt; nur Schnittstelle. Erweitert den Slice von SF-04.">Know-how protected; interface only. Widens the slice of SF-04.</span></a></li>
+          <li><a class="it" href="#connect"><svg class="i s12"><use href="#i-alert"/></svg><span class="nm">FC_Legacy_Diag</span><span></span><span class="sub" data-de="STL konservativ behandelt. Liegt in keinem Slice einer zugeordneten SF.">STL handled conservatively. Not in the slice of any mapped SF.</span></a></li>
+          <li><a class="it" href="#connect"><svg class="i s12"><use href="#i-x"/></svg><span class="nm">HMI_TagExport.xml</span><span></span><span class="sub" data-de="Nicht gelesen. Externe Schreibpfade aus dem HMI sind nur über Tag-Attribute bekannt.">Not read. External write paths from the HMI are only known from tag attributes.</span></a></li>
+        </ul>
+      </div>
+      <p class="note-wf" data-de="Wireframe-Hinweis: Schritte 4 und 5 erscheinen hier nebeneinander, damit alle Zustände sichtbar sind.">Wireframe note: steps 3 and 4 are shown side by side so that all states are visible.</p>
+    </div>
+  </div>
+</section>
+
+<!-- =====================================================================
+     SCREEN 3 — SAFETY-FUNCTION MAPPING (J2)
+     ===================================================================== -->
+<section class="screen" id="mapping" aria-labelledby="h-mapping" data-title="Safety-function mapping" data-title-de="Zuordnung der Sicherheitsfunktionen">
+  <div class="ph">
+    <div>
+      <div class="eyebrow"><span class="journey">J2</span><span>FR-020–FR-025</span></div>
+      <h1 id="h-mapping" data-de="Zuordnung der Sicherheitsfunktionen">Safety-function mapping</h1>
+      <p class="desc"><span data-de="Version v4 (Entwurf, basiert auf v3 freigegeben). Vorschläge werden erst nach Bestätigung durch eine Person in der Analyse verwendet.">Version v4 (draft, based on approved v3). Suggestions are used in analysis only after a person confirms them.</span></p>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button"><svg class="i"><use href="#i-upload"/></svg><span data-de="Register importieren (CSV/XLSX)">Import register (CSV/XLSX)</span></button>
+      <button class="btn primary" type="button"><span data-de="Prüfung der Zuordnung anfordern">Request mapping review</span></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="tabs" role="tablist" aria-label="Mapping views">
+      <button role="tab" aria-selected="false" type="button"><span data-de="Register">Register</span><span class="cnt">5</span></button>
+      <button role="tab" aria-selected="true" type="button"><span data-de="Vorschläge">Suggestions</span><span class="cnt">4</span></button>
+      <button role="tab" aria-selected="false" type="button"><span data-de="Validierungsplan">Validation plan</span><span class="cnt">12</span></button>
+      <button role="tab" aria-selected="false" type="button"><span data-de="Verwaiste Elemente">Orphans</span><span class="cnt">2</span></button>
+    </div>
+    <div class="card-b flush tw">
+      <table class="t">
+        <caption class="sr-only" data-de="Zuordnungsvorschläge mit Konfidenz und Regel">Mapping suggestions with confidence and rule</caption>
+        <thead><tr><th data-de="E/A-Signal">I/O signal</th><th data-de="Vorgeschlagene SF">Suggested SF</th><th data-de="Konfidenz">Confidence</th><th data-de="Regel und Begründung">Rule and rationale</th><th>Status</th><th class="r" data-de="Aktion">Action</th></tr></thead>
+        <tbody>
+          <tr><td class="mono nowrap">%I12.0 LC_Mute_S1</td><td><b class="mono">SF-03</b> <span data-de="Lichtgitter-Muting">Light curtain muting</span></td>
+            <td><span class="conf"><span class="m" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></span><span data-de="Hoch">High</span></span></td>
+            <td class="sm"><span class="mono xs">M-01</span> · <span data-de="F-DI-Kanal in Muting-Sensorgruppe; Namenspräfix „LC_Mute“">F-DI channel in muting sensor group; name prefix “LC_Mute”</span></td>
+            <td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Bestätigt">Confirmed</span></span><div class="xs subtle">A. Example · 2026-12-14 15:02</div></td>
+            <td class="r"><button class="btn sm ghost" type="button" data-de="Rückgängig">Undo</button></td></tr>
+          <tr class="sel"><td class="mono nowrap">%Q8.2 Q_Drive_SS1</td><td><b class="mono">SF-05</b> <span data-de="Sichere Geschwindigkeit im Einrichtbetrieb">Safe speed in setup mode</span></td>
+            <td><span class="conf"><span class="m" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></span><span data-de="Mittel">Medium</span></span></td>
+            <td class="sm"><span class="mono xs">M-03</span> · <span data-de="Tag-Kommentar „Sichere Geschwindigkeit Einrichten“ passt zum SF-Namen">Tag comment “Sichere Geschwindigkeit Einrichten” matches the SF name</span></td>
+            <td><span class="vb sug not" style="border-color:var(--lp-border-strong);color:var(--lp-text-muted)"><span data-de="Vorgeschlagen">Suggested</span></span></td>
+            <td class="r nowrap"><button class="btn sm primary" type="button" data-de="Bestätigen">Confirm</button> <button class="btn sm" type="button" data-de="Bearbeiten">Edit</button> <button class="btn sm ghost" type="button" data-de="Ablehnen">Reject</button></td></tr>
+          <tr><td class="mono nowrap">%I3.4 THC_Btn_L</td><td><b class="mono">SF-04</b> <span data-de="Zweihandschaltung">Two-hand control</span></td>
+            <td><span class="conf"><span class="m" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></span><span data-de="Hoch">High</span></span></td>
+            <td class="sm"><span class="mono xs">M-02</span> · <span data-de="F-DI-Paar mit Diskrepanzauswertung, Eingang von FB_TwoHand_Lib">F-DI pair with discrepancy evaluation, input of FB_TwoHand_Lib</span></td>
+            <td><span class="vb sug not" style="border-color:var(--lp-border-strong);color:var(--lp-text-muted)"><span data-de="Vorgeschlagen">Suggested</span></span></td>
+            <td class="r nowrap"><button class="btn sm primary" type="button" data-de="Bestätigen">Confirm</button> <button class="btn sm" type="button" data-de="Bearbeiten">Edit</button> <button class="btn sm ghost" type="button" data-de="Ablehnen">Reject</button></td></tr>
+          <tr><td class="mono nowrap">%I4.1 Door3_Lock_Fb</td><td><b class="mono">SF-02</b> <span data-de="Schutztürverriegelung">Guard door interlock</span></td>
+            <td><span class="conf"><span class="m" aria-hidden="true"><i class="on"></i><i></i><i></i></span><span data-de="Niedrig">Low</span></span></td>
+            <td class="sm"><span class="mono xs">M-05</span> · <span data-de="Nur Namensähnlichkeit („Door“); kein F-Kanal">Name similarity only (“Door”); not an F-channel</span></td>
+            <td><span class="chip"><svg class="i s12"><use href="#i-x"/></svg><span data-de="Abgelehnt">Rejected</span></span><div class="xs subtle" data-de="„Rückmeldung nur für Diagnose“ · A. Example">“Feedback is diagnostic only” · A. Example</div></td>
+            <td class="r"><button class="btn sm ghost" type="button" data-de="Rückgängig">Undo</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card-f xs muted"><span data-de="Gleiche Eingaben ergeben immer dieselben Vorschläge in derselben Reihenfolge (deterministische Regeln M-01 bis M-07).">The same inputs always give the same suggestions in the same order (deterministic rules M-01 to M-07).</span></div>
+  </div>
+
+  <div class="three" style="margin-top:16px">
+    <div class="card">
+      <div class="card-h"><h3 data-de="Verwaiste Sicherheitsausgänge">Orphan safety outputs</h3><div class="meta"><span class="chip warn num">1</span></div></div>
+      <div class="card-b sm"><span class="mono">%Q9.0 Q_Horn_Warn</span> <span class="chip f">F-DQ</span><p class="muted xs" style="margin-top:4px" data-de="Sicherheitsausgang ist keiner Sicherheitsfunktion zugeordnet.">Safety output is mapped to no safety function.</p><div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-de="Zuordnen…">Map…</button><button class="btn sm ghost" type="button" data-de="Als nicht sicherheitsrelevant begründen…">Justify as not safety-related…</button></div></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3 data-de="Tests ohne Sicherheitsfunktion">Tests without a safety function</h3><div class="meta"><span class="chip warn num">1</span></div></div>
+      <div class="card-b sm"><span class="mono">VT-99</span> <span data-de="Hupentest">Horn test</span><p class="muted xs" style="margin-top:4px" data-de="Im Validierungsplan, aber mit keiner SF verknüpft.">In the validation plan, but linked to no SF.</p></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3 data-de="Versionen">Versions</h3></div>
+      <div class="card-b sm">
+        <ol class="tl">
+          <li><span class="dot acc"></span><div class="tt">v4 · <span data-de="Entwurf">draft</span></div><div class="td" data-de="2 Änderungen seit v3 · Prüfung durch zweite/n Sicherheitsingenieur/in nötig">2 edits since v3 · needs review by a second safety engineer</div></li>
+          <li><span class="dot ok"></span><div class="tt">v3 · <span data-de="freigegeben">approved</span></div><div class="td">C. Example · 2026-09-20 · <span class="hash">map 6b1e09…</span></div></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =====================================================================
+     SCREEN 4 — CHANGE REVIEW (J3) — main screen
+     ===================================================================== -->
+<section class="screen" id="review" aria-labelledby="h-review" data-title="CR-0042 · Change review" data-title-de="CR-0042 · Änderungsprüfung">
+  <div class="ph">
+    <div class="grow">
+      <div class="eyebrow"><span class="journey">J3</span><span>FR-030–FR-041, FR-050–FR-052</span></div>
+      <h1 id="h-review"><span class="mono subtle">CR-0042</span> <span data-de="Einricht-Geschwindigkeitsgrenze aus HMI; Muting-Zeit verlängert">Setup-mode speed limit from HMI; longer muting time</span></h1>
+      <div class="row wrap" style="margin-top:8px;gap:6px 12px">
+        <ol class="steps" aria-label="Record status">
+          <li class="done"><span class="n"><svg class="i s12"><use href="#i-check"/></svg></span><span data-de="Entwurf">Draft</span></li>
+          <li class="cur" aria-current="step"><span class="n">2</span><span data-de="In Prüfung">In review</span></li>
+          <li><span class="n">3</span><span data-de="Auswirkung freigegeben">Impact approved</span></li>
+          <li><span class="n">4</span><span data-de="Tests erfasst">Tests recorded</span></li>
+          <li><span class="n">5</span><span>Released</span></li>
+        </ol>
+      </div>
+      <div class="row wrap xs muted" style="margin-top:8px;gap:4px 14px">
+        <span><span data-de="Referenzstand">Baseline</span> <b class="mono">R-2026.3</b> <span class="hash">snap 9f2c41d0a7e3…</span></span>
+        <svg class="i s12"><use href="#i-chev"/></svg>
+        <span><span data-de="Kandidat">Candidate</span> <span class="hash">snap c71e88b2045f…</span></span>
+        <span><span data-de="Autor/in">Author</span> <b>B. Example</b> (<span data-de="Autor/in">Author</span>)</span>
+        <span><span data-de="Prüfer/in">Reviewer</span> <b>C. Example</b></span>
+        <span><span data-de="Zuordnung">Mapping</span> v3 · <span data-de="Regelsatz">Rule set</span> 2026.4</span>
+        <span><span data-de="Vorgangs-Hash">Record hash</span> <span class="hash">3b8e1f6c0d92…</span></span>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button"><svg class="i"><use href="#i-comment"/></svg><span data-de="Kommentieren">Comment</span> <kbd>c</kbd></button>
+      <button class="btn primary" type="button" aria-disabled="true" aria-describedby="blocked-msg"><span data-de="Zur Prüfung einreichen">Submit for review</span> <kbd>Ctrl</kbd><kbd>↵</kbd></button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:12px">
+    <div class="checks" role="list" aria-label="Checks">
+      <span class="ck ok" role="listitem"><svg class="i"><use href="#i-check"/></svg><span data-de="Analyse vollständig">Analysis complete</span> <span class="hash">out a41f07c3…</span></span>
+      <span class="ck ok" role="listitem"><svg class="i"><use href="#i-check"/></svg><span data-de="Diff ohne Layout-Rauschen (17 Formatierungsänderungen ausgeblendet)">Noise-free diff (17 formatting changes hidden)</span></span>
+      <span class="ck bad" role="listitem"><svg class="i"><use href="#i-neq"/></svg><span data-de="Herstellervergleich: 1 ungeklärte Differenz">Vendor compare: 1 unexplained difference</span></span>
+      <span class="ck bad" role="listitem"><svg class="i"><use href="#i-block"/></svg><span data-de="2 Befunde ohne Bewertung">2 findings without disposition</span></span>
+      <span class="ck unk" role="listitem"><svg class="i"><use href="#i-unk"/></svg><span data-de="1 Sicherheitsfunktion unbestimmt">1 safety function unknown</span></span>
+    </div>
+  </div>
+  <div class="banner danger" id="blocked-msg" style="margin-bottom:16px"><svg class="i"><use href="#i-block"/></svg><div><span class="bt" data-de="Einreichen blockiert">Submission blocked</span><ul class="sm">
+    <li><a href="#rv-findings" data-de="R-004 und R-012 haben keine Bewertung.">R-004 and R-012 have no disposition.</a></li>
+    <li><a href="#rv-recon" data-de="Herstellervergleich listet „F-Ablaufgruppe 1: max. Zykluszeit“; LogicProof sieht diese Änderung nicht. Bitte begründen.">Vendor compare lists “F-runtime group 1: max. cycle time”; LogicProof cannot see this change. Explain it.</a></li></ul></div></div>
+
+  <div class="review">
+    <!-- Left: changed elements tree -->
+    <div class="card pane-sticky" aria-label="Changed elements">
+      <div class="card-h"><h2 data-de="Geänderte Elemente">Changed elements</h2><div class="meta"><span class="chip num">4</span></div></div>
+      <div style="padding:8px 8px 0"><label class="search" style="width:100%"><svg class="i"><use href="#i-filter"/></svg><span class="sr-only" data-de="Filter">Filter</span><input type="search" placeholder="Filter elements" data-de-ph="Elemente filtern"></label></div>
+      <ul class="tree" role="tree" aria-label="Changed elements">
+        <li class="grp" role="none" data-de="Standardprogramm">Standard program</li>
+        <li role="treeitem" aria-selected="true"><a class="it cur" href="#rv-scl"><span class="dm chg" title="Changed"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FB_SetupMode</span><span class="viewed"><input type="checkbox" checked aria-label="Viewed"></span><span class="sub">C1 · SCL · <span data-de="1 Zeile geändert">1 line changed</span> · <span data-de="→ SF-05">→ SF-05</span></span></a></li>
+        <li role="treeitem"><a class="it" href="#rv-findings"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FB_ModeSelect</span><span class="viewed"><input type="checkbox" aria-label="Viewed"></span><span class="sub">C4 · SCL · +3 / −0 · <span data-de="→ SF-04 (unbestimmt)">→ SF-04 (unknown)</span></span></a></li>
+        <li role="treeitem"><a class="it" href="#rv-lad"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">FC_MutingLamp / NW3</span><span class="viewed"><input type="checkbox" checked aria-label="Viewed"></span><span class="sub">C2 · LAD · <span data-de="Verhalten unverändert · in keinem Slice">behaviour unchanged · in no slice</span></span></a></li>
+        <li class="grp" role="none"><span class="chip f" style="height:16px">F</span><span data-de="Sicherheitsprogramm">Safety program</span></li>
+        <li role="treeitem"><a class="it" href="#rv-lad"><span class="dm chg"><svg><use href="#i-chg"/></svg><span class="sr-only">changed</span></span><span class="nm">F_Muting / NW2</span><span class="viewed"><input type="checkbox" aria-label="Viewed"></span><span class="sub">C3 · F_LAD · <span data-de="Zeitwert + 1 Kontakt">timer preset + 1 contact</span> · → SF-03</span></a></li>
+        <li class="grp" role="none" data-de="Unverändert, aber betroffen">Unchanged but affected</li>
+        <li role="treeitem"><a class="it" href="#rv-path"><span class="vb aff" style="padding:0 5px"><svg><use href="#i-aff"/></svg><span class="sr-only">affected</span></span><span class="nm">F_SafeSpeed</span><span></span><span class="sub" data-de="über C1 · Eingang IN_Limit">via C1 · input IN_Limit</span></a></li>
+      </ul>
+      <div class="card-f xs muted"><span data-de="2 von 4 angesehen">2 of 4 viewed</span> · <kbd>n</kbd>/<kbd>p</kbd></div>
+    </div>
+
+    <!-- Centre: evidence and diffs -->
+    <div class="stack-16" style="min-width:0">
+      <nav class="sec-nav" aria-label="Sections">
+        <a href="#rv-path" data-de="Nachweispfad">Evidence path</a><a href="#rv-scl">SCL-Diff</a><a href="#rv-lad" data-de="LAD-Diff">LAD diff</a><a href="#rv-findings" data-de="Regelbefunde">Rule findings</a><a href="#rv-scope" data-de="Revalidierungsumfang">Revalidation scope</a><a href="#rv-recon" data-de="Herstellervergleich">Vendor compare</a><a href="#rv-cov" data-de="Abdeckung">Coverage</a><a href="#rv-class" data-de="Klassifizierung">Classification</a>
+      </nav>
+
+      <div class="card" id="rv-sum">
+        <div class="card-b row wrap" style="gap:6px 16px">
+          <span class="sm"><b class="num">4</b> <span data-de="Änderungen in 4 Bausteinen">changes in 4 blocks</span></span>
+          <span class="chip"><span data-de="Parameter">Parameter</span> 1</span>
+          <span class="chip"><span data-de="Zeitwert">Timing preset</span> 1</span>
+          <span class="chip"><span data-de="Logik">Logic</span> 2</span>
+          <span class="chip"><span data-de="E/A-Adresse">I/O address</span> 0</span>
+          <span class="chip warn"><span data-de="HMI-beschreibbarer Pfad">HMI-writable path</span> 1</span>
+          <span class="chip"><span data-de="Unverändert, aber betroffen">Unchanged but affected</span> 1</span>
+        </div>
+      </div>
+
+      <!-- Evidence path -->
+      <div class="card" id="rv-path">
+        <div class="card-h"><h2><span data-de="Nachweispfad">Evidence path</span> · <span class="mono">SF-05</span> <span data-de="Sichere Geschwindigkeit im Einrichtbetrieb">Safe speed in setup mode</span></h2>
+          <div class="meta"><span class="vb aff md"><svg><use href="#i-aff"/></svg><span data-de="Betroffen">Affected</span></span><span class="chip" data-de="Geändert (nicht klassifiziert)">Changed (not classified)</span></div></div>
+        <div class="card-b stack">
+          <div class="row wrap xs muted"><span data-de="Pfad 1 von 2 (kürzester)">Path 1 of 2 (shortest)</span><button class="btn sm ghost" type="button" aria-label="Previous path"><svg class="i" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></button><button class="btn sm ghost" type="button" aria-label="Next path"><svg class="i"><use href="#i-chev"/></svg></button></div>
+          <nav class="epath" aria-label="Evidence path for SF-05">
+            <ol>
+              <li><a class="node chg" href="#rv-scl"><svg class="i s12"><use href="#i-chg"/></svg>C1 FB_SetupMode L40</a></li>
+              <li class="sepr" aria-hidden="true">›</li><li><span class="hop" data-de="gleicher Zyklus">same scan</span></li><li class="sepr" aria-hidden="true">›</li>
+              <li><a class="node" href="#rv-path">DB_Setup.SpeedLimit</a></li>
+              <li class="sepr" aria-hidden="true">›</li><li><span class="hop" data-de="andere Task: OB1 → F-Ablaufgruppe 1">other task: OB1 → F-runtime group 1</span></li><li class="sepr" aria-hidden="true">›</li>
+              <li><a class="node uba" href="#rv-path"><svg class="i s12" style="color:var(--lp-affected-fg)"><use href="#i-aff"/></svg><span class="chip f" style="height:16px;padding:0 3px">F</span>F_SafeSpeed.IN_Limit</a></li>
+              <li class="sepr" aria-hidden="true">›</li><li><span class="hop" data-de="gleicher Zyklus">same scan</span></li><li class="sepr" aria-hidden="true">›</li>
+              <li><a class="node" href="#rv-path"><svg class="i s12"><use href="#i-out"/></svg>Q_Drive_SS1 %Q8.2</a></li>
+            </ol>
+          </nav>
+
+          <div class="graph-wrap">
+            <div class="graph-tools"><button class="btn sm icon" type="button" aria-label="Zoom in">+</button><button class="btn sm icon" type="button" aria-label="Zoom out">−</button><button class="btn sm" type="button" data-de="Einpassen">Fit</button></div>
+            <svg class="graph" viewBox="0 0 880 300" role="img" aria-labelledby="g-title g-desc">
+              <title id="g-title">Traceability graph for SF-05 Safe speed in setup mode</title>
+              <desc id="g-desc">Impacted path: changed block FB_SetupMode writes DB_Setup.SpeedLimit, which feeds the unchanged F-block F_SafeSpeed in another task, which drives output Q_Drive_SS1. A second impacted path starts at the HMI-writable tag SetupSpeedMax. The table below lists the same paths.</desc>
+              <defs>
+                <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="g-arrow" d="M0 0 10 5 0 10Z"/></marker>
+                <marker id="ahh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="g-arrow hot" d="M0 0 10 5 0 10Z"/></marker>
+              </defs>
+              <text class="g-col" x="20" y="22" data-de="SENSOREN / EINGÄNGE">Sensors / inputs</text>
+              <text class="g-col" x="232" y="22" data-de="STANDARDLOGIK">Standard logic</text>
+              <text class="g-col" x="462" y="22" data-de="SICHERHEITSLOGIK">Safety logic</text>
+              <text class="g-col" x="692" y="22" data-de="AKTOREN / AUSGÄNGE">Actuators / outputs</text>
+              <!-- edges (thin first) -->
+              <path class="g-e" d="M170 66 C200 66 200 62 232 62" marker-end="url(#ah)"/>
+              <path class="g-e" d="M312 84 L312 110" marker-end="url(#ah)"/>
+              <path class="g-e" d="M170 226 C300 226 300 270 400 270 C440 270 440 172 462 172" marker-end="url(#ah)"/>
+              <path class="g-e" d="M547 88 L547 124" marker-end="url(#ah)"/>
+              <path class="g-e" d="M632 160 C660 160 660 212 692 212" marker-end="url(#ah)"/>
+              <!-- impacted path (thick) -->
+              <path class="g-e hot" d="M170 146 C200 146 200 132 232 132" marker-end="url(#ahh)"/>
+              <path class="g-e hot" d="M312 154 L312 186" marker-end="url(#ahh)"/>
+              <path class="g-e hot" d="M392 208 C430 208 430 146 462 146" marker-end="url(#ahh)"/>
+              <path class="g-e hot" d="M632 140 C660 140 660 110 692 110" marker-end="url(#ahh)"/>
+              <!-- hop labels -->
+              <g class="g-lbl"><rect x="176" y="150" width="78" height="16" rx="8"/><text x="215" y="161.5" text-anchor="middle" data-de="ext. Schreiben">external write</text></g>
+              <g class="g-lbl"><rect x="318" y="162" width="64" height="16" rx="8"/><text x="350" y="173.5" text-anchor="middle" data-de="gleicher Zyklus">same scan</text></g>
+              <g class="g-lbl"><rect x="398" y="160" width="62" height="16" rx="8"/><text x="429" y="171.5" text-anchor="middle" data-de="andere Task">other task</text></g>
+              <g class="g-lbl"><rect x="640" y="104" width="62" height="16" rx="8"/><text x="671" y="115.5" text-anchor="middle" data-de="gleicher Zyklus">same scan</text></g>
+              <!-- nodes: sensors -->
+              <g class="g-node"><rect x="20" y="44" width="150" height="44" rx="22"/><text class="nm" x="38" y="63">S_ModeSel_Setup</text><text class="sb" x="38" y="78">%I2.0 · selector</text></g>
+              <g class="g-node ext"><rect x="20" y="124" width="150" height="44" rx="4"/><text class="nm" x="32" y="143">HMI SetupSpeedMax</text><text class="sb" x="32" y="158" data-de="extern beschreibbar">externally writable</text></g>
+              <g class="g-node"><rect x="20" y="204" width="150" height="44" rx="22"/><text class="nm" x="38" y="223">Enc_Speed</text><text class="sb" x="38" y="238">%IW64 · encoder</text></g>
+              <!-- standard logic -->
+              <g class="g-node"><rect x="232" y="40" width="160" height="44" rx="4"/><text class="nm" x="244" y="59">FB_ModeSelect</text><text class="sb" x="244" y="74">FB · SCL · C4</text></g>
+              <g class="g-node chg"><rect class="body" x="232" y="110" width="160" height="44" rx="4"/><text class="nm" x="244" y="129">FB_SetupMode</text><text class="sb" x="244" y="144">FB · SCL</text>
+                <g class="g-tag chg"><rect x="346" y="102" width="40" height="15" rx="3"/><text x="366" y="113" text-anchor="middle">~ C1</text></g></g>
+              <g class="g-node"><rect x="232" y="186" width="160" height="44" rx="4"/><path d="M380 186 L392 198 L380 198 Z" style="fill:var(--lp-bg-muted)"/><text class="nm" x="244" y="205">DB_Setup</text><text class="sb" x="244" y="220">.SpeedLimit</text></g>
+              <!-- safety logic -->
+              <g class="g-node"><rect x="462" y="44" width="170" height="44" rx="4"/><rect class="inner" x="465" y="47" width="164" height="38" rx="3"/><text class="nm" x="476" y="63">F_ACK_Global</text><text class="sb" x="476" y="78">F-FB · F_LAD</text></g>
+              <g class="g-node uba"><rect class="body" x="462" y="124" width="170" height="52" rx="4"/><rect class="inner" x="465" y="127" width="164" height="46" rx="3"/><text class="nm" x="476" y="145">F_SafeSpeed</text><text class="sb" x="476" y="161" data-de="F-FB · unverändert">F-FB · unchanged</text>
+                <g class="g-tag aff"><rect x="540" y="116" width="88" height="15" rx="3"/><text x="584" y="127" text-anchor="middle" data-de="▲ betroffen">▲ affected</text></g></g>
+              <!-- outputs -->
+              <g class="g-node"><path d="M692 88 H838 L852 110 L838 132 H692 Z"/><text class="nm" x="704" y="107">Q_Drive_SS1</text><text class="sb" x="704" y="122">%Q8.2 · F-DQ</text></g>
+              <g class="g-node"><path d="M692 190 H838 L852 212 L838 234 H692 Z"/><text class="nm" x="704" y="209">Q_STO_K4</text><text class="sb" x="704" y="224">%Q8.3 · F-DQ</text></g>
+            </svg>
+          </div>
+          <div class="legend" aria-label="Legend">
+            <span><i class="lg-line"></i><span data-de="Betroffener Pfad">Impacted path</span></span>
+            <span><i class="lg-line thin"></i><span data-de="Abhängigkeit">Dependence</span></span>
+            <span><i class="lg-box"></i><span data-de="Geändert">Changed</span></span>
+            <span><i class="lg-box uba"></i><span data-de="Unverändert, aber betroffen">Unchanged but affected</span></span>
+            <span><i class="lg-box ext"></i><span data-de="Externer Schreibzugriff (HMI)">External write (HMI)</span></span>
+            <span><span class="chip f" style="height:16px">F</span><span data-de="Doppelrahmen = F-Baustein">Double border = F-block</span></span>
+          </div>
+          <details class="alt">
+            <summary><svg class="i s12"><use href="#i-chevd"/></svg><span data-de="Als Tabelle anzeigen">Show as table</span> <kbd>x</kbd></summary>
+            <div class="tw"><table class="t">
+              <caption data-de="Betroffene Pfade für SF-05 (gleicher Inhalt wie der Graph)">Impacted paths for SF-05 (same content as the graph)</caption>
+              <thead><tr><th data-de="Pfad">Path</th><th data-de="Schritt">Hop</th><th data-de="Von">From</th><th data-de="Nach">To</th><th data-de="Art">Type</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>1</td><td class="mono">FB_SetupMode L40 (C1)</td><td class="mono">DB_Setup.SpeedLimit</td><td data-de="gleicher Zyklus">same scan</td></tr>
+                <tr><td>1</td><td>2</td><td class="mono">DB_Setup.SpeedLimit</td><td class="mono">F_SafeSpeed.IN_Limit</td><td data-de="andere Task (OB1 → F-Ablaufgruppe 1)">other task (OB1 → F-runtime group 1)</td></tr>
+                <tr><td>1</td><td>3</td><td class="mono">F_SafeSpeed</td><td class="mono">Q_Drive_SS1 %Q8.2</td><td data-de="gleicher Zyklus">same scan</td></tr>
+                <tr><td>2</td><td>1</td><td class="mono">HMI SetupSpeedMax</td><td class="mono">FB_SetupMode L40</td><td data-de="externer Schreibzugriff">external write</td></tr>
+              </tbody></table></div>
+          </details>
+        </div>
+      </div>
+
+      <!-- SCL diff -->
+      <div class="card" id="rv-scl">
+        <div class="card-h"><span class="dm chg"><svg><use href="#i-chg"/></svg><span data-de="Geändert">Changed</span></span><h2 class="mono">FB_SetupMode</h2><span class="subtle xs">C1 · SCL</span>
+          <div class="meta"><div class="seg" role="group" aria-label="Diff mode"><button type="button" aria-pressed="true" data-de="Einheitlich">Unified</button><button type="button" aria-pressed="false" data-de="Nebeneinander">Side by side</button></div><kbd>d</kbd></div></div>
+        <div class="tw">
+        <table class="diff" aria-label="SCL diff of FB_SetupMode">
+          <tbody>
+            <tr class="hunk"><td class="ln"></td><td class="ln"></td><td class="sg"></td><td>@@ REGION SetupSpeed · lines 37–44 @@</td></tr>
+            <tr><td class="ln">37</td><td class="ln">37</td><td class="sg"> </td><td><span class="cm">// Setup mode: reduced speed limit for the infeed conveyor</span></td></tr>
+            <tr><td class="ln">38</td><td class="ln">38</td><td class="sg"> </td><td><span class="kw">IF</span> #ModeSetup <span class="kw">AND NOT</span> #ModeAuto <span class="kw">THEN</span></td></tr>
+            <tr class="rem"><td class="ln">39</td><td class="ln"></td><td class="sg" aria-label="removed">−</td><td>    #SpeedLimit := <del>250</del>;   <span class="cm">// mm/s</span></td></tr>
+            <tr class="add"><td class="ln"></td><td class="ln">39</td><td class="sg" aria-label="added">+</td><td>    #SpeedLimit := <ins>"DB_HMI_Params".SetupSpeedMax</ins>;   <span class="cm">// mm/s<ins>, from HMI (default 300)</ins></span></td></tr>
+            <tr><td class="ln">40</td><td class="ln">40</td><td class="sg"> </td><td>    #SetupActive := TRUE;</td></tr>
+            <tr><td class="ln">41</td><td class="ln">41</td><td class="sg"> </td><td><span class="kw">ELSE</span></td></tr>
+            <tr><td class="ln">42</td><td class="ln">42</td><td class="sg"> </td><td>    #SetupActive := FALSE;</td></tr>
+            <tr class="fold"><td class="ln"></td><td class="ln"></td><td class="sg"></td><td><button class="btn sm ghost" type="button"><span data-de="37 unveränderte Zeilen anzeigen">Show 37 unchanged lines</span></button> <kbd>u</kbd></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="card-f xs muted"><span data-de="Formatierungs- und ID-Unterschiede ausgeblendet (3)">Formatting and ID differences hidden (3)</span> · <a href="#rv-scl" data-de="Für Auditoren einblenden">Show for auditors</a></div>
+      </div>
+
+      <!-- LAD network diff -->
+      <div class="card" id="rv-lad">
+        <div class="card-h"><span class="dm chg"><svg><use href="#i-chg"/></svg><span data-de="Geändert">Changed</span></span><h2 class="mono">F_Muting · NW2</h2><span class="chip f">F</span><span class="subtle xs">C3 · F_LAD</span>
+          <div class="meta"><span class="chip" data-de="Geändert (nicht klassifiziert)">Changed (not classified)</span><span class="vb aff"><svg><use href="#i-aff"/></svg>SF-03</span></div></div>
+        <div class="card-b">
+          <div class="lad-pair">
+            <div class="lad" aria-label="Baseline network">
+              <div class="lh"><span data-de="Referenzstand">Baseline</span> R-2026.3</div>
+              <div class="rung">
+                <span class="rail"></span><span class="wire"></span>
+                <div class="el"><span class="sym">─┤ ├─</span><span class="tg">"LC_Mute_S1"</span></div><span class="wire"></span>
+                <div class="el"><span class="sym">─┤ ├─</span><span class="tg">"LC_Mute_S2"</span></div><span class="wire"></span>
+                <div class="el box"><div class="bh">TON</div><div class="bi">"T_MutingMax"</div><div class="pin"><span>IN</span><span>Q</span></div><div class="pin"><span>PT <span class="pv">T#4S</span></span></div></div><span class="wire"></span>
+                <div class="el"><span class="sym">─( )─</span><span class="tg">"Muting_TO"</span></div><span class="wire"></span><span class="rail"></span>
+              </div>
+            </div>
+            <div class="lad" aria-label="Changed network">
+              <div class="lh"><span data-de="Kandidat">Candidate</span> CR-0042</div>
+              <div class="rung">
+                <span class="rail"></span><span class="wire"></span>
+                <div class="el"><span class="sym">─┤ ├─</span><span class="tg">"LC_Mute_S1"</span></div><span class="wire"></span>
+                <div class="el"><span class="sym">─┤ ├─</span><span class="tg">"LC_Mute_S2"</span></div><span class="wire"></span>
+                <div class="el add"><span class="mk add">+ <span data-de="neu">added</span></span><span class="sym">─┤ ├─</span><span class="tg">"Belt_Running"</span></div><span class="wire"></span>
+                <div class="el box chg"><span class="mk chg">~ <span data-de="geändert">changed</span></span><div class="bh">TON</div><div class="bi">"T_MutingMax"</div><div class="pin"><span>IN</span><span>Q</span></div><div class="pin"><span>PT <span class="pv new">T#6S</span></span></div></div><span class="wire"></span>
+                <div class="el"><span class="sym">─( )─</span><span class="tg">"Muting_TO"</span></div><span class="wire"></span><span class="rail"></span>
+              </div>
+            </div>
+          </div>
+          <ul class="chg-list">
+            <li><span class="dm add"><svg><use href="#i-add"/></svg><span data-de="Hinzugefügt">Added</span></span> <span data-de="Schließer">NO contact</span> <code>"Belt_Running"</code> <span data-de="in Reihe vor TON">in series before TON</span></li>
+            <li><span class="dm chg"><svg><use href="#i-chg"/></svg><span data-de="Geändert">Changed</span></span> <code>"T_MutingMax".PT</code> <span data-de="von">from</span> <code>T#4S</code> <span data-de="auf">to</span> <code>T#6S</code> <span class="chip warn" data-de="Zeitwertänderung">timing change</span></li>
+          </ul>
+          <p class="note-wf" data-de="Wireframe-Hinweis: Netzwerke vereinfacht als Kästen; das Produkt rendert in der Darstellung des Herstellers.">Wireframe note: networks simplified as boxes; the product renders them in the vendor's visual idiom.</p>
+        </div>
+      </div>
+
+      <!-- Rule findings -->
+      <div class="card" id="rv-findings">
+        <div class="card-h"><h2 data-de="Regelbefunde">Rule findings</h2><div class="meta"><span class="chip bad"><span data-de="2 ohne Bewertung">2 without disposition</span></span></div></div>
+        <div class="tw">
+        <table class="t">
+          <thead><tr><th data-de="Regel">Rule</th><th data-de="Schwere">Severity</th><th data-de="Befund">Finding</th><th data-de="Ort">Location</th><th data-de="Bewertung">Disposition</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">R-004</td><td><span class="sev"><span class="bars" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span data-de="Hoch">High</span></span></td>
+              <td data-de="HMI-beschreibbarer Tag liegt auf einem Sicherheitspfad (SF-05)">HMI-writable tag on a safety path (SF-05)</td><td class="mono xs">DB_HMI_Params.SetupSpeedMax</td>
+              <td><span class="dispo"><button class="btn sm" type="button" data-de="Zustimmen">Agree</button><button class="btn sm" type="button" data-de="Nicht relevant…">Not relevant…</button><button class="btn sm" type="button" data-de="Analyse erforderlich">Needs analysis</button></span></td></tr>
+            <tr><td class="mono">R-012</td><td><span class="sev"><span class="bars" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span data-de="Mittel">Medium</span></span></td>
+              <td data-de="Zeitwert auf Sicherheitspfad geändert (SF-03)">Timer preset changed on a safety path (SF-03)</td><td class="mono xs">F_Muting NW2</td>
+              <td><span class="dispo"><button class="btn sm" type="button" data-de="Zustimmen">Agree</button><button class="btn sm" type="button" data-de="Nicht relevant…">Not relevant…</button><button class="btn sm" type="button" data-de="Analyse erforderlich">Needs analysis</button></span></td></tr>
+            <tr><td class="mono">R-021</td><td><span class="sev"><span class="bars" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span><span data-de="Niedrig">Low</span></span></td>
+              <td data-de="Änderung im Standardcode erreicht Eingang eines F-Bausteins">Change in standard code reaches an F-block input</td><td class="mono xs">F_SafeSpeed.IN_Limit</td>
+              <td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Zustimmen">Agree</span></span> <span class="xs subtle">C. Example · 10:22</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="card-f xs muted"><span data-de="„Nicht relevant“ erfordert mindestens einen Satz Begründung.">“Not relevant” needs a justification of at least one sentence.</span> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></div>
+      </div>
+
+      <!-- Revalidation scope -->
+      <div class="card" id="rv-scope">
+        <div class="card-h"><h2 data-de="Vorgeschlagener Revalidierungsumfang">Suggested revalidation scope</h2><div class="meta"><span class="chip num"><span data-de="5 von 12 Tests vorgeschlagen">5 of 12 tests suggested</span></span><button class="btn sm" type="button"><svg class="i s12"><use href="#i-plus"/></svg><span data-de="Test hinzufügen…">Add test…</span></button></div></div>
+        <div class="tw">
+        <table class="t">
+          <thead><tr><th>Test</th><th>SF</th><th data-de="Vorschlag">Suggestion</th><th data-de="Grund">Reason</th></tr></thead>
+          <tbody>
+            <tr><td><span class="mono">VT-05.1</span> <span data-de="Grenzgeschwindigkeit Einrichtbetrieb">Setup-mode speed limit</span></td><td class="mono">SF-05</td><td><span class="chip acc"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Vorgeschlagen">Suggested</span></span></td><td class="sm" data-de="SF-05 betroffen (C1, Pfad 1) · Parameteränderung">SF-05 affected (C1, path 1) · parameter change</td></tr>
+            <tr><td><span class="mono">VT-05.2</span> <span data-de="Reaktion bei Überdrehzahl">Reaction to overspeed</span></td><td class="mono">SF-05</td><td><span class="chip acc"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Vorgeschlagen">Suggested</span></span></td><td class="sm" data-de="SF-05 betroffen (C1)">SF-05 affected (C1)</td></tr>
+            <tr><td><span class="mono">VT-03.1</span> <span data-de="Muting-Sequenz normal">Muting sequence, normal</span></td><td class="mono">SF-03</td><td><span class="chip acc"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Vorgeschlagen">Suggested</span></span></td><td class="sm" data-de="SF-03 betroffen (C3) · neuer Kontakt">SF-03 affected (C3) · new contact</td></tr>
+            <tr><td><span class="mono">VT-03.2</span> <span data-de="Muting-Zeitüberschreitung">Muting time-out</span></td><td class="mono">SF-03</td><td><span class="chip acc"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Vorgeschlagen">Suggested</span></span></td><td class="sm" data-de="Zeitwertänderung T#4S → T#6S auf Muting-Pfad">Timing change T#4S → T#6S on muting path</td></tr>
+            <tr><td><span class="mono">VT-04.1</span> <span data-de="Zweihand-Gleichzeitigkeit">Two-hand simultaneity</span></td><td class="mono">SF-04</td><td><span class="chip acc"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Vorgeschlagen">Suggested</span></span></td><td class="sm" data-de="SF-04 unbestimmt: geschützter Baustein im Slice">SF-04 unknown: protected block in slice</td></tr>
+            <tr><td><span class="mono">VT-01.1</span> <span data-de="Not-Halt Stopp-Kategorie">E-stop stop category</span></td><td class="mono">SF-01</td><td><span class="chip" data-de="Nicht vorgeschlagen">Not suggested</span></td><td class="sm" data-de="Kein Pfad von einer Änderung zu Q_EStop_K1, Q_EStop_K2">No path from any change to Q_EStop_K1, Q_EStop_K2</td></tr>
+            <tr><td><span class="mono">VT-02.1</span> <span data-de="Schutztür öffnen → Stopp">Open guard door → stop</span></td><td class="mono">SF-02</td><td><span class="chip" data-de="Nicht vorgeschlagen">Not suggested</span></td><td class="sm" data-de="Kein Pfad von einer Änderung zu Q_Door_K3">No path from any change to Q_Door_K3</td></tr>
+            <tr><td><span data-de="Verdrahtungstest">Wiring test</span></td><td class="subtle">—</td><td><span class="chip" data-de="Nicht vorgeschlagen">Not suggested</span></td><td class="sm" data-de="Keine E/A-Adresse geändert">No I/O address changed</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="card-f xs muted"><span data-de="5 weitere nicht vorgeschlagene Tests mit Begründung">5 more tests not suggested, each with a reason</span> · <a href="#rv-scope" data-de="Anzeigen">Show</a></div>
+      </div>
+
+      <!-- Vendor compare reconciliation -->
+      <div class="card" id="rv-recon">
+        <div class="card-h"><h2 data-de="Abgleich mit dem Herstellervergleich">Reconciliation with the vendor compare</h2><div class="meta"><span class="chip bad"><svg class="i s12"><use href="#i-neq"/></svg><span data-de="1 ungeklärt · blockierend">1 unexplained · blocking</span></span></div></div>
+        <div class="tw">
+        <table class="t">
+          <thead><tr><th data-de="Element">Element</th><th data-de="Herstellervergleich">Vendor compare</th><th>LogicProof</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            <tr><td class="mono">F_Muting</td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg> <span data-de="geändert">changed</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg> <span data-de="geändert">changed</span> (C3)</td><td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Übereinstimmung">Matched</span></span></td><td></td></tr>
+            <tr><td class="mono">F_Muting_DB</td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg> <span data-de="geändert">changed</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg> <span data-de="geändert (Instanz)">changed (instance)</span></td><td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Übereinstimmung">Matched</span></span></td><td></td></tr>
+            <tr class="errrow"><td class="sm" data-de="F-Ablaufgruppe 1: max. Zykluszeit">F-runtime group 1: max. cycle time</td><td><svg class="i s12"><use href="#i-check"/></svg> <span data-de="geändert">changed</span></td><td><span class="subtle" data-de="nicht sichtbar (Hardwarekonfiguration, Einschränkung L8)">not visible (hardware configuration, limitation L8)</span></td><td><span class="chip bad"><svg class="i s12"><use href="#i-neq"/></svg><span data-de="Differenz, ungeklärt">Difference, unexplained</span></span></td><td class="r"><button class="btn sm" type="button" data-de="Begründen…">Explain…</button></td></tr>
+            <tr><td class="mono">FB_SetupMode, FB_ModeSelect, FC_MutingLamp</td><td class="subtle" data-de="außerhalb des F-Vergleichs">outside F-compare scope</td><td><span data-de="geändert">changed</span> (C1, C4, C2)</td><td><span class="chip" data-de="Standardcode">Standard code</span></td><td></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="card-f xs muted"><span data-de="Quelle: Herstellervergleich manuell erfasst von B. Example, 2026-12-15 09:58 · PDF angehängt">Source: vendor compare entered manually by B. Example, 2026-12-15 09:58 · PDF attached</span> <span class="hash">cmp 2d7a91…</span></div>
+      </div>
+
+      <div class="two">
+        <div class="card" id="rv-cov">
+          <div class="card-h"><h2 data-de="Abdeckung und Einschränkungen">Coverage and limitations</h2></div>
+          <ul class="tree">
+            <li><a class="it" href="#rv-cov"><span class="vb unk" style="padding:0 5px"><svg><use href="#i-unk"/></svg><span class="sr-only">unknown</span></span><span class="nm">FB_TwoHand_Lib</span><span></span><span class="sub" data-de="Know-how-geschützt; Eingang Cycle_Enable durch C4 geändert → SF-04 unbestimmt">Know-how protected; input Cycle_Enable changed by C4 → SF-04 unknown</span></a></li>
+            <li><a class="it" href="#rv-cov"><svg class="i s12"><use href="#i-info"/></svg><span class="nm">FC_Legacy_Diag</span><span></span><span class="sub" data-de="STL erweitert; in keinem Slice">STL widened; in no slice</span></a></li>
+            <li><a class="it" href="#rv-cov"><svg class="i s12"><use href="#i-info"/></svg><span class="nm">HMI</span><span></span><span class="sub" data-de="HMI-Projekt nicht gelesen (L9)">HMI project not read (L9)</span></a></li>
+          </ul>
+        </div>
+        <div class="card" id="rv-class">
+          <div class="card-h"><h2 data-de="Klassifizierung">Classification</h2></div>
+          <div class="card-b stack sm">
+            <fieldset style="border:0;padding:0;margin:0"><legend class="lbl" data-de="Aktualisierung der Risikobeurteilung nötig?">Risk assessment update needed?</legend>
+              <div class="row"><label class="chk"><input type="radio" name="q1"><span data-de="Ja">Yes</span></label><label class="chk"><input type="radio" name="q1" checked><span data-de="Nein">No</span></label><label class="chk"><input type="radio" name="q1"><span data-de="Offen">Open</span></label></div></fieldset>
+            <fieldset style="border:0;padding:0;margin:0"><legend class="lbl" data-de="Mögliche wesentliche Veränderung?">Possible substantial modification?</legend>
+              <div class="row"><label class="chk"><input type="radio" name="q2"><span data-de="Ja">Yes</span></label><label class="chk"><input type="radio" name="q2"><span data-de="Nein">No</span></label><label class="chk"><input type="radio" name="q2" checked><span data-de="Offen">Open</span></label></div></fieldset>
+            <p class="xs subtle" data-de="Antworten werden mit Name gespeichert. LogicProof beantwortet diese Fragen nicht.">Answers are stored with your name. LogicProof does not answer these questions.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="disclaimer"><svg class="i"><use href="#i-info"/></svg><span data-de="Dieser Vorgang unterstützt das Abnahmeverfahren des SPS-Herstellers. Er ersetzt weder den Herstellervergleich noch den Sicherheitsausdruck oder die Funktionstests und ist keine Abnahme oder Zertifizierung.">This record supports the acceptance procedure of the PLC vendor. It does not replace the vendor compare, the safety printout or the functional tests, and it is not an acceptance or a certification.</span></div>
+    </div>
+
+    <!-- Right: per-SF verdicts -->
+    <aside class="right" aria-label="Safety function verdicts">
+      <div class="card pane-sticky">
+        <div class="card-h"><h2 data-de="Sicherheitsfunktionen">Safety functions</h2><div class="meta"><span class="xs muted num" id="rv-count">2 / 5</span></div></div>
+        <div style="padding:8px 12px 10px;border-bottom:1px solid var(--lp-border)">
+          <div class="row xs muted" style="justify-content:space-between;margin-bottom:6px"><span id="rv-count-txt"><span>2</span> <span data-de="von 5 geprüft">of 5 reviewed</span></span><span><kbd>[</kbd> <kbd>]</kbd> <kbd>v</kbd></span></div>
+          <div class="progress" aria-hidden="true"><i id="rv-bar" style="width:40%"></i></div>
+        </div>
+        <div class="sfc">
+          <div class="sft"><span class="vb unk"><svg><use href="#i-unk"/></svg><span data-de="Unbestimmt">Unknown</span></span><span class="sfid">SF-04</span><span class="sfn" data-de="Zweihandschaltung">Two-hand control</span></div>
+          <p class="why" data-de="Slice läuft durch den Know-how-geschützten Baustein FB_TwoHand_Lib, dessen Eingang Cycle_Enable sich geändert hat (C4). Manuell prüfen oder ungeschützten Export bereitstellen.">The slice passes through know-how-protected FB_TwoHand_Lib, whose input Cycle_Enable changed (C4). Review manually or provide an unprotected export.</p>
+          <label class="chk xs"><input type="checkbox" class="sf-rev"><span data-de="Geprüft">Reviewed</span></label>
+        </div>
+        <div class="sfc cur">
+          <div class="sft"><span class="vb aff"><svg><use href="#i-aff"/></svg><span data-de="Betroffen">Affected</span></span><span class="sfid">SF-05</span><span class="sfn" data-de="Sichere Geschwindigkeit im Einrichtbetrieb">Safe speed in setup mode</span></div>
+          <p class="why" data-de="C1 erreicht Q_Drive_SS1 in 3 Schritten über den unveränderten F-Baustein F_SafeSpeed. 2 Pfade.">C1 reaches Q_Drive_SS1 in 3 hops through unchanged F-block F_SafeSpeed. 2 paths.</p>
+          <div class="row wrap" style="gap:6px"><a class="btn sm" href="#rv-path"><span data-de="Nachweis">Evidence</span> <kbd>e</kbd></a><label class="chk xs"><input type="checkbox" class="sf-rev" checked><span data-de="Geprüft">Reviewed</span></label></div>
+        </div>
+        <div class="sfc">
+          <div class="sft"><span class="vb aff"><svg><use href="#i-aff"/></svg><span data-de="Betroffen">Affected</span></span><span class="sfid">SF-03</span><span class="sfn" data-de="Lichtgitter-Muting">Light curtain muting</span></div>
+          <p class="why" data-de="C3 ändert Zeitwert und Bedingung in F_Muting NW2 (Muting-Zeitüberschreitung).">C3 changes the timer preset and a condition in F_Muting NW2 (muting time-out).</p>
+          <label class="chk xs"><input type="checkbox" class="sf-rev"><span data-de="Geprüft">Reviewed</span></label>
+        </div>
+        <div class="sfc">
+          <div class="sft"><span class="vb not"><svg><use href="#i-not"/></svg><span data-de="Nicht betroffen">Not affected</span></span><span class="sfid">SF-01</span><span class="sfn" data-de="Not-Halt">E-Stop</span></div>
+          <p class="why" data-de="Kein Pfad von einer Änderung zu Q_EStop_K1, Q_EStop_K2.">No path from any change to Q_EStop_K1, Q_EStop_K2.</p>
+          <label class="chk xs"><input type="checkbox" class="sf-rev" checked><span data-de="Geprüft">Reviewed</span></label>
+        </div>
+        <div class="sfc">
+          <div class="sft"><span class="vb not"><svg><use href="#i-not"/></svg><span data-de="Nicht betroffen">Not affected</span></span><span class="sfid">SF-02</span><span class="sfn" data-de="Schutztürverriegelung">Guard door interlock</span></div>
+          <p class="why" data-de="Kein Pfad von einer Änderung zu Q_Door_K3.">No path from any change to Q_Door_K3.</p>
+          <label class="chk xs"><input type="checkbox" class="sf-rev"><span data-de="Geprüft">Reviewed</span></label>
+        </div>
+        <div class="card-f"><a class="btn sm" href="#approval"><svg class="i s12"><use href="#i-sign"/></svg><span data-de="Zur Freigabe (nach Prüfung)">To approval (after review)</span></a></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- =====================================================================
+     SCREEN 5 — FOUR-EYES APPROVAL (J4)
+     ===================================================================== -->
+<section class="screen" id="approval" aria-labelledby="h-approval" data-title="Four-eyes approval" data-title-de="Vier-Augen-Freigabe">
+  <div class="ph">
+    <div>
+      <div class="eyebrow"><span class="journey">J4</span><span>FR-053, FR-054</span></div>
+      <h1 id="h-approval" data-de="Vier-Augen-Freigabe">Four-eyes approval</h1>
+      <p class="desc" data-de="Gezeigter Zustand: Die Autorin hat alle Befunde bewertet, C. Example hat den Vorgang geprüft (2026-12-15 10:40). A. Example öffnet den Freigabedialog.">State shown: the author dispositioned all findings, C. Example reviewed the record (2026-12-15 10:40). A. Example opens the approval dialog.</p>
+    </div>
+  </div>
+
+  <div class="scrim">
+    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-desc">
+      <div class="dlg-h">
+        <svg class="i" style="width:20px;height:20px;color:var(--lp-accent)"><use href="#i-sign"/></svg>
+        <div class="grow"><h2 id="dlg-title"><span data-de="Auswirkungsanalyse freigeben für">Approve impact analysis for</span> <span class="mono">CR-0042</span></h2>
+        <p id="dlg-desc" class="xs muted" style="margin-top:2px" data-de="Ihre Freigabe wird als signierte Erklärung an den Vorgangs-Hash gebunden. Jede spätere Änderung der Eingaben macht sie ungültig.">Your approval is bound to the record hash as a signed statement. Any later change to the inputs invalidates it.</p></div>
+        <button class="btn icon ghost" type="button" aria-label="Close dialog" data-de-al="Dialog schließen"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <form class="dlg-b stack" id="appr-form" novalidate>
+        <div class="errsum" id="appr-errs" hidden tabindex="-1" role="alert"><b data-de="Bitte korrigieren:">Please fix the following:</b><ul id="appr-errlist"></ul></div>
+        <dl class="kv">
+          <dt data-de="Vorgang">Record</dt><dd><span class="mono">CR-0042</span> <span class="hash">3b8e1f6c0d92…</span> <button class="btn sm ghost icon" type="button" aria-label="Copy record hash"><svg class="i s12"><use href="#i-copy"/></svg></button></dd>
+          <dt data-de="Eingaben">Inputs</dt><dd><span class="hash">9f2c41d0a7e3…</span> → <span class="hash">c71e88b2045f…</span></dd>
+          <dt data-de="Bezug">Bound to</dt><dd class="xs"><span data-de="Zuordnung v3 · Regelsatz 2026.4 · Validierungsplan v7">Mapping v3 · rule set 2026.4 · validation plan v7</span></dd>
+          <dt data-de="Richtlinie">Policy</dt><dd class="xs" data-de="Vier-Augen (Standard): Freigebende/r ≠ Autor/in ≠ Prüfer/in; erneute Anmeldung; Begründung Pflicht">Four-eyes (default): approver ≠ author ≠ reviewer; re-authentication; reason required</dd>
+        </dl>
+        <div>
+          <div class="lbl" data-de="Rollen- und Unabhängigkeitsprüfung">Role and independence checks</div>
+          <ul class="rc">
+            <li><svg class="i pass"><use href="#i-check"/></svg><span data-de="Hat Rolle „Freigebende/r (Sicherheit)“">Holds the “Safety approver” role</span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+            <li><svg class="i pass"><use href="#i-check"/></svg><span data-de="Ist nicht Autor/in (B. Example)">Is not the author (B. Example)</span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+            <li><svg class="i pass"><use href="#i-check"/></svg><span data-de="Ist nicht Prüfer/in (C. Example)">Is not the reviewer (C. Example)</span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+            <li><svg class="i pass"><use href="#i-check"/></svg><span data-de="Alle Befunde bewertet; Herstellervergleich-Differenzen begründet">All findings dispositioned; vendor-compare differences explained</span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+            <li><svg class="i pass"><use href="#i-check"/></svg><span data-de="5 von 5 Sicherheitsfunktionen als geprüft markiert">5 of 5 safety functions marked reviewed</span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+          </ul>
+        </div>
+        <div>
+          <label class="lbl" for="appr-reason"><span data-de="Begründung der Freigabe">Reason for approval</span> <span class="req" data-de="(Pflichtfeld)">(required)</span></label>
+          <textarea class="input" id="appr-reason" aria-describedby="appr-reason-h appr-reason-e" placeholder="e.g. Impact on SF-03, SF-05 reviewed; SF-04 reviewed manually against vendor library documentation." data-de-ph="z. B. Auswirkung auf SF-03, SF-05 geprüft; SF-04 manuell anhand der Bibliotheksdokumentation geprüft."></textarea>
+          <p class="help" id="appr-reason-h" data-de="Mindestens ein Satz (≥ 15 Zeichen). Der Text erscheint in der signierten Erklärung und im Nachweispaket.">At least one sentence (≥ 15 characters). This text appears in the signed statement and in the evidence pack.</p>
+          <p class="err" id="appr-reason-e" hidden><svg class="i s12"><use href="#i-alert"/></svg><span data-de="Geben Sie eine Begründung ein (mindestens 15 Zeichen).">Enter a reason (at least 15 characters).</span></p>
+        </div>
+        <div>
+          <label class="chk sm"><input type="checkbox" id="appr-stmt" aria-describedby="appr-stmt-e"><span data-de="Ich habe den Nachweis für jede betroffene und unbestimmte Sicherheitsfunktion geprüft. LogicProof schlägt vor und entscheidet nicht; Herstellerabnahme und Funktionstests bleiben erforderlich.">I have reviewed the evidence for every affected and unknown safety function. LogicProof suggests and does not decide; vendor acceptance and functional tests remain required.</span></label>
+          <p class="err" id="appr-stmt-e" hidden><svg class="i s12"><use href="#i-alert"/></svg><span data-de="Bestätigen Sie die Erklärung.">Confirm the statement.</span></p>
+        </div>
+        <div>
+          <label class="lbl" for="appr-pw"><span data-de="Erneut anmelden: Passwort">Re-authenticate: password</span> <span class="req" data-de="(Pflichtfeld)">(required)</span></label>
+          <div class="row"><input class="input grow" type="password" id="appr-pw" autocomplete="current-password" aria-describedby="appr-pw-e"><span class="subtle xs" data-de="oder">or</span><button class="btn" type="button" data-de="Mit SSO anmelden">Use SSO</button></div>
+          <p class="help" data-de="Einfügen und Passwortmanager sind erlaubt.">Paste and password managers are allowed.</p>
+          <p class="err" id="appr-pw-e" hidden><svg class="i s12"><use href="#i-alert"/></svg><span data-de="Melden Sie sich erneut an.">Re-authenticate to continue.</span></p>
+        </div>
+        <div class="banner ok" id="appr-ok" hidden role="status"><svg class="i"><use href="#i-check"/></svg><div><span class="bt" data-de="Wireframe: Freigabe würde jetzt signiert und protokolliert.">Wireframe: the approval would now be signed and logged.</span><br><span class="xs" data-de="Status → Auswirkung freigegeben · Audit-Eintrag #1.285">Status → Impact approved · audit entry #1,285</span></div></div>
+      </form>
+      <div class="dlg-f">
+        <button class="btn" type="button" data-de="Abbrechen">Cancel</button>
+        <button class="btn primary" type="submit" form="appr-form" id="appr-btn"><svg class="i"><use href="#i-sign"/></svg><span data-de="Auswirkungsanalyse freigeben">Approve impact analysis</span></button>
+      </div>
+    </div>
+
+    <!-- blocked variant -->
+    <div class="dlg" style="width:min(380px,100%)" aria-label="Blocked variant">
+      <div class="dlg-h"><svg class="i" style="width:20px;height:20px;color:var(--lp-danger-fg)"><use href="#i-block"/></svg><div><h2 data-de="Variante: Freigabe nicht möglich">Variant: approval not possible</h2><p class="xs muted" data-de="Wie B. Example (Autorin) den Dialog sieht.">How B. Example (the author) sees the dialog.</p></div></div>
+      <div class="dlg-b stack">
+        <ul class="rc">
+          <li><svg class="i fail"><use href="#i-x"/></svg><span data-de="Hat Rolle „Freigebende/r“">Holds the “Safety approver” role</span><span class="res fail" data-de="Nicht erfüllt">Failed</span></li>
+          <li><svg class="i fail"><use href="#i-x"/></svg><span data-de="Ist nicht Autor/in">Is not the author</span><span class="res fail" data-de="Nicht erfüllt">Failed</span></li>
+          <li><svg class="i pass"><use href="#i-check"/></svg><span data-de="Ist nicht Prüfer/in">Is not the reviewer</span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+        </ul>
+        <p class="sm" data-de="Freigeben können: A. Example, F. Example (Freigebende/r, unabhängig von diesem Vorgang).">Who can approve: A. Example, F. Example (Safety approvers, independent of this record).</p>
+      </div>
+      <div class="dlg-f"><button class="btn" type="button" data-de="Schließen">Close</button><button class="btn" type="button" data-de="Freigabe anfordern">Request approval</button></div>
+    </div>
+  </div>
+
+  <div class="two" style="margin-top:16px">
+    <div class="card">
+      <div class="card-h"><h2 data-de="Signaturblock nach der Freigabe (Beispiel CR-0041)">Signature block after approval (example CR-0041)</h2></div>
+      <div class="card-b">
+        <div class="sigblock">
+          <div class="row"><svg class="i" style="color:var(--lp-success-fg)"><use href="#i-shield"/></svg><b data-de="Auswirkungsanalyse freigegeben">Impact analysis approved</b></div>
+          <div><b>A. Example</b> · <span data-de="Freigebende/r (Sicherheit)">Safety approver</span> · <span class="num">2026-12-12 16:05 CET</span></div>
+          <div class="muted" data-de="„Nur HMI-Texte geändert; alle 5 SF ohne Pfad; Abdeckung geprüft.“">“Only HMI texts changed; all 5 SFs have no path; coverage reviewed.”</div>
+          <div class="row wrap"><span class="hash">stmt e4a1c07b92d5…</span><span class="hash">record 7c30be15aa08…</span><span class="chip" data-de="Richtlinie: Vier-Augen (Standard)">Policy: four-eyes (default)</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2 data-de="Veraltete Freigabe">Stale approval</h2></div>
+      <div class="card-b">
+        <div class="banner warn"><svg class="i"><use href="#i-alert"/></svg><div><span class="bt" data-de="Freigabe ungültig: Eingaben geändert">Approval invalidated: inputs changed</span><br><span class="xs" data-de="Zuordnung v3 → v4 am 2026-12-15 11:02 (D. Example). Status zurück auf „In Prüfung“. Protokolleintrag #1.279.">Mapping v3 → v4 on 2026-12-15 11:02 (D. Example). Status back to “In review”. Log entry #1,279.</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =====================================================================
+     SCREEN 6 — RELEASE & EVIDENCE PACK (J5)
+     ===================================================================== -->
+<section class="screen" id="release" aria-labelledby="h-release" data-title="Release & evidence" data-title-de="Release & Nachweise">
+  <div class="ph">
+    <div>
+      <div class="eyebrow"><span class="journey">J5</span><span>FR-060–FR-064, FR-067, FR-068</span></div>
+      <h1 id="h-release"><span data-de="Release">Release</span> <span class="mono">R-2026.4</span> <span class="chip acc" style="vertical-align:middle" data-de="Kandidat">Candidate</span></h1>
+      <p class="desc" data-de="Enthält alle freigegebenen Änderungsvorgänge seit R-2026.3. Das Paket ist ohne LogicProof lesbar (JSON, HTML, PDF) und offline prüfbar.">Contains all approved change records since R-2026.3. The pack is readable without LogicProof (JSON, HTML, PDF) and verifiable offline.</p>
+    </div>
+    <div class="actions">
+      <label class="row xs muted"><span data-de="Sprache des Pakets">Pack language</span><select class="input" style="width:auto;min-height:28px"><option>English</option><option>Deutsch</option></select></label>
+      <button class="btn primary" type="button"><svg class="i"><use href="#i-pack"/></svg><span data-de="Nachweispaket erzeugen">Generate evidence pack</span></button>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="stack-16">
+      <div class="card">
+        <div class="card-h"><h2 data-de="Voraussetzungen">Preconditions</h2><div class="meta"><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Bereit">Ready</span></span></div></div>
+        <ul class="rc" style="border:0">
+          <li><svg class="i pass"><use href="#i-check"/></svg><span><span class="mono">CR-0040</span> · <span data-de="Auswirkung freigegeben · Tests erfasst (3 Testberichte)">Impact approved · tests recorded (3 test reports)</span></span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+          <li><svg class="i pass"><use href="#i-check"/></svg><span><span class="mono">CR-0041</span> · <span data-de="Auswirkung freigegeben · Tests erfasst (keine erforderlich)">Impact approved · tests recorded (none required)</span></span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+          <li><svg class="i pass"><use href="#i-check"/></svg><span><span class="mono">CR-0042</span> · <span data-de="Auswirkung freigegeben · Tests erfasst (5 Testberichte)">Impact approved · tests recorded (5 test reports)</span></span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+          <li><svg class="i pass"><use href="#i-check"/></svg><span data-de="F-Gesamtsignatur stimmt mit dem Sicherheitsausdruck überein">Collective F-signature matches the safety printout</span><span class="res pass" data-de="Erfüllt">Passed</span></li>
+        </ul>
+        <div class="card-f xs muted"><span data-de="Wireframe-Annahme: CR-0042 wurde nach der Prüfung freigegeben und getestet.">Wireframe assumption: CR-0042 was approved and tested after review.</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2 data-de="Inhalt des Nachweispakets">Evidence pack contents</h2><div class="meta"><span class="hash">manifest b5d03e7a19c4…</span></div></div>
+        <div class="tw">
+        <table class="t">
+          <thead><tr><th>EP</th><th data-de="Element">Element</th><th data-de="Format">Format</th><th>SHA-256</th><th></th></tr></thead>
+          <tbody>
+            <tr><td class="mono">EP-01</td><td data-de="Kopf und Kennungen">Header and identifiers</td><td class="xs">JSON + cover</td><td><span class="hash">11c7a0e5…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+            <tr><td class="mono">EP-02</td><td data-de="Eingangsinventar (312 Artefakte)">Input inventory (312 artefacts)</td><td class="xs">JSON + table</td><td><span class="hash">8e2b94d1…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+            <tr><td class="mono">EP-04</td><td data-de="Register der Sicherheitsfunktionen (Zuordnung v4)">Safety-function register (mapping v4)</td><td class="xs">JSON + table</td><td><span class="hash">f03a6c58…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+            <tr><td class="mono">EP-06</td><td data-de="Auswirkungsanalyse (3 Vorgänge)">Impact analysis (3 records)</td><td class="xs">JSON + HTML</td><td><span class="hash">4d91be20…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+            <tr><td class="mono">EP-07</td><td data-de="Revalidierungsumfang und Testreferenzen">Revalidation scope and test references</td><td class="xs">JSON + table</td><td><span class="hash">a6e0273f…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+            <tr><td class="mono">EP-10</td><td data-de="Bewertungen, Prüfungen, Freigaben">Dispositions, reviews, approvals</td><td class="xs">JSON + table</td><td><span class="hash">29c5d81b…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+            <tr><td class="mono">EP-11</td><td data-de="Identifikationsmanifest + SBOM-artige Liste (CycloneDX)">Identification manifest + SBOM-style list (CycloneDX)</td><td class="xs">JSON, CDX, text</td><td><span class="hash">7b18f4ca…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+            <tr><td class="mono">EP-12</td><td data-de="Zuordnung zu Seriennummern">Serial assignment</td><td class="xs">JSON + table</td><td><span class="hash">c2e9a370…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+            <tr><td class="mono">EP-15</td><td data-de="Signaturen und Protokollanker">Signatures and log anchor</td><td class="xs">DSSE / JSON</td><td><span class="hash">e51d0b96…</span></td><td><svg class="i s12" style="color:var(--lp-success-fg)"><use href="#i-check"/></svg></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="card-f xs muted"><span data-de="9 von 16 Elementen gezeigt">Showing 9 of 16 elements</span></div>
+      </div>
+    </div>
+
+    <div class="stack-16">
+      <div class="card">
+        <div class="card-h"><h2 data-de="F-Gesamtsignatur">Collective F-signature</h2></div>
+        <div class="card-b stack">
+          <div><label class="lbl" for="rel-sig" data-de="Endgültige Signatur aus dem Sicherheitsausdruck">Final signature from the safety printout</label><input class="input mono" id="rel-sig" value="8E0D44B7"></div>
+          <div class="row wrap xs"><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Bestätigt von A. Example">Confirmed by A. Example</span></span><span class="hash">printout 1fa9c27e…</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2 data-de="Seriennummern">Serial numbers</h2><div class="meta"><button class="btn sm" type="button"><svg class="i s12"><use href="#i-plus"/></svg><span data-de="Bereich hinzufügen…">Add range…</span></button></div></div>
+        <div class="tw"><table class="t">
+          <thead><tr><th data-de="Seriennummer">Serial</th><th data-de="Inbetriebnahme (geplant)">Commissioning (planned)</th><th data-de="Zugewiesen von">Assigned by</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">PX200-0013</td><td class="num">2027-01-11</td><td>M. Example</td></tr>
+            <tr><td class="mono">PX200-0014</td><td class="num">2027-01-18</td><td>M. Example</td></tr>
+            <tr><td class="mono">PX200-0015 … 0020</td><td class="num">2027-02 … 03</td><td>M. Example</td></tr>
+          </tbody></table></div>
+        <div class="card-f xs muted" data-de="Neuzuordnung erfordert eine Begründung und wird protokolliert.">Re-assignment needs a reason and is logged.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2 data-de="Signaturen">Signatures</h2></div>
+        <div class="card-b stack sm">
+          <div class="row"><svg class="i" style="color:var(--lp-success-fg)"><use href="#i-shield"/></svg><span class="grow"><b>M. Example</b> · <span data-de="Release-Verantwortliche/r">Release manager</span></span><span class="xs subtle num">—</span></div>
+          <div class="row"><svg class="i" style="color:var(--lp-text-subtle)"><use href="#i-sign"/></svg><span class="grow" data-de="Schlüssel: kundenverwaltet (Datei) · lp-release-2026">Key: customer-managed (file) · lp-release-2026</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2 data-de="Exporte">Exports</h2></div>
+        <div class="card-b" style="display:grid;gap:6px">
+          <button class="btn" type="button" style="justify-content:flex-start"><svg class="i"><use href="#i-download"/></svg><span data-de="Signiertes JSON (DSSE)">Signed JSON (DSSE)</span></button>
+          <button class="btn" type="button" style="justify-content:flex-start"><svg class="i"><use href="#i-download"/></svg>HTML + PDF</button>
+          <button class="btn" type="button" style="justify-content:flex-start"><svg class="i"><use href="#i-download"/></svg><span data-de="Abschnitt technische Unterlagen (DE/EN)">Technical-file section (DE/EN)</span></button>
+          <button class="btn" type="button" style="justify-content:flex-start"><svg class="i"><use href="#i-download"/></svg><span data-de="Identifikationsmanifest">Identification manifest</span></button>
+          <div class="xs muted" style="margin-top:6px"><span data-de="Offline prüfen:">Verify offline:</span> <code class="xs">logicproof verify R-2026.4.lpack</code></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="disclaimer"><svg class="i"><use href="#i-info"/></svg><span data-de="Das Paket unterstützt die technische Dokumentation. Kennzeichnung und Protokollierung auf der Maschine selbst bleiben Pflicht des Herstellers.">The pack supports the technical documentation. Identification and logging on the machine itself remain the manufacturer's duty.</span></div>
+</section>
+
+<!-- =====================================================================
+     SCREEN 7 — AUDIT LOG (J6)
+     ===================================================================== -->
+<section class="screen" id="audit" aria-labelledby="h-audit" data-title="Audit log" data-title-de="Audit-Protokoll">
+  <div class="ph">
+    <div>
+      <div class="eyebrow"><span class="journey">J6</span><span>FR-064–FR-066</span></div>
+      <h1 id="h-audit" data-de="Audit-Protokoll">Audit log</h1>
+      <p class="desc" data-de="Nur anhängend, hash-verkettet. Aufbewahrung: 10 Jahre (Minimum 5).">Append-only, hash-chained. Retention: 10 years (minimum 5).</p>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button"><svg class="i"><use href="#i-shield"/></svg><span data-de="Jetzt prüfen">Verify now</span></button>
+      <button class="btn primary" type="button"><svg class="i"><use href="#i-download"/></svg><span data-de="Auswahl exportieren (PDF + JSON)">Export selection (PDF + JSON)</span></button>
+    </div>
+  </div>
+
+  <div class="banner ok" style="margin-bottom:12px"><svg class="i"><use href="#i-shield"/></svg><div><span class="bt" data-de="Hash-Kette intakt">Hash chain intact</span> · <span class="num" data-de="1.284 Einträge geprüft · letzte Prüfung 2026-12-15 09:12 CET (geplant)">1,284 entries verified · last verification 2026-12-15 09:12 CET (scheduled)</span></div></div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-b filters">
+      <label class="search" style="width:min(320px,100%)"><svg class="i"><use href="#i-search"/></svg><span class="sr-only" data-de="Suche">Search</span><input type="search" value="PX200-0007" aria-label="Search audit log"></label>
+      <button class="filter on" type="button" aria-pressed="true"><span data-de="Seriennummer">Serial</span>: PX200-0007</button>
+      <button class="filter" type="button" aria-pressed="false"><span data-de="Zeitraum">Date</span>: <span data-de="letzte 90 Tage">last 90 days</span></button>
+      <button class="filter" type="button" aria-pressed="false"><span data-de="Sicherheitsfunktion">Safety function</span></button>
+      <button class="filter" type="button" aria-pressed="false"><span data-de="Aktion">Action</span></button>
+      <button class="filter" type="button" aria-pressed="false"><span data-de="Person">Actor</span></button>
+      <button class="filter" type="button" aria-pressed="false">Release</button>
+      <button class="btn sm ghost" type="button" data-de="Filter zurücksetzen">Clear filters</button>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <div class="card-h"><h2 data-de="Einträge">Entries</h2><div class="meta"><span class="xs muted num" data-de="7 Treffer">7 matches</span></div></div>
+      <div class="tw">
+      <table class="t">
+        <caption class="sr-only" data-de="Audit-Einträge, neueste zuerst">Audit entries, newest first</caption>
+        <thead><tr><th class="r">#</th><th data-de="Zeit (CET)">Time (CET)</th><th data-de="Person (Rolle)">Actor (role)</th><th data-de="Aktion">Action</th><th data-de="Objekt">Object</th><th data-de="Objekt-Hash">Object hash</th><th data-de="Vorheriger Hash">Prev. hash</th></tr></thead>
+        <tbody>
+          <tr><td class="r num mono">1284</td><td class="num nowrap">2026-12-15 09:12</td><td>system</td><td data-de="Kette geprüft">Chain verified</td><td class="mono xs">audit</td><td><span class="hash">0c4f…</span></td><td><span class="hash">a81e…</span></td></tr>
+          <tr><td class="r num mono">1277</td><td class="num nowrap">2026-12-10 14:37</td><td>E. Example <span class="subtle xs">(Service)</span></td><td data-de="Feldabgleich eröffnet (ungeklärt)">Reconciliation opened (unexplained)</td><td class="mono xs">PX200-0007</td><td><span class="hash">6d2b…</span></td><td><span class="hash">93f0…</span></td></tr>
+          <tr><td class="r num mono">1276</td><td class="num nowrap">2026-12-10 14:31</td><td>E. Example <span class="subtle xs">(Service)</span></td><td data-de="Vorgefundener Stand importiert">As-found snapshot imported</td><td class="mono xs">PX200-0007</td><td><span class="hash">b7a9…</span></td><td><span class="hash">1e44…</span></td></tr>
+          <tr><td class="r num mono">1102</td><td class="num nowrap">2026-10-14 08:05</td><td>M. Example <span class="subtle xs">(Release)</span></td><td data-de="Seriennummer zugewiesen">Serial assigned</td><td class="mono xs">PX200-0007 → R-2026.3</td><td><span class="hash">f5c1…</span></td><td><span class="hash">47de…</span></td></tr>
+          <tr><td class="r num mono">1098</td><td class="num nowrap">2026-10-02 16:44</td><td>M. Example <span class="subtle xs">(Release)</span></td><td data-de="Nachweispaket erzeugt">Evidence pack generated</td><td class="mono xs">R-2026.3</td><td><span class="hash">2a90…</span></td><td><span class="hash">c35b…</span></td></tr>
+          <tr><td class="r num mono">0861</td><td class="num nowrap">2026-07-21 10:12</td><td>M. Example <span class="subtle xs">(Release)</span></td><td data-de="Seriennummer zugewiesen">Serial assigned</td><td class="mono xs">PX200-0007 → R-2026.2</td><td><span class="hash">e0f7…</span></td><td><span class="hash">8b16…</span></td></tr>
+          <tr><td class="r num mono">0860</td><td class="num nowrap">2026-07-21 10:10</td><td>G. Example <span class="subtle xs">(Auditor)</span></td><td data-de="Export für begründete Anfrage">Export for reasoned request</td><td class="mono xs">R-2026.2</td><td><span class="hash">7cd3…</span></td><td><span class="hash">5f02…</span></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <div class="card-f xs muted" data-de="Exporte werden selbst protokolliert (wer, was, wann).">Exports are logged themselves (who, what, when).</div>
+    </div>
+
+    <div class="stack-16">
+      <div class="card">
+        <div class="card-h"><h2><span data-de="Zeitleiste">Timeline</span> · <span class="mono">PX200-0007</span></h2></div>
+        <div class="card-b">
+          <ol class="tl">
+            <li><span class="dot bad"></span><div class="tt" data-de="Feldabgleich: Abweichung, ungeklärt">Field check: divergence, unexplained</div><div class="td">2026-12-10 · E. Example · <a href="#field" data-de="Öffnen">Open</a></div></li>
+            <li><span class="dot acc"></span><div class="tt">R-2026.3 <span data-de="zugewiesen">assigned</span></div><div class="td">2026-10-14 · <span data-de="Signatur">signature</span> 5A3C91F2</div></li>
+            <li><span class="dot ok"></span><div class="tt" data-de="Feldabgleich: stimmt mit R-2026.2 überein">Field check: matches R-2026.2</div><div class="td">2026-09-03 · E. Example</div></li>
+            <li><span class="dot acc"></span><div class="tt">R-2026.2 <span data-de="zugewiesen">assigned</span></div><div class="td">2026-07-21 · <span data-de="Signatur">signature</span> 2B7710AE</div></li>
+          </ol>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3 data-de="Zustand: Kette unterbrochen (Beispiel)">State: chain broken (example)</h3></div>
+        <div class="card-b">
+          <div class="banner danger"><svg class="i"><use href="#i-shieldx"/></svg><div><span class="bt" data-de="Hash-Kette unterbrochen bei Eintrag #1.207">Hash chain broken at entry #1,207</span><br><span class="xs" data-de="2026-11-03 14:22 CET. Einträge danach können nicht geprüft werden. Wenden Sie sich an die Administration; siehe Audit-Verfahren.">2026-11-03 14:22 CET. Entries after it cannot be verified. Contact your administrator; see the audit procedure.</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =====================================================================
+     SCREEN 8 — FIELD RECONCILIATION (J7)
+     ===================================================================== -->
+<section class="screen" id="field" aria-labelledby="h-field" data-title="Field reconciliation" data-title-de="Feldabgleich">
+  <div class="ph">
+    <div>
+      <div class="eyebrow"><span class="journey">J7</span><span>FR-071–FR-074</span></div>
+      <h1 id="h-field"><span data-de="Feldabgleich">Field reconciliation</span> · <span class="mono">PX200-0007</span></h1>
+      <p class="desc" data-de="Beispielkunde, Linie 2 · zugewiesenes Release R-2026.3 · vorgefundener Stand vom 2026-12-10">Example customer, line 2 · assigned release R-2026.3 · as-found state of 2026-12-10</p>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button"><svg class="i"><use href="#i-link"/></svg><span data-de="Mit bestehendem Vorgang verknüpfen…">Link to existing change record…</span></button>
+      <a class="btn primary" href="#review"><svg class="i"><use href="#i-plus"/></svg><span data-de="Neuen Änderungsvorgang eröffnen">Open new change record</span></a>
+    </div>
+  </div>
+
+  <div class="banner danger" style="margin-bottom:16px"><svg class="i"><use href="#i-neq"/></svg><div><span class="bt" data-de="Ungeklärte Abweichung">Unexplained divergence</span><br><span class="sm" data-de="Der vorgefundene Stand weicht von R-2026.3 ab. Der Vorgang bleibt auf der Zeitleiste der Seriennummer sichtbar, bis eine Person ihn verknüpft oder erklärt.">The as-found state differs from R-2026.3. The record stays visible on the serial's timeline until a person links or explains it.</span></div></div>
+
+  <div class="three">
+    <div class="card">
+      <div class="card-h"><h2 data-de="Released (R-2026.3)">Released (R-2026.3)</h2></div>
+      <div class="card-b stack sm">
+        <div><div class="xs muted" data-de="F-Gesamtsignatur">Collective F-signature</div><div class="mono" style="font-size:1.125rem;font-weight:700">5A3C91F2</div></div>
+        <div><div class="xs muted" data-de="Snapshot">Snapshot</div><span class="hash">snap 9f2c41d0a7e3…</span></div>
+        <div><div class="xs muted" data-de="Zugewiesen">Assigned</div>2026-10-14 · M. Example</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2 data-de="Vorgefunden">As-found</h2></div>
+      <div class="card-b stack sm">
+        <div><div class="xs muted" data-de="F-Gesamtsignatur (CPU-Display abgelesen)">Collective F-signature (read from CPU display)</div><div class="row"><span class="mono" style="font-size:1.125rem;font-weight:700">C04B7E19</span><span class="chip bad"><svg class="i s12"><use href="#i-neq"/></svg><span data-de="Abweichend">Differs</span></span></div></div>
+        <div><div class="xs muted" data-de="Export vom Maschinenprojekt">Export from the machine's project</div><span class="hash">PX200-0007_asfound.zip 4e1a…</span></div>
+        <div><div class="xs muted" data-de="Erfasst">Recorded</div>2026-12-10 14:31 · E. Example (<span data-de="Service">Service</span>)</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2 data-de="Auswirkung der Abweichung">Impact of the divergence</h2></div>
+      <div class="card-b stack sm">
+        <div class="row wrap" style="gap:6px"><span class="vb aff"><svg><use href="#i-aff"/></svg>SF-02</span><span class="vb not"><svg><use href="#i-not"/></svg>SF-01, 03, 04, 05</span></div>
+        <p class="muted" data-de="1 Änderung: F_Door_Interlock NW5 · Parallelkontakt „Bypass_Service“ hinzugefügt. Regel R-007: Überbrückungssignal im Sicherheitspfad.">1 change: F_Door_Interlock NW5 · parallel contact “Bypass_Service” added. Rule R-007: bypass signal on a safety path.</p>
+        <span class="sev block"><span class="bars" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span data-de="Blockierend">Blocking</span></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="card-h"><span class="dm add"><svg><use href="#i-add"/></svg><span data-de="Hinzugefügt">Added</span></span><h2 class="mono">F_Door_Interlock · NW5</h2><span class="chip f">F</span><div class="meta"><span class="chip" data-de="Lockerer">Looser</span></div></div>
+    <div class="card-b">
+      <div class="lad-pair">
+        <div class="lad"><div class="lh">R-2026.3</div><div class="rung"><span class="rail"></span><span class="wire"></span><div class="el"><span class="sym">─┤ ├─</span><span class="tg">"Door2_Closed"</span></div><span class="wire"></span><div class="el"><span class="sym">─┤ ├─</span><span class="tg">"Door2_Locked"</span></div><span class="wire"></span><div class="el"><span class="sym">─( )─</span><span class="tg">"Door2_OK"</span></div><span class="wire"></span><span class="rail"></span></div></div>
+        <div class="lad"><div class="lh" data-de="Vorgefunden">As-found</div><div class="rung"><span class="rail"></span><span class="wire"></span><div class="el"><span class="sym">─┤ ├─</span><span class="tg">"Door2_Closed"</span></div><span class="wire"></span><div class="el"><span class="sym">─┤ ├─</span><span class="tg">"Door2_Locked"</span></div><span class="wire"></span><div class="el add"><span class="mk add">+ <span data-de="parallel">parallel</span></span><span class="sym">─┤ ├─</span><span class="tg">"Bypass_Service"</span></div><span class="wire"></span><div class="el"><span class="sym">─( )─</span><span class="tg">"Door2_OK"</span></div><span class="wire"></span><span class="rail"></span></div></div>
+      </div>
+      <ul class="chg-list"><li><span class="dm add"><svg><use href="#i-add"/></svg><span data-de="Hinzugefügt">Added</span></span> <span data-de="Schließer">NO contact</span> <code>"Bypass_Service"</code> <span data-de="parallel zu Door2_Closed AND Door2_Locked">in parallel to Door2_Closed AND Door2_Locked</span></li></ul>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="card-h"><h2 data-de="Flottenansicht · PX-200">Fleet view · PX-200</h2><span class="chip" data-de="Kann (v1.x)">Could (v1.x)</span></div>
+    <div class="tw"><table class="t">
+      <thead><tr><th data-de="Seriennummer">Serial</th><th>Release</th><th data-de="Letzte Prüfung vor Ort">Last as-found check</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">PX200-0005</td><td class="mono">R-2026.3</td><td class="num">2026-11-28</td><td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Stimmt überein">Matches</span></span></td></tr>
+        <tr><td class="mono">PX200-0006</td><td class="mono">R-2026.3</td><td class="num">2026-11-30</td><td><span class="chip ok"><svg class="i s12"><use href="#i-check"/></svg><span data-de="Stimmt überein">Matches</span></span></td></tr>
+        <tr class="sel"><td class="mono">PX200-0007</td><td class="mono">R-2026.3</td><td class="num">2026-12-10</td><td><span class="chip bad"><svg class="i s12"><use href="#i-neq"/></svg><span data-de="Abweichung, ungeklärt">Divergence, unexplained</span></span></td></tr>
+        <tr><td class="mono">PX200-0008</td><td class="mono">R-2026.3</td><td class="subtle">—</td><td><span class="chip" data-de="Nie geprüft">Never checked</span></td></tr>
+      </tbody></table></div>
+  </div>
+</section>
+
+<!-- =====================================================================
+     SCREEN 9 — STATES & COMPONENTS (design reference)
+     ===================================================================== -->
+<section class="screen" id="states" aria-labelledby="h-states" data-title="States & components" data-title-de="Zustände & Komponenten">
+  <div class="ph">
+    <div>
+      <div class="eyebrow"><span data-de="Design-Referenz">Design reference</span> · DESIGN_SYSTEM.md §2.3, §6, §7.7</div>
+      <h1 id="h-states" data-de="Zustände &amp; Komponenten">States &amp; components</h1>
+      <p class="desc" data-de="Urteile und Diff-Markierungen nutzen vier Kanäle: Glyphe, Text, Muster, Farbe. Prüfen Sie diese Seite in Graustufen und im dunklen Design.">Verdicts and diff marks use four channels: glyph, text, pattern and colour. Check this page in greyscale and in the dark theme.</p>
+    </div>
+  </div>
+  <div class="three">
+    <div class="card"><div class="card-h"><h2 data-de="Urteile">Verdicts</h2></div><div class="card-b stack">
+      <div class="row wrap"><span class="vb aff md"><svg><use href="#i-aff"/></svg><span data-de="Betroffen">Affected</span></span><span class="vb unk md"><svg><use href="#i-unk"/></svg><span data-de="Unbestimmt">Unknown</span></span><span class="vb not md"><svg><use href="#i-not"/></svg><span data-de="Nicht betroffen">Not affected</span></span></div>
+      <div class="row wrap"><span class="vb aff"><svg><use href="#i-aff"/></svg><span data-de="Betroffen">Affected</span></span><span class="chip" data-de="Verhalten unverändert">Behaviour unchanged</span></div>
+      <p class="xs muted" data-de="Sortierung: Unbestimmt → Betroffen → Nicht betroffen.">Sort order: Unknown → Affected → Not affected.</p></div></div>
+    <div class="card"><div class="card-h"><h2 data-de="Diff-Markierungen">Diff marks</h2></div><div class="card-b stack">
+      <div class="row wrap"><span class="dm add"><svg><use href="#i-add"/></svg><span data-de="Hinzugefügt">Added</span></span><span class="dm rem"><svg><use href="#i-rem"/></svg><span data-de="Entfernt">Removed</span></span><span class="dm chg"><svg><use href="#i-chg"/></svg><span data-de="Geändert">Changed</span></span></div>
+      <p class="xs muted" data-de="Hinzugefügt: durchgehende Leiste · Entfernt: gestrichelte Leiste · Geändert: gepunkteter Rahmen.">Added: solid bar · Removed: dashed bar · Changed: dotted outline.</p></div></div>
+    <div class="card"><div class="card-h"><h2 data-de="Skalen">Scales</h2></div><div class="card-b stack">
+      <div class="row wrap"><span class="sev block"><span class="bars" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span data-de="Blockierend">Blocking</span></span><span class="sev"><span class="bars" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span data-de="Hoch">High</span></span><span class="sev"><span class="bars" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span data-de="Mittel">Medium</span></span></div>
+      <div class="row wrap"><span class="conf"><span class="m" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></span><span data-de="Hoch">High</span></span><span class="conf"><span class="m" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></span><span data-de="Mittel">Medium</span></span><span class="conf"><span class="m" aria-hidden="true"><i class="on"></i><i></i><i></i></span><span data-de="Niedrig">Low</span></span></div></div></div>
+  </div>
+  <div class="three" style="margin-top:16px">
+    <div class="card"><div class="card-h"><h3 data-de="Leer (erste Nutzung)">Empty (first use)</h3></div>
+      <div class="empty"><span class="ei"><svg class="i"><use href="#i-folder"/></svg></span><b data-de="Noch keine Projekte">No projects yet</b><p class="sm muted" data-de="Verbinden Sie ein Projekt, indem Sie einen SimaticML- oder SIMATIC-SD-Export hochladen.">Connect a project by uploading a SimaticML or SIMATIC SD export.</p><a class="btn primary" href="#connect" data-de="Projekt verbinden">Connect project</a></div></div>
+    <div class="card"><div class="card-h"><h3 data-de="Nichts zu tun (positiv leer)">Nothing to do (positive empty)</h3></div>
+      <div class="empty"><span class="ei"><svg class="i"><use href="#i-not"/></svg></span><b data-de="Keine Sicherheitsfunktion betroffen oder unbestimmt">No safety function affected or unknown</b><p class="sm muted" data-de="5 von 5 Funktionen: kein Pfad von einer Änderung. Prüfen Sie die Abdeckungslücken, bevor Sie freigeben.">5 of 5 functions: no path from any change. Review the coverage gaps before you approve.</p></div></div>
+    <div class="card"><div class="card-h"><h3 data-de="Laden (Skelett)">Loading (skeleton)</h3></div>
+      <div class="card-b stack" aria-busy="true"><div class="skel" style="width:70%"></div><div class="skel"></div><div class="skel" style="width:85%"></div><div class="skel" style="width:55%"></div><p class="xs subtle" data-de="Slices werden berechnet (3 von 5 Sicherheitsfunktionen)…">Computing slices (3 of 5 safety functions)…</p></div></div>
+  </div>
+  <div class="two" style="margin-top:16px">
+    <div class="banner warn"><svg class="i"><use href="#i-alert"/></svg><div><span class="bt" data-de="Teilfehler">Partial failure</span><br><span class="sm" data-de="3 Dateien konnten nicht gelesen werden. Davon abhängige Sicherheitsfunktionen sind als „Unbestimmt“ markiert.">3 files could not be parsed. Safety functions that depend on them are marked Unknown.</span></div></div>
+    <div class="banner danger"><svg class="i"><use href="#i-block"/></svg><div><span class="bt" data-de="Import gestoppt">Import stopped</span><br><span class="sm" data-de="Das Archiv enthält einen Pfad außerhalb seines Stammverzeichnisses (../). Es wurden keine Dateien gespeichert. Fehler-ID LP-IMP-012.">The archive contains a path outside its root (../). No files were stored. Error ID LP-IMP-012.</span></div></div>
+    <div class="banner info"><svg class="i"><use href="#i-lock"/></svg><div><span class="bt" data-de="Berechtigung">Permission</span><br><span class="sm" data-de="Sie benötigen die Rolle „Release-Verantwortliche/r“, um Seriennummern zuzuweisen. Rolle hat: M. Example.">You need the Release manager role to assign serial numbers. Release managers: M. Example.</span></div></div>
+    <div class="banner warn"><svg class="i"><use href="#i-clock"/></svg><div><span class="bt" data-de="Verbindung zum Server verloren">Connection to the server lost</span><br><span class="sm" data-de="Ihr Begründungstext bleibt erhalten. Neuer Versuch…">Your reason text is kept. Retrying…</span></div></div>
+  </div>
+</section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ===== Keyboard shortcuts dialog ===== -->
+<dialog id="kbd" aria-labelledby="kbd-title">
+  <div class="dlg-h" style="border-bottom:1px solid var(--lp-border)"><svg class="i" style="width:20px;height:20px"><use href="#i-kbd"/></svg><h2 id="kbd-title" class="grow" data-de="Tastenkürzel">Keyboard shortcuts</h2><button class="btn icon ghost" type="button" id="kbd-close" aria-label="Close" data-de-al="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="kbd-grid">
+    <h3 data-de="Global">Global</h3>
+    <div><span data-de="Diese Hilfe">This help</span><kbd>?</kbd></div>
+    <div><span data-de="Befehlspalette">Command palette</span><span><kbd>Ctrl</kbd> <kbd>K</kbd></span></div>
+    <div><span data-de="Suche">Search</span><kbd>/</kbd></div>
+    <div><span data-de="Gehe zu Übersicht / Verbinden / Zuordnung">Go to overview / connect / mapping</span><span><kbd>g</kbd> <kbd>o</kbd>/<kbd>c</kbd>/<kbd>m</kbd></span></div>
+    <div><span data-de="Gehe zu Prüfung / Release / Audit / Feld">Go to review / release / audit / field</span><span><kbd>g</kbd> <kbd>r</kbd>/<kbd>e</kbd>/<kbd>a</kbd>/<kbd>f</kbd></span></div>
+    <div><span data-de="Schließen">Close</span><kbd>Esc</kbd></div>
+    <h3 data-de="Änderungsprüfung">Change review</h3>
+    <div><span data-de="Nächstes / vorheriges Element">Next / previous element</span><span><kbd>n</kbd> <kbd>p</kbd></span></div>
+    <div><span data-de="Nächste / vorherige SF">Next / previous SF</span><span><kbd>]</kbd> <kbd>[</kbd></span></div>
+    <div><span data-de="SF als geprüft markieren">Mark SF reviewed</span><kbd>v</kbd></div>
+    <div><span data-de="Nachweispfad">Evidence path</span><kbd>e</kbd></div>
+    <div><span data-de="Diff-Modus umschalten">Toggle diff mode</span><kbd>d</kbd></div>
+    <div><span data-de="Graph ↔ Tabelle">Graph ↔ table</span><kbd>x</kbd></div>
+    <div><span data-de="Bewertung: Zustimmen / Nicht relevant / Analyse">Disposition: agree / not relevant / analysis</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></div>
+    <div><span data-de="Kommentar">Comment</span><kbd>c</kbd></div>
+    <h3 data-de="Einstellungen">Settings</h3>
+    <div style="grid-column:1/-1"><label class="chk"><input type="checkbox" id="kbd-single" checked><span data-de="Einzeltasten-Kürzel aktiv (WCAG 2.1.4: abschaltbar)">Single-key shortcuts on (WCAG 2.1.4: can be turned off)</span></label></div>
+    <p class="xs subtle" style="grid-column:1/-1" data-de="Freigeben, Release und signierte Exporte haben bewusst kein Tastenkürzel.">Approve, release and signed exports deliberately have no shortcut.</p>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  var d=document, root=d.documentElement; root.classList.add('js');
+  /* --- Theme --- */
+  var theme=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+  var tbtn=d.getElementById('theme-btn'), tico=d.querySelector('#theme-ico use');
+  function applyTheme(){root.setAttribute('data-theme',theme);tico.setAttribute('href',theme==='dark'?'#i-sun':'#i-moon');
+    var en=theme==='dark'?'Switch to light theme':'Switch to dark theme', de=theme==='dark'?'Zum hellen Design wechseln':'Zum dunklen Design wechseln';
+    tbtn.dataset.enAl=en;tbtn.dataset.deAl=de;tbtn.setAttribute('aria-label',lang==='de'?de:en);}
+  tbtn.addEventListener('click',function(){theme=theme==='dark'?'light':'dark';applyTheme();});
+  /* --- Language --- */
+  var lang='en';
+  function setLang(l){lang=l;
+    d.querySelectorAll('[data-de]').forEach(function(e){if(e.dataset.en===undefined)e.dataset.en=e.textContent;e.textContent=l==='de'?e.dataset.de:e.dataset.en;});
+    d.querySelectorAll('[data-de-ph]').forEach(function(e){if(e.dataset.enPh===undefined)e.dataset.enPh=e.getAttribute('placeholder')||'';e.setAttribute('placeholder',l==='de'?e.dataset.dePh:e.dataset.enPh);});
+    d.querySelectorAll('[data-de-al]').forEach(function(e){if(e.dataset.enAl===undefined)e.dataset.enAl=e.getAttribute('aria-label')||'';e.setAttribute('aria-label',l==='de'?e.dataset.deAl:e.dataset.enAl);});
+    root.lang=l;d.getElementById('lang-en').setAttribute('aria-pressed',l==='en');d.getElementById('lang-de').setAttribute('aria-pressed',l==='de');route();}
+  d.getElementById('lang-en').addEventListener('click',function(){setLang('en');});
+  d.getElementById('lang-de').addEventListener('click',function(){setLang('de');});
+  /* --- Router: one screen at a time; without JS all screens are visible --- */
+  var screens=[].slice.call(d.querySelectorAll('.screen')), links=[].slice.call(d.querySelectorAll('.nav a'));
+  function route(){var h=(location.hash||'#overview').slice(1), target=d.getElementById(h), scr=null;
+    if(target){scr=target.classList.contains('screen')?target:target.closest('.screen');}
+    if(!scr)scr=screens[0];
+    screens.forEach(function(s){s.hidden=(s!==scr);});
+    links.forEach(function(a){if(a.getAttribute('href')==='#'+scr.id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+    var t=lang==='de'?scr.dataset.titleDe:scr.dataset.title; d.getElementById('crumb-cur').textContent=t; d.title=t+' · LogicProof (wireframe)';
+    if(target&&target!==scr){target.scrollIntoView();}else{window.scrollTo(0,0);}}
+  window.addEventListener('hashchange',route);
+  /* --- Review progress --- */
+  var revs=[].slice.call(d.querySelectorAll('.sf-rev'));
+  function upd(){var n=revs.filter(function(c){return c.checked;}).length;d.querySelector('#rv-count-txt span').textContent=n;d.getElementById('rv-count').textContent=n+' / '+revs.length;d.getElementById('rv-bar').style.width=(100*n/revs.length)+'%';}
+  revs.forEach(function(c){c.addEventListener('change',upd);});
+  /* --- Approval validation demo --- */
+  var form=d.getElementById('appr-form');
+  form.addEventListener('submit',function(ev){ev.preventDefault();
+    var errs=[], r=d.getElementById('appr-reason'), s=d.getElementById('appr-stmt'), p=d.getElementById('appr-pw');
+    function chk(ok,el,eid,msgEn,msgDe){d.getElementById(eid).hidden=ok;el.setAttribute('aria-invalid',ok?'false':'true');if(!ok)errs.push([el.id,lang==='de'?msgDe:msgEn]);}
+    chk(r.value.trim().length>=15,r,'appr-reason-e','Enter a reason (at least 15 characters).','Geben Sie eine Begründung ein (mindestens 15 Zeichen).');
+    chk(s.checked,s,'appr-stmt-e','Confirm the statement.','Bestätigen Sie die Erklärung.');
+    chk(p.value.length>0,p,'appr-pw-e','Re-authenticate to continue.','Melden Sie sich erneut an.');
+    var box=d.getElementById('appr-errs'), ul=d.getElementById('appr-errlist'); ul.innerHTML='';
+    if(errs.length){errs.forEach(function(e){var li=d.createElement('li'),a=d.createElement('a');a.href='#'+e[0];a.textContent=e[1];a.addEventListener('click',function(x){x.preventDefault();d.getElementById(e[0]).focus();});li.appendChild(a);ul.appendChild(li);});
+      box.hidden=false;d.getElementById('appr-ok').hidden=true;box.focus();}
+    else{box.hidden=true;d.getElementById('appr-ok').hidden=false;}});
+  /* --- Keyboard shortcuts (inactive in text fields; can be turned off) --- */
+  var dlg=d.getElementById('kbd'), single=d.getElementById('kbd-single'), gPending=false, gTimer;
+  function openKbd(){if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');}
+  d.getElementById('kbd-btn').addEventListener('click',openKbd);
+  d.getElementById('kbd-close').addEventListener('click',function(){dlg.close();});
+  var map={o:'overview',c:'connect',m:'mapping',r:'review',e:'release',a:'audit',f:'field'};
+  d.addEventListener('keydown',function(e){var t=e.target, tag=(t.tagName||'').toLowerCase();
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    if(tag==='input'||tag==='textarea'||tag==='select'||t.isContentEditable)return;
+    if(e.key==='?'){e.preventDefault();openKbd();return;}
+    if(!single.checked)return;
+    if(e.key==='/'){var s=d.querySelector('.top .search input');if(s&&s.offsetParent){e.preventDefault();s.focus();}return;}
+    if(gPending&&map[e.key]){gPending=false;location.hash='#'+map[e.key];return;}
+    if(e.key==='g'){gPending=true;clearTimeout(gTimer);gTimer=setTimeout(function(){gPending=false;},1200);return;}
+    if(e.key==='x'&&!d.getElementById('review').hidden){var det=d.querySelector('#rv-path details');det.open=!det.open;}
+  });
+  applyTheme(); route();
+})();
+</script>
+</body>
+</html>

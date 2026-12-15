@@ -24,7 +24,7 @@
 3. Context (C4 level 1)
 4. Containers (C4 level 2)
 5. Analysis core components (C4 level 3)
-6. Data flow and the on-prem guarantee
+6. Data flow: customer code stays on-prem
 7. Deployment views
 8. Ingestion path
 9. Parsing layer and XML hardening
@@ -66,7 +66,7 @@ Five design rules shape everything else:
 
 1. **Untrusted input is parsed in exactly two places:** `lp-analyzer` (server mode) and the CLI (laptop mode). The network-facing server never parses vendor XML, ZIP or YAML. It streams uploads into the CAS and hashes them.
 2. **Raw inputs are the source of truth.** Every derived artefact (IR, graph, results, reports) can be rebuilt from the input bytes, the tool version and the rule-set/catalogue version. This makes reproducibility (NFR-011) and upgrades simple: we re-derive, we never migrate derived data.
-3. **One canonical form for everything that is hashed:** RFC 8785 JSON (JCS), integers only, SHA-256 (ADR-0005). The same Rust crate produces and verifies hashes in the analyzer, the server, the CLI and the offline verifier.
+3. **One canonical form for everything that is hashed:** RFC 8785 JSON (JCS), no JSON floats, SHA-256; plain for files, domain-separated for semantic hashes (ADR-0005, `IR_SPEC.md` §11). The same Rust crate produces and verifies hashes in the analyzer, the server, the CLI and the offline verifier.
 4. **Anything the analysis cannot model widens the result and is reported.** It is never dropped. "Unknown" is never shown as "not affected" (FR-035, research/03 "Soundness rule").
 5. **No outbound connection by default.** No telemetry, no update check, no cloud service, no LLM. Optional connections go only to hosts the customer names (NFR-030).
 
@@ -200,6 +200,8 @@ flowchart TB
 | CAS | Immutable bytes, addressed by SHA-256 of the stored (uncompressed) content | Be modified in place; delete anything referenced by the audit log or within retention |
 | CLI | Laptop mode: the full analysis in-process plus local CAS folder and local key; client mode: upload and fetch via API | Require a network |
 
+**Name mapping to `THREAT_MODEL.md`** (which uses generic names on purpose): api-server (E-01-style web/API entry) = `lp-server`; **analysis-worker (E-03) = `lp-analyzer`**; **evidence-service (E-04)** = a module inside `lp-server` for statement building, signing and audit appends (it needs the key and the database), while HTML/PDF rendering runs in `lp-analyzer` (untrusted-content processing stays in the sandbox). Splitting signing into its own process is a v1.x hardening option if the threat model asks for it. The analyzer is stricter than the threat model's DF-10: it never fetches from Git; only `lp-server` does.
+
 ### 4.2 Why the analyzer is a separate process with no network
 
 NFR-022 asks that parsers run in a separate worker process with no network access and read-only access to the input. A parser bug triggered by a malicious export (research/08 "Parser edge cases" 25; THREAT_MODEL.md) should, at worst, crash or take over a process that **has nothing to steal and nowhere to send it**:
@@ -312,7 +314,7 @@ flowchart TB
 
 ---
 
-## 6. Data flow and the on-prem guarantee
+## 6. Data flow: customer code stays on-prem
 
 ```mermaid
 flowchart LR
@@ -520,7 +522,7 @@ sequenceDiagram
 
 **Format detection** reads the first bytes and the root element and namespace URIs, never the file extension alone. A file that matches no handler is listed as "unsupported" with a reason (FR-001: none is skipped silently).
 
-**Snapshot identity** (FR-008): snapshot ID = SHA-256 of the canonical JSON list of `(normalised relative path, file SHA-256)` sorted by path. Path normalisation rules (separator, Unicode form, case) are defined in IR_SPEC.md.
+**Snapshot identity** (FR-008): snapshot ID = domain-separated SHA-256 (`IR_SPEC.md` IR-33, kind `snapshot`) of the canonical JSON list of `(normalised relative path, file SHA-256)` sorted by path. Path normalisation rules (separator, Unicode form, case) are defined in IR_SPEC.md.
 
 ### 8.3 Export agent (later, gated by L-02)
 
@@ -671,7 +673,7 @@ The evidence service lives in `lp-server` (it holds the keys) and in the shared 
 
 Every analysis run produces:
 - `result.json`: canonical JSON of the analysis result. It contains **no wall-clock time, host name, user name, path on disk or duration**;
-- **analysis output hash** = SHA-256 of `result.json`;
+- **analysis output hash** = domain-separated SHA-256 of `result.json` (`IR_SPEC.md` IR-33, kind `analysis`); file hashes in packs and CAS keys stay plain SHA-256 so they can be checked with `sha256sum` (ADR-0005);
 - `run.json`: the run envelope: input snapshot IDs, tool version and build ID, rule-set and catalogue versions, configuration hash, output hash, plus non-hashed metadata (start/end time, host, duration);
 - an **in-toto Statement v1** for the run (`_type: https://in-toto.io/Statement/v1`; `subject` = input artefacts and `result.json` with `sha256` digests; `predicateType` = our analysis-run predicate URI; `predicate` = `run.json` minus host-specific fields), wrapped in a **DSSE envelope** and signed.
 
@@ -695,13 +697,14 @@ flowchart LR
 - **Fully offline.** No Sigstore transparency log, no online CA, no timestamp service by default. An RFC 3161 timestamp from a customer-run TSA is an optional add-on (ASSUMPTION: few customers have one).
 - **Key types:** Ed25519 by default (`ed25519-dalek`, BSD-3-Clause; strict verification available). ECDSA P-256 is supported for customer CAs that cannot issue Ed25519 certificates (ASSUMPTION; to confirm per pilot).
 - **Key ID** = SHA-256 of the public key (SubjectPublicKeyInfo DER). Old public keys and certificates stay in the key registry forever, so rotation keeps old signatures verifiable (NFR-025).
-- **Approval statements** (FR-053) are signed by the instance key and bind approver identity (as authenticated, after re-authentication), role, policy in force, reason, time and the record hash. They are server attestations of an authenticated human act, not personal signatures. Personal signing with smart cards is a v1.x option.
+- **Approval statements** (FR-053) are signed by the instance key and bind the approver's pseudonymous person ID (as authenticated, after re-authentication), role, policy in force, reason, time and the record hash. Names are resolved from the identity register when a pack is rendered (see §12.4 and `docs/security/PRIVACY_AND_DATA_FLOW.md` PD-1). They are server attestations of an authenticated human act, not personal signatures. Personal signing with smart cards is a v1.x option.
 
 ### 12.4 Hash-chained append-only audit log
 
 Details in ADR-0010.
 
-- Table `audit_log(seq bigint, ts timestamptz, actor, action, object_type, object_hash, details_json, prev_hash, entry_hash)`.
+- Table `audit_log(seq bigint, ts timestamptz, actor_id, action, object_type, object_hash, details_json, prev_hash, entry_hash)`.
+- **Pseudonymous actors:** `actor_id` is a stable random person ID, not a name. A separate **identity register** maps person ID → name, role history and organisation, with its own retention rules, so GDPR requests can be handled without breaking the chain (`docs/security/PRIVACY_AND_DATA_FLOW.md` PD-1, PD-4; legal basis open: L-31, L-32). No IP addresses or device data in the audit log. Rendered packs show names or roles + pseudonyms per customer policy (PV-Q2).
 - `entry_hash = SHA-256(canonical JSON of all fields except entry_hash)`, and `prev_hash` = the previous `entry_hash`. Entry 0 is a genesis entry with the instance key ID.
 - **Single writer:** appends happen inside the same database transaction as the state change, serialised with a transaction-level advisory lock, so `seq` is gap-free and the chain is linear.
 - **Append-only in the database:** the application role has `INSERT` and `SELECT` only on this table; a trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`; schema changes run under a separate migration role.
@@ -754,7 +757,7 @@ pack-<id>/
 
 - React + TypeScript SPA built with Vite, served by `lp-server` from the same origin (ADR-0008). No server-side rendering, no Node.js at runtime.
 - TanStack Router and TanStack Query (MIT); shadcn/ui components with Base UI primitives (MIT; Base UI is shadcn/ui's default since July 2026) and Tailwind; design tokens from `docs/product/DESIGN_SYSTEM.md`.
-- **Graph views:** React Flow (`@xyflow/react`, MIT) with **dagre** layout (MIT). ELK (`elkjs`) gives better layered layouts but is **EPL-2.0**, which needs owner + counsel approval under POLICIES §2.2; new legal question L-30.
+- **Graph views:** React Flow (`@xyflow/react`, MIT) with **dagre** layout (MIT). ELK (`elkjs`) gives better layered layouts but is **EPL-2.0**, which needs owner + counsel approval under POLICIES §2.2; new legal question L-37.
 - **SCL diff:** CodeMirror 6 merge view (`@codemirror/merge`, MIT), chosen over Monaco (MIT) because CodeMirror documents screen-reader and keyboard-only support and works on mobile, while Monaco's README says it is not supported in mobile browsers and needs web workers. Both are permissive.
 - **LAD/FBD diff:** server-rendered SVG from `lp-render` with interactive overlays; changed elements marked by shape and text label, not colour alone (FR-051, NFR-060). Every graph has a table alternative (FR-055).
 - Accessibility target WCAG 2.2 AA (NFR-060); i18n via Fluent (ADR-0017).
@@ -848,7 +851,7 @@ Goal: same inputs + same tool version + same rule-set/catalogue version → byte
 |---|---|
 | Hash-map iteration order | Output-path crates use `BTreeMap`/`BTreeSet` or sort before emitting; `HashMap`/`HashSet` banned in those crates via clippy `disallowed-types` |
 | Parallelism | Parallel stages (parsing per file, slicing per SF) collect into vectors that are sorted by a total-order key before use; no "first finished wins" |
-| Floating point | No floats in hashed content. Percentages are integer basis points; ratios as integer pairs. Clippy lint denies float types in `lp-canon`-serialised structs |
+| Floating point | No JSON floats in hashed content; REAL values as bit-pattern strings, TIME as integer nanoseconds (`IR_SPEC.md` IR-30). Percentages are integer basis points; ratios as integer pairs. A lint denies float types in `lp-canon`-serialised structs |
 | Time, host, environment | Pure analysis functions get no clock, no env, no filesystem paths; clippy `disallowed-methods` bans `SystemTime::now`, `std::env::*` and similar in core crates. Time lives only in the non-hashed part of `run.json` |
 | Random IDs | IDs are content- or path-derived. No UUIDv4 inside analysis results (UUIDs are allowed for workflow objects in PostgreSQL, which are not part of the output hash) |
 | Serialisation | RFC 8785 JSON Canonicalization Scheme: no whitespace, properties sorted by UTF-16 code units, ECMAScript number form (RFC 8785). Integer-only numbers sidestep float formatting |
@@ -914,7 +917,7 @@ LogicProof is itself a product with digital elements (research/01 A-5; NFR-090).
 ### 20.2 Signed releases
 
 - Release artefacts (bundle, CLI binaries, images, SBOMs) are signed with the **LogicProof release key** (Ed25519) using our own DSSE format, so `logicproof bundle verify` uses the same code as evidence verification.
-- Container images are also signed with **cosign** using a key pair (not keyless), which cosign supports for images and verifies offline with `--key` (cosign README).
+- Container images in the offline bundle are covered by the signed bundle manifest (their archive hashes). For customers who pull images from their own registry (Helm, §7.3), images are additionally signed with **cosign** using a key pair (not keyless), verified offline with `--key` (cosign README). Transparency-log handling for key-mode signatures is detailed in `docs/security/SECURE_DEVELOPMENT.md` §12.2; this answers its open point SD-Q2 together with ADR-0012.
 - **Key hierarchy:** an offline **root key** (hardware token, two custodians; ASSUMPTION) signs a **release signing key** with an expiry; the root key fingerprint is printed in the contract and admin guide. Rotation of the release key needs only the root key.
 - **Reproducible builds where practical:** pinned toolchains, `SOURCE_DATE_EPOCH`, path remapping, locked dependencies. A second build in CI compares hashes of the CLI binary (goal, not gate, until achieved).
 - Windows binaries (CLI, later the agent) are also Authenticode-signed (certificate purchase is a founder action; ASSUMPTION).
@@ -1175,7 +1178,7 @@ All accessed **2026-12-15**. Project-internal sources are cited by path in the t
 1. **Kubernetes in v1?** Proposed: Could, built only on customer demand (§7.3).
 2. **Native SAML in v1?** Proposed: no; OIDC broker instead (§14). Confirm with pilots.
 3. **ECDSA P-256 alongside Ed25519** for customer PKIs (§12.3). Proposed: yes.
-4. **ELK layout (EPL-2.0)**: needs owner + counsel approval (new L-30). Proposed: start with dagre.
+4. **ELK layout (EPL-2.0)**: needs owner + counsel approval (new L-37). Proposed: start with dagre.
 5. **Release root key custody** (two custodians, hardware tokens): founder decision before the first pilot build.
 6. **Reference hardware** (§2.3): confirm with the first pilots.
 7. **Support period** per MAJOR version (CRA): founder decision with counsel (L-17, L-22).

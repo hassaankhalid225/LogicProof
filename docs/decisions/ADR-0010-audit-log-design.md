@@ -24,14 +24,15 @@ Threat: an insider with database admin rights who rewrites history. A pure hash 
 
 **Option A.**
 
-1. **Entry:** `seq` (gap-free), `ts` (server time), `actor` (user ID + display name + auth method), `action` (enum, stable codes), `object_type`, `object_id`, `object_hash` (SHA-256 of the object's canonical JSON or CAS key), `details` (canonical JSON), `prev_hash`, `entry_hash = SHA-256(canonical JSON of all other fields)`. Genesis entry 0 records the instance key ID and install version.
+1. **Entry:** `seq` (gap-free), `ts` (server time), `actor_id` (stable **pseudonymous** person ID + auth method; no name, no IP address), `action` (enum, stable codes), `object_type`, `object_id`, `object_hash` (SHA-256 of the object's canonical JSON or CAS key), `details` (canonical JSON), `prev_hash`, `entry_hash = SHA-256(canonical JSON of all other fields)`. Genesis entry 0 records the instance key ID and install version.
 2. **Atomicity:** the entry is written in the same transaction as the state change. A transaction-level advisory lock serialises appends, so the chain is linear and `seq` has no gaps.
 3. **Append-only at DB level:** the application role has `INSERT`/`SELECT` only on `audit_log`; a trigger rejects `UPDATE`, `DELETE`, `TRUNCATE`; migrations run as a separate role and are themselves logged on next start.
 4. **Checkpoints:** every 1,000 entries and at least daily, a DSSE-signed `audit-checkpoint/v1` statement `(seq, entry_hash, time)` is written to the CAS (ADR-0009).
 5. **Anchoring (customer choice, documented):** export checkpoints to a place the LogicProof admin cannot rewrite: print and file, e-mail to a quality mailbox, commit to the customer's Git, or timestamp with a customer RFC 3161 TSA. Evidence packs embed the latest checkpoint and the release entry hash (EP-15).
 6. **Verification:** `verify-audit` walks the chain, checks every checkpoint signature and compares with any anchors supplied; reports the first broken `seq` (FR-065). Runs after restore (FR-084), weekly by schedule, and on demand in the audit view (J6).
 7. **Retention:** configurable ≥ 5 years, default 10. Records younger than retention cannot be deleted. Archiving a closed segment (e.g. older than 10 years) is an admin procedure: export segment + checkpoints → verify → write archive object → log "segment archived" with hashes. Optional WORM storage (customer S3 object lock) for archives.
-8. **Time:** `ts` comes from the server clock; the admin guide requires NTP on the customer network; `seq` gives ordering independent of clock jumps (NFR-052, analogue of T45).
+8. **Identity register:** names, role history and organisation live in a separate table keyed by `actor_id`, with their own retention and GDPR handling, so identity data can follow its own rules without touching the chain (`docs/security/PRIVACY_AND_DATA_FLOW.md` PD-1, PD-4, PD-8; legal basis L-31, works council L-32). Rendered records and packs resolve names at render time per customer policy.
+9. **Time:** `ts` comes from the server clock; the admin guide requires NTP on the customer network; `seq` gives ordering independent of clock jumps (NFR-052, analogue of T45).
 
 ## Consequences
 
@@ -41,5 +42,6 @@ Threat: an insider with database admin rights who rewrites history. A pure hash 
 - Customers must actually anchor checkpoints to get protection against a full-database insider; the admin guide and the audit view show "last anchored" prominently.
 
 ## Sources (accessed 2026-12-15)
+- `docs/security/PRIVACY_AND_DATA_FLOW.md` §5 (pseudonymous actors, identity register).
 - PRD §6.6 FR-065/FR-066, §7 NFR-050/NFR-052, §8.4 (GS-IFA-M25 T39, T42–T45 principles; guide "at least five years"; Art. 10(3) 10 years).
 - DSSE / in-toto (via ADR-0009).
