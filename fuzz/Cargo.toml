@@ -1,0 +1,38 @@
+# cargo-fuzz targets (ADR-0014, SECURE_DEVELOPMENT §7.1 FZ-1). Separate workspace: fuzzing
+# needs nightly Rust and libFuzzer and runs on Linux only. Never part of a shipped build.
+#
+#   cargo +nightly fuzz run xml_reader -- -max_total_time=600     (or: just fuzz xml_reader)
+#
+# libfuzzer-sys bundles LLVM libFuzzer (NCSA licence). That is a test-only tool here, never
+# linked into the product; it is outside the main workspace and therefore outside deny.toml.
+[package]
+name = "lp-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "LicenseRef-LogicProof-Proprietary"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+lp-xml = { path = "../crates/lp-xml" }
+lp-canon = { path = "../crates/lp-canon" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "xml_reader"
+path = "fuzz_targets/xml_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "canon_json"
+path = "fuzz_targets/canon_json.rs"
+test = false
+doc = false
+bench = false
