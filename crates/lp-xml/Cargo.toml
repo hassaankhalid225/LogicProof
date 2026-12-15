@@ -1,0 +1,19 @@
+[package]
+name = "lp-xml"
+description = "Hardened streaming XML reader over quick-xml: no DTD, predefined entities only, size/depth/attribute limits."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[dependencies]
+quick-xml = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true
