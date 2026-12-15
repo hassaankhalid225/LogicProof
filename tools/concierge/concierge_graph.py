@@ -303,18 +303,19 @@ def backward_trace(xref, outputs):
                             break
         frontier = nxt
 
-    def path_of(key):
+    def path_of(key, labels_only=False):
         steps, cur, guard = [], ("net", key), 0
         while cur is not None and guard < 10000:
             guard += 1
             if cur[0] == "net":
                 info = nets[cur[1]]
-                steps.append("%s %s" % (net_label(cur[1]), info["reason"]))
+                steps.append(net_label(cur[1]) if labels_only else "%s %s" % (net_label(cur[1]), info["reason"]))
                 cur = info["parent"]
             else:
                 info = tags[cur[1]]
                 if info["parent"] is None:
-                    steps.append("output " + info["tag"].display())
+                    if not labels_only:
+                        steps.append("output " + info["tag"].display())
                     cur = None
                 else:
                     cur = ("net", info["parent"])
@@ -333,6 +334,7 @@ def backward_trace(xref, outputs):
                 "certainty": nets[key]["certainty"],
                 "unknown_constructs": n["unknown"],
                 "path": path_of(key),
+                "path_networks": path_of(key, labels_only=True),
             }
         )
     return {

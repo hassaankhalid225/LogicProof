@@ -120,6 +120,7 @@ def assess(change, sf_id, old, new):
                     "version": label,
                     "network": "%s/%s" % (unit, net),
                     "path": n["path"],
+                    "path_networks": n.get("path_networks", []),
                     "confidence": CONFIDENCE.get(n["certainty"], "conservative-include"),
                 }
         return "none", None
