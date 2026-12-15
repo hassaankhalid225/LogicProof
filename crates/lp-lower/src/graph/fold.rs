@@ -688,9 +688,17 @@ impl Folder<'_> {
                 AccessScope::GlobalVariable | AccessScope::GlobalConstant => String::new(),
                 ref other => format!("{}:", other.as_str()),
             };
-            let (l, w) = Self::unresolved(format!("{prefix}{}", access_text_path(a)));
-            widen.extend(w);
-            (l, a.path.len())
+            // The root name is the unresolved key; fields and indices follow as selectors, so
+            // constant indices stay distinct (`<unresolved:X>.Bit[700]` ≠ `.Bit[701]`).
+            if let Some(AccessSeg::Field(n)) = a.path.first() {
+                let (l, w) = Self::unresolved(format!("{prefix}{n}"));
+                widen.extend(w);
+                (l, 1)
+            } else {
+                let (l, w) = Self::unresolved(format!("{prefix}{}", access_text_path(a)));
+                widen.extend(w);
+                (l, a.path.len())
+            }
         };
         let mut index_reads = Vec::new();
         for seg in a.path.iter().skip(rest) {

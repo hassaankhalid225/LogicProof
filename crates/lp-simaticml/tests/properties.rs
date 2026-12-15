@@ -251,6 +251,8 @@ proptest! {
         let original = fixture(FIXTURES[which]);
         let expected = sems(&original);
         let mut rng = Rng(seed);
+        // The SCL fixture has no `Parts`/`Wires`: always pick another transformation too.
+        let mask = if which == 2 { (mask & !8) | 1 } else { mask };
         let mut x = original.clone();
         if mask & 1 != 0 { x = renumber_uids(&x, &mut rng); }
         if mask & 2 != 0 { x = shuffle_attributes(&x, &mut rng); }
@@ -332,4 +334,34 @@ fn changing_a_start_value_changes_unit_sem() {
     );
     assert_ne!(original, changed);
     assert_ne!(sems(&original), sems(&changed));
+}
+
+#[test]
+fn constant_index_of_an_unresolved_global_is_kept() {
+    // `"Err".Bit[700]` with `Err` unknown: the index stays a selector, so 700 → 701 is a change.
+    let net = |ix: u32| {
+        format!(
+            "<SW.Blocks.CompileUnit ID=\"1\"><AttributeList><NetworkSource>\
+             <FlgNet xmlns=\"http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5\"><Parts>\
+             <Access Scope=\"GlobalVariable\" UId=\"21\"><Symbol><Component Name=\"Err\"/>\
+             <Component Name=\"Bit\" AccessModifier=\"Array\"><Access Scope=\"LiteralConstant\"><Constant>\
+             <ConstantType>DInt</ConstantType><ConstantValue>{ix}</ConstantValue></Constant></Access>\
+             </Component></Symbol></Access><Part Name=\"Coil\" UId=\"22\"/></Parts><Wires>\
+             <Wire UId=\"23\"><Powerrail/><NameCon UId=\"22\" Name=\"in\"/></Wire>\
+             <Wire UId=\"24\"><IdentCon UId=\"21\"/><NameCon UId=\"22\" Name=\"operand\"/></Wire>\
+             </Wires></FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage>\
+             </AttributeList></SW.Blocks.CompileUnit>"
+        )
+    };
+    let a = read_default(net(700).as_bytes(), "n.xml");
+    let b = read_default(net(701).as_bytes(), "n.xml");
+    let dump = lp_lower::dump::file(&a.lowered);
+    assert!(
+        dump.contains("<unresolved:Err>.Bit[700] := BOOL#TRUE"),
+        "{dump}"
+    );
+    assert_ne!(
+        a.lowered.units[0].sem_hash().unwrap(),
+        b.lowered.units[0].sem_hash().unwrap()
+    );
 }
