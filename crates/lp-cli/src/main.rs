@@ -7,8 +7,8 @@
 //!
 //! Outputs: canonical JSON, SARIF 2.1.0 and an HTML report. Exit codes per FR-080.
 //!
-//! Status: `--version`, `--help` and `ir` (lower one ST/SCL file to IR, M1; SIMATIC SD
-//! `.s7dcl`/`.s7res`, M2) exist.
+//! Status: `--version`, `--help` and `ir` (lower one ST/SCL file to IR, M1; SimaticML and
+//! SIMATIC SD `.s7dcl`/`.s7res`, M2) exist.
 #![forbid(unsafe_code)]
 
 mod ir;
@@ -21,7 +21,7 @@ evidence for review by a qualified person.
 
 USAGE:
     logicproof [--version | --help]
-    logicproof ir [OPTIONS] <file>     lower an ST/SCL or SIMATIC SD file to IR
+    logicproof ir [OPTIONS] <file>     lower an ST/SCL, SimaticML or SIMATIC SD file to IR
                                        (see `logicproof ir --help`)
 
 Status: early. Analysis commands arrive with milestones M1-M6.";

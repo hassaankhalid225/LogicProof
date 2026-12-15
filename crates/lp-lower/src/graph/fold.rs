@@ -105,6 +105,8 @@ struct Val {
     e: ExprId,
     prod: BTreeSet<u32>,
     src: BTreeSet<NodeKey>,
+    /// Widenings of the operands read into the value (an op that consumes it inherits them).
+    w: BTreeSet<Widening>,
 }
 
 /// Provenance cone cap per value (presentation only; bounds memory on long chains,
@@ -526,11 +528,13 @@ impl Folder<'_> {
     fn val(e: ExprId, prods: &[&Val]) -> Val {
         let mut prod = BTreeSet::new();
         let mut src = BTreeSet::new();
+        let mut w = BTreeSet::new();
         for p in prods {
             prod.extend(p.prod.iter().copied());
             add_src(&mut src, p.src.iter().copied());
+            w.extend(p.w.iter().cloned());
         }
-        Val { e, prod, src }
+        Val { e, prod, src, w }
     }
 
     fn const_val(&mut self, value: bool) -> Val {
@@ -538,6 +542,7 @@ impl Folder<'_> {
             e: self.e(Expr::Const(Literal::bool(value))),
             prod: BTreeSet::new(),
             src: BTreeSet::new(),
+            w: BTreeSet::new(),
         }
     }
 
@@ -793,12 +798,14 @@ impl Folder<'_> {
     ) -> u32 {
         let i = idx(self.ops.len());
         let mut op = Op::new(kind, guard);
-        op.widening = widen;
         let mut keys = vec![n];
         keys.extend_from_slice(extra);
+        let mut widen = widen;
         for v in inputs {
             keys.extend(v.src.iter().copied());
+            widen.extend(v.w.iter().cloned());
         }
+        op.widening = widen;
         op.provenance = self.refs(&keys);
         op.doc_order = self.nodes.get(&n).map(|p| idx(*p));
         for v in inputs {
@@ -1118,6 +1125,7 @@ impl Folder<'_> {
                         e: op.read,
                         prod: BTreeSet::new(),
                         src: BTreeSet::from([o]),
+                        w: op.widen,
                     },
                     vec![o],
                 )
@@ -1141,6 +1149,7 @@ impl Folder<'_> {
                                 e,
                                 prod,
                                 src: BTreeSet::from([m]),
+                                w: BTreeSet::new(),
                             },
                             Vec::new(),
                         )
@@ -1173,6 +1182,7 @@ impl Folder<'_> {
                 e: self.opaque(&format!("not-supplied:{pin}"), Vec::new()),
                 prod: BTreeSet::new(),
                 src: BTreeSet::new(),
+                w: BTreeSet::new(),
             },
         }
     }
@@ -1653,6 +1663,7 @@ impl Folder<'_> {
                     e: value,
                     prod: BTreeSet::new(),
                     src: BTreeSet::from([t]),
+                    w: o.widen.clone(),
                 };
                 self.write_targets(k, "operand", &v, &en, neg, &coarse, true);
                 let eno = self.eno(&en, &[&v], *disabled_eno);
@@ -2165,6 +2176,7 @@ impl Folder<'_> {
                                         e: x.read,
                                         prod: BTreeSet::new(),
                                         src: BTreeSet::from([o]),
+                                        w: BTreeSet::new(),
                                     });
                                 }
                                 None => {

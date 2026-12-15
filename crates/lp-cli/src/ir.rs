@@ -1,4 +1,4 @@
-//! `logicproof ir`: lowers one ST/SCL or SIMATIC SD file and prints its IR.
+//! `logicproof ir`: lowers one ST/SCL, SimaticML or SIMATIC SD file and prints its IR.
 //!
 //! Output is deterministic (no clock, no environment, no network): the same file bytes and
 //! arguments give the same bytes on stdout.
@@ -20,17 +20,21 @@ USAGE:
     logicproof ir [--dialect scl|st] [--body] [--dump | --hashes] [--pres] <file>
     logicproof ir [--res <file.s7res>] [--dump | --hashes] [--pres] <file.s7dcl>
     logicproof ir [--dump | --hashes] <file.s7res>
+    logicproof ir [--nearest] [--dump | --hashes] [--pres] <file.xml>
 
-Lowers an ST/SCL source file or a SIMATIC SD file (.s7dcl) into LogicProof IR and prints
-canonical JSON with the semantic hash (unit.sem) of every unit. SD LAD/FBD networks are
-provisional: their graph is recorded, their effects are flagged as one opaque op. For an
-.s7res file, prints its texts.
+Lowers an ST/SCL source file, a SimaticML (TIA Portal Openness XML) export or a SIMATIC SD
+file (.s7dcl) into LogicProof IR and prints canonical JSON with the semantic hash (unit.sem)
+of every unit. SimaticML is detected by the .xml extension or by its root element (Document
+or SW.*). SD LAD/FBD networks are provisional: their graph is recorded, their effects are
+flagged as one opaque op. For an .s7res file, prints its texts.
 
 OPTIONS:
     --dialect scl|st   Source dialect (default: from the extension; .st = IEC ST, else SCL)
     --body             The file is a bare statement list (lowered as the body of unit BODY)
     --res <file>       SD only: take titles and comments from this .s7res file (never read
                        implicitly)
+    --nearest          SimaticML only: read an unsupported namespace version with the nearest
+                       supported one (provisional, widened) instead of making units opaque
     --dump             Human-readable listing instead of JSON
     --hashes           Only `<unit.sem>  <unit SIK>` lines
     --pres             Include the presentation form of every unit in the JSON
@@ -53,6 +57,7 @@ enum Mode {
 struct Args {
     dialect: Option<Dialect>,
     body: bool,
+    nearest: bool,
     mode: Mode,
     res: Option<String>,
     file: Option<String>,
@@ -62,6 +67,7 @@ struct Args {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Text,
+    SimaticMl,
     SdDcl,
     SdRes,
 }
@@ -73,6 +79,7 @@ fn kind_of(path: &str) -> Kind {
     match ext.as_deref() {
         Some("s7dcl") => Kind::SdDcl,
         Some("s7res") => Kind::SdRes,
+        Some("xml") => Kind::SimaticMl,
         _ => Kind::Text,
     }
 }
@@ -90,6 +97,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 });
             }
             "--body" => a.body = true,
+            "--nearest" => a.nearest = true,
             "--res" => match it.next() {
                 Some(f) if a.res.is_none() => a.res = Some(f.clone()),
                 Some(_) => return Err("--res can be given once".to_owned()),
@@ -332,7 +340,19 @@ pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8
         Ok(b) => b,
         Err(e) => return Outcome::Usage(format!("logicproof ir: cannot read {path}: {e}")),
     };
-    let kind = kind_of(&path);
+    let mut kind = kind_of(&path);
+    if kind == Kind::Text
+        && a.dialect.is_none()
+        && !a.body
+        && lp_simaticml::looks_like_simaticml(&bytes)
+    {
+        kind = Kind::SimaticMl;
+    }
+    if kind != Kind::SimaticMl && a.nearest {
+        return Outcome::Usage(format!(
+            "logicproof ir: --nearest applies to SimaticML files only\n\n{USAGE}"
+        ));
+    }
     if kind != Kind::Text && (a.dialect.is_some() || a.body) {
         return Outcome::Usage(format!(
             "logicproof ir: --dialect and --body apply to ST/SCL files only\n\n{USAGE}"
@@ -384,6 +404,15 @@ pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8
     let res_blocking = sd.as_ref().is_some_and(lp_sd::ResFile::has_blocking);
     let (lowered, sd_file) = match file {
         Some(f) => (f.lowered.clone(), Some(f)),
+        None if kind == Kind::SimaticMl => {
+            let options = lp_simaticml::ReadOptions {
+                try_nearest_version: a.nearest,
+                ..lp_simaticml::ReadOptions::default()
+            };
+            let catalog = lp_lower::graph::LpCatalog::builtin();
+            let f = lp_simaticml::read(&bytes, &path, &options, &GlobalScope::new(), &catalog);
+            (f.lowered, None)
+        }
         None => (lower(&path, &bytes, dialect, a.body), None),
     };
     let text = match a.mode {

@@ -389,6 +389,7 @@ dependencies = [
  "lp-lower",
  "lp-model",
  "lp-sd",
+ "lp-simaticml",
  "lp-st",
 ]
 
@@ -499,6 +500,15 @@ dependencies = [
 [[package]]
 name = "lp-simaticml"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-ir",
+ "lp-lower",
+ "lp-model",
+ "lp-st",
+ "lp-xml",
+ "proptest",
+]
 
 [[package]]
 name = "lp-slice"
