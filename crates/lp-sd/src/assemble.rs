@@ -628,6 +628,13 @@ impl UnitBuild<'_, '_> {
             }
             Some(Body::Opaque(ob)) => {
                 let ordinal = 1;
+                let kw = block.kw_tok;
+                let prov = vec![self.src.sref(
+                    self.toks.start(kw),
+                    self.toks.end(kw),
+                    Some(&unit.sik),
+                    Some(ordinal),
+                )];
                 let state = format!(
                     "sd-text:{}",
                     ob.content_digest
@@ -646,11 +653,11 @@ impl UnitBuild<'_, '_> {
                         operands,
                         state,
                         BTreeSet::new(),
-                        Vec::new(),
+                        prov.clone(),
                         false,
                     ),
                 );
-                n.provenance.clone_from(&unit.provenance);
+                n.provenance = prov;
                 self.diags.push(Diagnostic {
                     code: "sd.text-before-networks".to_owned(),
                     severity: Severity::Warning,

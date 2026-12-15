@@ -204,3 +204,21 @@ fn res_limits_and_garbage() {
     let r = read_s7res(b"<a>", "r.s7res", SdLimits::default());
     assert!(r.diagnostics.iter().any(|d| d.code == "sdres.xml-error"));
 }
+
+#[test]
+fn every_op_has_provenance_when_the_block_end_is_missing() {
+    // Regression (fuzz `sd_reader`): an unterminated network and block made lp-lower return an
+    // opaque body, which became an opaque network whose op had no provenance.
+    let text = "{ S7_Optimized := \"TRUE\" }\nFUNCTION_BLOCK \"P\"\n    VAR\n        a : Bool;\n    END_VAR\n    { S7_Language := \"FBD\" }\n    NETWORK\n        RUNG\n            Coil( #a )\n        END_RUNG\n    END_NEool;\n        b : BoOCK\n";
+    let f = read(text);
+    assert!(f.has_blocking());
+    for u in &f.lowered.units {
+        if let Some(Body::Networks(nets)) = &u.body {
+            for n in nets {
+                for op in &n.ops.ops {
+                    assert!(!op.provenance.is_empty(), "op without provenance: {f:?}");
+                }
+            }
+        }
+    }
+}
