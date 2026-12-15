@@ -373,6 +373,12 @@ version = "0.1.0"
 [[package]]
 name = "lp-catalog"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
 
 [[package]]
 name = "lp-cli"
