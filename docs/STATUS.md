@@ -49,22 +49,27 @@
 ## In progress (parallel agents)
 - M0 concierge tooling → `tools/concierge/` (stdlib Python, offline, synthetic test fixtures)
 
-## Next steps (after GATE 1 approval)
-1. Phase 2: `docs/architecture/ARCHITECTURE.md`, ADRs, `THREAT_MODEL.md`, design system and wireframes, then GATE 2.
-2. Founder, in parallel:
-   - customer outreach (`docs/validation/`);
+## Next steps
+1. M1 (in progress, parallel worktrees): `lp-ir` types/serialisation/hashes per IR_SPEC; `lp-st` ST/SCL lexer + parser (+ S-02 truST sub-spike). Lead merges both, then an agent lowers ST/SCL AST → IR (`lp-lower`) and builds the M1 golden corpus.
+2. M1 gate: ≥95% of corpus ST/SCL files parse; golden tests; fuzzing clean ≥30 min (RISK_REDUCTION_PLAN §6).
+3. M0 (in progress): concierge scripts in `tools/concierge/`.
+4. Then M2: SimaticML LAD/FBD (spike S-01) and SIMATIC SD reader.
+5. CI hygiene: add a secret scan (gitleaks) to CI; observe the first GitHub Actions run.
+6. Founder, in parallel:
+   - customer outreach (`docs/validation/`; no German cold e-mail, UWG §7);
    - functional-safety advisor;
-   - lawyer for the P0 items in `docs/legal/OPEN_QUESTIONS.md`;
+   - lawyer for the P0 items in `docs/legal/OPEN_QUESTIONS.md` (L-01, L-02, L-03, L-10, L-14, L-16, L-18, L-20, L-22, L-31) and the licence items L-37..L-40;
+   - patent FTO (EP2495625) before pilot sales;
    - buy ISO 13849-1:2023, IEC 61508-3 and EN 50742:2026;
    - manual review of the blocked sources listed in `docs/research/09-gap-closing-log.md`.
-3. M0 concierge scripts (per PRD) only after GATE 1 approval.
 
 ## Open questions for the founder
-- GATE 1: approve the product shape and v1 scope in `docs/product/02-PRD.md` (see the questions in its §14).
-- Licence for the repository (proprietary by default?): decide before Phase 3.
-- Budget for: patent FTO (attorney), licence review (lawyer), purchase of ISO 13849-1:2023 / IEC 61508-3 / EN 50742:2026.
-- Can you recruit a functional-safety advisor (certified FS engineer or consultancy)?
-- Start customer interviews now (target ≥20), in parallel with Phase 1?
+- Release root-key custody (ARCHITECTURE Appendix B; ADR-0021 D-09).
+- CRA support period, with counsel (ADR-0021 D-09).
+- D-02: minimum retention of approver names (L-31, counsel).
+- D-03: licences outside the allow-list (L-37..L-40, counsel) — before the first offline bundle reaches a pilot.
+- Final proprietary licence wording (L-01, counsel); `LICENSE` is a placeholder.
+- Budget: FTO attorney, licence/contract lawyer, standards purchase, FS advisor.
 
 ## Metrics
 | Metric | Value | Target |
