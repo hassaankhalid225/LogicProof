@@ -20,6 +20,13 @@ pub enum ArtefactFormat {
     L5x,
     /// `l5x-exploded`: L5X split into one file per element.
     L5xExploded,
+    /// `scl-source`: a plain Siemens SCL source file (TIA Portal "external source"), parsed as
+    /// text. Not listed in `IR_SPEC.md` §4.1 (spec gap recorded in
+    /// `crates/lp-lower/DESIGN_NOTES.md` L-01).
+    SclSource,
+    /// `st-source`: a plain IEC 61131-3 Structured Text file, parsed as text (spec gap as for
+    /// [`ArtefactFormat::SclSource`]).
+    StSource,
 }
 
 impl ArtefactFormat {
@@ -31,6 +38,8 @@ impl ArtefactFormat {
             Self::SimaticSdRes => "simatic-sd-res",
             Self::L5x => "l5x",
             Self::L5xExploded => "l5x-exploded",
+            Self::SclSource => "scl-source",
+            Self::StSource => "st-source",
         }
     }
 }
