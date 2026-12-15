@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** Phase 1: Product rethink (**complete; waiting at GATE 1**)
-**Next gate:** GATE 1: founder approves product shape and v1 scope (`docs/product/02-PRD.md`)
+**Current phase:** Phase 2: Architecture and decisions (in progress)
+**Next gate:** GATE 2 (architecture, ADRs, risk-reduction plan)
 
 ## Task list
 
@@ -20,7 +20,7 @@
 ### Phase 1 — Product rethink (after GATE 0)
 - [x] `docs/product/01-concept-exploration.md` (8 reframes scored)
 - [x] `docs/product/02-PRD.md`
-- [ ] GATE 1 (waiting for founder)
+- [x] GATE 1 passed 2026-12-15. The founder delegated the decisions; see `docs/decisions/ADR-0001-gate1-product-scope.md`
 
 ## Completed
 - 2026-12-15: Repo skeleton, `CLAUDE.md`, `docs/STATUS.md`, master prompt saved.
@@ -34,8 +34,12 @@
   - gap-closing research (`docs/research/09-gap-closing-log.md`);
   - public format-sample study (`docs/research/08-format-samples.md`, 117 samples studied, none committed).
 
-## In progress
-- Waiting for the founder's GATE 1 decision.
+## In progress (parallel agents, started 2026-12-15)
+- A: `docs/architecture/ARCHITECTURE.md` + ADR-0002…
+- B: `docs/architecture/IR_SPEC.md` + `ANALYSIS_SPEC.md` (IR, semantics, slicing, diff, impact)
+- C: `docs/architecture/THREAT_MODEL.md` + `docs/security/` (CRA product-security process)
+- D: `docs/product/DESIGN_SYSTEM.md` + wireframes
+- E: `docs/validation/EVALUATION_PLAN.md` (synthetic safety corpus, seeded mutations, metrics)
 
 ## Next steps (after GATE 1 approval)
 1. Phase 2: `docs/architecture/ARCHITECTURE.md`, ADRs, `THREAT_MODEL.md`, design system and wireframes, then GATE 2.
