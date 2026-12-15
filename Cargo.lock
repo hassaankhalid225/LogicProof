@@ -505,9 +505,11 @@ dependencies = [
  "lp-ir",
  "lp-lower",
  "lp-model",
+ "lp-sd",
  "lp-st",
  "lp-xml",
  "proptest",
+ "serde_json",
 ]
 
 [[package]]

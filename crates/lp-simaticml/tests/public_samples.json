@@ -1,0 +1,740 @@
+{
+  "schema": "lp-public-samples/1",
+  "accessed": "2026-12-15",
+  "about": "Public permissively licensed exports checked by hand for milestone M2 (crates/lp-simaticml/M2_VERIFICATION.md). The files are NOT in this repository: fetch them with tests/fetch_public_samples.py and run `LP_PUBLIC_SAMPLES_DIR=<dir> cargo test -p lp-simaticml --test public_samples -- --ignored`. SimaticML expected lines are `logicproof ir --dump` op lines without @line:col; SD expected lines are the GraphL2 node and wire lines (SD effects are provisional, IR-39: no SD semantics are claimed).",
+  "sources": [
+    {
+      "id": "jmeyer",
+      "repository": "https://github.com/Jmeyer1292/block_diagram_z3",
+      "commit": "b7180d2dedc33ccb86aa3c58c898dd7adb9653fe",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "notice_file": null,
+      "label": "native (STEP 7 Safety V16), research/08",
+      "files": [
+        {
+          "path": "testdata/intro/PLC_1/Program blocks/Main_Safety_RTG1.xml",
+          "sha256": "15db81780f88794aaf429e7117ce1986554d238c1be756210b16603f7eecfb4f",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Main_Safety_RTG1",
+              "network": 1,
+              "language": "F_FBD",
+              "tia_version": "V16",
+              "mix": "NBox RCoil PBox SCoil A Coil Coil (research/08 Excerpt A)",
+              "checked": "S-01",
+              "expected": [
+                "op0: edge falling <unresolved:estop_clear> mem=#last_estop_clear {unresolved-symbol} uid[31,21,22]",
+                "op1: #faults_clear := BOOL#FALSE when op0.out {unresolved-symbol} uid[32,21,23,31]",
+                "op2: edge rising <unresolved:reset> mem=#last_reset {unresolved-symbol} uid[33,24,25]",
+                "op3: #faults_clear := BOOL#TRUE when op2.out {unresolved-symbol} uid[34,24,26,33]",
+                "op4: <unresolved:DataFromSafety>.running := and(<unresolved:DataToSafety>.run, #faults_clear) {unresolved-symbol} uid[36,27,28,29,35]",
+                "op5: <unresolved:interlock> := and(<unresolved:DataToSafety>.run, #faults_clear) {unresolved-symbol} uid[37,27,28,30,35,36]",
+                "order op0<op1 op2<op3 op4<op5"
+              ]
+            },
+            {
+              "unit": "Main_Safety_RTG1",
+              "network": 2,
+              "language": "F_FBD",
+              "tia_version": "V16",
+              "mix": "A Coil Coil (chained)",
+              "checked": "S-01",
+              "expected": [
+                "op0: <unresolved:DataFromSafety>.running := and(<unresolved:DataToSafety>.run, #faults_clear) {unresolved-symbol} uid[26,21,22,23,25]",
+                "op1: <unresolved:interlock> := and(<unresolved:DataToSafety>.run, #faults_clear) {unresolved-symbol} uid[27,21,22,24,25,26]",
+                "order op0<op1"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "testdata/example1/Demo.xml",
+          "sha256": "2a833d6f811d74256c55f9f33473b047eb08f220306050ea0c28861f44ab8271",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Demo",
+              "network": 1,
+              "language": "F_FBD",
+              "tia_version": "V16",
+              "mix": "A Coil",
+              "checked": "S-01",
+              "expected": [
+                "op0: #mute_granted := and(#is_slow, #mute_req) uid[25,21,22,23,24]"
+              ]
+            },
+            {
+              "unit": "Demo",
+              "network": 2,
+              "language": "F_FBD",
+              "tia_version": "V16",
+              "mix": "O O A Coil",
+              "checked": "S-01",
+              "expected": [
+                "op0: #scanners_ok := and(or(#left_clear, #mute_granted), or(#right_clear, #mute_req)) uid[29,21,22,23,24,25,26,27,28]"
+              ]
+            },
+            {
+              "unit": "Demo",
+              "network": 3,
+              "language": "F_FBD",
+              "tia_version": "V16",
+              "mix": "A (negated out) Coil",
+              "checked": "S-01",
+              "expected": [
+                "op0: #stop := not(and(#scanners_ok, #estop_clear)) uid[25,21,22,23,24]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "testdata/sensor/UpdateSensor.xml",
+          "sha256": "af1ed62311d645eb9f47bc1913b61985e8dded3f344888bb39ea3f509f90280d",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "UpdateSensor",
+              "network": 1,
+              "language": "F_FBD",
+              "tia_version": "V16",
+              "mix": "Lt A O Coil, UDT member accesses",
+              "checked": "M2",
+              "expected": [
+                "op0: #ok := or(and(#command.enable, lp.tpl:SrcType=Int[lt(#command.case, Int#1000)]), #command.mute) uid[29,21,22,23,24,25,26,27,28]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "testdata/udt_project/PLC_1/Program blocks/ProcessSensor.xml",
+          "sha256": "dbfb0be7f1a555c73b0f3d9fb5b76d31e35b26c4c9bb5901bf163e4c85f74a67",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "ProcessSensor",
+              "network": 1,
+              "language": "F_FBD",
+              "tia_version": "V16",
+              "mix": "Ge fan-out to two Coils, Move with OpenCon en",
+              "checked": "M2",
+              "expected": [
+                "op0: #state.ready := lp.tpl:SrcType=Int[ge(#ctrl.request_mode, Int#1)] uid[28,21,22,23,27]",
+                "op1: #safe := lp.tpl:SrcType=Int[ge(#ctrl.request_mode, Int#1)] uid[29,21,22,24,27]",
+                "op2: #state.mode := #ctrl.request_mode uid[30,25,26]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "testdata/sensor/RunSensors.xml",
+          "sha256": "41579bd55834013a6f2a230b70cd21facfaa6d237d5344112fee6d75f560b7a4",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "RunSensors",
+              "network": 1,
+              "language": "F_FBD",
+              "tia_version": "V16",
+              "mix": "two FC calls, A Coil, Move (no wire-induced order between call and AND)",
+              "checked": "M2",
+              "expected": [
+                "op0: call ?UpdateSensor in(command := #command_a) inout() out(ok => #a_ok) {unresolved-symbol} uid[30,21,22]",
+                "op1: call ?UpdateSensor in(command := #command_b) inout() out(ok => #b_ok) {unresolved-symbol} uid[31,23,24]",
+                "op2: #all_ok := and(#a_ok, #b_ok) uid[33,25,26,27,32]",
+                "op3: #last_command_a := #command_a uid[34,28,29]"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sparkz",
+      "repository": "https://github.com/Sparkz400/TIA_MCP",
+      "commit": "a253d5b9abcf22e386f121bc47b04436ff6801de",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "notice_file": "NOTICE",
+      "label": "native V21 (README: bytes are TIA output), research/08",
+      "files": [
+        {
+          "path": "fixtures/typed-graphical/native/Tgp_R_TRIG_LAD.xml",
+          "sha256": "37efac88d4afdee4bff61988cc468a3d2db59a44c5858653536587a010b7b0da",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_R_TRIG_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "R_TRIG multi-instance",
+              "checked": "S-01",
+              "expected": [
+                "op0: edge rising #Signal mem=#Storage uid[23,21]",
+                "op1: #Pulse := op0.Q uid[23,21,22]",
+                "order op0<op1"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/tag-usage/native-owned-v21/MwLadSet.xml",
+          "sha256": "795cc212ac6876276d9f8d41dfe01ebdd53bc0079e863e015f7ddc8455c7f3bd",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "MwLadSet",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "Contact SCoil on global array bit",
+              "checked": "S-01",
+              "expected": [
+                "op0: <unresolved:MwErr>.Bit[700] := BOOL#TRUE when #In {unresolved-symbol} uid[24,21,22,23]"
+              ]
+            },
+            {
+              "unit": "MwLadSet",
+              "network": 4,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "Move with constant index",
+              "checked": "S-01",
+              "expected": [
+                "op0: <unresolved:MwErr>.Wd[3] := Word#5 {unresolved-symbol} uid[23,21,22]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_TON_LAD.xml",
+          "sha256": "29b15f9347361a8982f5a36844593c66e5432d3b432d7d581b0f79d678ccd1bb",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_TON_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "Contact TON (multi-instance) Coil",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.ton@1.0 inst=#Storage in($tpl:time_type := raw:Time, IN := #Enable, PT := #Preset) out(ET => #Elapsed, Q => _) uid[26,21,22,23,25]",
+                "op1: #Done := op0.Q uid[28,21,22,24,25,26]",
+                "order op0<op1"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_TOF_Global_LAD.xml",
+          "sha256": "4f4b6229c0f14d9a7e5c1434c416902fab435cb1521268667a4379e121e6f089",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_TOF_Global_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "Contact TOF (global instance DB) Coil",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.tof@1.0 inst=<unresolved:Tgp_GlobalTimer> in($tpl:time_type := raw:Time, IN := #Enable, PT := #Preset) out(ET => #Elapsed, Q => _) {unresolved-symbol} uid[26,21,22,23,25]",
+                "op1: #Done := op0.Q uid[28,21,22,24,25,26]",
+                "order op0<op1"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_TP_FBD.xml",
+          "sha256": "92df5c274eb447973eca80f9905e36f56d8dd0c1783a8188b0d67eadf4d18999",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_TP_FBD",
+              "network": 1,
+              "language": "FBD",
+              "tia_version": "V21",
+              "mix": "TP Coil",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.tp@1.0 inst=#Storage in($tpl:time_type := raw:Time, IN := #Enable, PT := #Preset) out(ET => #Elapsed, Q => _) uid[25,21,22,23]",
+                "op1: #Done := op0.Q uid[27,21,22,24,25]",
+                "order op0<op1"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_CTU_LAD.xml",
+          "sha256": "85c77b23aa7d5ea05ea2f83a7ba5610db199c037bfcc1e68adabce3c11aed28f",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_CTU_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "Contact CTU Coil",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.ctu@1.0 inst=#Storage in($tpl:value_type := raw:Int, CU := #Enable, PV := #Preset, R := #Reset) out(CV => #Count, Q => _) uid[27,21,22,23,24,26]",
+                "op1: #Done := op0.Q uid[29,21,22,23,25,26,27]",
+                "order op0<op1"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_CTUD_FBD.xml",
+          "sha256": "c143518ece6636e7400c3f737864fe0872b1c90a8fccdb36d5f79937bce2e3b8",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_CTUD_FBD",
+              "network": 1,
+              "language": "FBD",
+              "tia_version": "V21",
+              "mix": "CTUD (not in catalogue: unknown instruction) Coil",
+              "checked": "M2",
+              "expected": [
+                "op0: opaque unknown-instruction (visible) reads[#Down, #Enable, #Load, #Preset, #Reset, #Storage] writes[#Count, #Down, #Enable, #Load, #Lower, #Preset, #Reset, #Storage] state=<state:instr:CTUD:0811505109cc2522> when opaque:instruction-inputs(#Down, #Enable, #Load, #Preset, #Reset) {direction-unknown-pin,unknown-instruction} uid[29,21,22,23,24,25,26,27]",
+                "op1: #Done := op0.QU uid[31,21,22,23,24,25,28,29]",
+                "order op0<op1"
+              ],
+              "note": "state hash taken from the tool (identity key, not derivable by hand)"
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_Gt_LAD.xml",
+          "sha256": "6df94efb8bb1a19e1b741a92800c2c3089a34daa9c33e90aaf18e197d453102f",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_Gt_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "Gt on the rail, Coil",
+              "checked": "M2",
+              "expected": [
+                "op0: #Result := lp.tpl:SrcType=Int[gt(#Left, #Right)] uid[25,21,22,23,24]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/TgpNamespace_MoveInt_LAD.xml",
+          "sha256": "80ea969f24d47c62661fbb8f2970c7733659bb647b94b6c8ebe89022e4914af9",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "TgpNamespace_MoveInt_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "Move with EN from rail, DisabledENO",
+              "checked": "M2",
+              "expected": [
+                "op0: #Target := #Source uid[23,21,22]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_FC_LAD.xml",
+          "sha256": "7b38fde1ed4f8373d53a0e097c338990347e62f6136f91867fc9bf2d6ec80de9",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_FC_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "FC call with Ret_Val",
+              "checked": "M2",
+              "expected": [
+                "op0: call ?TiaMcp_IsEnabled in(Enable := #Enable) inout() out(Ret_Val => #Active) {unresolved-symbol} uid[23,21,22]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_FB_multi_LAD.xml",
+          "sha256": "899f62f4da40519ed2dbb99a0cac76417925229753d5eb94906932c2fc3fc34a",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_FB_multi_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "FB call, multi-instance",
+              "checked": "M2",
+              "expected": [
+                "op0: call ?TiaMcp_EnableGate inst=#Child in(Enable := #Enable) inout() out(Active => #Active) {unresolved-symbol} uid[23,21,22]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_Boolean_FBD.xml",
+          "sha256": "39942738b58031ac85b34ffc97cb8fecad3de836d684644a4bb7fb130c9a27c3",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_Boolean_FBD",
+              "network": 1,
+              "language": "FBD",
+              "tia_version": "V21",
+              "mix": "O, A with negated input, Coil",
+              "checked": "M2",
+              "expected": [
+                "op0: #Active := and(or(#A, #B), not(#Inhibit)) uid[27,21,22,23,24,25,26]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_Boolean_LAD.xml",
+          "sha256": "c3d7e4172f5a0641a273a1623b5182d0b5b6852b159db6cdc4c8ea2d30ad43dc",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_Boolean_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V21",
+              "mix": "parallel branch (O), negated contact, Coil",
+              "checked": "M2",
+              "expected": [
+                "op0: #Active := and(or(#A, #B), not(#Inhibit)) uid[29,21,22,23,24,25,26,27,28]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/6es7-513-1am03-0ab0-v4-1/Tgp_Not_FBD.xml",
+          "sha256": "0ebef864792c7d56f8bc43cc844ed7c937df900656ee77eeec6e8ff74ab9d9f2",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "Tgp_Not_FBD",
+              "network": 1,
+              "language": "FBD",
+              "tia_version": "V21",
+              "mix": "Coil with negated input",
+              "checked": "M2",
+              "expected": [
+                "op0: #Active := not(#A) uid[23,21,22]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "fixtures/typed-graphical/native/TgpNamespace_F_TRIG_FBD.xml",
+          "sha256": "8ecf2ecfb7017ba031493c6b17190d5674b36fa5aca03b4e7e17a5bc5be2dcb4",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "TgpNamespace_F_TRIG_FBD",
+              "network": 1,
+              "language": "FBD",
+              "tia_version": "V21",
+              "mix": "F_TRIG with literal TRUE on en",
+              "checked": "M2",
+              "expected": [
+                "op0: edge falling #Signal mem=#Storage {catalogue-default} uid[24,21,22]",
+                "op1: #Pulse := op0.Q uid[24,21,22,23]",
+                "order op0<op1"
+              ],
+              "note": "hand line corrected: literal TRUE on en folds to no guard; the Q assignment is provenance-keyed to the F_TRIG node"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chenquan",
+      "repository": "https://github.com/chenquan-8041/TIAOpennessStudio",
+      "commit": "e2ac694783eb4c533f872f5f9950591b3a6aa097",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "notice_file": null,
+      "label": "mixed provenance (research/08): not counted as native",
+      "files": [
+        {
+          "path": "docs/samples/V15.1/LAD/interface_io_contact_coil_fb.xml",
+          "sha256": "312261a363b2ff2f117101853b2439c86603d8413d7a509aa51694e3a7371fd8",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "FB_LadInterfaceIO",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V15.1",
+              "mix": "self-holding (research/08)",
+              "checked": "S-01",
+              "expected": [
+                "op0: #Running := and(or(#Start, #Mem), not(#Stop)) uid[29,21,22,23,24,25,26,27,28]"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "docs/samples/V15.1/LAD/LAD_V0.1.xml",
+          "sha256": "228f39f5b0a63402b97839397dae45e74dd4537b24e6a1678c67e801e31cf17a",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "考试",
+              "network": 4,
+              "language": "LAD",
+              "tia_version": "V15.1",
+              "mix": "four series contacts (two negated) into CTU, global instance",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.ctu@1.0 inst=<unresolved:IEC_Counter_0_DB_1> in($tpl:value_type := raw:Int, CU := and(<unresolved:自动模式>, <unresolved:s4>, not(<unresolved:b4>), not(<unresolved:正转>)), PV := Int#10, R := <unresolved:计数清理>) out(CV => <unresolved:不合格计数>) {unresolved-symbol} uid[32,21,22,23,24,25,26,27,28,29,30,31]"
+              ]
+            },
+            {
+              "unit": "考试",
+              "network": 6,
+              "language": "LAD",
+              "tia_version": "V15.1",
+              "mix": "two parallel branches with negated contacts (O) into TON, ET open",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.ton@1.0 inst=<unresolved:IEC_Timer_0_DB_2> in($tpl:time_type := raw:Time, IN := or(and(<unresolved:正转>, not(<unresolved:反转>)), and(<unresolved:反转>, not(<unresolved:正转>))), PT := TIME#7000000000ns) out(ET => _, Q => _) {unresolved-symbol} uid[32,21,22,23,24,25,27,28,29,30,31]",
+                "op1: <unresolved:延时报警信号> := op0.Q {unresolved-symbol} uid[34,21,22,23,24,25,26,27,28,29,30,31,32]",
+                "order op0<op1"
+              ]
+            },
+            {
+              "unit": "考试",
+              "network": 7,
+              "language": "LAD",
+              "tia_version": "V15.1",
+              "mix": "Contact TOF Coil, ET open",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.tof@1.0 inst=<unresolved:IEC_Timer_0_DB_3> in($tpl:time_type := raw:Time, IN := <unresolved:延时报警信号>, PT := TIME#3000000000ns) out(ET => _, Q => _) {unresolved-symbol} uid[25,21,22,24]",
+                "op1: <unresolved:蜂鸣> := op0.Q {unresolved-symbol} uid[27,21,22,23,24,25]",
+                "order op0<op1"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "marzetouna",
+      "repository": "https://github.com/Marzetouna/level-controle-factoryIO",
+      "commit": "a25bffd1dda9db1a3739a4a1eaa1d7edc8be4b07",
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "notice_file": null,
+      "label": "native V17; licence copyright line names Ten Typ Cic, not the repository owner (provenance UNVERIFIED, corpus/LICENSES.md)",
+      "files": [
+        {
+          "path": "Program blocks/02_Controller/RAMP.xml",
+          "sha256": "b83412202d161c5ce86878eeb6205a06d2f29c387b67f1b38f8e56de672b5c70",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "RAMP",
+              "network": 2,
+              "language": "LAD",
+              "tia_version": "V17",
+              "mix": "Ne on the rail, negated contact, TON, Coil writing the contact operand",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.ton@1.0 inst=#TON_1 in($tpl:time_type := raw:Time, IN := and(lp.tpl:SrcType=Real[ne(#SetPoint, #OUT)], not(#Q)), PT := TIME#100000000ns) out(ET => _, Q => _) uid[28,21,22,23,24,26,27]",
+                "op1: #Q := op0.Q uid[30,21,22,23,24,25,26,27,28]",
+                "order op0<op1"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "Program blocks/00_Visu/ShowPompOn.xml",
+          "sha256": "06417358a7c8a87c20b26df4af3245577c50cff8e4eb5d91e50fe0f52b19b9d1",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "ShowPompOn",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V17",
+              "mix": "Le into Move.en and Not into Move.en (EN/ENO, DisabledENO)",
+              "checked": "M2",
+              "expected": [
+                "op0: <unresolved:VisuData>.TopPump := Int#0 when lp.tpl:SrcType=Real[le(<unresolved:O_FillValve>, Real#real32:0x00000000)] {unresolved-symbol} uid[28,21,22,23,24,27]",
+                "op1: <unresolved:VisuData>.TopPump := Int#1 when not(lp.tpl:SrcType=Real[le(<unresolved:O_FillValve>, Real#real32:0x00000000)]) {unresolved-symbol} uid[30,21,22,25,26,27,29]"
+              ],
+              "note": "hand line completed: the Real literal 0.0 prints as real32:0x00000000"
+            }
+          ]
+        },
+        {
+          "path": "Program blocks/03_Disturbance/RandomDisturbance.xml",
+          "sha256": "212d2dbf73fccf8a9aa13ecb31ad5a0be975701f2e0a5e62d74b31bc10946641",
+          "kind": "simaticml",
+          "networks": [
+            {
+              "unit": "RandomDisturbance",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "V17",
+              "mix": "three TON into Eq.pre, O of three, TP",
+              "checked": "M2",
+              "expected": [
+                "op0: stateful siemens.ton@1.0 inst=#TON_1 in($tpl:time_type := raw:Time, IN := not(#TP.Q), PT := TIME#2000000000ns) out(ET => _, Q => _) uid[35,21,22,34]",
+                "op1: stateful siemens.ton@1.0 inst=#TON_2 in($tpl:time_type := raw:Time, IN := not(#TP.Q), PT := TIME#1000000000ns) out(ET => _, Q => _) uid[39,25,26,38]",
+                "op2: stateful siemens.ton@1.0 inst=#TON_3 in($tpl:time_type := raw:Time, IN := not(#TP.Q), PT := TIME#500000000ns) out(ET => _, Q => _) uid[43,29,30,42]",
+                "op3: stateful siemens.tp@1.0 inst=#TP in($tpl:time_type := raw:Time, IN := or(and(op0.Q, lp.tpl:SrcType=Int[eq(Int#1, #DistribanceMode)]), and(op1.Q, lp.tpl:SrcType=Int[eq(Int#2, #DistribanceMode)]), and(op2.Q, lp.tpl:SrcType=Int[eq(Int#3, #DistribanceMode)])), PT := TIME#200000000ns) out(ET => _) uid[47,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,37,38,39,41,42,43,45,46]",
+                "order op0<op3 op1<op3 op2<op3"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wayan",
+      "repository": "https://github.com/Wayan123/multi-plc-agent",
+      "commit": "d298b432c6a91ab3682e9f94ca1781d23f32685c",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "notice_file": "NOTICE",
+      "label": "SIMATIC SD readback (research/08)",
+      "files": [
+        {
+          "path": "examples/siemens/02-digital-start-stop/native-readback/Outputs02.s7dcl",
+          "sha256": "3825bdbe15e41e492fb7b3b9eb8fcac87c9cc6dc4b9b31596f5d1e18e4a77439",
+          "kind": "sd",
+          "networks": [
+            {
+              "unit": "Outputs02",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "SD (V21 per research/08)",
+              "mix": "Contact I_Contact Coil (one rung)",
+              "checked": "M2 (structure only, IR-39)",
+              "expected": [
+                "node r1.1 operand GlobalVariable:State02.RunRequest",
+                "node r1.0 instr Contact",
+                "node r1.3 operand GlobalVariable:State02.StartDelayQ",
+                "node r1.2 instr I_Contact",
+                "node r1.5 operand GlobalVariable:State02.Horn",
+                "node r1.4 instr Coil",
+                "wire powerrail -> r1.0.$in",
+                "wire r1.1 -> r1.0.$arg1",
+                "wire r1.3 -> r1.2.$arg1",
+                "wire r1.5 -> r1.4.$arg1",
+                "wire r1.0.$out -> r1.2.$in",
+                "wire r1.2.$out -> r1.4.$in"
+              ]
+            },
+            {
+              "unit": "Outputs02",
+              "network": 2,
+              "language": "LAD",
+              "tia_version": "SD (V21 per research/08)",
+              "mix": "Contact Contact Coil (one rung)",
+              "checked": "M2 (structure only, IR-39)",
+              "expected": [
+                "node r1.1 operand GlobalVariable:State02.RunRequest",
+                "node r1.0 instr Contact",
+                "node r1.3 operand GlobalVariable:State02.StartDelayQ",
+                "node r1.2 instr Contact",
+                "node r1.5 operand GlobalVariable:State02.Motor",
+                "node r1.4 instr Coil",
+                "wire powerrail -> r1.0.$in",
+                "wire r1.1 -> r1.0.$arg1",
+                "wire r1.3 -> r1.2.$arg1",
+                "wire r1.5 -> r1.4.$arg1",
+                "wire r1.0.$out -> r1.2.$in",
+                "wire r1.2.$out -> r1.4.$in"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chamoswor",
+      "repository": "https://github.com/Chamoswor/s7-lint-vscode",
+      "commit": "0735f8ff04ea8496175e8be713d5e004ee5d1e12",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "notice_file": null,
+      "label": "SIMATIC SD reference fixture (research/08 Excerpt C)",
+      "files": [
+        {
+          "path": "scripts/fixtures/reference/lad-fbd-wiring/lad-wiring-comparison.s7dcl",
+          "sha256": "2b9e1a5f6fe7153498088c9a2f5e4cd706de8bbd4d9499d786f0bbcf89b9ed1d",
+          "kind": "sd",
+          "networks": [
+            {
+              "unit": "wiring_comp_LAD",
+              "network": 1,
+              "language": "LAD",
+              "tia_version": "SD",
+              "mix": "4 rungs: wire#w1 junction fan-out, P_Contact, Not, TP instance instruction, open et",
+              "checked": "M2 (structure only, IR-39)",
+              "expected": [
+                "node r1.1 operand LocalVariable:temp_var",
+                "node r1.0 instr Contact",
+                "node r0.0 instr sd:wire name=w1",
+                "node r1.3 operand LocalVariable:temp_var",
+                "node r1.2 instr I_Contact",
+                "node r1.4 instr Not",
+                "node r1.6 operand LocalVariable:temp_var",
+                "node r1.5 instr Coil",
+                "node r2.1 operand LocalVariable:temp_var",
+                "node r2.2 operand LocalVariable:temp_var",
+                "node r2.0 instr P_Contact",
+                "node r2.4 operand LocalVariable:temp_var",
+                "node r2.3 instr Coil",
+                "node r3.1 operand LocalVariable:temp_var",
+                "node r3.2 operand LocalVariable:temp_var",
+                "node r3.0 instr P_Contact",
+                "node r3.4 operand LocalVariable:temp_var",
+                "node r3.3 instr Coil",
+                "node r4.1 operand LocalVariable:temp_var",
+                "node r4.0 instr I_Contact",
+                "node r4.3 operand LocalConstant:constant_var",
+                "node r4.2 instr TP instance=LocalVariable:IEC_Timer_0_Instance time_type=Time",
+                "wire powerrail -> r1.0.$in, r4.0.$in",
+                "wire r1.1 -> r1.0.$arg1",
+                "wire r1.3 -> r1.2.$arg1",
+                "wire r1.6 -> r1.5.$arg1",
+                "wire r2.1 -> r2.0.operand",
+                "wire r2.2 -> r2.0.bit",
+                "wire r2.4 -> r2.3.$arg1",
+                "wire r3.1 -> r3.0.operand",
+                "wire r3.2 -> r3.0.bit",
+                "wire r3.4 -> r3.3.$arg1",
+                "wire r4.1 -> r4.0.$arg1",
+                "wire r4.3 -> r4.2.pt",
+                "wire r0.0.$out -> r1.2.$in, r2.0.$in, r3.0.$in",
+                "wire r1.0.$out -> r0.0.$in1",
+                "wire r1.2.$out -> r1.4.$in",
+                "wire r1.4.$out -> r1.5.$in",
+                "wire r2.0.$out -> r2.3.$in",
+                "wire r3.0.$out -> r3.3.$in",
+                "wire r4.0.$out -> r4.2.$in",
+                "wire r4.2.et -> open(r4.4)"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
