@@ -43,8 +43,10 @@ the whole input (blocking `simaticml.xml-rejected`, no units), as ADR-0004 requi
 
 `Cursor::skip` counts its own `Start`/`End` events instead of calling
 `lp_xml::XmlReader::skip_element`, because skipping an empty element (`<Engineering …/>`)
-through `skip_element` consumed the following sibling in the local measurement. This is an
-open question for lp-xml (not changed here).
+through `skip_element` consumed the following sibling in the local measurement. Root cause
+(found by the lead 2026-12-15): `skip_element` stopped on the depth change while the end tag
+was still held back behind preceding text; fixed in lp-xml with a regression test. The local
+`Cursor::skip` counter stays; it may switch back to `skip_element` later.
 
 ## SM-03 Namespaces (FR-002, IR-07)
 

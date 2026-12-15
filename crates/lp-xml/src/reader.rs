@@ -241,15 +241,24 @@ impl<'a> XmlReader<'a> {
     /// Any reader error, or [`XmlError::Malformed`] if the input ends first.
     pub fn skip_element(&mut self) -> Result<(), XmlError> {
         let target = self.depth.saturating_sub(1);
-        while self.depth > target {
-            if self.next_event()?.is_none() {
-                return Err(XmlError::Malformed {
-                    offset: self.base + self.inner.buffer_position(),
-                    message: "unexpected end of input while skipping an element".into(),
-                });
+        // Stop on the end-tag *event* that closes the element, not on the depth change: the
+        // depth drops when the end tag is read, but text before it is returned first and the
+        // end tag is held back as a pending event, which must be consumed here too.
+        loop {
+            match self.next_event()? {
+                None => {
+                    return Err(XmlError::Malformed {
+                        offset: self.base + self.inner.buffer_position(),
+                        message: "unexpected end of input while skipping an element".into(),
+                    });
+                }
+                Some(XmlEvent {
+                    kind: EventKind::End(_),
+                    ..
+                }) if self.depth == target => return Ok(()),
+                Some(_) => {}
             }
         }
-        Ok(())
     }
 
     fn open(&mut self, start: &BytesStart<'_>, offset: u64) -> Result<XmlEvent, XmlError> {

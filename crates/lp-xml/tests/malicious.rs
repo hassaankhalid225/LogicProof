@@ -515,3 +515,25 @@ fn pull_helpers_work() {
         "{err:?}"
     );
 }
+
+/// Regression: skipping an element whose last child content is text must also consume its
+/// end tag. Text is reported before the end tag (held back as a pending event), so a skip
+/// that stopped on the depth change alone left `</Skip>` for the caller.
+#[test]
+fn skip_element_consumes_end_tag_after_text() {
+    for input in [
+        &b"<Root><Skip>text</Skip><Want/></Root>"[..],
+        b"<Root><Skip a=\"1\"><In>t</In>tail</Skip><Want/></Root>",
+        b"<Root>\n  <Skip/>\n  <Want/>\n</Root>",
+        b"<Root><Skip/><Want/></Root>",
+    ] {
+        let mut reader = XmlReader::new(input, Limits::default()).unwrap();
+        reader.expect_start("Root").unwrap();
+        reader.expect_start("Skip").unwrap();
+        reader.skip_element().unwrap();
+        assert_eq!(reader.depth(), 1, "{}", String::from_utf8_lossy(input));
+        reader
+            .expect_start("Want")
+            .unwrap_or_else(|e| panic!("{}: {e:?}", String::from_utf8_lossy(input)));
+    }
+}
