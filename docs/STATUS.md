@@ -50,8 +50,11 @@
 
 - 2026-12-15: M1 parts A and B merged. `lp-ir` (types, canonical forms, hashes; 19 design decisions and 7 open questions in `crates/lp-ir/DESIGN_NOTES.md`; golden hashes match an independent Python script). `lp-st` (ST/SCL lexer + lossless parser; S-02: build our own, truST/IronPLC reference-only, recorded in ADR-0003; fuzz 648k runs / 15 min, no crash). Lead re-ran after merge: 161 tests pass, clippy, fmt, cargo deny clean.
 
+- 2026-12-15: M1 parse coverage measured (`crates/lp-st/COVERAGE.md`): 23 public MIT/Apache repos (licences checked at pinned commits; nothing committed). In-scope IEC ST + Siemens SCL: 442/470 → 470/470 after 28 parser fixes (with self-authored fixtures); 97.9% if 12 files judged invalid are counted as failures. Caveats: scope boundary set during triage; only 134 SCL files, mostly hobby/tool code, no native safety exports; new SCL forms UNVERIFIED. Excluded: Siemens LGF/LSafe library code inside MIT repos (L-41) and OSCAT code (L-11/L-15). Lead re-ran after merge: 166 tests pass, clippy/fmt/deny clean.
+
 ## In progress (parallel agents)
-- M1 part C: lowering ST/SCL AST → IR (`lp-lower`), and coverage measurement on public permissive ST/SCL samples
+- M1 part C: lowering ST/SCL AST → IR (`lp-lower`), `logicproof ir` CLI (worktree agent)
+- 30-minute `st_parser` fuzz run for the M1 gate (lead)
 
 ## Next steps
 1. M1 (in progress, parallel worktrees): `lp-ir` types/serialisation/hashes per IR_SPEC; `lp-st` ST/SCL lexer + parser (+ S-02 truST sub-spike). Lead merges both, then an agent lowers ST/SCL AST → IR (`lp-lower`) and builds the M1 golden corpus.
@@ -78,7 +81,7 @@
 ## Metrics
 | Metric | Value | Target |
 |---|---|---|
-| Parse coverage ST/SCL | — | ≥95% |
+| Parse coverage ST/SCL | 100% (470/470 in-scope public files, parse only; 97.9% incl. files judged invalid) | ≥95% |
 | Parse coverage SimaticML LAD/FBD | — | ≥30 hand-verified networks |
 | Parse coverage L5X | — | ≥90% |
 | Slicing recall (seeded) | — | ≥95% |
