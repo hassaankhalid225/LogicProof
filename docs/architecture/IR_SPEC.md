@@ -83,14 +83,18 @@ Field tables list: field, type, meaning, source per format, and the rule when th
 
 | Field | Type | Meaning |
 |---|---|---|
-| *snapshot_id* | sha256 | Merkle root over sorted artefact hashes (FR-008) |
+| *snapshot_id* | sha256 | `H(snapshot, …)` over the canonical JSON list of (normalised path, artefact SHA-256), sorted by path (IR-07a, IR-33; FR-008) |
 | *artefacts* | list of Artefact | every input file, sorted by normalised relative path |
 | *export_method* | Fact<enum user-export \| agent \| git> | from import metadata |
 | *tool_versions* | map | LogicProof versions (parser, folder, catalogue, canon) used to build the IR |
 
 **Artefact:** *path* (relative, `/` separators, original case), *sha256* of raw bytes (before BOM handling), *size*, *format* (`simaticml` \| `simatic-sd-dcl` \| `simatic-sd-res` \| `l5x` \| `l5x-exploded`), *format_keys* (namespace URIs for SimaticML [08 §1.1]; `SoftwareRevision`, `SchemaRevision`, `TargetType` for L5X [08 §3]; `S7_Version` for SD [08 §2]), *diagnostics*.
 
-- **IR-07.** Parsers are selected by format key (namespace URI), never by `Engineering version` (FR-002, research/08 §1.1). Unknown namespace versions are parsed by the nearest known handler with a warning; corrupted namespace URIs (wrapped across lines, research/08 edge case 3) are rejected with a blocking diagnostic.
+- **IR-07.** Parsers are selected by format key (namespace URI), never by `Engineering version` (FR-002, research/08 §1.1). An unknown namespace version produces a clear "unsupported version" blocking diagnostic for that file, as FR-002 requires; the units in it become opaque (IR-40). Research/08 §1.1 suggested "accept unknown future versions with a warning"; that is available only as an explicit option (`parser.try_nearest_version = on`), and every element parsed that way is marked widened (reason `provisional-version`). Corrupted namespace URIs (wrapped across lines, research/08 edge case 3) are always rejected with a blocking diagnostic.
+- **IR-07a. Path normalisation** (used by the snapshot hash and by D-06 in `ANALYSIS_SPEC.md`):
+  - separator `/`; no leading `/` or `./`; `.` and `..` segments are rejected (path traversal, NFR-020);
+  - Unicode: the path is decoded as UTF-8 and kept as is, with **no** Unicode normalisation (two different byte sequences stay two paths);
+  - case: preserved. Two paths that are equal after Unicode simple case folding are a blocking diagnostic for the snapshot, because they would collide on case-insensitive file systems.
 
 ### 4.2 Project
 
@@ -351,7 +355,7 @@ Timers, counters and safety instructions are *Stateful* ops on an **instance loc
 
 ### 6.10 Opaque ops and units
 
-An *Opaque* op replaces anything not modelled. Reasons: `unknown-instruction`, `know-how-protected`, `source-protected`, `stl`, `graph`, `sfc`, `l5x-fbd-unsupported`, `parse-failure`, `unsupported-statement`, `sd-graphical-provisional`, `pointer-target`.
+An *Opaque* op replaces anything not modelled. Reasons: `unknown-instruction`, `know-how-protected`, `source-protected`, `stl`, `graph`, `sfc`, `l5x-fbd-unsupported`, `parse-failure`, `unsupported-statement`, `sd-graphical-provisional`, `provisional-version`, `pointer-target`.
 
 - **IR-21. Opaque effects.**
   - *reads* = all input/inout pins + every location the body textually accesses (the *operand set*, when visible) + `Top` when the body is invisible.
