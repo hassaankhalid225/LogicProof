@@ -327,6 +327,16 @@ fn run_res(path: &str, bytes: &[u8], mode: &Mode) -> Outcome {
     }
 }
 
+/// Reads a SimaticML file with the built-in instruction catalogue and no external names.
+fn read_simaticml(path: &str, bytes: &[u8], nearest: bool) -> LoweredFile {
+    let options = lp_simaticml::ReadOptions {
+        try_nearest_version: nearest,
+        ..lp_simaticml::ReadOptions::default()
+    };
+    let catalog = lp_lower::graph::LpCatalog::builtin();
+    lp_simaticml::read(bytes, path, &options, &GlobalScope::new(), &catalog).lowered
+}
+
 /// `logicproof ir …` with `read` supplying file bytes (injected for tests).
 pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>) -> Outcome {
     let a = match parse_args(args) {
@@ -404,15 +414,7 @@ pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8
     let res_blocking = sd.as_ref().is_some_and(lp_sd::ResFile::has_blocking);
     let (lowered, sd_file) = match file {
         Some(f) => (f.lowered.clone(), Some(f)),
-        None if kind == Kind::SimaticMl => {
-            let options = lp_simaticml::ReadOptions {
-                try_nearest_version: a.nearest,
-                ..lp_simaticml::ReadOptions::default()
-            };
-            let catalog = lp_lower::graph::LpCatalog::builtin();
-            let f = lp_simaticml::read(&bytes, &path, &options, &GlobalScope::new(), &catalog);
-            (f.lowered, None)
-        }
+        None if kind == Kind::SimaticMl => (read_simaticml(&path, &bytes, a.nearest), None),
         None => (lower(&path, &bytes, dialect, a.body), None),
     };
     let text = match a.mode {
