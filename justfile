@@ -1,0 +1,127 @@
+# LogicProof task runner (ADR-0013). CI calls the same recipes (ADR-0014).
+# Install just: `cargo install just --locked`. List recipes: `just`.
+
+set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-Command"]
+
+# Seconds per fuzz run for `just fuzz` (override: `just fuzz-secs=600 fuzz xml_reader`).
+fuzz-secs := "60"
+
+# Show available recipes.
+default:
+    @just --list --unsorted
+
+# One-time setup: enable the repo's git hooks (pre-commit runs `just precommit`).
+setup:
+    git config core.hooksPath .githooks
+    pnpm install --frozen-lockfile
+
+# ---------------------------------------------------------------- Rust
+
+# Format all Rust code.
+fmt:
+    cargo fmt --all
+
+# Check Rust formatting without changing files.
+fmt-check:
+    cargo fmt --all --check
+
+# Clippy with warnings as errors (workspace lints incl. determinism bans).
+clippy:
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+
+# All linters: Rust and web.
+lint: fmt-check clippy web-lint web-typecheck
+
+# Rust tests (unit, property, malicious-input, doc tests).
+test-rust:
+    cargo test --workspace --locked
+
+# All tests: Rust and web.
+test: test-rust web-test
+
+# Build all Rust crates (debug) and the web app.
+build: web-build
+    cargo build --workspace --locked
+
+# Release build of the Rust binaries.
+build-release:
+    cargo build --workspace --locked --release
+
+# Supply-chain checks: licences, advisories, bans, sources (needs cargo-deny).
+deny:
+    cargo deny check
+
+# All licence checks: Rust (cargo-deny) and npm.
+licenses: web-licenses
+    cargo deny check licenses
+
+# Canonical-hash determinism: two runs must match each other and the committed golden file.
+determinism:
+    cargo run --locked -q -p lp-canon --example canon_vectors -- --out target/canon-run1.txt
+    cargo run --locked -q -p lp-canon --example canon_vectors -- --out target/canon-run2.txt
+    git diff --no-index --exit-code target/canon-run1.txt target/canon-run2.txt
+    git diff --no-index --exit-code tests/determinism/canon-vectors.txt target/canon-run1.txt
+
+# Only with a reviewed change to canonical form or hashing, which also bumps the `canon`
+# version (IR_SPEC IR-35).
+# Rewrite the determinism golden file.
+determinism-bless:
+    cargo run --locked -q -p lp-canon --example canon_vectors -- --out tests/determinism/canon-vectors.txt
+
+# Files are written next to each Cargo.toml as *.cdx.json (git-ignored).
+# CycloneDX SBOMs for the Rust workspace (needs `cargo install cargo-cyclonedx --locked`).
+sbom:
+    cargo cyclonedx --format json --all
+
+# Targets: xml_reader, canon_json.
+# Fuzz one target for fuzz-secs seconds (Unix only; nightly + cargo-fuzz).
+[unix]
+fuzz target="xml_reader":
+    cd fuzz && cargo +nightly fuzz run {{target}} -- -max_total_time={{fuzz-secs}}
+
+# Build all fuzz targets without running them (nightly + cargo-fuzz).
+[unix]
+fuzz-build:
+    cd fuzz && cargo +nightly fuzz build
+
+# Secret scan of the working tree (needs gitleaks; SECURE_DEVELOPMENT SH-2).
+secrets:
+    gitleaks dir . --redact
+
+# ---------------------------------------------------------------- Web (apps/web)
+
+# Install web dependencies exactly as locked.
+web-install:
+    pnpm install --frozen-lockfile
+
+# Biome lint + format check.
+web-lint:
+    pnpm --filter @logicproof/web lint
+
+# TypeScript strict typecheck.
+web-typecheck:
+    pnpm --filter @logicproof/web typecheck
+
+# Vitest unit tests.
+web-test:
+    pnpm --filter @logicproof/web test
+
+# Production build of the SPA into apps/web/dist.
+web-build:
+    pnpm --filter @logicproof/web build
+
+# npm licence allow-list check (POLICIES_DRAFT §2.1).
+web-licenses:
+    node tools/license-check/check-npm-licenses.mjs
+
+# Vite dev server.
+web-dev:
+    pnpm --filter @logicproof/web dev
+
+# ---------------------------------------------------------------- Aggregates
+
+# Fast checks for the pre-commit hook.
+precommit: fmt-check clippy web-lint web-typecheck
+
+# Everything CI runs (except the OS matrix and the optional fuzz smoke).
+ci: web-install fmt-check clippy test-rust determinism deny web-lint web-typecheck web-test web-licenses
