@@ -377,6 +377,13 @@ version = "0.1.0"
 [[package]]
 name = "lp-cli"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-ir",
+ "lp-lower",
+ "lp-model",
+ "lp-st",
+]
 
 [[package]]
 name = "lp-diff"
@@ -424,10 +431,21 @@ version = "0.1.0"
 [[package]]
 name = "lp-lower"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-ir",
+ "lp-model",
+ "lp-st",
+ "proptest",
+ "rowan",
+]
 
 [[package]]
 name = "lp-model"
 version = "0.1.0"
+dependencies = [
+ "lp-ir",
+]
 
 [[package]]
 name = "lp-render"
