@@ -1,6 +1,6 @@
 # ADR-0003: ST/SCL parser approach
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-010, FR-011 (≥ 95% of corpus ST/SCL parse; exact locations), M1; NFR-010, NFR-020, NFR-101; `docs/legal/POLICIES_DRAFT.md` §2.4 (clean room); ARCHITECTURE §5, §10

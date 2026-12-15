@@ -11,7 +11,7 @@
 ## How to open
 Open `index.html` in any current browser, directly from disk. No server and no build step.
 
-- **No network requests.** All CSS, icons (inline SVG) and the script are in the file. A Content-Security-Policy meta tag (`default-src 'none'`) blocks every external fetch. Fonts are system fonts; the product will self-host Inter and JetBrains Mono (both SIL OFL 1.1; see DESIGN_SYSTEM.md §3 and §12).
+- **No network requests.** All CSS, icons (inline SVG) and the script are in the file. A Content-Security-Policy meta tag (`default-src 'none'`) blocks every external fetch. Fonts are system fonts; the product plans to self-host Inter and JetBrains Mono (both SIL OFL 1.1), but only once counsel answers L-38, because OFL is not on the POLICIES_DRAFT §2.1 allow-list (DESIGN_SYSTEM.md §3 and §12; ADR-0020).
 - **Example data only.** Machine "Demo Palletizer PX-200", safety functions SF-01 to SF-05, people "A./B./C. Example", all hashes, signatures, rule IDs (R-xxx, M-xx) and test IDs (VT-xx) are invented. A striped banner says "Wireframe — example data" on every screen.
 - **Toggles (top bar):** EN/DE language, light/dark theme (starts from the OS setting), keyboard-shortcut help (`?`). The tiny inline script also does screen routing (`#overview`, `#connect`, …), the "reviewed" counter on the review screen, and the validation demo in the approval dialog. Without JavaScript all screens show one below the other, in English.
 - **Keyboard:** `g` then `o/c/m/r/e/a/f` switches screens; `/` focuses search; `x` toggles the graph table on the review screen; `?` opens the shortcut map, where single-key shortcuts can be turned off (WCAG 2.1.4).

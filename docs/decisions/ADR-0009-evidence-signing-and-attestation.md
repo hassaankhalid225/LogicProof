@@ -1,6 +1,6 @@
 # ADR-0009: Evidence signing and attestation format
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-039, F-050, F-051, F-056; FR-053, FR-060, FR-061, FR-063; NFR-025, NFR-031, NFR-051; EP-13, EP-15; PRD §8.1 principle 3; ARCHITECTURE §12; patent hygiene POLICIES §4 / NG-12

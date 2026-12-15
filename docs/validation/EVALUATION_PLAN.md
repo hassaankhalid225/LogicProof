@@ -130,14 +130,14 @@ For each project and SF, with `T_in` = elements labelled `in`, `T_w` = labelled 
 - **Headline** `Q-07 = neutral mutations with at least one SF verdict "affected" / all neutral mutations`. This is "mutations with no safety effect flagged as affected". Target ≤ 20%.
 - **Noise class** `Q-07n` = same formula restricted to `neutral_noise` mutations (MO-15, MO-16). **Target 0%; hard gate.**
 - **Pair-level FP** = pairs with expected `not_affected` and tool verdict `affected` / all such pairs (secondary).
-- **Equivalence flag rate** (reported, not in Q-07): `equivalent_on_path` pairs flagged `affected` / all such pairs. Under PRD FR-035 a change inside a slice is `affected` even if behaviour is the same, until the Boolean semantic classification (F-033, v1) says "behaviour unchanged". We report this number separately so the headline FP rate is not hidden and not inflated. A target is set at v1.
+- **Equivalence flag rate** (reported, not in Q-07): `equivalent_on_path` pairs flagged `affected` / all such pairs. Under PRD FR-035 a change inside a slice is `affected` even if behaviour is the same. The Boolean semantic classification (F-033) attaches "behaviour unchanged" as advisory evidence but never lowers the verdict in v1 (ANALYSIS_SPEC AN-07). We report this number separately so the headline FP rate is not hidden and not inflated. A target is set at v1.
 - Pairs with class `widening_induced` are in neither Q-06 nor Q-07; they are counted in Q-08.
 
 #### Q-08 Unknown rate
 - `U_all = pairs with verdict unknown / all pairs`.
 - `U_expected` = unknown where truth verdict is `unknown` (spec-mandated, for example opaque blocks in SYN-13). Must equal truth (100%).
 - `U_unexpected = unknown where truth is affected or not_affected / all pairs whose truth is not unknown`. Target ≤ 5% (*H*) on programs without opaque or widened constructs.
-- Every unknown must list the widened construct that caused it (FR-035, FR-017).
+- Every unknown must state its reason as defined in ANALYSIS_SPEC §g.3: `mapping` (V1), `widened` with the widened construct (V3), or `content not visible` with the opaque unit (V4) (FR-035, FR-017).
 
 #### Q-09 Diff noise rate
 - **Neutral version pairs:** (a) versions in the same `equivalence_group` (TIA re-export without edits; SimaticML vs SIMATIC SD of the same block; `ExportSetting` `None` vs `WithDefaults`); (b) MO-16 layout mutants (Section 5).
@@ -148,21 +148,21 @@ For each project and SF, with `T_in` = elements labelled `in`, `T_w` = labelled 
 For every pair with tool verdict `affected` and class `safety_relevant`:
 - the path starts at a changed element and ends at an output of that SF;
 - every hop maps to an element labelled `in` or `widen_ok` for that SF;
-- every hop is labelled with one of intra-scan / next-scan / other task / via instance (FR-036);
+- every hop carries a label from the edge-kind list in ANALYSIS_SPEC §b.2 (FR-036 names the four main ones: same scan / next scan / other task / via instance);
 - if the manifest gives `evidence_must_include` or `evidence_hop_kinds`, they appear.
 
 `Q-10 = valid paths / affected safety_relevant pairs`. Target 100%.
 
 #### Q-11 Determinism
 - **Output hash:** SHA-256 of the canonical analysis output defined in `ANALYSIS_SPEC.md` / NFR-010 (no wall-clock, host name, path or thread data inside hashed content).
-- **Matrix per corpus project and mutation pair:** 100 runs on Linux; 10 runs on Windows; thread counts 1, 2 and the maximum; runs with input files given in shuffled order and from a different absolute path; different locale and time-zone settings.
+- **Matrix per corpus project and mutation pair:** 100 runs on Linux and 100 runs on Windows (PRD FR-042; ADR-0014); thread counts 1, 2 and the maximum; runs with input files given in shuffled order and from a different absolute path; different locale and time-zone settings.
 - `Q-11 = (project, configuration) cells in which all hashes are identical / all cells`. Target 100%. One mismatch fails the build.
 
 #### Q-12 Performance
-- **Reference machine:** the PRD *H* laptop (4 physical cores, 16 GB RAM, SSD, no GPU; fixed in Phase 2). CI uses a dedicated runner calibrated against it.
+- **Reference machine:** the reference laptop in ARCHITECTURE §2.3 (x86-64, 4 physical cores, 16 GB RAM, NVMe SSD; still an ASSUMPTION to confirm with pilots). CI uses the CI benchmark runner defined there.
 - **Measures:** wall time of full analysis (parse, graph, slices for all mapped SFs) for the synthetic scale project at 500, 1,000, **2,000** and 4,000 POUs; per-phase time; peak resident memory; diff + impact time for a change touching ≤ 10 blocks with a cached baseline.
 - **Targets:** 2,000 POUs < 5 min (NFR-001); diff + impact < 30 s (NFR-002); peak memory ≤ 8 GB (NFR-003). Median of 5 runs after one warm-up run.
-- **Synthetic scale project generator** (`lp-scalegen`, a test tool, never shipped):
+- **Synthetic scale project generator** (`tools/corpus-gen`, ARCHITECTURE §18 and §21; a test tool, never shipped):
   1. Input: a config file (POU count, seed, mix parameters) and the catalogue templates SYN-01 … SYN-12.
   2. It builds a machine of N "stations". Each station instantiates some safety patterns (E-stop zone, guard doors, light curtain with muting, drives with STO) and standard code: sequencers, conveyors, HMI handling, alarm handling, recipe/parameter DBs, communication blocks.
   3. Default mix (*H*, to be replaced by aggregate statistics measured in pilots with consent): about 10% F-blocks; languages LAD 40%, FBD 15%, SCL 35%, F_LAD/F_FBD 10%; call depth up to 6; multi-instances in 30% of FBs; 5 to 40 networks per LAD/FBD block; one F-runtime group, one cyclic main OB, two cyclic interrupt OBs.
@@ -535,7 +535,7 @@ These rules turn a placement into expected verdicts. `ANALYSIS_SPEC.md` is the a
 | R3 | Seed reaches the SF only through a `widen_ok` construct | unknown (or affected if the spec widens to affected) | unknown, affected | widening_induced |
 | R4 | Comment-only or layout-only change, or neutral re-export | not affected, **and zero semantic changes** | not affected | neutral_noise |
 | R5 | Consistent rename on a path (same identity, same addresses and types) | not affected; the diff reports a rename, not delete + add | not affected, affected | equivalent_on_path |
-| R6 | Equivalence-keeping refactor on a path | affected under the structural rule (FR-035) until F-033; semantic class "behaviour unchanged" from v1 | affected, not affected | equivalent_on_path |
+| R6 | Equivalence-keeping refactor on a path | affected under the structural rule (FR-035); semantic class "behaviour unchanged" attached as advisory evidence, never lowering the verdict in v1 (ANALYSIS_SPEC AN-07) | affected, unknown | equivalent_on_path |
 | R7 | New dependence added (bypass, new writer, new task writer) | affected (seed in the **mutant** slice) | affected, unknown | safety_relevant |
 | R8 | Dependence removed (contact deleted, writer deleted) | affected (seed in the **base** slice) | affected, unknown | safety_relevant |
 | R9 | Initial value or retain flag change on a path | affected, category `restart_only` (PRD L12) | affected, unknown | safety_relevant |
@@ -584,12 +584,14 @@ Notes:
 ## 6. (e) Test harness, CI and regression gates
 
 ### 6.1 Components (test tools; never shipped in the product)
+Where `lp-corpus-check`, `lp-bind`, `lp-mutate` and `lp-eval` live is not yet fixed: ARCHITECTURE §21 has no slot for them (candidates: `tools/` in this repository, or the corpus repository). Open decision D-07 in `docs/architecture/CONSISTENCY_REVIEW.md`.
+
 | Tool | Job |
 |---|---|
 | `lp-corpus-check` | Validates manifests against the schema, runs the checks in Section 3.5, verifies artefact hashes, checks licence files for public items |
 | `lp-bind` | Binds `LP:` markers to vendor keys; separate from the analyser |
 | `lp-mutate` | Applies operators as deterministic file patches from a seed; writes mutant artefacts and their manifest entries |
-| `lp-scalegen` | Synthetic scale project generator (Q-12) |
+| `tools/corpus-gen` | Synthetic scale project generator (Q-12; name and location per ARCHITECTURE §21) |
 | `lp-eval` | Corpus runner: calls the product CLI, maps outputs to elements, computes metrics, writes the report |
 | reference simulator (Should) | Independent scan-cycle simulator for the truth cross-check (Section 6.7) |
 
@@ -618,8 +620,8 @@ All are written in our own code, deterministic, and run offline.
 ### 6.4 CI integration
 | Stage | When | Content | Time budget (*H*) |
 |---|---|---|---|
-| PR fast | every pull request | schema and corpus checks; golden tests; noise suite (all MO-15/16); a fixed 50-mutation sample; determinism 3 runs × 2 thread counts on Linux; malicious-file tests | < 10 min |
-| Nightly | every night on main | full open suite; determinism 100 runs Linux + 10 runs Windows × thread matrix; fuzzing 1 h rotating over parsers; scale benchmark on the reference runner | < 4 h |
+| PR fast | every pull request | schema and corpus checks; golden tests; noise suite (all MO-15/16); a fixed 50-mutation sample; malicious-file tests; plus the ADR-0014 determinism gate (synthetic corpus, 100 runs on Linux and on Windows, shuffled input order and thread counts) as a separate job | < 10 min (determinism job budget set in Phase 3) |
+| Nightly | every night on main | full open suite; determinism 100 runs Linux + 100 runs Windows × thread matrix on the full corpus; fuzzing 1 h rotating over parsers; scale benchmark on the reference runner | < 4 h |
 | Release | release candidate | nightly content + **hold-out set** + ≥ 0.5 h fuzzing per parser on the RC commit + full performance series; produces the per-release validation report (Section 8) | as needed |
 
 The corpus lives in a separate private repository (POLICIES_DRAFT §3) and is pulled at a pinned commit. CI runners for the corpus have no internet egress (NFR-030).
@@ -735,7 +737,7 @@ LogicProof, used as described in its tool safety manual, is an offline **support
 <a id="9-acceptance"></a>
 ## 9. (h) Acceptance criteria per milestone
 
-Milestone order follows PRD §12.2 (M1 → M2 → M4 → M5 → M6-lite → … → M6 full). Each gate gets the `lp-eval` report for its scope.
+Milestone order follows PRD §12.2 and ADR-0001 (M0 → M1 → M2 → M4 → M5 → M6-lite → M7 → M3 → M8; full M6 is part of v1). Each gate gets the `lp-eval` report for its scope.
 
 | Milestone | Acceptance criteria (all must pass) |
 |---|---|
@@ -744,6 +746,9 @@ Milestone order follows PRD §12.2 (M1 → M2 → M4 → M5 → M6-lite → … 
 | **M4 – Safety-relevance slicing** | Q-03 slice recall ≥ 95% (micro, open set) with interval and min per-SF recall reported; hold-out reported · Q-04 FP_strict documented, ≤ 20% target, FP_spec listed · Q-05 feeder recall 100% on SYN-09/10 with correct external flags · task assignment matches `tasks` truth (FR-018) · `widen_ok` and coverage expectations met for SYN-13 · Q-12: 2,000-POU scale project < 5 min, ≤ 8 GB · marker-blind check passes · determinism matrix passes |
 | **M5 – Semantic diff + impact** | Q-06 impact recall ≥ 95% on ≥ 400 safety-relevant pairs (open set), Wilson interval reported, no operator < 90% (*H*); hold-out reported and within 3 points of open set (*H*) · Q-07 headline ≤ 20% target (documented if missed, with causes) · Q-07n = 0 and Q-09 = 0 (hard) · renames reported as renames (MO-17) · equivalence flag rate reported · Q-08 expected unknowns 100%, unexpected ≤ 5% (*H*) · Q-10 evidence-path validity 100% · Q-14 reconciliation creates a blocking finding for every mismatch · NFR-002 diff + impact < 30 s · determinism matrix passes on all mutation pairs · FS advisor reviewed ≥ 20% of manifests (*H*) · first per-release validation report produced |
 | **M6 – Evidence pack** (M6-lite in v0.5: record + verify) | **Tamper test:** for every element of a generated pack and its manifest, deterministic single-byte flips at 20 positions (*H*), truncation, element reorder, element removal, signature removal and key substitution → `logicproof verify` fails 100% and names the element (FR-063) · untouched pack verifies with egress blocked · re-running from archived inputs reproduces the output hash recorded in the pack (NFR-011) · pack carries tool, rule-set and catalogue versions, input hashes, output hash and the id of the validation report for that tool version · wording lint passes (FR-070) · export reviewed against the MR Annex III §1.1.9 / §1.2.1 checklist by the FS advisor (human review, recorded) |
+| **M7 – Web app** | Journeys J1–J6 pass end to end with egress blocked (NFR-030) · four-eyes rules of FR-053 enforced (approver ≠ author, ≠ reviewer unless the policy allows it; re-authentication; reason) · stale-approval tests: every FR-054 invalidator (input snapshot, mapping, validation plan, rule set, disposition) returns the record to `In review` · Unknown never shown as not affected in UI (FR-035, NFR-040) · accessibility checks of DESIGN_SYSTEM §10 pass · determinism matrix still passes |
+| **M3 – Rockwell L5X** | Q-01 L5X ≥ 90% of corpus files parse · Rockwell ground-truth manifests (safety task routines, R-form mutants of Section 5.3) reviewed and frozen · Q-03 and Q-06 reported on the Rockwell subset against the same targets as Siemens (*H*) · fuzzing 30 min clean for the L5X parser · precondition from PRD §12.2 recorded: Rockwell manuals checked by hand |
+| **M8 – Pilot-ready release** | Full release-stage run (Section 6.4) incl. hold-out set and ≥ 0.5 h fuzzing per parser · per-release validation report published (Section 8) · offline air-gap install and full journey pass (FR-083, NFR-031) · all M1–M7 and M3 gates still pass on the release candidate |
 
 ---
 
@@ -764,8 +769,8 @@ Milestone order follows PRD §12.2 (M1 → M2 → M4 → M5 → M6-lite → … 
 | E-02 | Can F_LAD/F_FBD code blocks be exported to SIMATIC SD in V20/V21? | Lead (hands-on test) |
 | E-03 | Does TIA evaluate a FlgNet network in `Parts` order? Is wire sink order really free? | Lead (re-export experiment) |
 | E-04 | Do the TIA / Studio 5000 EULAs restrict storing our own exported XML in a private corpus (L-14)? | Counsel |
-| E-05 | Should the corpus be a separate repository now, or a folder until Phase 3? (`corpus/README.md`) | Lead (ADR) |
-| E-06 | Reference hardware and the CI runner calibration | Architecture (Phase 2) |
+| E-05 | Should the corpus be a separate repository now, or a folder until Phase 3? (`corpus/README.md`) | **Answered by ADR-0013**: separate private repository `logicproof-corpus` |
+| E-06 | Reference hardware and the CI runner calibration | **Answered by ARCHITECTURE §2.3** (reference laptop and CI benchmark runner; values still an ASSUMPTION to confirm with pilots) |
 | E-07 | Acceptable evidence level for a T2-style argument (Section 8.4) | FS advisor |
 | E-08 | How does the Siemens offline compare report changed F-blocks, exactly, for the reconciliation test? | Pilot 1 |
 | E-09 | Real distributions (POUs, languages, F-share) for the scale generator | Pilots (aggregate only, with consent) |

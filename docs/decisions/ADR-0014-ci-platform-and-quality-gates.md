@@ -1,6 +1,6 @@
 # ADR-0014: CI platform and quality gates
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** master prompt §7 quality bars, §9; FR-042, FR-070; NFR-010, NFR-020, NFR-030, NFR-060, NFR-070, NFR-090, NFR-091; ARCHITECTURE §22

@@ -200,7 +200,7 @@ flowchart TB
 | CAS | Immutable bytes, addressed by SHA-256 of the stored (uncompressed) content | Be modified in place; delete anything referenced by the audit log or within retention |
 | CLI | Laptop mode: the full analysis in-process plus local CAS folder and local key; client mode: upload and fetch via API | Require a network |
 
-**Name mapping to `THREAT_MODEL.md`** (which uses generic names on purpose): api-server (E-01-style web/API entry) = `lp-server`; **analysis-worker (E-03) = `lp-analyzer`**; **evidence-service (E-04)** = a module inside `lp-server` for statement building, signing and audit appends (it needs the key and the database), while HTML/PDF rendering runs in `lp-analyzer` (untrusted-content processing stays in the sandbox). Splitting signing into its own process is a v1.x hardening option if the threat model asks for it. The analyzer is stricter than the threat model's DF-10: it never fetches from Git; only `lp-server` does.
+**Name mapping to `THREAT_MODEL.md`** (which uses generic names on purpose): api-server (E-02; it also serves the E-01 web-ui) = `lp-server`; **analysis-worker (E-03) = `lp-analyzer`**; **evidence-service (E-04)** = a module inside `lp-server` for statement building, signing and audit appends (it needs the key and the database), while HTML/PDF rendering runs in `lp-analyzer` (untrusted-content processing stays in the sandbox). Splitting signing into its own process is a v1.x hardening option if the threat model asks for it (THREAT_MODEL SR-071 and SECURE_DEVELOPMENT §5.2 ask for it; founder decision D-01 in `CONSISTENCY_REVIEW.md`). The analyzer never fetches from Git; only `lp-server` does (THREAT_MODEL DF-10).
 
 ### 4.2 Why the analyzer is a separate process with no network
 
@@ -515,7 +515,7 @@ sequenceDiagram
   A->>Q: result: inventory, per-file hashes, IR objects, errors
   S->>Q: read result, re-hash objects, validate schema
   S->>C: store IR + result objects
-  S->>S: snapshot ID = SHA-256 over sorted (path, file hash) list (FR-008)
+  S->>S: snapshot ID = H(snapshot, sorted (path, file hash) list), domain-separated per ADR-0005 (FR-008)
   S->>S: audit entry "snapshot created"
   S-->>U: inventory: blocks, languages, F-blocks, KHP blocks, parse errors (none skipped)
 ```
@@ -605,7 +605,7 @@ flowchart LR
 
 **Opaque units** (know-how-protected blocks, `EncodedData` AOIs, STL and GRAPH in v1, unknown instructions) are units with a declared interface and conservative dataflow: all outputs depend on all inputs plus hidden state (FR-013, FR-014, FR-016). They carry an `opacity` reason that flows into the coverage report.
 
-**Identity.** Node IDs are derived from `(unit qualified name, network ordinal, vendor key)` or a structural path, never from memory addresses or random values. Unit hash = SHA-256 of the unit's canonical JSON, excluding provenance fields that are noise for comparison (`DocumentInfo`, `Created`, XML `ID`s, whitespace), which are kept separately (research/08 "Implications" 6).
+**Identity.** Node IDs are derived from `(unit qualified name, network ordinal, vendor key)` or a structural path, never from memory addresses or random values. Unit hash = `H(unit.sem, …)`, the domain-separated SHA-256 of the unit's semantic canonical form (ADR-0005; IR_SPEC §11), excluding provenance fields that are noise for comparison (`DocumentInfo`, `Created`, XML `ID`s, whitespace), which are kept separately (research/08 "Implications" 6).
 
 **Instruction catalogue** (`lp-catalog`) is data, not code: one reviewed file per vendor family mapping vendor names (SimaticML `Part Name`, SD names, Logix mnemonics) to normalised ops with pin directions, Boolean semantics, state pins and a safety-op flag. Its version is part of the rule-set version (FR-015).
 
@@ -705,12 +705,12 @@ Details in ADR-0010.
 
 - Table `audit_log(seq bigint, ts timestamptz, actor_id, action, object_type, object_hash, details_json, prev_hash, entry_hash)`.
 - **Pseudonymous actors:** `actor_id` is a stable random person ID, not a name. A separate **identity register** maps person ID → name, role history and organisation, with its own retention rules, so GDPR requests can be handled without breaking the chain (`docs/security/PRIVACY_AND_DATA_FLOW.md` PD-1, PD-4; legal basis open: L-31, L-32). No IP addresses or device data in the audit log. Rendered packs show names or roles + pseudonyms per customer policy (PV-Q2).
-- `entry_hash = SHA-256(canonical JSON of all fields except entry_hash)`, and `prev_hash` = the previous `entry_hash`. Entry 0 is a genesis entry with the instance key ID.
+- `entry_hash = H(audit.entry, canonical JSON of all fields except entry_hash)` (domain-separated, ADR-0005; IR_SPEC §11), and `prev_hash` = the previous `entry_hash`. Entry 0 is a genesis entry with the instance key ID.
 - **Single writer:** appends happen inside the same database transaction as the state change, serialised with a transaction-level advisory lock, so `seq` is gap-free and the chain is linear.
 - **Append-only in the database:** the application role has `INSERT` and `SELECT` only on this table; a trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`; schema changes run under a separate migration role.
-- **Checkpoints:** every N entries (default 1,000) and daily, the server signs `(seq, entry_hash, time)` as a DSSE envelope and writes it to the CAS. Checkpoints can be exported and anchored outside the system (printed, e-mailed by the admin, committed to the customer's Git, or timestamped by a customer TSA). This makes a full rewrite of the database detectable by comparing with an external anchor.
+- **Checkpoints:** every N entries (default 1,000), daily and at every release, the server signs `(seq, entry_hash, time)` as a DSSE envelope and writes it to the CAS (instance key by default; a separate checkpoint key is supported, ADR-0010). Checkpoints can be exported and anchored outside the system (printed, e-mailed by the admin, committed to the customer's Git, or timestamped by a customer TSA). This makes a full rewrite of the database detectable by comparing with an external anchor.
 - **Retention:** minimum 5 years enforced; default 10 years (NFR-050). Records younger than the retention period cannot be deleted (FR-066). Archiving old segments to WORM storage (for example S3 Object Lock, if the customer has it) is a documented admin procedure that is itself logged (analogue of GS-IFA-M25 T43/T44).
-- **Verification:** `logicproof admin verify-audit` and the J6 UI walk the chain and checkpoints and name the first broken entry (FR-065).
+- **Verification:** `logicproof admin verify-audit` and the J6 UI walk the chain and checkpoints and name the first broken entry (FR-065). It runs at start-up, after restore, daily and on demand (ADR-0010).
 
 ### 12.5 Evidence pack layout
 
@@ -783,9 +783,9 @@ Details in ADR-0011.
 | SAML | **Not native in v1.** Customers with SAML-only IdPs use an OIDC broker they run (for example Keycloak, Apache-2.0) or AD FS's OIDC support. Native SAML is reconsidered in v1.x if pilots need it (F-071 lists SAML as Should) |
 | Sessions | Server-side sessions, `HttpOnly`, `Secure`, `SameSite=Strict` cookies; CSRF token on state-changing requests; idle timeout 30 min, absolute 12 h (configurable) |
 | API tokens | For CLI/CI; scoped to projects and permissions; can never approve, release or administer |
-| Roles (FR-081) | Viewer, Author, Safety reviewer, Safety approver, Release manager, Auditor, Admin. Assigned per project; Admin is global and **cannot approve** by default |
-| Four-eyes (FR-053) | Policy engine checks at approval time: approver holds "Safety approver"; approver ≠ author; approver ≠ reviewer; re-authentication within the last 5 minutes (password, or OIDC with `max_age`/`prompt=login`); a reason is entered. The active policy is printed in every record |
-| Stale approvals (FR-054) | An approval is valid only while `record_hash` at approval time equals the current `record_hash`. The record hash covers input snapshots, mapping version, validation-plan version, rule-set version and dispositions. Any change invalidates approvals and returns the status to `In review`, with a logged reason |
+| Roles (FR-081) | Viewer, Author, Safety reviewer, Safety approver, Release manager, Auditor, Admin. Assigned per project; Admin is global and **cannot review or approve** by default (ADR-0011) |
+| Four-eyes (FR-053) | Policy engine checks at approval time: approver holds "Safety approver"; approver ≠ author; approver ≠ reviewer (an Admin switch may allow reviewer = approver, FR-053; ADR-0011); re-authentication within the last 5 minutes (password, or OIDC with `max_age`/`prompt=login`); a reason is entered. The active policy is printed in every record |
+| Stale approvals (FR-054) | An approval is valid only while `record_hash` at approval time equals the current `record_hash`. The record hash composition is defined in ADR-0011 (input snapshots, mapping, validation plan, rule-set and catalogue versions, tool version, analysis output hash, dispositions, final revalidation scope, classification answers, active four-eyes policy). Any change invalidates approvals and returns the status to `In review`, with a logged reason |
 | Break-glass | A local emergency admin account, disabled by default, whose every use is logged and flagged on the audit view |
 
 ```mermaid
@@ -912,7 +912,7 @@ LogicProof is itself a product with digital elements (research/01 A-5; NFR-090).
 
 - Rust: `cargo-cyclonedx` (Apache-2.0) per binary. Container images and the web bundle: `syft` (Apache-2.0; CycloneDX and SPDX output; scans images and filesystems).
 - SBOMs are generated in the release pipeline, signed with the release, shipped inside the offline bundle and listed in the bundle manifest.
-- VEX statements for known vulnerabilities that do not affect us: v1.x.
+- VEX statements for known vulnerabilities that do not affect us: v1.x. (Conflicts with `docs/security/VULNERABILITY_HANDLING.md` VX-1 and `SECURE_DEVELOPMENT.md` §11, which ship VEX in every bundle from M8; founder decision D-11 in `CONSISTENCY_REVIEW.md`.)
 
 ### 20.2 Signed releases
 

@@ -1,6 +1,6 @@
 # ADR-0020: Report rendering: self-contained HTML and PDF via Typst
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-050, F-051, F-057; FR-051, FR-060, FR-069; NFR-051 (PDF/A as candidate), NFR-060; ARCHITECTURE §12.6

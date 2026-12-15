@@ -1,6 +1,6 @@
 # ADR-0005: IR representation, canonical serialisation and content addressing
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-006, F-039, FR-008, FR-042, FR-061, FR-063; NFR-010, NFR-011, NFR-051; EP-13; ARCHITECTURE §10, §12, §17, §19; `docs/architecture/IR_SPEC.md`

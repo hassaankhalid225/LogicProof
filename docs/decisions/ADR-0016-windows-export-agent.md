@@ -1,6 +1,6 @@
 # ADR-0016: Windows export agent technology and gating by L-02
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-003; FR-004, FR-005, FR-009; NFR-023; ADR-0001 (agent only after L-02); L-02, L-03, L-24; `docs/legal/POLICIES_DRAFT.md` §5.2; research/02 §1.1, §1.4, §1.5, "Implications"; ARCHITECTURE §8.3

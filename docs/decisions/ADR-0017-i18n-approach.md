@@ -1,6 +1,6 @@
 # ADR-0017: Internationalisation approach (EN/DE)
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-074; FR-060, FR-070, FR-082; NFR-010, NFR-070; PRD §15 glossary; ARCHITECTURE §13, §17

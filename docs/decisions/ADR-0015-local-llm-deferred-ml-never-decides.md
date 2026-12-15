@@ -1,6 +1,6 @@
 # ADR-0015: Local-LLM explanations deferred; ML never decides
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** ground rules 4 and 5; NG-7, NG-8; F-076 (Won't v1); NFR-012; R-03; patent risk EP3647943/US12073316 (research/06; `FTO_BRIEF.md` §8); ARCHITECTURE §1, §6.1

@@ -16,7 +16,7 @@
 1. Summary
 2. Data inventory: what data exists where
 3. Data-flow diagram
-4. The no-telemetry guarantee in technical terms
+4. The no-telemetry commitment in technical terms
 5. GDPR: user identities in a 10-year audit log
 6. Data handling during pilots
 7. Support and diagnostics
@@ -29,7 +29,7 @@
 
 - **Customer PLC code never leaves the customer's site by default.** LogicProof runs on the customer's host; the vendor (we) has no access unless the customer opens a channel.
 - **No telemetry, no call-home, no update check, no licence check over the network.** All outbound connections are off by default and go only to hosts the customer names (IdP, Git server, mail server, S3 endpoint).
-- The guarantee is enforced in **architecture, build, runtime, deployment and tests** (§4).
+- The commitment is enforced in **architecture, build, runtime, deployment and tests** (§4).
 - The audit log keeps **personal data** (who did what) for **up to 10 years** by default. This is needed for the evidence purpose but must be squared with GDPR storage limitation and erasure rights. We propose pseudonymous actor IDs in the hash chain and a separate identity register; the legal basis and retention need counsel (§5; L-31, L-32).
 - During pilots, we prefer working on the customer's premises or machines; any data we hold follows POLICIES_DRAFT §7 (§6).
 
@@ -50,9 +50,9 @@ All locations are on the **customer's** infrastructure unless stated. "Personal 
 | D-07 | User accounts | username, display name, e-mail (optional), roles, password hash, MFA secret | database | Admin | **Yes** | While active; see §5.4 after deactivation | No |
 | D-08 | Session and operational logs | Login events, IP address, errors | database / log files | Admin | **Yes** (IP, user ID) | Short (proposal: 90 days) | No (unless customer ships logs to its SIEM) |
 | D-09 | Evidence packs and exports | JSON, HTML, PDF, CycloneDX list | object-store; then customer channels | Release manager, Auditor | **Yes** (names of reviewers/approvers, EP-10) | As records; copies outside our control | **Yes, by customer action** (to assessors) |
-| D-10 | Signing keys | Evidence key, checkpoint key | key-store | evidence-service OS user; key custodians | No | Key lifetime + archive of public keys | No |
-| D-11 | Configuration and secrets | DB password, OIDC client secret, agent tokens | config files / container secrets | Admin | No | While in use | No |
-| D-12 | Agent data on engineering PC | Temporary export files, manifest, token | Engineering PC (user profile / temp) | That Windows user | Maybe (as D-01) | Deleted after upload (proposal) | Only to the configured server |
+| D-10 | Signing keys | Evidence key, checkpoint key (optional; instance key by default, ADR-0010) | key-store | `lp-server` OS user (separate signer user: founder decision D-01, `docs/architecture/CONSISTENCY_REVIEW.md`); key custodians | No | Key lifetime + archive of public keys | No |
+| D-11 | Configuration and secrets | DB password, OIDC client secret (agent tokens only if a direct-upload mode is added; none in v1, ADR-0016) | config files / container secrets | Admin | No | While in use | No |
+| D-12 | Agent data on engineering PC | Temporary export files, manifest (no token in v1, ADR-0016) | Engineering PC (user profile / temp) | That Windows user | Maybe (as D-01) | Deleted after upload (proposal) | No; the user uploads the files through the browser (v1 agent has no network) |
 | D-13 | CLI outputs | JSON, SARIF, HTML | Wherever the user writes them | The user | Maybe | User decides | Only if the user uploads them (e.g. to a CI service) |
 | D-14 | Backups | DB dump, object-store copy | Customer backup system | Customer backup admins | Yes (all of the above) | Customer policy | Customer policy |
 | D-15 | Support bundle (optional) | Versions, config without secrets, health info, error IDs | Generated on request | Admin, then LogicProof support if sent | Minimised: no code, no names by default | Deleted by us after the case (proposal: 90 days) | **Only if the customer sends it** |
@@ -89,12 +89,11 @@ flowchart TB
   ASSESSOR["Assessor / authority<br/>(receives packs D-09<br/>through customer channels)"]
   VENDOR["LogicProof (vendor)"]
 
-  AG -->|"exports"| API
+  AG -.->|"export files, uploaded by the user (v1: agent has no network)"| BR
   BR <-->|"HTTPS"| API
   API --> OS
   API --> DB
-  OS --> WK
-  WK --> OS
+  API <-->|"job spool (files)"| WK
   API --> EV
   EV --> KS
   EV --> DB
@@ -112,10 +111,10 @@ There is **no automatic flow** from the customer site to the vendor. The only ve
 
 ---
 
-## 4. The no-telemetry guarantee in technical terms
+## 4. The no-telemetry commitment in technical terms
 
-### 4.1 The guarantee (proposed wording for docs and contracts; counsel to review with L-20)
-> "LogicProof does not send any data to LogicProof or to any third party. In its default configuration it makes **no outbound network connections**. It has no telemetry, usage statistics, crash reporting, automatic update checks or online licence checks. Outbound connections happen only to systems that your administrator configures by name: your identity provider (OIDC), your Git server, your mail server and your S3-compatible storage. The analysis component has no network access at all."
+### 4.1 The commitment (proposed wording for docs and contracts; counsel to review with L-20)
+> "LogicProof does not send any data to LogicProof or to any third party. In its default configuration it makes **no outbound network connections**. It has no telemetry, usage statistics, crash reporting, automatic update checks or online licence checks. Outbound connections happen only to systems that your administrator configures by name: your identity provider (OIDC), your Git server, your mail server, your S3-compatible storage and your OpenTelemetry collector. The analysis component has no network access at all."
 
 ### 4.2 Complete list of possible outbound connections
 | Connection | Component | Default | Who enables | Purpose | Data sent |
@@ -123,38 +122,39 @@ There is **no automatic flow** from the customer site to the vendor. The only ve
 | OIDC provider | api-server | Off | Admin (host name) | SSO login | Standard OIDC requests; user's login |
 | Git server | api-server / Git fetch helper | Off | Admin (exact host) | Import two refs (FR-007) | Git protocol requests and credentials |
 | Mail server (SMTP) | api-server | Off | Admin | Notifications (FR-056) | Notification text (no code) |
-| S3-compatible object store | api-server, worker (read via api), evidence-service | Off (filesystem default) | Admin | Storage | All stored objects (customer's own storage) |
+| S3-compatible object store | api-server (incl. its evidence module; the worker never accesses it, ARCHITECTURE §4.1) | Off (filesystem default) | Admin | Storage | All stored objects (customer's own storage) |
+| OpenTelemetry collector (OTLP) | api-server | Off | Admin (address on the customer network) | Metrics, traces, logs (ARCHITECTURE §16) | Operational telemetry about the instance to the customer's own collector; no code |
 | Customer time-stamp authority (RFC 3161) | evidence-service | Off | Admin | Optional time stamps (SR-048) | Hashes only |
 | Time synchronisation (NTP) | Host OS | Customer's OS setting | Customer | Clock | — (not a LogicProof connection) |
-| export-agent → server | export-agent | Configured at install | User/Admin | Upload snapshot | Export files (D-12) to the customer's own server |
+| export-agent → server | export-agent | **Not in v1** (ADR-0016: no network code; the user uploads the files) | — | — | — |
 | **Any LogicProof-operated host** | — | **Never** | — | — | — |
 
-### 4.3 How the guarantee is enforced
+### 4.3 How the commitment is enforced
 | Layer | Control | Ref. |
 |---|---|---|
 | **Architecture** | No component contains a call to any vendor-operated endpoint. All outbound traffic goes through **one egress module** in the api-server that only connects to hosts in an **allowlist that is empty by default** and editable only by Admin (logged) | SR-110, SR-111 |
 | **Isolation** | analysis-worker runs in a network namespace without interfaces other than loopback (container `network: none` or equivalent) | SR-030 |
-| **Build** | `cargo-deny` bans HTTP/TLS client crates in analysis, parser, verifier and CLI crates; the web app has no analytics SDK; the agent references no HTTP client except for its single configured server | SR-114, SECURE_DEVELOPMENT §10 |
+| **Build** | `cargo-deny` bans HTTP/TLS client crates in analysis, parser, verifier and CLI crates; the web app has no analytics SDK; the v1 agent references no HTTP client at all (ADR-0016) | SR-114, SECURE_DEVELOPMENT §10 |
 | **Web UI** | Content-Security-Policy `default-src 'self'` (incl. `connect-src`, `font-src`, `img-src`); all fonts, icons and scripts bundled; no external links loaded automatically | SR-017 |
 | **Reports** | PDF/HTML renderer runs with network disabled (no remote images, fonts, styles) | SR-028 |
 | **Deployment** | Compose/Helm files put data stores and worker on internal networks; admin guide recommends a host firewall rule "deny all egress except listed integrations" | SECURE_DEVELOPMENT §15 |
 | **Startup self-report** | On start, the server logs (locally) the list of configured outbound integrations, or "none" | New (proposal) |
 | **Transparency** | Admin page "Network": lists every configured outbound host and the last connection time per host | New (proposal) |
 
-### 4.4 How the guarantee is tested
+### 4.4 How the commitment is tested
 | Test | Method | When |
 |---|---|---|
 | **Egress-blocked journey** (NFR-030) | Run the full stack in a CI network with **no route out**; run journeys J1–J6 (upload, analyse, map, review, approve, release, verify). The journey must pass | Every merge request touching services; nightly |
 | **Connection-attempt capture** | In the same run, capture all attempted TCP/UDP connections and DNS queries from all containers (packet capture or a recording DNS server + firewall log); **any** attempt to a host not configured for the test fails the build | Same |
 | **Default-config audit** | Fresh install from the offline bundle; check the egress allowlist is empty and integrations are off | Release |
 | **Air-gap install test** (FR-083, NFR-031) | Install on a host with no network beyond the LAN; full journey | Release (M8) |
-| **Agent egress test** | Run agent on a Windows test VM with firewall logging; only the configured server is contacted | Release |
+| **Agent egress test** | Run agent on a Windows test VM with firewall logging; no network connection is attempted (v1, ADR-0016) | Release |
 | **CLI egress test** | Run CLI commands with network disabled; all succeed (except Git import when explicitly requested) | Every merge request |
 | **Dependency drift check** | New dependency adding network capability to a banned crate set fails `cargo-deny` | Every merge request |
 
-**Customer verification.** The admin guide tells customers how to check the guarantee themselves: block all egress at the firewall and confirm the product works; review firewall logs for denied attempts from the LogicProof host.
+**Customer verification.** The admin guide tells customers how to check the commitment themselves: block all egress at the firewall and confirm the product works; review firewall logs for denied attempts from the LogicProof host.
 
-### 4.5 What the guarantee does not cover
+### 4.5 What the commitment does not cover
 - Actions of users or admins (exporting packs, sending support bundles, uploading SARIF to a cloud service, configuring a cloud IdP).
 - The customer's OS, container runtime or backup tools making their own connections.
 - Our public website (normal web logs) and e-mail exchanges.

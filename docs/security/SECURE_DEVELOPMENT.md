@@ -128,7 +128,7 @@ IEC 62443-4-1 groups its process requirements into eight practices: security man
 
 Design principles (checked in design review):
 1. **Defence in depth** for the safety-relevant path: widening → "unknown" → vendor-compare reconciliation → human review → four-eyes → customer's own vendor acceptance.
-2. **Least privilege**: separate OS users/containers for api-server, analysis-worker and evidence-service; DB roles per component; INSERT-only on the audit log.
+2. **Least privilege**: separate OS users/containers for `lp-server` and `lp-analyzer` (ARCHITECTURE §4.1; the evidence-service is a module inside `lp-server` in v1; a separate signer user/process is founder decision D-01 in `docs/architecture/CONSISTENCY_REVIEW.md`); DB roles per component; INSERT-only on the audit log.
 3. **Minimise attack surface**: one exposed HTTPS port; data stores on an internal network; agent with no listener.
 4. **Fail safe**: on any error, results become "unknown"; never partial "not affected" (NFR-040).
 5. **Separation of duties** in key handling (THREAT_MODEL §8.6).
@@ -274,7 +274,7 @@ Handled in `VULNERABILITY_HANDLING.md`: intake, triage, fix, advisory, VEX, CRA 
 | Container images, installer bundle, binary cross-check | **syft** (Anchore, Apache-2.0) | Scans container images, filesystems and archives; outputs CycloneDX (e.g. `-o cyclonedx-json`), SPDX and Syft JSON; lists Rust, JavaScript and .NET ecosystems; reads cargo-auditable data from v1.15.0 |
 | Merge | Merge per-deliverable SBOMs into one bundle SBOM | Tool choice in Phase 3 (`UNVERIFIED`, candidate: CycloneDX CLI) |
 
-**VEX.** Each release ships a VEX document stating, for known vulnerabilities in our components, whether LogicProof is affected (`VULNERABILITY_HANDLING.md` §7).
+**VEX.** (Timing differs from ARCHITECTURE §20.1, which says v1.x; founder decision D-11 in `docs/architecture/CONSISTENCY_REVIEW.md`.) Each release ships a VEX document stating, for known vulnerabilities in our components, whether LogicProof is affected (`VULNERABILITY_HANDLING.md` §7).
 
 ---
 
@@ -283,9 +283,9 @@ Handled in `VULNERABILITY_HANDLING.md`: intake, triage, fix, advisory, VEX, CRA 
 ### 12.1 What is signed
 | Artefact | Signature type |
 |---|---|
-| Offline bundle manifest (hashes of all files) | Detached signature, release key (§12.2) |
-| SBOM, VEX, advisories (CSAF) | Detached signature, release key |
-| Rule sets and instruction catalogue | Detached signature, release key (THREAT_MODEL SR-057) |
+| Offline bundle manifest (hashes of all files) | DSSE signature, Ed25519 release key (ADR-0012) |
+| SBOM, VEX, advisories (CSAF) | DSSE signature, release key (ADR-0012) |
+| Rule sets and instruction catalogue | DSSE signature, release key (THREAT_MODEL SR-057; ADR-0012) |
 | Container images (if delivered as images) | Signature over image digest (cosign-style) or covered by the signed bundle manifest |
 | Windows export agent (`.exe`, `.dll`, installer `.msi`) | **Authenticode** + detached release-key signature |
 | `logicproof verify` binaries | Release-key signature (+ Authenticode on Windows) |
@@ -298,8 +298,8 @@ Handled in `VULNERABILITY_HANDLING.md`: intake, triage, fix, advisory, VEX, CRA 
 | OpenPGP (e.g. GnuPG) | Not researched this session (`UNVERIFIED`) | Good, widely known by IT | Larger tool surface |
 | **Authenticode** (Windows agent) | `signtool sign /fd SHA256 /tr <RFC 3161 URL> /td SHA256 <file>`; `/fd` is required; verify with `signtool verify /pa`. Publicly trusted code-signing certificates require the private key in a hardware crypto module since 1 June 2023 (CA/Browser Forum) | Windows verifies offline (timestamp keeps validity after certificate expiry) | Requires buying an OV/EV code-signing certificate; signing machine needs access to the timestamp server |
 
-**Recommendation (for ADR at GATE 2):**
-1. **minisign** (or cosign in key mode without transparency log) for bundle manifests, SBOM, VEX, rule sets and verifier binaries. Keys generated and kept **offline** on a dedicated machine or hardware token, used by two people.
+**Recommendation (for ADR at GATE 2):** *Decided in ADR-0012: the release key signs in our own DSSE format (Ed25519), verified natively by `logicproof bundle verify` and the installer; no minisign in v1; cosign in key mode only for registry images (Helm). Item 1 below is kept for the record.*
+1. ~~**minisign** (or cosign in key mode without transparency log)~~ superseded by ADR-0012 (DSSE) for bundle manifests, SBOM, VEX, rule sets and verifier binaries. Keys generated and kept **offline** on a dedicated machine or hardware token, used by two people.
 2. **Authenticode** with a hardware-backed certificate for all Windows executables.
 3. Publish public-key fingerprints on our website (HTTPS), in contracts and delivery notes, and in the admin guide.
 4. Pre-announce a successor key in each signed bundle (THREAT_MODEL SR-106).
@@ -332,7 +332,7 @@ Rust release builds with pinned toolchain, `--locked`, vendored sources and path
 | SH-11 | Secrets are read from files with restrictive permissions (or container secrets), not from command lines; environment variables only when the platform offers nothing else. |
 | SH-12 | Secrets and tokens are never logged; redaction tests (THREAT_MODEL SR-063). |
 | SH-13 | Signing keys are encrypted at rest; passphrase or token PIN required to unlock (SR-071). |
-| SH-14 | Agent tokens stored with Windows DPAPI (SR-085). |
+| SH-14 | Agent tokens stored with Windows DPAPI (SR-085), only if a direct-upload mode is added; the v1 agent has no network and no token (ADR-0016). |
 | SH-15 | Rotation procedures for every secret are in the admin guide. |
 | SH-16 | Passwords stored with an adaptive hash (NFR-024); OIDC client secret stored encrypted. |
 
@@ -369,7 +369,7 @@ Exceptions: a time-limited waiver file (component, advisory ID, reason, expiry, 
 ### 15.1 Hardening defaults (shipped configuration)
 | Area | Default |
 |---|---|
-| Network | One HTTPS port exposed; DB, object-store, worker and evidence-service on an internal network only; **outbound allowlist empty** |
+| Network | One HTTPS port exposed; DB, object-store and `lp-analyzer` on internal networks only (the analyzer with no network at all); **outbound allowlist empty** |
 | TLS | TLS 1.2+ (1.3 preferred); generated certificate at install with fingerprint shown, customer certificate recommended; HSTS |
 | Accounts | No default accounts; first-run admin; password policy per current NIST/BSI-style guidance (choice in ADR); lockout/back-off; MFA option; MFA recommended for approvers/admins |
 | Sessions | Idle 30 min, absolute 12 h; re-auth for approvals, policy and key operations, pack exports |
@@ -378,7 +378,7 @@ Exceptions: a time-limited waiver file (component, advisory ID, reason, expiry, 
 | Logging | Audit log always on (product purpose); operational logs at "info" without content; no remote log shipping unless the customer configures it |
 | Updates | No automatic checks; installer verifies signatures; anti-rollback on |
 | Integrations | OIDC, Git, SMTP, S3 off until configured by an Admin to named hosts |
-| Agent | Requires explicit server URL + fingerprint; no autostart |
+| Agent | No network code, no server URL, no token in v1 (ADR-0016); no autostart |
 | UI | Strict CSP; no external resources |
 | Data | Retention minimum 5 years, default 10 years for evidence (FR-066); uploads not referenced by any record can be deleted |
 
@@ -434,7 +434,7 @@ A one-person company cannot achieve true separation of duties. Until a second pe
 | # | Point | Owner |
 |---|---|---|
 | SD-Q1 | Buy IEC 62443-4-1 and verify practice requirement codes and content | Founder |
-| SD-Q2 | Choose release-signing tool (minisign Ed25519 vs SLH-DSA vs cosign key mode) and verification library for the installer | ADR, GATE 2 |
+| SD-Q2 | Choose release-signing tool (minisign Ed25519 vs SLH-DSA vs cosign key mode) and verification library for the installer | **Answered by ADR-0012** (own DSSE format, Ed25519; cosign key mode for registry images) |
 | SD-Q3 | SAST/DAST tool choice; JS/NuGet licence checker | Phase 3 |
 | SD-Q4 | Is `cargo-fuzz` nightly-only today? Pin a nightly for fuzz jobs if so | Phase 3 |
 | SD-Q5 | Status of EN/IEC 62443-4-1 amendments or CRA harmonised standards (a secondary source mentions a 2026 European amendment; not confirmed, `UNVERIFIED`) | Research follow-up |

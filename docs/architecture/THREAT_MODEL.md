@@ -74,16 +74,18 @@
 LogicProof ingests exports of PLC projects (SimaticML XML, SIMATIC SD text files `.s7dcl` / `.s7res`, later Rockwell L5X XML), builds an intermediate representation (IR), computes which safety functions a change may affect, and produces a change impact record and a release evidence pack. People review and approve the impact analysis under four-eyes rules. Every state change goes into an append-only, hash-chained audit log kept ≥ 5 years (default 10; PRD NFR-050). Evidence packs are signed and can be verified offline (`logicproof verify`, PRD FR-063).
 
 ### 2.2 Elements (generic names)
+Name mapping to `ARCHITECTURE.md` §4.1 (authoritative for component boundaries): E-01 web-ui = `apps/web` served by `lp-server`; E-02 api-server = `lp-server`; E-03 analysis-worker = `lp-analyzer`; E-04 evidence-service = a module inside `lp-server` (statement building, signing, audit appends), while HTML/PDF rendering runs in `lp-analyzer`; E-05 = PostgreSQL; E-06 = CAS (filesystem or customer S3 via `object_store`); E-09/E-10 = `logicproof` CLI (`lp-cli`). Where this document asks for a separate signer process (SR-071, T-060), that is an open founder decision (`CONSISTENCY_REVIEW.md` D-01), not the v1 baseline.
+
 | ID | Element | Runs where | Notes |
 |---|---|---|---|
 | E-01 | **web-ui** | User's browser | TypeScript single-page app served by the api-server |
 | E-02 | **api-server** | Server host (container) | Versioned API (OpenAPI); authentication, authorisation, workflow state machine |
-| E-03 | **analysis-worker** | Server host (separate process/container) | Rust core: archive handling, parsers, IR, slicing, diff, impact, rule checks. No network; read-only input (PRD NFR-022) |
-| E-04 | **evidence-service** | Server host (separate process/container) | Builds and signs statements (DSSE/in-toto layout, PRD §8.1), appends to the audit log, renders HTML/PDF reports and packs |
+| E-03 | **analysis-worker** | Server host (separate process/container) | Rust core: archive handling, parsers, IR, slicing, diff, impact, rule checks, HTML/PDF/SVG rendering. No network; read-only input (PRD NFR-022); exchanges files with E-02 only through the job spool (ARCHITECTURE §4.1); no direct object-store or database access |
+| E-04 | **evidence-service** | Server host; in v1 a module inside the api-server process (ARCHITECTURE §4.1) | Builds and signs statements (DSSE/in-toto layout, PRD §8.1), appends to the audit log, assembles packs. HTML/PDF reports are rendered by E-03 and only hashed and signed here |
 | E-05 | **database** | Server host | PostgreSQL: users, roles, projects, records, dispositions, approvals, audit log table |
 | E-06 | **object-store** | Server host or customer S3-compatible store | Content-addressed artefacts (SHA-256): uploads, IR, results, reports, packs, log checkpoints |
 | E-07 | **key-store** | Server host, or customer PKI / hardware token | Evidence-signing private keys and trusted public keys |
-| E-08 | **export-agent** | Customer Windows engineering PC | C#/.NET; calls TIA Openness read/export APIs only (PRD FR-004, NFR-023) |
+| E-08 | **export-agent** | Customer Windows engineering PC | C#/.NET; calls TIA Openness read/export APIs only (PRD FR-004, NFR-023). In v1: no network, no token; the user uploads its output via DF-02 (ADR-0016) |
 | E-09 | **cli** | Engineer laptop, CI runner, or server | Same Rust core as E-03: analyse, diff, report, verify (PRD F-072) |
 | E-10 | **offline-verifier** | Any computer (assessor, auditor) | `logicproof verify <pack>`; no network (PRD FR-063) |
 | E-11 | **release-and-update channel** | LogicProof build environment → removable media → customer installer | Signed offline bundle (PRD NFR-026, FR-083) |
@@ -98,14 +100,14 @@ External entities: users in roles Viewer, Author, Safety reviewer, Safety approv
 |---|---|---|---|---|
 | DF-01 | web-ui ↔ api-server | Login, review, dispositions, approvals, downloads | HTTPS (TLS) | On |
 | DF-02 | User → api-server → object-store | Uploads: zip archives, SimaticML/L5X XML, SD folders, CSV/XLSX registers and plans, printout PDF | HTTPS multipart | On |
-| DF-03 | api-server → analysis-worker | Job spec + object references | Local IPC / queue | On |
-| DF-04 | analysis-worker → object-store / api-server | IR, results, coverage, hashes | Local | On |
-| DF-05 | export-agent → api-server | Snapshot upload + agent manifest | HTTPS with agent token, **or** files the user uploads via DF-02 | Optional |
-| DF-06 | api-server → evidence-service | Sign requests (approval, record, release), log appends | Local IPC | On |
+| DF-03 | api-server → analysis-worker | Job spec (`job.json`) + copies of the input objects | File spool on a shared volume, atomic renames (ARCHITECTURE §4.1) | On |
+| DF-04 | analysis-worker → api-server (→ object-store) | IR, results, coverage, hashes, renderings | File spool; the api-server validates and stores them in the object-store | On |
+| DF-05 | export-agent → user → api-server | Snapshot + agent manifest | Files the user uploads via DF-02 (v1; ADR-0016). A direct HTTPS upload with agent token is not in v1 | Optional |
+| DF-06 | api-server → evidence-service | Sign requests (approval, record, release), log appends | In-process call (same process in v1) | On |
 | DF-07 | evidence-service ↔ key-store | Signing operations | Local file / PKCS#11 / customer PKI | On |
 | DF-08 | evidence-service → database / object-store | Audit-log entries, signed checkpoints | Local | On |
 | DF-09 | api-server → customer IdP | OIDC discovery, token exchange | HTTPS | **Off** (customer enables) |
-| DF-10 | api-server / analysis-worker → customer Git server | Clone/fetch of two refs (PRD FR-007) | HTTPS/SSH | **Off** (customer enables) |
+| DF-10 | api-server → customer Git server | Clone/fetch of two refs (PRD FR-007); the analysis-worker never fetches (ARCHITECTURE §4.1) | HTTPS/SSH | **Off** (customer enables) |
 | DF-11 | Customer → external assessor → offline-verifier | Evidence pack (JSON, HTML, PDF, signatures) | Customer's channel | Manual |
 | DF-12 | LogicProof release pipeline → media → customer installer | Offline update bundle, SBOM, VEX, signatures | Download + removable media | Manual |
 | DF-13 | Local files → cli → CI system | JSON / SARIF reports, exit code | Local / CI | Optional |
@@ -171,17 +173,16 @@ flowchart LR
   end
 
   TIA -- "Openness read/export" --> AG
-  AG -- "DF-05 snapshot (HTTPS, agent token)" --> API
+  AG -. "DF-05 snapshot files (user uploads via DF-02; v1 has no agent network)" .-> UI
   UI -- "DF-01 HTTPS" --> API
   UI -- "DF-02 uploads (untrusted)" --> API
   API -- "DF-02 store raw" --> OS
-  API -- "DF-03 job" --> WK
-  OS -- "read-only input" --> WK
-  WK -- "DF-04 IR, results" --> OS
+  API -- "DF-03 job + inputs (file spool)" --> WK
+  WK -- "DF-04 IR, results, renderings (file spool)" --> API
   API -- "DF-06 sign / log" --> EV
   EV -- "DF-07" --> KS
   EV -- "DF-08 log, checkpoints" --> DB
-  EV -- "packs, reports" --> OS
+  EV -- "signed packs" --> OS
   API --- DB
   DB -. "DF-14 backup" .-> BK
   OS -. "DF-14 backup" .-> BK
@@ -250,7 +251,7 @@ Columns: **ID** · **STRIDE** · **Threat** · **Impact** · **Likelihood** · *
 | T-012 | E | Broken object-level authorisation (access another project's code by ID); role confusion (Author can approve) | H | M | Central deny-by-default policy; per-project membership; automated role × endpoint matrix tests (SR-015) | L |
 | T-013 | E / R | **Admin weakens four-eyes policy** (e.g. allows author = approver), approves, then restores the policy | H | L | Policy change is a logged, signed event; active policy printed in every record (FR-053); a policy change invalidates pending approvals; optional "two admins" rule; audit view highlights policy changes (SR-043, SR-044) | M |
 | T-014 | T | SQL injection | H | L | Parameterised queries only; lint rule (SR-019) | L |
-| T-015 | I / E | **SSRF** through Git URL import (FR-007), OIDC discovery URL or S3 endpoint: server probes the plant network | H | M | Only Admin configures external hosts; exact-host allowlist; no cross-host redirects; Git fetch in network-restricted process (SR-113) | L |
+| T-015 | I / E | **SSRF** through Git URL import (FR-007), OIDC discovery URL or S3 endpoint: server probes the plant network | H | M | Only Admin configures external hosts; exact-host allowlist; no cross-host redirects; Git fetch in network-restricted process (SR-113; in v1 the fetch runs in `lp-server`, see `CONSISTENCY_REVIEW.md` D-06) | L |
 | T-016 | D | Upload floods fill disk or memory | M | M | Auth before upload; streaming; per-user and per-project quotas; size limits (SR-021) | L |
 | T-017 | R | User denies having approved | M | L | Re-auth + reason + signed approval statement + log entry (SR-041) | L |
 | T-018 | I | Secrets or code snippets end up in application logs or error messages | M | M | Structured logging with redaction; never log file content; generic error messages (SR-063) | L |
@@ -271,7 +272,7 @@ Columns: **ID** · **STRIDE** · **Threat** · **Impact** · **Likelihood** · *
 | T-038 | E | Memory-safety bug in a parser or native dependency gives code execution | H | L | Safe Rust; `unsafe` forbidden in parser crates; no C XML libraries; fuzzing; sandbox (SR-027, SR-030, SR-031) | L |
 | T-039 | T (correctness) | **Silent drop**: parser skips an unknown element, namespace version or instruction, so logic is missing from the IR → false "not affected" | **H (safety)** | M | No silent skip (FR-001, FR-002); unknown construct → coverage gap → widening → "unknown" (FR-013, FR-014, NFR-040); vendor-compare reconciliation (FR-040); golden tests (SR-050–SR-053) | M |
 | T-040 | T (correctness) | **Crafted code that evades slicing** (indirect addressing, opaque blocks, overlays, absolute addresses, HMI writes, cross-task): see §8.8 | **H (safety)** | M | Widening and the conservative "unknown" verdict; coverage report; rule checks for suspicious constructs; vendor-compare reconciliation (SR-050–SR-055) | M |
-| T-041 | D | Algorithmic DoS in analysis (path explosion, slow fixpoint, BDD blow-up in F-033) | M | M | Time, memory and node budgets per job; on budget exceeded the affected functions become "unknown", never partial "not affected" (SR-054) | L |
+| T-041 | D | Algorithmic DoS in analysis (path explosion, slow fixpoint, BDD blow-up in F-033) | M | M | Count-based budgets per job (BDD nodes, clone budget, tree size; ANALYSIS_SPEC D-03), each with a defined, reported result; sandbox time and memory limits as a last resort: a killed job gives no result at all, never a partial "not affected" (SR-054) | L |
 | T-042 | T | **Non-determinism** (hash-map iteration order, thread scheduling, locale, clock) changes output hashes and undermines reproducibility evidence | M | M | Canonical ordering; no wall-clock or host data in hashed content; 100-run and cross-OS tests (NFR-010, FR-042; SR-056) | L |
 | T-043 | I | Compromised dependency inside the worker tries to exfiltrate code | H | L | Worker runs with no network namespace; read-only input; no credentials (SR-030) | L |
 | T-044 | T | Cached IR or results in the object-store are modified to change verdicts | H | L | Content addressing; hash verified on every read; record binds result hashes (SR-032) | L |
@@ -301,7 +302,7 @@ Columns: **ID** · **STRIDE** · **Threat** · **Impact** · **Likelihood** · *
 ### 6.6 E-07 key-store
 | ID | STRIDE | Threat | Imp. | Lik. | Mitigation | Res. |
 |---|---|---|---|---|---|---|
-| T-060 | I | **Key theft** (key file copied from host, backup or memory dump) → convincing false evidence for years | H | M | Key encrypted at rest; separate OS user for evidence-service; key not in plain backups; optional PKCS#11 token / HSM / TPM; key IDs, rotation and signed revocation statements (NFR-025; SR-071–SR-074) | M |
+| T-060 | I | **Key theft** (key file copied from host, backup or memory dump) → convincing false evidence for years | H | M | Key encrypted at rest; key readable only by the `lp-server` OS user, never by `lp-analyzer` (a separate signer OS user is open: `CONSISTENCY_REVIEW.md` D-01); key not in plain backups; optional PKCS#11 token / HSM / TPM; key IDs, rotation and signed revocation statements (NFR-025; SR-071–SR-074) | M |
 | T-061 | D | Key loss → cannot sign new evidence | M | L | Documented key backup with split custody; old public keys archived so old signatures stay verifiable (SR-072) | L |
 | T-062 | T | Public-key substitution in the trust store so that forged packs verify | H | L | Key fingerprints logged at creation, printed in packs and records; manual fingerprint check by assessors (SR-075) | L |
 
@@ -310,9 +311,9 @@ Columns: **ID** · **STRIDE** · **Threat** · **Impact** · **Likelihood** · *
 |---|---|---|---|---|---|---|
 | T-080 | E / T | **Compromised agent calls Openness write APIs** (change a project, compile, download to PLC) → direct safety impact | **H (safety)** | L | Read/export allowlist enforced in code and checked in CI (FR-004); no online/download code paths; minimal dependencies; Authenticode-signed; no listener; runs only on user request; no self-update (SR-080–SR-084) | M |
 | T-081 | T | Agent (or malware on the PC) produces a **doctored export** that hides a changed network | H | L | Vendor-compare reconciliation (FR-040); collective F-signature entered by a person from the safety printout (FR-009); agent signature reads labelled "first indication" (FR-005) (SR-051) | M |
-| T-082 | S | Attacker impersonates the agent and uploads a fake snapshot | M | L | Per-agent scoped token (upload only); snapshot attributed to agent + user; snapshots need human acceptance as baseline (SR-085) | L |
-| T-083 | I | Agent token stolen from the engineering PC | M | M | Token scoped to "upload snapshot to project X"; revocable; stored with Windows DPAPI (SR-085) | L |
-| T-084 | I | Agent sends data to a host other than the configured server | H | L | Single configured server URL; TLS with pinned server certificate fingerprint; no other network code (SR-084) | L |
+| T-082 | S | Attacker impersonates the agent and uploads a fake snapshot | M | L | v1: no agent upload path (ADR-0016); agent output is an ordinary user upload, hashed and attributed to the user. If a direct-upload mode is added later: per-agent scoped token (upload only); snapshot attributed to agent + user; snapshots need human acceptance as baseline (SR-085) | L |
+| T-083 | I | Agent token stolen from the engineering PC (only if a direct-upload mode is added; not in v1, ADR-0016) | M | M | Token scoped to "upload snapshot to project X"; revocable; stored with Windows DPAPI (SR-085) | L |
+| T-084 | I | Agent sends data to a host other than the configured server | H | L | v1: the agent has no network code at all (ADR-0016). If a direct-upload mode is added later: single configured server URL; TLS with pinned server certificate fingerprint; no other network code (SR-084) | L |
 | T-085 | E | **DLL planting / search-order hijack**: a planted `Siemens.Engineering.dll` runs in the agent | H | L | Install in an admin-only directory; resolve the assembly from the customer's TIA install path; check the vendor's Authenticode signature before loading (exact Openness loading mechanism `UNVERIFIED`) (SR-083) | L |
 
 ### 6.8 E-09 cli and E-10 offline-verifier
@@ -354,13 +355,13 @@ Columns: **ID** · **STRIDE** · **Threat** · **Impact** · **Likelihood** · *
 | T-132 | DF-02 uploads | I | Upload of files that contain more than needed (full project incl. HMI, passwords in comments) | M | M | Inventory view lists what was uploaded; guide on minimal exports; delete function within retention rules (SR-062) | M |
 | T-133 | DF-03 job dispatch | T / E | Job spec tampered so the worker reads outside its input set | M | L | Worker receives only content hashes; mounts a read-only view of exactly those objects (SR-030) | L |
 | T-134 | DF-04 results | T | Worker (compromised by input) writes forged results | H | L | Results staged; api-server validates schema and binds results to input hashes and tool version; a crash or invalid result → "unknown" (SR-054) | L |
-| T-135 | DF-05 agent upload | S / T / I | Fake server, man-in-the-middle, token replay | M | L | TLS with pinned server fingerprint; short-lived upload tokens; idempotent uploads keyed by content hash (SR-084, SR-085) | L |
+| T-135 | DF-05 agent upload (only if a direct-upload mode is added; not in v1, ADR-0016) | S / T / I | Fake server, man-in-the-middle, token replay | M | L | TLS with pinned server fingerprint; short-lived upload tokens; idempotent uploads keyed by content hash (SR-084, SR-085) | L |
 | T-136 | DF-06 sign requests | E | **Confused deputy**: api-server asks the evidence-service to sign an approval the user never gave | H | L | Evidence-service verifies the re-auth proof itself and builds the statement from DB state; it never signs arbitrary bytes from the api-server (SR-045) | L |
 | T-137 | DF-07 key access | I | Key material read by another process on the host | H | L | Separate OS user; file permissions; PKCS#11 option (SR-071) | M |
 | T-138 | DF-08 log append | T | Race conditions break chain ordering or allow interleaving | M | L | Single writer; serialised appends in one transaction; chain verified after write (SR-040) | L |
 | T-139 | DF-09 OIDC | S | Token from wrong issuer; IdP spoofed via DNS | H | L | Pinned issuer; TLS validation; strict claims (SR-012) | L |
 | T-140 | DF-10 Git | T / E / I | Malicious repository (huge objects, submodules to other hosts, hooks, LFS); SSRF via redirects | M | M | Library-based fetch without hooks; no submodule recursion; size limits; exact-host allowlist (SR-113) | L |
-| T-141 | DF-11 pack to assessor | I / T | Interception of the pack; replay; modification | H | M | Signatures (integrity); confidentiality is the customer's channel (AS-6); optional encrypted pack export (`UNVERIFIED` need; decide in ARCHITECTURE); replay controls (SR-049) | M |
+| T-141 | DF-11 pack to assessor | I / T | Interception of the pack; replay; modification | H | M | Signatures (integrity); confidentiality is the customer's channel (AS-6); optional encrypted pack export (`UNVERIFIED` need; open founder decision, `CONSISTENCY_REVIEW.md` D-05, TM-Q4); replay controls (SR-049) | M |
 | T-142 | DF-12 update | T / S | See §8.10 | H | M | SR-102–SR-106 | L |
 | T-143 | DF-13 CLI → CI | I | Reports with code uploaded to cloud services | M | M | SR-116 | L |
 | T-144 | DF-14 backup | I / T | Unencrypted backup copies; restore of a manipulated backup | H | M | Encrypted backups guidance; integrity and chain verification on restore (FR-084); restore event logged (SR-047, SR-064) | M |
@@ -385,16 +386,16 @@ Columns: **ID** · **STRIDE** · **Threat** · **Impact** · **Likelihood** · *
 - Archives are opened by the worker, never by the api-server.
 - Count **actual** decompressed bytes while streaming; do not trust header sizes.
 - Limits: total uncompressed size, compression ratio per entry and overall, entry count, path length; nested archives are listed but not opened (SR-024).
-- Entries are never written to disk under their own names. Content goes to the object-store by SHA-256; the logical path is validated: no `..` segments, no absolute or drive paths, no UNC, no NUL, no backslash confusion; normalised to NFC; case-folded duplicate check; symlink and device entries rejected (SR-025).
+- Entries are never written to disk under their own names. Content goes to the object-store by SHA-256; the logical path is validated: no `..` segments, no absolute or drive paths, no UNC, no NUL, no backslash confusion; the path is stored unchanged (IR_SPEC IR-07a), and two entries equal after NFC + case folding are rejected as duplicates; symlink and device entries rejected (SR-025).
 - Encrypted zip entries are rejected with a clear message (we never try passwords; POLICIES_DRAFT §5.2.5 spirit).
 
 ### 8.3 Log tampering and truncation (T-052, T-053, T-054)
 Design (details to reconcile with ARCHITECTURE):
 1. Each entry: sequence number, timestamp, actor (pseudonymous person ID, see `PRIVACY_AND_DATA_FLOW.md` §5), action, object hash, previous-entry hash (FR-065).
 2. The application DB role may only INSERT into the log table; UPDATE/DELETE are revoked and blocked by a trigger. This stops application bugs, not a DB superuser.
-3. **Signed checkpoints**: at fixed intervals and at every release, the evidence-service signs (sequence, head hash, time). Checkpoints go to the object-store and can be exported to write-once storage, printed, or sent to the customer's QA system.
+3. **Signed checkpoints**: every 1,000 entries, daily and at every release (ADR-0010), the evidence-service signs (sequence, head hash, time). Checkpoints go to the object-store and can be exported to write-once storage, printed, or sent to the customer's QA system.
 4. Every evidence pack and change record carries the latest checkpoint (EP-15 "log anchor"). Packs that leave the site therefore act as **external witnesses**: a later rewrite of the chain no longer matches the anchors in circulation.
-5. Verification runs at start-up, daily and on demand. It reports the first broken entry (FR-065) and any sequence gap.
+5. Verification runs at start-up, after restore, daily and on demand (ADR-0010). It reports the first broken entry (FR-065) and any sequence gap.
 6. Truncation: the verifier compares the current head with the newest signed checkpoint it knows. A missing tail is reported as "truncated after sequence N".
 7. Reset or archive move only via a documented admin procedure that is itself logged (FR-066; analogue of GS-IFA-M25 T43/T44, research/01 §B3). A restore from backup writes a signed restore event that states the gap.
 8. Time: sequence order is authoritative; timestamps come from the documented time source (NFR-052); large clock jumps create log entries.
@@ -402,7 +403,7 @@ Design (details to reconcile with ARCHITECTURE):
 **Residual.** A person who controls the host, the DB and the checkpoint key and who can also reach every exported anchor can still rewrite history. This is why the checkpoint key should be held apart from the DB admin role (SR-046) and why anchors leave the host.
 
 ### 8.4 Approval forgery and stale approvals (T-050, T-051, T-013, T-122)
-- An approval is a **signed statement** over the record hash. The record hash covers: input snapshot IDs, mapping version hash, validation-plan version hash, rule-set and catalogue versions and hashes, tool version, all dispositions, the final test scope and the active four-eyes policy.
+- An approval is a **signed statement** over the record hash. The record hash composition is defined in ADR-0011 (single source): input snapshot IDs, mapping version, validation-plan version, rule-set and catalogue versions, tool version, analysis output hash, all dispositions, the final test scope, change-classification answers and the active four-eyes policy.
 - **Validity is computed, not stored.** On every read, the server recomputes the record hash and compares it with the signed approvals. Any difference → status `In review`, and the log says what changed (FR-054).
 - **TOCTOU.** The approver's screen shows the record hash; the approve call carries it; the server rejects the call if the current hash differs.
 - **Re-authentication** (password or MFA, or a fresh OIDC login with `max_age`/`prompt=login`; exact OIDC parameters `UNVERIFIED` per IdP) is checked by the evidence-service itself (SR-045).
@@ -420,11 +421,11 @@ An old pack stays cryptographically valid forever; that is intended (10-year evi
 ### 8.6 Key theft and key management (T-060–T-062, T-103)
 | Key | Holder | Default storage | Stronger options | Rotation / revocation |
 |---|---|---|---|---|
-| Evidence-signing key (per installation) | Customer | Encrypted file readable only by the evidence-service OS user; passphrase supplied at start or from a sealed file | PKCS#11 token, HSM, TPM-backed key, customer PKI (NFR-025) | Key ID in every signature; rotation keeps old public keys in the trust store; signed revocation statement with "not valid after" time; checkpoints made before revocation stay trusted |
+| Evidence-signing key (per installation) | Customer | Encrypted file readable only by the `lp-server` OS user (separate signer user: `CONSISTENCY_REVIEW.md` D-01); passphrase supplied at start or from a sealed file | PKCS#11 token, HSM, TPM-backed key, customer PKI (NFR-025) | Key ID in every signature; rotation keeps old public keys in the trust store; signed revocation statement with "not valid after" time; checkpoints made before revocation stay trusted |
 | Checkpoint key | Customer (ideally QA, not IT) | Separate from the evidence-signing key | Hardware token | Same |
 | Release-signing key(s) | LogicProof | Offline hardware token(s), two-person use | Split custody, successor key pre-announced | Signed revocation notice shipped in next bundle and published |
 | Authenticode certificate for the agent | LogicProof | Hardware module, as required for publicly trusted code-signing certificates since 1 June 2023 (CA/Browser Forum code-signing baseline requirements) | — | CA revocation; RFC 3161 timestamps keep old signatures valid |
-| Agent upload tokens | Customer | DPAPI-protected on the engineering PC | — | Revocable per agent |
+| Agent upload tokens (only if a direct-upload mode is added; none in v1, ADR-0016) | Customer | DPAPI-protected on the engineering PC | — | Revocable per agent |
 
 LogicProof does **not** issue certificates or run a certificate authority. This keeps the design away from the CRA Annex III category "public key infrastructure and digital certificate issuance software" (L-17; LICENSE_REVIEW_BRIEF §7).
 
@@ -455,12 +456,12 @@ See `SECURE_DEVELOPMENT.md` §10. Highlights: lockfiles committed; `cargo-deny` 
 
 ### 8.10 Unsafe update channel for air-gapped installs (T-102, T-103)
 1. The customer downloads the bundle on an internet-connected machine, or receives it on media from us.
-2. The bundle is a single archive with: images/binaries, SBOM (CycloneDX), VEX, release notes, rule sets, a manifest of SHA-256 hashes, and a detached signature over the manifest.
+2. The bundle is a single archive with: images/binaries, SBOM (CycloneDX), VEX (timing open: `CONSISTENCY_REVIEW.md` D-11), release notes, rule sets, a manifest of SHA-256 hashes, and a detached signature over the manifest.
 3. The installer verifies the signature with the **public key pinned at first install** (and any successor key announced in a signed bundle) **before** it unpacks or executes anything.
 4. First install: the customer checks the public-key fingerprint out of band (website over HTTPS, printed in the contract or delivery note, or by phone). This is the only trust-on-first-use step.
 5. Anti-rollback: the installer refuses a version older than the installed one, unless the Admin passes an explicit downgrade flag; this is logged and shown in records.
 6. Security updates are shipped separately from feature updates where technically feasible (CRA Annex I Part II(2)).
-7. The advisory states the bundle hash so the customer can check media on a separate machine with a standard tool (e.g. `minisign -V` or `cosign verify-blob`, depending on SR-102 decision).
+7. The advisory states the bundle hash so the customer can check media on a separate machine with a standard tool (`sha256sum` or equivalent; the manifest signature is DSSE, verified by `logicproof bundle verify` and documented in `VERIFY.md`; decided in ADR-0012, no minisign in v1).
 8. Customer media scanning follows the customer's own process.
 
 ### 8.11 Compromised export agent (T-080–T-085)
@@ -501,7 +502,7 @@ Trace columns: **Threats** (T-IDs) and **PRD** (FR/NFR IDs where they exist). "N
 | SR-022 | Limits on attributes per element, name/value/text length; DoS-resistant hashing for maps keyed by input; deterministic ordering for anything that reaches output (see SR-056) | T-032 | NFR-020 |
 | SR-023 | Nesting-depth limits in every parser and every recursive IR visitor; no unbounded recursion on input-controlled depth | T-034 | NFR-020 |
 | SR-024 | Archives: count real decompressed bytes; caps on total size, ratio, entry count; nested archives not opened by default | T-035 | NFR-020 |
-| SR-025 | Archives: no extraction by entry name; content-addressed storage; strict path validation (no `..`, absolute, drive, UNC, NUL; NFC; case-fold duplicates rejected; symlinks rejected) | T-036 | NFR-020 |
+| SR-025 | Archives: no extraction by entry name; content-addressed storage; strict path validation (no `..`, absolute, drive, UNC, NUL; paths kept as raw bytes, never rewritten (IR_SPEC IR-07a); two paths equal after NFC + case folding are rejected as duplicates; symlinks rejected) | T-036 | NFR-020 |
 | SR-026 | YAML: aliases/anchors rejected or capped; size limits | T-037 | NFR-020 |
 | SR-027 | Parser crates: `unsafe` forbidden (`#![forbid(unsafe_code)]`); no C/C++ XML or zip libraries; panics on input are bugs (fuzz findings) | T-038 | New |
 | SR-028 | Report rendering: escaped templates; PDF/HTML renderer with scripting, network and file access disabled, in a sandbox | T-055 | New |
@@ -517,13 +518,13 @@ Trace columns: **Threats** (T-IDs) and **PRD** (FR/NFR IDs where they exist). "N
 ### 9.4 Evidence, audit log, approvals
 | ID | Requirement | Threats | PRD |
 |---|---|---|---|
-| SR-040 | Audit log: hash chain; INSERT-only DB role; single serialised writer; signed periodic and per-release checkpoints; anchors in every record/pack; verification at start, daily and on demand; reports first broken entry and gaps | T-052, T-053, T-071, T-125, T-138 | FR-065, FR-066, NFR-050 |
+| SR-040 | Audit log: hash chain; INSERT-only DB role; single serialised writer; signed checkpoints every 1,000 entries, daily and at every release (ADR-0010); anchors in every record/pack; verification at start-up, after restore, daily and on demand; reports first broken entry and gaps | T-052, T-053, T-071, T-125, T-138 | FR-065, FR-066, NFR-050 |
 | SR-041 | Approval = signed statement binding person ID, role, time, reason, record hash and active policy | T-017, T-050 | FR-053 |
 | SR-042 | Approval validity computed from current record hash on every read; approve call carries the hash shown to the approver; mismatch rejected; workflow state machine server-side | T-020, T-051 | FR-054 |
 | SR-043 | Four-eyes policy changes are logged, signed, printed in every record, and invalidate pending approvals; optional two-admin rule | T-013 | FR-053 |
 | SR-044 | Independence rules are checked on person identity (linked accounts), not on account | T-122 | FR-053 |
 | SR-045 | evidence-service verifies the re-auth proof itself and builds statements from stored state; it exposes no "sign arbitrary bytes" interface | T-050, T-136 | New |
-| SR-046 | Separation of duties: checkpoint key custody separate from DB administration (documented in admin guide; product supports separate key) | T-050, T-052 | New |
+| SR-046 | Separation of duties: checkpoint key custody separate from DB administration (documented in admin guide; default is the instance key, ADR-0010; product supports a separate checkpoint key) | T-050, T-052 | New |
 | SR-047 | Restore from backup writes a signed restore event stating the sequence gap; reset/archive only via logged admin procedure | T-053, T-144 | FR-066, FR-084 |
 | SR-048 | Documented time source; sequence numbers authoritative; clock jumps logged; optional RFC 3161 time stamps from a customer TSA | T-054 | NFR-052 |
 | SR-049 | Replay controls: packs carry release, serials, issue time, previous-pack hash and log anchor; "superseded by" statements; fresh signed serial-timeline export bound to a requester reference | T-057, T-141 | FR-061, FR-064, EP-03, EP-15 |
@@ -535,7 +536,7 @@ Trace columns: **Threats** (T-IDs) and **PRD** (FR/NFR IDs where they exist). "N
 | SR-051 | Vendor-compare reconciliation and human-entered collective signature are mandatory steps before submission; mismatches block | T-081, T-040 | FR-009, FR-040 |
 | SR-052 | Widening for anything not modelled; "unknown" never displayed, exported or exit-coded as "not affected" | T-039, T-040 | FR-013, FR-035, NFR-040 |
 | SR-053 | Each rule and instruction model has a written specification and positive/negative tests; seeded-mutation suite with recall ≥ 95 % gates releases | T-040 | FR-035, FR-041, NFR-101 |
-| SR-054 | Job budgets (time, memory, nodes); on budget exceeded, crash or invalid result, affected functions become "unknown" | T-041, T-134 | NFR-040, NFR-041 |
+| SR-054 | Job budgets are counts (BDD nodes, clone budget, tree size), never wall-clock time; hitting one gives the defined result in ANALYSIS_SPEC (D-03). On sandbox kill (time/memory), crash or invalid result the job fails with no result; nothing is ever shown as "not affected" | T-041, T-134 | NFR-040, NFR-041 |
 | SR-055 | CLI exit codes: 0 only if no function is affected or unknown and there was no error | T-091 | FR-080 |
 | SR-056 | Determinism: canonical JSON, stable ordering, no wall-clock/host data in hashed content; 100-run and cross-OS tests | T-042 | NFR-010, FR-042 |
 | SR-057 | Rule sets and catalogue signed, versioned, hashed into every record; unknown or changed entries widen | T-110, T-111, T-146 | FR-015 |
@@ -554,7 +555,7 @@ Trace columns: **Threats** (T-IDs) and **PRD** (FR/NFR IDs where they exist). "N
 | ID | Requirement | Threats | PRD |
 |---|---|---|---|
 | SR-070 | Startup checks: S3 bucket not public, DB not listening on external interfaces, TLS configured; refuse to start or warn loudly | T-070, T-073 | New |
-| SR-071 | Signing key encrypted at rest, readable only by the evidence-service OS user; PKCS#11/HSM/TPM option | T-060, T-137 | NFR-025 |
+| SR-071 | Signing key encrypted at rest, readable only by the `lp-server` OS user (separate signer user/process: `CONSISTENCY_REVIEW.md` D-01); PKCS#11/HSM/TPM option | T-060, T-137 | NFR-025 |
 | SR-072 | Key backup with split custody documented; old public keys archived for verification for the retention period | T-061 | NFR-025, NFR-050 |
 | SR-073 | Key rotation and signed revocation statements; key ID in every signature | T-060 | NFR-025 |
 | SR-074 | No certificate-authority function in the product | (L-17) | New |
@@ -569,8 +570,8 @@ Trace columns: **Threats** (T-IDs) and **PRD** (FR/NFR IDs where they exist). "N
 | SR-081 | Authenticode-signed (SHA-256 digest, RFC 3161 timestamp); documented list of APIs called | T-080, T-085 | NFR-023 |
 | SR-082 | No listener, no self-update, no plug-ins, no scripting; minimal dependencies | T-080 | NFR-023 |
 | SR-083 | Load vendor assemblies only from the customer's TIA install; check vendor signature before load; install directory admin-writable only | T-085 | New |
-| SR-084 | One configured server URL; TLS with pinned fingerprint; no other outbound traffic | T-084, T-135 | NFR-030 |
-| SR-085 | Per-agent, per-project, upload-only, revocable token, stored with DPAPI | T-082, T-083, T-135 | New |
+| SR-084 | Only if a direct-upload mode is added (not in v1; ADR-0016: no network code in the agent): one configured server URL; TLS with pinned fingerprint; no other outbound traffic | T-084, T-135 | NFR-030 |
+| SR-085 | Only if a direct-upload mode is added (not in v1, ADR-0016): per-agent, per-project, upload-only, revocable token, stored with DPAPI | T-082, T-083, T-135 | New |
 
 ### 9.9 Supply chain and updates
 | ID | Requirement | Threats | PRD |
@@ -647,7 +648,7 @@ The TOC also lists four "Common component security constraints" (CCSC 1 Support 
 | # | Question | Owner |
 |---|---|---|
 | TM-Q1 | Do real SimaticML / L5X exports ever contain a DOCTYPE? (decides SR-020 strictness) | Parser lead, using research/08 samples |
-| TM-Q2 | Which XML crate (roxmltree, quick-xml, other) and which zip/YAML crates? Limits defaults? | ADR in Phase 2 |
+| TM-Q2 | XML crate: answered by ADR-0004. Still open: zip/YAML crates and limit defaults | Phase 3 / M1 |
 | TM-Q3 | Per-user signing for approvals in v1 or v1.x? | Founder at GATE 2 |
 | TM-Q4 | Encrypted evidence-pack export (for e-mail to assessors): needed in v1? | Pilot feedback |
 | TM-Q5 | Exact TIA Openness assembly-loading and user-group requirements (affects SR-083) | Agent spike; L-02 |

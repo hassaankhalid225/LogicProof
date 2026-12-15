@@ -1,6 +1,6 @@
 # ADR-0008: Frontend stack
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-040, F-044; FR-050, FR-051, FR-055, FR-082; NFR-004, NFR-030, NFR-060, NFR-061, NFR-070; ARCHITECTURE §13.2; `docs/product/DESIGN_SYSTEM.md`

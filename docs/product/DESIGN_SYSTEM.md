@@ -182,7 +182,9 @@ Why these two:
 - Inter offers tabular figures (`tnum`), a slashed zero (`zero`) and German glyphs including ß (the Inter site lists "cv07 Alternate German double s" and the sharp-s glyph; https://rsms.me/inter/). Tabular figures keep timestamps, hashes and counts aligned in tables.
 - JetBrains Mono distinguishes `0/O`, `1/l/I`, which matters for tag names, addresses (`%I0.3`, `%Q4.1`) and hashes. We **disable its code ligatures** (`font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0`) so `<=`, `>=`, `<>` and `:=` in SCL appear exactly as typed.
 
-Licence obligations (OFL 1.1): the fonts may be bundled with our software; every distribution must include the copyright notice and the licence text (we ship them in `THIRD_PARTY_NOTICES` and in the About dialog). The fonts may not be sold on their own. If we subset or otherwise modify the font files, we must check the Reserved Font Name clause of each licence first (open item; preferred: ship upstream WOFF2 files unmodified).
+**Licence gate:** OFL 1.1 is not on the POLICIES_DRAFT §2.1 allow-list, so bundling these fonts waits for counsel's answer to L-38 (ADR-0020). Until then the product uses the system fallback stacks below, and the wireframes already do.
+
+Licence obligations (OFL 1.1, once L-38 allows it): the fonts may be bundled with our software; every distribution must include the copyright notice and the licence text (we ship them in `THIRD_PARTY_NOTICES` and in the About dialog). The fonts may not be sold on their own. If we subset or otherwise modify the font files, we must check the Reserved Font Name clause of each licence first (open item; preferred: ship upstream WOFF2 files unmodified).
 
 Self-hosting rule: fonts are served from the LogicProof server (`/assets/fonts/*.woff2`) with `font-display: swap`. No CDN (NFR-030). Fallback stacks: `Inter, ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` and `"JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace`.
 
@@ -434,7 +436,7 @@ All components: **default, hover, focus-visible, active/pressed, disabled** unle
 - Element marks: added = solid outline + `+` glyph; removed = dashed outline + strike-through label + `−` glyph; changed = dotted outline + `~` glyph and an inline label "PT: T#4S → T#6S".
 - Hover/focus on an element in one side highlights its partner in the other side (matched by IR identity, not UId).
 - A text summary under the network lists every change ("Changed: TON `T_MutingMax`.PT from T#4S to T#6S"), so the diff is accessible without the drawing (FR-051).
-- Semantic class chip next to the network header: Behaviour unchanged · Stricter · Looser · Mixed · Changed (not classified) (FR-034). "Behaviour unchanged" never hides the diff; it only explains it.
+- Semantic class chip next to the network header: Behaviour unchanged · Stricter · Looser · Mixed · Changed (not classified) (FR-034) · Not classified (limit) (ANALYSIS_SPEC §f.8, when the BDD node limit is hit). "Behaviour unchanged" never hides the diff; it only explains it, and it never changes a verdict in v1 (ANALYSIS_SPEC AN-07).
 
 ### 7.3 Graph view conventions (traceability: sensor → logic → actuator)
 - **Direction:** left to right: Sensors / inputs → standard logic → safety logic (F-blocks) → actuators / outputs. Layered layout with fixed column order; deterministic for the same input (D9).
@@ -447,7 +449,7 @@ All components: **default, hover, focus-visible, active/pressed, disabled** unle
   - Actuator / output: rectangle with a notch on the right (arrow-shaped) + output glyph.
   - HMI / external write: dashed-outline rectangle with a "external write" label.
 - **Node state marks:** changed = dotted blue outline + `~`; unchanged-but-affected = orange solid outline + ▲ + "unchanged · affected" label (FR-037).
-- **Edges:** default thin `border-strong`; impacted path thick (3 px) `affected-solid` with arrowheads; path through an opaque/widened construct dashed `unknown-solid`. Hop label on each impacted edge: "same scan", "next scan", "other task", "via instance X" (FR-036).
+- **Edges:** default thin `border-strong`; impacted path thick (3 px) `affected-solid` with arrowheads; path through an opaque/widened construct dashed `unknown-solid`. Hop label on each impacted edge: "same scan", "next scan", "other task", "via instance X" (FR-036), plus the further labels of ANALYSIS_SPEC §b.2 ("same or next scan (order not known)", "same scan (controls)", "via call to U", "external write (HMI/communication)", "input" / "output", "on restart"). ANALYSIS_SPEC §b.2 is the source list.
 - **Interaction:** click or `Enter` on a node opens its source; `←/→` follow edges, `↑/↓` move within a column; `f` fits to view; `+/−` zoom; panning by drag **and** by arrow keys with `Shift` and by scrollbars (WCAG 2.5.7).
 - **Table alternative** (FR-055): a toggle (`x`) shows the same graph as a table of paths (hop, from, to, hop type, source). The table is the accessible primary view for screen readers; the SVG has `role="img"` with a summary label.
 - Graph is limited to the selected safety function by default; "Show whole program" is opt-in.
@@ -456,7 +458,7 @@ All components: **default, hover, focus-visible, active/pressed, disabled** unle
 - Pill shape, glyph + text, `text-xs` 500 weight. Never icon-only, even in compact tables (a 12 px glyph alone is not enough).
 - Sizes: sm (20 px high, tables), md (24 px, headers).
 - Variants: Affected (solid tint), Not affected (outline only), Unknown (hatched + dashed border).
-- Modifiers: **Suggested** (when shown before human disposition, a small "Suggested" prefix in `text-subtle`), **Stale** (strike-through hash + "stale"), **Behaviour unchanged** (secondary chip next to Affected; it never replaces Affected).
+- Modifiers: **Suggested** (when shown before human disposition, a small "Suggested" prefix in `text-subtle`), **Stale** (strike-through hash + "stale"), **Behaviour unchanged** (secondary chip next to Affected; it never replaces Affected). Qualifier chips on Affected, from ANALYSIS_SPEC §g.3: **restart-only**, **timing**, **context-merged**, **coarse**; each is text plus tooltip, never a separate verdict and never a colour change.
 - Accessible name: "SF-05 Safe speed in setup mode: affected, 1 evidence path". Tooltip/popover gives the first hop and a link to the evidence.
 - Sort order in lists: Unknown → Affected → Not affected (D2).
 
@@ -472,7 +474,7 @@ All components: **default, hover, focus-visible, active/pressed, disabled** unle
 - **No keyboard shortcut** for approval and no "approve all". The dialog does not close on outside click (to protect the typed reason); Esc closes with a "discard reason?" confirmation if text was entered.
 - **Content (top to bottom):**
   1. Title: "Approve impact analysis for CR-0042".
-  2. What you approve: record ID, record hash (short + copy), input snapshot hashes, mapping version, rule-set version, active four-eyes policy (printed, FR-053).
+  2. What you approve: record ID, record hash (short + copy), input snapshot hashes, mapping version, validation-plan version, rule-set and catalogue versions, active four-eyes policy (printed, FR-053); the full record-hash composition is in ADR-0011.
   3. **Role and independence checks** (live, each with pass ✓ / fail ✕ glyph + text): holds "Safety approver" role; is not the author; is not the reviewer; all findings have dispositions; no unexplained vendor-compare differences; approvals not stale. Any failure blocks and says who can resolve it.
   4. **Reason** (mandatory textarea; label "Reason for approval"; help text "At least one sentence. This text appears in the signed approval statement and in the evidence pack."; counter; validated on submit: error "Enter a reason (at least 15 characters)" (threshold configurable, *H*)).
   5. **Statement checkbox** (unchecked by default): "I have reviewed the evidence for every affected and unknown safety function. I understand that LogicProof suggests and does not decide, and that vendor acceptance and functional tests remain required."
@@ -698,7 +700,7 @@ Exceptions: quoted regulation text and the fixed disclaimer, as in FR-070.
 | shadcn/ui (pattern source; code copied into repo) | MIT | "Copyright (c) 2023 shadcn" | https://github.com/shadcn-ui/ui/blob/main/LICENSE.md |
 | Lucide (generic UI icons, optional) | ISC; icons derived from Feather are MIT | "Copyright (c) 2026 Lucide Icons and Contributors"; Feather part "Copyright (c) 2013-present Cole Bemis" | https://github.com/lucide-icons/lucide/blob/main/LICENSE |
 
-All are permissive and compatible with the "permissive-only dependencies" policy (ADR-0001 §4; NFR-091). MIT/ISC require the copyright and permission notice in copies; shadcn/ui-style copied components keep the MIT notice in a header comment. The verdict and diff glyphs are LogicProof's own SVGs (not from an icon set) so their shapes stay under our control. The graph layout library and table virtualisation library are not chosen here; they need an ADR with a licence check.
+React, Tailwind CSS, Radix UI, shadcn/ui and Lucide are on the POLICIES_DRAFT §2.1 allow-list ("permissive-only dependencies", ADR-0001 §4; NFR-091). The two OFL 1.1 fonts are **not** on that list and wait for L-38 (§3.1). MIT/ISC require the copyright and permission notice in copies; shadcn/ui-style copied components keep the MIT notice in a header comment. The verdict and diff glyphs are LogicProof's own SVGs (not from an icon set) so their shapes stay under our control. The graph layout library is chosen in ADR-0008 (React Flow + dagre, MIT; elkjs only if L-37 allows it). The table virtualisation library is not chosen yet and needs a licence check at intake.
 
 ---
 

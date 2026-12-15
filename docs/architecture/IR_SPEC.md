@@ -94,7 +94,7 @@ Field tables list: field, type, meaning, source per format, and the rule when th
 - **IR-07a. Path normalisation** (used by the snapshot hash and by D-06 in `ANALYSIS_SPEC.md`):
   - separator `/`; no leading `/` or `./`; `.` and `..` segments are rejected (path traversal, NFR-020);
   - Unicode: the path is decoded as UTF-8 and kept as is, with **no** Unicode normalisation (two different byte sequences stay two paths);
-  - case: preserved. Two paths that are equal after Unicode simple case folding are a blocking diagnostic for the snapshot, because they would collide on case-insensitive file systems.
+  - case: preserved. Two paths that are equal after NFC normalisation plus Unicode simple case folding are a blocking diagnostic for the snapshot (rejected as duplicates), because they would collide on case-insensitive or normalising file systems. The comparison key is used only for this check; the stored and hashed path stays unchanged (THREAT_MODEL SR-025).
 
 ### 4.2 Project
 
@@ -469,7 +469,7 @@ local_key = "u" UId                    (graph node with UId)
 
 LPIR is serialised as canonical JSON.
 
-- **IR-28. Base.** UTF-8, no BOM. The JSON Canonicalization Scheme (RFC 8785) is used for object-key order and string escaping (RFC not re-read in this research; to be verified before the format is frozen). To avoid floating-point formatting issues, **no JSON floating-point numbers appear**: integers within ±2^53−1 are JSON integers; all other numbers are strings in the forms below.
+- **IR-28. Base.** UTF-8, no BOM. The JSON Canonicalization Scheme (RFC 8785) is used for object-key order and string escaping (the rules used here were checked against the RFC text in ADR-0005, 2026-12-15). To avoid floating-point formatting issues, **no JSON floating-point numbers appear**: integers within ±2^53−1 are JSON integers; all other numbers are strings in the forms below.
 - **IR-29. Ordering.**
   - Objects: keys sorted (RFC 8785).
   - Sets (units, declarations of a global table, diagnostics, SourceRef lists, `Nary` operands, label sets): sorted by canonical key (SIK, NID or operand hash).
@@ -487,8 +487,9 @@ LPIR is serialised as canonical JSON.
 
 ## 11. Hashing
 
-- **IR-33.** All hashes are SHA-256 over canonical bytes with domain separation:
+- **IR-33.** All hashes are SHA-256. Semantic hashes over canonical bytes use domain separation:
   `H(kind, bytes) = SHA-256( "LPIR/1\x00" || kind || "\x00" || bytes )`.
+  Storage and file hashes (the `artefact` row below, CAS object keys, files listed in an evidence-pack manifest) are plain SHA-256 of the bytes, without a prefix (ADR-0005 decision 4).
 - Hash kinds:
 
 | Hash | Input | Used for |
@@ -501,13 +502,15 @@ LPIR is serialised as canonical JSON.
 | `unit.sem` | kind, semantic attributes, interface semantic form, ordered `network.sem` list | "unit changed?" (FR-040 reconciliation) |
 | `project.sem` | Merkle root over sorted (SIK, `unit.sem`) plus tasks/RTGs | analysis manifest (F-039) |
 | `analysis` | canonical analysis output (ANALYSIS_SPEC §j) | FR-042 |
+| `record` | canonical change-record binding document; composition in ADR-0011 | approval binding, stale-approval check (FR-053, FR-054) |
+| `audit.entry` | canonical audit-log entry including the previous `entry_hash`; composition in ADR-0010 | hash chain (FR-065) |
 
 - **IR-34.** Hashes never include wall-clock time, host names, absolute paths, user names or random values (NFR-010).
 - Location references inside hashed content use SIKs (stable across versions), not NIDs, so that an unchanged op in a renumbered network hashes the same.
 
 ## 12. Versioning
 
-- **IR-35.** Each snapshot records `lpir_schema` (semver, e.g. `1.0.0`), `canon` (canonical-form version, e.g. `lpir-canon/1`), `catalogue` (instruction catalogue version, e.g. `2026.12.0`), `attr_table` (attribute-class table version) and `hash_alg` (`sha-256`).
+- **IR-35.** Each snapshot records `lpir_schema` (the value of the document `schema` field, e.g. `lpir/1.0`, ADR-0005), `canon` (canonical-form version, e.g. `lpir-canon/1`), `catalogue` (instruction catalogue version, e.g. `2026.12.0`), `attr_table` (attribute-class table version) and `hash_alg` (`sha256`, the same spelling as the manifest `alg` field in ADR-0005).
 - A change to canonical form, hash composition or normalisation rules increments `canon`. Hashes from different `canon` versions are never compared; a diff across `canon` versions re-derives both snapshots with one tool version (snapshots keep raw artefacts, so this is always possible).
 - A change to a catalogue entry increments `catalogue` and creates a new rule-set version (FR-015). Records name the versions used (EP-13).
 - Minor schema versions add optional fields only; readers ignore unknown fields only if they are marked `presentation`. A reader that meets an unknown `semantic` field fails closed.
@@ -682,7 +685,7 @@ An IR snapshot is well-formed if:
 | IQ-5 | L5X: task→program scheduling element, AOI parameter direction attribute, tag DataType attribute, alias attribute, case rules | Rockwell 1756-RM014 (manual review, research/09 blocked list) |
 | IQ-6 | Parameter passing (by value / by reference) per vendor and type (IR-19) | Siemens and Rockwell manuals |
 | IQ-7 | KHP SimaticML export shape (interface only expected) | own authored export (research/08 open question 3) |
-| IQ-8 | RFC 8785 details for the canonical form (IR-28) | read RFC 8785 before freezing `canon/1` |
+| IQ-8 | RFC 8785 details for the canonical form (IR-28) | Answered for key order, whitespace, numbers and escaping by ADR-0005 (RFC read 2026-12-15); re-check any remaining detail before freezing `lpir-canon/1` |
 
 ## 16. Sources
 

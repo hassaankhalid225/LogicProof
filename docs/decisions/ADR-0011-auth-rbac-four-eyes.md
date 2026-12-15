@@ -1,6 +1,6 @@
 # ADR-0011: Authentication, RBAC and four-eyes approval
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-042, F-071; FR-053, FR-054, FR-081; NFR-024; J4; ARCHITECTURE §14
@@ -34,10 +34,11 @@
 - **API tokens** for CLI/CI: scoped to project + permission set; can never review, approve, release or administer.
 - **Four-eyes policy engine** (default policy, configurable by Admin, change itself logged and printed in records):
   - approver role = Safety approver; approver ∉ {author, reviewer}; optional "reviewer = approver allowed" switch;
+  - reviewer ≠ author (GATE 2 decision D-12, ADR-0021; SR-044); configurable like the rest of the policy;
   - re-authentication within 5 minutes (local password, or OIDC `max_age`/`prompt=login`);
   - non-empty reason;
   - the approval statement (ADR-0009) binds approver, role, policy ID and version, reason, time and **record hash**.
-- **Record hash** = SHA-256 of the canonical JSON of: input snapshot IDs, SF-mapping version, validation-plan version, rule-set and catalogue versions, analysis output hash, dispositions, change classification answers. An approval is valid only while its record hash equals the current one (FR-054). Mapping approval (J2 step 5) uses the same engine.
+- **Record hash** = `H(record, canonical JSON)` (domain-separated semantic hash, ADR-0005; IR_SPEC §11) of: input snapshot IDs, SF-mapping version, validation-plan version, rule-set and catalogue versions, tool version, analysis output hash, dispositions, final revalidation scope, change classification answers, and the active four-eyes policy ID and version. This list is the single source; ARCHITECTURE §14 and THREAT_MODEL §8.4 refer to it. An approval is valid only while its record hash equals the current one (FR-054). Mapping approval (J2 step 5) uses the same engine.
 - **Sessions:** server-side, `HttpOnly`/`Secure`/`SameSite=Strict` cookies, CSRF tokens, idle 30 min / absolute 12 h.
 - **Break-glass** local admin: disabled by default; every use logged and flagged in the audit view.
 

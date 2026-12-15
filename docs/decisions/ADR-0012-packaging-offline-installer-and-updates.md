@@ -1,6 +1,6 @@
 # ADR-0012: Packaging, offline installer and update channel
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-070, F-072, F-075; FR-083, FR-084; NFR-026, NFR-031, NFR-090, NFR-100; ARCHITECTURE §7, §20

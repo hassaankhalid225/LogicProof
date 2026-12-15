@@ -1,6 +1,6 @@
 # ADR-0013: Monorepo tooling and task runner
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** master prompt §7; NFR-091, NFR-101; ARCHITECTURE §21, §22; POLICIES §3 (separate corpus repo)

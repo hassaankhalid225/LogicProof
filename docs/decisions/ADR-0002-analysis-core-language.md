@@ -1,6 +1,6 @@
 # ADR-0002: Analysis-core language: Rust
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** NFR-001, NFR-003, NFR-010, NFR-012, NFR-020, NFR-022, NFR-100; F-070, F-072; `docs/architecture/ARCHITECTURE.md` §1, §5, §17, §18

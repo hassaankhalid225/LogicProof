@@ -1,6 +1,6 @@
 # ADR-0019: Incremental computation and performance budget
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** NFR-001, NFR-002, NFR-003, NFR-010; FR-042; ARCHITECTURE §17, §18; spike S-03

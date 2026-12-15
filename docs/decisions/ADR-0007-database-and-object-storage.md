@@ -1,6 +1,6 @@
 # ADR-0007: Database and object storage
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** F-006, F-055, F-075; FR-008, FR-065, FR-066, FR-084; NFR-041, NFR-042, NFR-050, NFR-100; ARCHITECTURE §12.1, §15

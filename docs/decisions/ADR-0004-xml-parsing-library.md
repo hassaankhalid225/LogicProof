@@ -1,6 +1,6 @@
 # ADR-0004: XML parsing library and hardening settings
 
-- **Status:** Proposed (pending GATE 2)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder; see ADR-0021)
 - **Date:** 2026-12-15
 - **Deciders:** founder at GATE 2; proposed by the architecture agent
 - **Related:** NFR-020, NFR-022, NFR-003, FR-001, FR-002, FR-011; research/08 "Parser edge cases"; ARCHITECTURE §9; THREAT_MODEL.md

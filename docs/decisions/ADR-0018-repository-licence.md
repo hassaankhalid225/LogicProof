@@ -1,6 +1,6 @@
 # ADR-0018: Licence for our own repository: proprietary
 
-- **Status:** Proposed (pending GATE 2; founder decision, L-01)
+- **Status:** Accepted (GATE 2, 2026-12-15, delegated by founder); licence wording pending counsel (L-01)
 - **Date:** 2026-12-15
 - **Deciders:** founder (L-01), with counsel for the final text
 - **Related:** L-01; `docs/legal/POLICIES_DRAFT.md` §2; NFR-090, NFR-091; ARCHITECTURE §21
