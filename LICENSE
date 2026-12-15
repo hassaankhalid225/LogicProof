@@ -1,0 +1,17 @@
+=============================================================================
+PLACEHOLDER LICENCE TEXT - PENDING LEGAL REVIEW
+This text comes from ADR-0018 (proprietary, all rights reserved) and is not
+final. Counsel must replace it and fill in the legal entity name before any
+distribution (open legal question L-01, docs/legal/OPEN_QUESTIONS.md).
+=============================================================================
+
+Copyright (c) 2026 [LEGAL ENTITY NAME]. All rights reserved.
+
+This software and its source code are confidential and proprietary to
+[LEGAL ENTITY NAME]. No licence is granted to use, copy, modify, merge,
+publish, distribute, sublicense or sell copies of this software, in whole
+or in part, except under a separate written agreement with
+[LEGAL ENTITY NAME].
+
+Third-party components are licensed under their own terms; see
+THIRD_PARTY_NOTICES and the SBOM shipped with each release.
