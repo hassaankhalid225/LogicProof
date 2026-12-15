@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** Phase 1: Product rethink (in progress)
-**Next gate:** GATE 1 (founder approves product shape and v1 scope)
+**Current phase:** Phase 1: Product rethink (**complete; waiting at GATE 1**)
+**Next gate:** GATE 1: founder approves product shape and v1 scope (`docs/product/02-PRD.md`)
 
 ## Task list
 
@@ -18,33 +18,37 @@
 - [x] GATE 0 passed 2026-12-15: founder approved proceeding with the recommended direction (Siemens-first safety change-impact & acceptance assistant) and asked for parallel agent-driven execution
 
 ### Phase 1 — Product rethink (after GATE 0)
-- [ ] `docs/product/01-concept-exploration.md` (≥5 reframes, first principles, analogues, wedge)
-- [ ] `docs/product/02-PRD.md`
-- [ ] GATE 1
+- [x] `docs/product/01-concept-exploration.md` (8 reframes scored)
+- [x] `docs/product/02-PRD.md`
+- [ ] GATE 1 (waiting for founder)
 
 ## Completed
 - 2026-12-15: Repo skeleton, `CLAUDE.md`, `docs/STATUS.md`, master prompt saved.
 
 - 2026-12-15: Phase 0 research complete. `docs/research/00`–`07` written. Process: a deep-research workflow (3-vote claim verification), 5 focused research passes, and lead re-verification of load-bearing facts (OJ EN/DE text, Siemens V21.1 safety manual, GitHub, patent page, arXiv, IEC webstore).
 
-## In progress (parallel agents, started 2026-12-15)
-- A: `docs/product/01-concept-exploration.md` → `docs/product/02-PRD.md`
-- B: customer-validation pack in `docs/validation/`
-- C: closing research gaps (OJ December check, Rockwell facts, pain signals, ISO 13849) as dated addenda in `docs/research/`
-- D: legal briefing pack for attorney (FTO + licence review) in `docs/legal/`
-- E: public format-sample study → `docs/research/08-format-samples.md`
+- 2026-12-15: Phase 1 complete, with these deliverables:
+  - concept exploration and PRD (`docs/product/`);
+  - customer-validation pack (`docs/validation/`);
+  - legal briefing pack (`docs/legal/FTO_BRIEF.md`, `LICENSE_REVIEW_BRIEF.md`, `POLICIES_DRAFT.md`; questions L-01 to L-29);
+  - gap-closing research (`docs/research/09-gap-closing-log.md`);
+  - public format-sample study (`docs/research/08-format-samples.md`, 117 samples studied, none committed).
 
-## Next steps (after GATE 0 approval)
-1. Phase 1: `docs/product/01-concept-exploration.md` (≥5 reframes; recommended wedge is a "safety change-impact & acceptance assistant", Siemens-first).
-2. Phase 1: `docs/product/02-PRD.md`, then GATE 1.
-3. In parallel: customer-validation docs (`docs/validation/`), legal briefing pack for FTO and licence review.
-4. Research gaps to close before GATE 1:
-   - recheck the OJ for a harmonised-standards decision or postponement;
-   - manual check of Rockwell manuals (blocked to automated fetch);
-   - remaining pain-signal searches (Reddit r/PLC, LinkedIn).
+## In progress
+- Waiting for the founder's GATE 1 decision.
+
+## Next steps (after GATE 1 approval)
+1. Phase 2: `docs/architecture/ARCHITECTURE.md`, ADRs, `THREAT_MODEL.md`, design system and wireframes, then GATE 2.
+2. Founder, in parallel:
+   - customer outreach (`docs/validation/`);
+   - functional-safety advisor;
+   - lawyer for the P0 items in `docs/legal/OPEN_QUESTIONS.md`;
+   - buy ISO 13849-1:2023, IEC 61508-3 and EN 50742:2026;
+   - manual review of the blocked sources listed in `docs/research/09-gap-closing-log.md`.
+3. M0 concierge scripts (per PRD) only after GATE 1 approval.
 
 ## Open questions for the founder
-- GATE 0: confirm direction (Siemens-first change-impact & acceptance assistant), or redirect.
+- GATE 1: approve the product shape and v1 scope in `docs/product/02-PRD.md` (see the questions in its §14).
 - Licence for the repository (proprietary by default?): decide before Phase 3.
 - Budget for: patent FTO (attorney), licence review (lawyer), purchase of ISO 13849-1:2023 / IEC 61508-3 / EN 50742:2026.
 - Can you recruit a functional-safety advisor (certified FS engineer or consultancy)?

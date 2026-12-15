@@ -601,3 +601,11 @@ Implications:
 - G7. Copia help centre (third party), "Logix Designer SDK – no valid license": https://help.copia.io/knowledge/rslogix/logix-designer-sdk-no-valid-license
 - G8. Rockwell Software and Cloud Services Agreement (403, snippet only): https://www.rockwellautomation.com/en-hu/company/about-us/legal-notices/software-cloud-services-agreement.html
 - G9. Rockwell FactoryTalk Design Studio docs, "Safety-locked with Safety Changes" and "Safety Signature with Safety Changes" (403, snippets only): https://www.rockwellautomation.com/en-gb/docs/factorytalk-design-studio/current/technical-content/ftds-pm001/web_ftds-pm001-ditamap/deploy-safety-application/safety-locked-safety-changes.html ; https://www.rockwellautomation.com/en-ca/docs/factorytalk-design-studio/current/technical-content/ftds-pm001/web_ftds-pm001-ditamap/deploy-safety-application/safety-signature-safety-changes.html
+
+## Correction note 2026-12-15 (from `08-format-samples.md`, observed in public exports)
+
+- TIA V17 exports use `Interface/v5`, not v4.
+- `FlgNet/v5` already appears in V19 and V20 exports, not only V21.
+- A third-party V21 SIMATIC SD file contains a safety FB (`S7_Safety := "TRUE"`). This suggests SD can carry F code blocks. It is a single third-party file, so treat it as `UNVERIFIED` until checked on a V21 install.
+- The L5X sample with `SafetySignatureExists` is synthetic, as suspected above.
+- No F-signature appears in any SimaticML export observed (25 F_LAD/F_FBD files).
