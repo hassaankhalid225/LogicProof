@@ -1,0 +1,1665 @@
+{
+  "schema": "lp-catalogue-file/1",
+  "vendor": "siemens",
+  "entries": [
+    {
+      "id": "siemens.contact",
+      "title": "NO contact",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [
+        {"dialect": "simaticml-part", "name": "Contact", "status": "observed"},
+        {"dialect": "sd", "name": "Contact", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "in", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "operand"]}]},
+      "semantics": {"formulas": [{"target": "out", "value": {"and": [{"pin": "in"}, {"pin": "operand"}]}}]},
+      "lowers_to": "expression",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.8"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt D"}
+      ],
+      "notes": [
+        "chenquan equation `#Running := (#Start OR #Mem) AND NOT #Stop`.",
+        "L5X `XIC` is entry rockwell.xic."
+      ]
+    },
+    {
+      "id": "siemens.contact.negated",
+      "title": "NC contact",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [
+        {
+          "dialect": "simaticml-part",
+          "name": "Contact",
+          "negated": ["operand"],
+          "status": "observed"
+        },
+        {"dialect": "sd", "name": "I_Contact", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "in", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "operand"]}]},
+      "semantics": {
+        "formulas": [{"target": "out", "value": {"and": [{"pin": "in"}, {"not": {"pin": "operand"}}]}}]
+      },
+      "lowers_to": "expression",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt C"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt D"}
+      ],
+      "notes": [
+        "SimaticML encodes it as `Contact` with `Negated Name=\"operand\"`.",
+        "L5X `XIO` is entry rockwell.xio."
+      ]
+    },
+    {
+      "id": "siemens.coil",
+      "title": "Coil",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [
+        {"dialect": "simaticml-part", "name": "Coil", "status": "observed"},
+        {"dialect": "sd", "name": "Coil", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "out", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "operand", "from": ["in"]}, {"out": "out", "from": ["in"]}]},
+      "semantics": {
+        "formulas": [{"target": "operand", "value": {"pin": "in"}}, {"target": "out", "value": {"pin": "in"}}]
+      },
+      "lowers_to": "assign",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"}],
+      "notes": [
+        "Coil chaining: `Coil36.out -> Coil37.in` (Excerpt A).",
+        "L5X `OTE` is entry rockwell.ote; inside an L5X MCR zone see §3.7."
+      ]
+    },
+    {
+      "id": "siemens.coil.set",
+      "title": "Set coil",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "simaticml-part", "name": "SCoil", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "out", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "unverified"}
+      ],
+      "state": [{"name": "operand", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": {
+        "exact": [{"out": "operand", "from": ["in", "operand"]}, {"out": "out", "from": ["in", "operand"]}]
+      },
+      "semantics": {"formulas": [{"target": "operand", "guard": {"pin": "in"}, "value": {"bool": true}}]},
+      "lowers_to": "assign",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt D"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§A.2"}
+      ],
+      "notes": [
+        "if `in`: operand+ = TRUE, else unchanged (latch `x := x OR cond`, research/03 §A.2).",
+        "`out` pin on S/R coils UNVERIFIED; its dependence row (in, operand) is a conservative addition, not from the spec.",
+        "Pin directions of `in` and `operand` are read from the spec formula (the spec row lists no directions).",
+        "L5X `OTL` is entry rockwell.otl."
+      ]
+    },
+    {
+      "id": "siemens.coil.reset",
+      "title": "Reset coil",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "simaticml-part", "name": "RCoil", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "out", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "unverified"}
+      ],
+      "state": [{"name": "operand", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": {
+        "exact": [{"out": "operand", "from": ["in", "operand"]}, {"out": "out", "from": ["in", "operand"]}]
+      },
+      "semantics": {"formulas": [{"target": "operand", "guard": {"pin": "in"}, "value": {"bool": false}}]},
+      "lowers_to": "assign",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt D"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§A.2"}
+      ],
+      "notes": [
+        "if `in`: operand+ = FALSE, else unchanged.",
+        "`out` pin on S/R coils UNVERIFIED; its dependence row (in, operand) is a conservative addition, not from the spec.",
+        "L5X `OTU` is entry rockwell.otu."
+      ]
+    },
+    {
+      "id": "siemens.and",
+      "title": "AND box",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "simaticml-part", "name": "A", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in"]}]},
+      "semantics": {"formulas": [{"target": "out", "value": {"and": [{"group": "in"}]}}]},
+      "lowers_to": "expression",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"}
+      ],
+      "notes": [
+        "N inputs `in1`..`inN` from `TemplateValue Name=\"Card\"`.",
+        "Pin directions are read from the spec formula (the spec row lists no directions)."
+      ]
+    },
+    {
+      "id": "siemens.or",
+      "title": "OR box",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [
+        {"dialect": "simaticml-part", "name": "O", "status": "observed"},
+        {"dialect": "sd", "name": "O", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "in", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in"]}]},
+      "semantics": {"formulas": [{"target": "out", "value": {"or": [{"group": "in"}]}}]},
+      "lowers_to": "expression",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "§3"}
+      ],
+      "notes": [
+        "`Card` TemplateValue gives N.",
+        "The L5X parallel branch `[ ... , ... ]` is rung syntax handled by the L5X reader, not a catalogue name."
+      ]
+    },
+    {
+      "id": "siemens.sd.and",
+      "title": "SD AND box",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "sd", "name": "A", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "in", "status": "unverified", "variadic": true},
+        {"name": "out", "dir": "out", "status": "unverified"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in"]}]},
+      "semantics": {"formulas": [{"target": "out", "value": {"and": [{"group": "in"}]}}]},
+      "lowers_to": "expression",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}],
+      "notes": [
+        "As `A`. Observed form `A(in2 := ...)`: `in2` observed; `in1`, further inputs and the output pin name UNVERIFIED (the pin list is therefore marked unverified)."
+      ]
+    },
+    {
+      "id": "siemens.not",
+      "title": "NOT",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [
+        {"dialect": "simaticml-part", "name": "Not", "status": "observed"},
+        {"dialect": "sd", "name": "Not", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "in", "dir": "in", "status": "unverified"},
+        {"name": "out", "dir": "out", "status": "unverified"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in"]}]},
+      "semantics": {"formulas": [{"target": "out", "value": {"not": {"pin": "in"}}}]},
+      "lowers_to": "expression",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt C"}
+      ],
+      "notes": ["Inverts power flow (Excerpt C). Pin names UNVERIFIED (VB-5)."]
+    },
+    {
+      "id": "siemens.pin-negation",
+      "title": "Pin negation",
+      "vendor": "siemens",
+      "class": "modifier",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "simaticml-element", "name": "Negated", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "pin-negation",
+          "description": "`Negated Name=\"<pin>\"` on any box pin (incl. `out`) negates that pin."
+        }
+      },
+      "lowers_to": "modifier",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": ["jmeyer Demo: `#stop := NOT(#scanners_ok AND #estop_clear)`."]
+    },
+    {
+      "id": "siemens.xor",
+      "title": "XOR box",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "unknown",
+          "description": "Not observed as a `Part`: UNVERIFIED. Falls back to `unknown` until added."
+        }
+      },
+      "lowers_to": "opaque",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-UNV",
+      "semantics_status": "S-UNV",
+      "treatment": "widened",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "No name: lookups of an XOR part resolve to `unknown`. Source: absence in the research/08 §1.2 Part list."
+      ]
+    },
+    {
+      "id": "siemens.pbox",
+      "title": "Rising-edge box",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [{"dialect": "simaticml-part", "name": "PBox", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "in", "status": "observed"},
+        {"name": "bit", "dir": "inout", "status": "observed"},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "state": [{"name": "bit", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "formulas": [
+          {"target": "out", "value": {"and": [{"pin": "in"}, {"not": {"prev": "bit"}}]}},
+          {"target": "bit", "value": {"pin": "in"}}
+        ]
+      },
+      "lowers_to": "edge",
+      "edge": "rising",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"}],
+      "notes": ["Equation from a prototype, hand-checked, not vendor-checked."]
+    },
+    {
+      "id": "siemens.nbox",
+      "title": "Falling-edge box",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [{"dialect": "simaticml-part", "name": "NBox", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "in", "status": "observed"},
+        {"name": "bit", "dir": "inout", "status": "observed"},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "state": [{"name": "bit", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "formulas": [
+          {"target": "out", "value": {"and": [{"not": {"pin": "in"}}, {"prev": "bit"}]}},
+          {"target": "bit", "value": {"pin": "in"}}
+        ]
+      },
+      "lowers_to": "edge",
+      "edge": "falling",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"}]
+    },
+    {
+      "id": "siemens.pcontact",
+      "title": "Rising-edge contact",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [
+        {"dialect": "simaticml-part", "name": "PContact", "status": "observed"},
+        {"dialect": "sd", "name": "P_Contact", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "in", "status": "observed"},
+        {"name": "bit", "dir": "inout", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "observed"}
+      ],
+      "state": [{"name": "bit", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "edge-contact",
+          "description": "Edge of `operand` (or of the incoming power) AND-ed with `in`; `bit` updated. Which signal is edge-tested, and whether `bit` updates when `in` is false, is UNVERIFIED (VB-3). Dependence: out, bit <- in, operand, bit-."
+        }
+      },
+      "lowers_to": "edge",
+      "edge": "rising",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt C"}
+      ],
+      "notes": [
+        "SD form `P_Contact(operand :=, bit :=)`.",
+        "Directions of `operand`, `bit`, `out` read from the spec's dependence statement."
+      ]
+    },
+    {
+      "id": "siemens.ncontact",
+      "title": "Falling-edge contact",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [{"dialect": "simaticml-part", "name": "NContact", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "in", "status": "observed"},
+        {"name": "bit", "dir": "inout", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "observed"}
+      ],
+      "state": [{"name": "bit", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "edge-contact",
+          "description": "Falling-edge variant of `PContact`; same UNVERIFIED points (VB-3)."
+        }
+      },
+      "lowers_to": "edge",
+      "edge": "falling",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt C"}
+      ]
+    },
+    {
+      "id": "siemens.r_trig",
+      "title": "R_TRIG",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [
+        {"dialect": "simaticml-part", "name": "R_TRIG", "status": "observed"},
+        {"dialect": "system-type", "name": "R_TRIG", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "CLK", "dir": "in", "status": "observed"},
+        {"name": "Q", "dir": "out", "status": "observed"}
+      ],
+      "state": [{"name": "M", "kind": "internal", "status": "unverified"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "formulas": [
+          {"target": "Q", "value": {"and": [{"pin": "CLK"}, {"not": {"prev": "M"}}]}},
+          {"target": "M", "value": {"pin": "CLK"}}
+        ]
+      },
+      "lowers_to": "edge",
+      "edge": "rising",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.5"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.5"}
+      ],
+      "notes": [
+        "Part with instance; SCL instance call; system type `R_TRIG` (sparkz `R_TRIG_LAD` nested sections).",
+        "Memory member name `M` UNVERIFIED."
+      ]
+    },
+    {
+      "id": "siemens.f_trig",
+      "title": "F_TRIG",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [
+        {"dialect": "simaticml-part", "name": "F_TRIG", "status": "unverified"},
+        {"dialect": "system-type", "name": "F_TRIG", "status": "unverified"}
+      ],
+      "pins": [
+        {"name": "CLK", "dir": "in", "status": "unverified"},
+        {"name": "Q", "dir": "out", "status": "unverified"}
+      ],
+      "state": [{"name": "M", "kind": "internal", "status": "unverified"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "formulas": [
+          {"target": "Q", "value": {"and": [{"not": {"pin": "CLK"}}, {"prev": "M"}]}},
+          {"target": "M", "value": {"pin": "CLK"}}
+        ]
+      },
+      "lowers_to": "edge",
+      "edge": "falling",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-UNV",
+      "semantics_status": "S-RES",
+      "treatment": "widened",
+      "sources": [{"doc": "docs/research/03-analysis-techniques.md", "section": "§1.5"}],
+      "notes": [
+        "Not observed in samples; SimaticML encoding UNVERIFIED. Widened because the encoding is not observed (CR-6)."
+      ]
+    },
+    {
+      "id": "siemens.sr",
+      "title": "SR flip-flop",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.3",
+      "names": [
+        {"dialect": "simaticml-part", "name": "Sr", "status": "observed"},
+        {"dialect": "sd", "name": "S_SR", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "s", "dir": "in", "status": "observed"},
+        {"name": "r1", "dir": "in", "status": "observed"},
+        {"name": "q", "dir": "out", "status": "observed"},
+        {"name": "operand", "dir": "inout", "status": "unverified"}
+      ],
+      "state": [{"name": "operand", "kind": "operand", "status": "unverified"}],
+      "timed": false,
+      "dependence": {
+        "exact": [
+          {"out": "q", "from": ["operand", "r1", "s"]},
+          {"out": "operand", "from": ["operand", "r1", "s"]}
+        ]
+      },
+      "semantics": {
+        "named": {
+          "kind": "flip-flop",
+          "description": "If reset-dominant: q+ = NOT r1 AND (s OR q-). Dominance inferred from the pin suffix `1`: UNVERIFIED (research/08 Tricky cases). research/03 §1.7 states IEC SR is set-dominant (UNVERIFIED wording); the two readings agree only if IEC and Siemens put the suffix on different pins (VB-2). Dominance has no effect on slicing."
+        }
+      },
+      "lowers_to": "set-reset",
+      "dominance": "unknown",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Tricky cases"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.7"}
+      ],
+      "notes": [
+        "Pins hadefuwa [08 §1.2]; memory operand pin `operand` UNVERIFIED; SD form `S_SR(operand, r1 := ...)`.",
+        "Spec Dep column: exact (q, memory <- s, r1, memory-), transcribed as given."
+      ]
+    },
+    {
+      "id": "siemens.rs",
+      "title": "RS flip-flop",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.3",
+      "names": [{"dialect": "simaticml-part", "name": "Rs", "status": "observed"}],
+      "pins": [
+        {"name": "r", "dir": "in", "status": "observed"},
+        {"name": "s1", "dir": "in", "status": "observed"},
+        {"name": "q", "dir": "out", "status": "observed"},
+        {"name": "operand", "dir": "inout", "status": "unverified"}
+      ],
+      "state": [{"name": "operand", "kind": "operand", "status": "unverified"}],
+      "timed": false,
+      "dependence": {
+        "exact": [
+          {"out": "q", "from": ["operand", "r", "s1"]},
+          {"out": "operand", "from": ["operand", "r", "s1"]}
+        ]
+      },
+      "semantics": {
+        "named": {
+          "kind": "flip-flop",
+          "description": "If set-dominant: q+ = s1 OR (NOT r AND q-). Dominance UNVERIFIED as for `Sr` (VB-2)."
+        }
+      },
+      "lowers_to": "set-reset",
+      "dominance": "unknown",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Tricky cases"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.7"}
+      ]
+    },
+    {
+      "id": "siemens.ton",
+      "title": "On-delay timer",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [
+        {"dialect": "simaticml-part", "name": "TON", "status": "observed"},
+        {"dialect": "system-type", "name": "TON", "status": "observed"},
+        {"dialect": "system-type", "name": "TON_TIME", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "IN", "dir": "in", "status": "observed"},
+        {"name": "PT", "dir": "in", "status": "observed", "aliases": ["pt"]},
+        {"name": "Q", "dir": "out", "status": "observed", "aliases": ["q"]},
+        {"name": "ET", "dir": "out", "status": "observed"}
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-on-delay",
+          "description": "Q becomes true when IN has been true for at least PT; ET = elapsed time; Q, ET, state+ = f(IN, PT, state-, Clock). Siemens specifics (PT change while running, ET when IN false, `TemplateValue time_type`) UNVERIFIED (VB-4)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Parser edge cases (11)"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.6"}
+      ],
+      "notes": [
+        "Pins `IN`, `PT`, `Q`, `ET` in V18+; `pt`, `q` in V15.1 (both spellings observed).",
+        "System type name `TON_TIME` is the spec's example; other `*_TIME` instance types are not listed (UNVERIFIED) and resolve to `unknown`.",
+        "Pin directions follow the spec's dataflow statement.",
+        "A change of the preset `PT` is category `timer-preset` (ANALYSIS_SPEC §f.5)."
+      ]
+    },
+    {
+      "id": "siemens.tof",
+      "title": "Off-delay timer",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [
+        {"dialect": "simaticml-part", "name": "TOF", "status": "observed"},
+        {"dialect": "system-type", "name": "TOF", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "IN", "dir": "in", "status": "observed"},
+        {"name": "PT", "dir": "in", "status": "observed", "aliases": ["pt"]},
+        {"name": "Q", "dir": "out", "status": "observed", "aliases": ["q"]},
+        {"name": "ET", "dir": "out", "status": "observed"}
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-off-delay",
+          "description": "Q true while IN true and for PT after IN falls. Siemens specifics UNVERIFIED (VB-4)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.6"}
+      ],
+      "notes": ["Pins as `TON` (spec)."]
+    },
+    {
+      "id": "siemens.tp",
+      "title": "Pulse timer",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [
+        {"dialect": "simaticml-part", "name": "TP", "status": "observed"},
+        {"dialect": "system-type", "name": "TP", "status": "observed"},
+        {"dialect": "sd", "name": "TP", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "IN", "dir": "in", "status": "unverified"},
+        {"name": "PT", "dir": "in", "status": "observed", "aliases": ["pt"]},
+        {"name": "Q", "dir": "out", "status": "unverified"},
+        {"name": "ET", "dir": "out", "status": "observed", "aliases": ["et"]}
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-pulse",
+          "description": "Pulse of length PT on a rising IN. Siemens specifics UNVERIFIED (VB-4)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "§2"}
+      ],
+      "notes": ["SD form `#inst.TP(pt := ..., et => )`."]
+    },
+    {
+      "id": "siemens.sd.ton-coil",
+      "title": "SD on-delay timer coil",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [{"dialect": "sd", "name": "TON_Coil", "status": "observed"}],
+      "pins": [
+        {"name": "power", "dir": "power-in", "status": "unverified"},
+        {"name": "instance", "dir": "inout", "status": "unverified"},
+        {"name": "preset", "dir": "in", "status": "unverified"}
+      ],
+      "state": [{"name": "timer", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-coil",
+          "description": "Starts the named timer type on the instance with rung power as IN. Meaning inferred from the name; argument names UNVERIFIED."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}],
+      "notes": [
+        "SimaticML names for timer coils not observed (-> `unknown` until seen).",
+        "Pin names are placeholders for the spec's 'rung power, instance, preset'."
+      ]
+    },
+    {
+      "id": "siemens.sd.tp-coil",
+      "title": "SD pulse timer coil",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [{"dialect": "sd", "name": "TP_Coil", "status": "observed"}],
+      "pins": [
+        {"name": "power", "dir": "power-in", "status": "unverified"},
+        {"name": "instance", "dir": "inout", "status": "unverified"},
+        {"name": "preset", "dir": "in", "status": "unverified"}
+      ],
+      "state": [{"name": "timer", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-coil",
+          "description": "Starts the named timer type on the instance with rung power as IN. Meaning inferred from the name; argument names UNVERIFIED."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}],
+      "notes": [
+        "SimaticML names for timer coils not observed (-> `unknown` until seen).",
+        "Pin names are placeholders for the spec's 'rung power, instance, preset'."
+      ]
+    },
+    {
+      "id": "siemens.sd.rt-coil",
+      "title": "SD reset timer coil",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [{"dialect": "sd", "name": "RT_Coil", "status": "observed"}],
+      "pins": [
+        {"name": "power", "dir": "power-in", "status": "unverified"},
+        {"name": "instance", "dir": "inout", "status": "unverified"}
+      ],
+      "state": [{"name": "timer", "kind": "internal", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "instance-reset",
+          "description": "Resets the instance when powered (inferred); meaning UNVERIFIED (VB-4)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}]
+    },
+    {
+      "id": "siemens.sd.pt-coil",
+      "title": "SD preset timer coil",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [{"dialect": "sd", "name": "PT_Coil", "status": "observed"}],
+      "pins": [
+        {"name": "power", "dir": "power-in", "status": "unverified"},
+        {"name": "instance", "dir": "inout", "status": "unverified"},
+        {"name": "value", "dir": "in", "status": "unverified"}
+      ],
+      "state": [{"name": "timer", "kind": "internal", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-preset",
+          "description": "Loads a preset into the instance when powered (inferred); meaning UNVERIFIED (VB-4)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}]
+    },
+    {
+      "id": "siemens.tonr",
+      "title": "Retentive on-delay timer (Siemens)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [],
+      "pins": [],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {"kind": "timer-retentive", "description": "Not observed: UNVERIFIED. Check STEP 7 help."}
+      },
+      "lowers_to": "opaque",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-UNV",
+      "semantics_status": "S-UNV",
+      "treatment": "widened",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": ["No name: resolves to `unknown`. Timed set conservatively (the spec's Timed column is '-')."]
+    },
+    {
+      "id": "siemens.ctu",
+      "title": "Up counter",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.5",
+      "names": [
+        {"dialect": "simaticml-part", "name": "CTU", "status": "observed"},
+        {"dialect": "system-type", "name": "CTU", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "CU", "dir": "in", "status": "unverified"},
+        {"name": "R", "dir": "in", "status": "unverified"},
+        {"name": "PV", "dir": "in", "status": "unverified"},
+        {"name": "Q", "dir": "out", "status": "unverified"},
+        {"name": "CV", "dir": "out", "status": "unverified"}
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "counter-up",
+          "description": "Counts rising edges of the count input; Q when CV >= PV; reset input clears."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "[23]"}
+      ],
+      "notes": [
+        "Encoding status E-OBS for the name only.",
+        "IEC pin names; Siemens pin names UNVERIFIED (VB-5)."
+      ]
+    },
+    {
+      "id": "siemens.ctd-ctud",
+      "title": "Down / up-down counter (Siemens)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.5",
+      "names": [],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {"named": {"kind": "counter-down", "description": "Not observed: UNVERIFIED."}},
+      "lowers_to": "opaque",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-UNV",
+      "semantics_status": "S-UNV",
+      "treatment": "widened",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": ["No name: resolves to `unknown`."]
+    },
+    {
+      "id": "siemens.move",
+      "title": "Move",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Move", "status": "observed"}],
+      "pins": [
+        {"name": "en", "dir": "in", "status": "observed"},
+        {"name": "in", "dir": "in", "status": "unverified"},
+        {"name": "out1", "dir": "out", "status": "observed"},
+        {"name": "eno", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out1", "from": ["en", "in"]}]},
+      "semantics": {"formulas": [{"target": "out1", "guard": {"pin": "en"}, "value": {"pin": "in"}}]},
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "`in` pin name UNVERIFIED. More outputs with cardinality UNVERIFIED: unlisted outputs are all-to-all.",
+        "`DisabledENO` possible. ENO: no exact row, so all-to-all (IR-20)."
+      ]
+    },
+    {
+      "id": "siemens.s_move",
+      "title": "S_Move",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "S_Move", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "move",
+          "description": "UNVERIFIED (name only); pins from wiring. Check STEP 7 help (VB-5)."
+        }
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}]
+    },
+    {
+      "id": "siemens.cmp.eq",
+      "title": "Compare Eq",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Eq", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "unverified"},
+        {"name": "in1", "dir": "in", "status": "unverified"},
+        {"name": "in2", "dir": "in", "status": "unverified"},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "in1", "in2"]}]},
+      "semantics": {
+        "formulas": [
+          {
+            "target": "out",
+            "value": {
+              "and": [{"pin": "in"}, {"cmp": {"op": "eq", "lhs": {"pin": "in1"}, "rhs": {"pin": "in2"}}}]
+            }
+          }
+        ]
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "`TemplateValue SrcType`.",
+        "Pin roles UNVERIFIED (CR-2): pin names `in`, `in1`, `in2` are placeholders; directions come from wiring. Dependence is exact over all wired inputs."
+      ]
+    },
+    {
+      "id": "siemens.cmp.ne",
+      "title": "Compare Ne",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Ne", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "unverified"},
+        {"name": "in1", "dir": "in", "status": "unverified"},
+        {"name": "in2", "dir": "in", "status": "unverified"},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "in1", "in2"]}]},
+      "semantics": {
+        "formulas": [
+          {
+            "target": "out",
+            "value": {
+              "and": [{"pin": "in"}, {"cmp": {"op": "ne", "lhs": {"pin": "in1"}, "rhs": {"pin": "in2"}}}]
+            }
+          }
+        ]
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "`TemplateValue SrcType`.",
+        "Pin roles UNVERIFIED (CR-2): pin names `in`, `in1`, `in2` are placeholders; directions come from wiring. Dependence is exact over all wired inputs."
+      ]
+    },
+    {
+      "id": "siemens.cmp.gt",
+      "title": "Compare Gt",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Gt", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "unverified"},
+        {"name": "in1", "dir": "in", "status": "unverified"},
+        {"name": "in2", "dir": "in", "status": "unverified"},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "in1", "in2"]}]},
+      "semantics": {
+        "formulas": [
+          {
+            "target": "out",
+            "value": {
+              "and": [{"pin": "in"}, {"cmp": {"op": "gt", "lhs": {"pin": "in1"}, "rhs": {"pin": "in2"}}}]
+            }
+          }
+        ]
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "`TemplateValue SrcType`.",
+        "Pin roles UNVERIFIED (CR-2): pin names `in`, `in1`, `in2` are placeholders; directions come from wiring. Dependence is exact over all wired inputs."
+      ]
+    },
+    {
+      "id": "siemens.cmp.ge",
+      "title": "Compare Ge",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Ge", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "unverified"},
+        {"name": "in1", "dir": "in", "status": "unverified"},
+        {"name": "in2", "dir": "in", "status": "unverified"},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "in1", "in2"]}]},
+      "semantics": {
+        "formulas": [
+          {
+            "target": "out",
+            "value": {
+              "and": [{"pin": "in"}, {"cmp": {"op": "ge", "lhs": {"pin": "in1"}, "rhs": {"pin": "in2"}}}]
+            }
+          }
+        ]
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "`TemplateValue SrcType`.",
+        "Pin roles UNVERIFIED (CR-2): pin names `in`, `in1`, `in2` are placeholders; directions come from wiring. Dependence is exact over all wired inputs."
+      ]
+    },
+    {
+      "id": "siemens.cmp.lt",
+      "title": "Compare Lt",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Lt", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "unverified"},
+        {"name": "in1", "dir": "in", "status": "unverified"},
+        {"name": "in2", "dir": "in", "status": "unverified"},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "in1", "in2"]}]},
+      "semantics": {
+        "formulas": [
+          {
+            "target": "out",
+            "value": {
+              "and": [{"pin": "in"}, {"cmp": {"op": "lt", "lhs": {"pin": "in1"}, "rhs": {"pin": "in2"}}}]
+            }
+          }
+        ]
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "`TemplateValue SrcType`.",
+        "Pin roles UNVERIFIED (CR-2): pin names `in`, `in1`, `in2` are placeholders; directions come from wiring. Dependence is exact over all wired inputs."
+      ]
+    },
+    {
+      "id": "siemens.cmp.le",
+      "title": "Compare Le",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Le", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "unverified"},
+        {"name": "in1", "dir": "in", "status": "unverified"},
+        {"name": "in2", "dir": "in", "status": "unverified"},
+        {"name": "out", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "in1", "in2"]}]},
+      "semantics": {
+        "formulas": [
+          {
+            "target": "out",
+            "value": {
+              "and": [{"pin": "in"}, {"cmp": {"op": "le", "lhs": {"pin": "in1"}, "rhs": {"pin": "in2"}}}]
+            }
+          }
+        ]
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "`TemplateValue SrcType`.",
+        "Pin roles UNVERIFIED (CR-2): pin names `in`, `in1`, `in2` are placeholders; directions come from wiring. Dependence is exact over all wired inputs."
+      ]
+    },
+    {
+      "id": "siemens.add",
+      "title": "Add",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Add", "status": "observed"}],
+      "pins": [
+        {"name": "en", "dir": "in", "status": "observed"},
+        {"name": "in", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "out", "dir": "out", "status": "observed"},
+        {"name": "eno", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["en", "in"]}]},
+      "semantics": {"formulas": [{"target": "out", "guard": {"pin": "en"}, "value": {"add": [{"group": "in"}]}}]},
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "ENO false on overflow UNVERIFIED; ENO has no exact row (all-to-all).",
+        "Input cardinality from `Card`."
+      ]
+    },
+    {
+      "id": "siemens.mul",
+      "title": "Multiply",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Mul", "status": "observed"}],
+      "pins": [
+        {"name": "en", "dir": "in", "status": "observed"},
+        {"name": "in", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "out", "dir": "out", "status": "observed"},
+        {"name": "eno", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["en", "in"]}]},
+      "semantics": {"formulas": [{"target": "out", "guard": {"pin": "en"}, "value": {"mul": [{"group": "in"}]}}]},
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": ["ENO false on overflow UNVERIFIED; ENO has no exact row (all-to-all)."]
+    },
+    {
+      "id": "siemens.sin",
+      "title": "Sine",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Sin", "status": "observed"}],
+      "pins": [
+        {"name": "en", "dir": "in", "status": "observed"},
+        {"name": "in", "dir": "in", "status": "unverified"},
+        {"name": "out", "dir": "out", "status": "observed"},
+        {"name": "eno", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["en", "in"]}]},
+      "semantics": {
+        "formulas": [
+          {
+            "target": "out",
+            "guard": {"pin": "en"},
+            "value": {"apply": {"fn": "sin", "args": [{"pin": "in"}]}}
+          }
+        ]
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}]
+    },
+    {
+      "id": "siemens.dec",
+      "title": "Decrement",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "simaticml-part", "name": "Dec", "status": "observed"}],
+      "pins": [
+        {"name": "en", "dir": "in", "status": "observed"},
+        {"name": "operand", "dir": "inout", "status": "unverified"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "operand+ = operand- - 1 (inferred from the name); operand reads and writes itself. UNVERIFIED (VB-5)."
+        }
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}]
+    },
+    {
+      "id": "siemens.convert",
+      "title": "Type conversion (SCL)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [
+        {"dialect": "scl-instruction", "name": "INT_TO_REAL", "status": "observed"},
+        {"dialect": "scl-instruction", "pattern": "conversion", "status": "unverified"}
+      ],
+      "pins": [
+        {"name": "argument", "dir": "in", "status": "observed"},
+        {"name": "result", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "result", "from": ["argument"]}]},
+      "semantics": {
+        "formulas": [{"target": "result", "value": {"apply": {"fn": "convert", "args": [{"pin": "argument"}]}}}]
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.3"}],
+      "notes": [
+        "`Instruction` + `NamelessParameter`, e.g. `INT_TO_REAL` (observed).",
+        "The `<A>_TO_<B>` pattern generalises the observed example: UNVERIFIED per name.",
+        "Pin names `argument`/`result` are the spec's wording, not export names."
+      ]
+    },
+    {
+      "id": "siemens.type-template",
+      "title": "Move with type templates",
+      "vendor": "siemens",
+      "class": "attribute",
+      "spec_ref": "§3.6",
+      "names": [
+        {"dialect": "simaticml-template", "name": "SrcType", "status": "observed"},
+        {"dialect": "simaticml-template", "name": "DestType", "status": "observed"},
+        {"dialect": "simaticml-template", "name": "AutomaticTyped", "status": "observed"}
+      ],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "type-template",
+          "description": "Type information only; template changes are `attribute` changes."
+        }
+      },
+      "lowers_to": "attribute",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": ["Spec gives no semantics status for this row."]
+    },
+    {
+      "id": "siemens.jump",
+      "title": "Jump",
+      "vendor": "siemens",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [
+        {"dialect": "simaticml-part", "name": "Jump", "status": "observed"},
+        {"dialect": "sd", "name": "JumpCoil", "status": "observed"}
+      ],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "jump",
+          "description": "If power: continue at the label's network/rung. Target via `Access Scope=\"Label\"`. Backward jumps allowed in the CFG."
+        }
+      },
+      "lowers_to": "jump",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "§2"}
+      ],
+      "notes": ["L5X `JMP` is entry rockwell.jmp."]
+    },
+    {
+      "id": "siemens.sd.jump-if-not",
+      "title": "Jump if not (SD)",
+      "vendor": "siemens",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "sd", "name": "I_JumpCoil", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "jump-if-not",
+          "description": "If no power: jump (inferred from the `I_` prefix as in `I_Contact`). UNVERIFIED."
+        }
+      },
+      "lowers_to": "jump",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}]
+    },
+    {
+      "id": "siemens.jmplist",
+      "title": "Jump list",
+      "vendor": "siemens",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [
+        {"dialect": "simaticml-part", "name": "JmpList", "status": "observed"},
+        {"dialect": "sd", "name": "JumpList", "status": "observed"}
+      ],
+      "pins": [
+        {"name": "dest0", "dir": "unknown", "status": "observed"},
+        {"name": "dest1", "dir": "unknown", "status": "observed"},
+        {"name": "dest2", "dir": "unknown", "status": "observed"},
+        {"name": "dest3", "dir": "unknown", "status": "observed"},
+        {"name": "k", "dir": "in", "status": "unverified"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "jump-list",
+          "description": "Jump to the destination selected by an index input (index pin name UNVERIFIED, VB-5)."
+        }
+      },
+      "lowers_to": "jump-list",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "`dest0`..`dest3` observed (jump destinations; no dataflow direction stated); the index pin name `k` is a placeholder (UNVERIFIED)."
+      ]
+    },
+    {
+      "id": "siemens.sd.switch",
+      "title": "Switch (SD)",
+      "vendor": "siemens",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "sd", "name": "Switch", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "jump-list",
+          "description": "Multi-way branch (UNVERIFIED); all branch targets are control successors."
+        }
+      },
+      "lowers_to": "jump-list",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}]
+    },
+    {
+      "id": "siemens.label",
+      "title": "Label",
+      "vendor": "siemens",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [
+        {"dialect": "simaticml-element", "name": "LabelDeclaration", "status": "observed"},
+        {"dialect": "sd", "name": "Label", "status": "observed"}
+      ],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {"kind": "label", "description": "Jump target (`Labels/LabelDeclaration` + `Label Name`)."}
+      },
+      "lowers_to": "label",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": ["Spec gives no semantics status for this row.", "L5X `LBL` is entry rockwell.lbl."]
+    },
+    {
+      "id": "siemens.sd.return",
+      "title": "Return (SD)",
+      "vendor": "siemens",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "sd", "name": "ReturnCoil", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {"named": {"kind": "return", "description": "If power: end the body."}},
+      "lowers_to": "return",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}],
+      "notes": ["SCL `RETURN` is entry st.control-flow; L5X `RET` is entry rockwell.ret."]
+    },
+    {
+      "id": "siemens.call.graphical",
+      "title": "User FB/FC call (graphical)",
+      "vendor": "siemens",
+      "class": "call-form",
+      "spec_ref": "§3.8",
+      "names": [{"dialect": "simaticml-element", "name": "Call", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "call",
+          "description": "*Call* op; `CallInfo Name BlockType` + `Instance Scope` + `Parameter Name Section Type`; parameters by `NameCon` pin names; IR-19 binding model."
+        }
+      },
+      "lowers_to": "call",
+      "equiv": false,
+      "safety_op": false,
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": ["Spec states no status levels for call forms."]
+    },
+    {
+      "id": "siemens.call.scl",
+      "title": "SCL call",
+      "vendor": "siemens",
+      "class": "call-form",
+      "spec_ref": "§3.8",
+      "names": [],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "call",
+          "description": "*Call*; `Access Scope=\"Call\"` + `CallInfo`/`Instance`/`Parameter`; `:=` inputs/inouts, `=>` outputs."
+        }
+      },
+      "lowers_to": "call",
+      "equiv": false,
+      "safety_op": false,
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.3"}],
+      "notes": ["Syntax handled by the SimaticML/SCL readers; no lookup name."]
+    },
+    {
+      "id": "siemens.call.sd",
+      "title": "SD call",
+      "vendor": "siemens",
+      "class": "call-form",
+      "spec_ref": "§3.8",
+      "names": [],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {"named": {"kind": "call", "description": "*Call* for `#inst.FB(...)`."}},
+      "lowers_to": "call",
+      "equiv": false,
+      "safety_op": false,
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§2"}],
+      "notes": ["Syntax handled by the SD reader; no lookup name."]
+    },
+    {
+      "id": "siemens.call.en-eno",
+      "title": "EN/ENO on calls",
+      "vendor": "siemens",
+      "class": "call-form",
+      "spec_ref": "§3.8",
+      "names": [],
+      "pins": [
+        {"name": "en", "dir": "in", "status": "observed"},
+        {"name": "eno", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {"kind": "call", "description": "IR-20: `en` guards; `eno = en AND ok` with `ok` opaque."}
+      },
+      "lowers_to": "call",
+      "equiv": false,
+      "safety_op": false,
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}]
+    }
+  ]
+}

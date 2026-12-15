@@ -1,0 +1,12 @@
+{
+  "schema": "lp-catalogue/1",
+  "version": "2026.12.0",
+  "spec": "docs/architecture/INSTRUCTION_SEMANTICS.md, catalogue 2026.12.0-draft (2026-12-15)",
+  "temps_initialized": false,
+  "files": ["fallback.json", "siemens.json", "siemens-fsystem.json", "st-operators.json", "rockwell.json"],
+  "notes": [
+    "No entry is verified against a vendor instruction manual (INSTRUCTION_SEMANTICS §1). Status levels are transcribed from the spec, never upgraded.",
+    "temps_initialized: whether Siemens initialises temps is UNVERIFIED (ANALYSIS_SPEC §b.9, VB-8).",
+    "Sources were read on 2026-12-15 via the research files (INSTRUCTION_SEMANTICS §5)."
+  ]
+}

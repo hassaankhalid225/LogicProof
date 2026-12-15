@@ -1,0 +1,1452 @@
+{
+  "schema": "lp-catalogue-file/1",
+  "vendor": "rockwell",
+  "entries": [
+    {
+      "id": "rockwell.xic",
+      "title": "NO contact (XIC)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "l5x", "name": "XIC", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "in", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "operand"]}]},
+      "semantics": {"formulas": [{"target": "out", "value": {"and": [{"pin": "in"}, {"pin": "operand"}]}}]},
+      "lowers_to": "expression",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.8"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt D"}
+      ],
+      "notes": ["Same spec row as siemens.contact; pins named as in that row (`in`/`out` = rung power)."]
+    },
+    {
+      "id": "rockwell.xio",
+      "title": "NC contact (XIO)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "l5x", "name": "XIO", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "in", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "out", "from": ["in", "operand"]}]},
+      "semantics": {
+        "formulas": [{"target": "out", "value": {"and": [{"pin": "in"}, {"not": {"pin": "operand"}}]}}]
+      },
+      "lowers_to": "expression",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt C"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt D"}
+      ]
+    },
+    {
+      "id": "rockwell.ote",
+      "title": "Coil (OTE)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "l5x", "name": "OTE", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "out", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "operand", "from": ["in"]}, {"out": "out", "from": ["in"]}]},
+      "semantics": {
+        "formulas": [{"target": "operand", "value": {"pin": "in"}}, {"target": "out", "value": {"pin": "in"}}]
+      },
+      "lowers_to": "assign",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"}],
+      "notes": ["Inside an L5X `MCR` zone see §3.7 (rockwell.mcr)."]
+    },
+    {
+      "id": "rockwell.otl",
+      "title": "Set coil (OTL)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "l5x", "name": "OTL", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "out", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "unverified"}
+      ],
+      "state": [{"name": "operand", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": {
+        "exact": [{"out": "operand", "from": ["in", "operand"]}, {"out": "out", "from": ["in", "operand"]}]
+      },
+      "semantics": {"formulas": [{"target": "operand", "guard": {"pin": "in"}, "value": {"bool": true}}]},
+      "lowers_to": "assign",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt D"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§A.2"}
+      ],
+      "notes": ["`out` pin UNVERIFIED; its dependence row is a conservative addition, not from the spec."]
+    },
+    {
+      "id": "rockwell.otu",
+      "title": "Reset coil (OTU)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.1",
+      "names": [{"dialect": "l5x", "name": "OTU", "status": "observed"}],
+      "pins": [
+        {"name": "in", "dir": "power-in", "status": "observed"},
+        {"name": "operand", "dir": "out", "status": "observed"},
+        {"name": "out", "dir": "power-out", "status": "unverified"}
+      ],
+      "state": [{"name": "operand", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": {
+        "exact": [{"out": "operand", "from": ["in", "operand"]}, {"out": "out", "from": ["in", "operand"]}]
+      },
+      "semantics": {"formulas": [{"target": "operand", "guard": {"pin": "in"}, "value": {"bool": false}}]},
+      "lowers_to": "assign",
+      "equiv": true,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt A"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Excerpt D"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§A.2"}
+      ],
+      "notes": ["`out` pin UNVERIFIED; its dependence row is a conservative addition, not from the spec."]
+    },
+    {
+      "id": "rockwell.ons",
+      "title": "One-shot (ONS)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [{"dialect": "l5x", "name": "ONS", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "storage", "dir": "inout", "status": "observed"},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "state": [{"name": "storage", "kind": "operand", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "one-shot",
+          "description": "rung-out = rung-in AND NOT storage-; storage+ = rung-in. Semantics UNVERIFIED."
+        }
+      },
+      "lowers_to": "edge",
+      "edge": "rising",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.osr",
+      "title": "One-shot rising (OSR)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [{"dialect": "l5x", "name": "OSR", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "storage", "dir": "inout", "status": "unverified"},
+        {"name": "output", "dir": "inout", "status": "unverified"}
+      ],
+      "state": [{"name": "storage", "kind": "operand", "status": "unverified"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "one-shot",
+          "description": "Output bit = edge of rung-in; storage updated. Argument order UNVERIFIED; all arguments treated as read and written except literal constants."
+        }
+      },
+      "lowers_to": "edge",
+      "edge": "rising",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.osf",
+      "title": "One-shot falling (OSF)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.2",
+      "names": [{"dialect": "l5x", "name": "OSF", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "storage", "dir": "inout", "status": "unverified"},
+        {"name": "output", "dir": "inout", "status": "unverified"}
+      ],
+      "state": [{"name": "storage", "kind": "operand", "status": "unverified"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "one-shot",
+          "description": "Output bit = falling edge of rung-in; storage updated. Argument order UNVERIFIED; all arguments treated as read and written except literal constants."
+        }
+      },
+      "lowers_to": "edge",
+      "edge": "falling",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.ton",
+      "title": "L5X timer TON",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [{"dialect": "l5x", "name": "TON", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "timer", "dir": "inout", "status": "observed"},
+        {"name": "preset", "dir": "in", "status": "observed"},
+        {"name": "accum", "dir": "in", "status": "observed"}
+      ],
+      "state": [{"name": "tag", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-on-delay",
+          "description": "Timer tag members (`.DN`, `.ACC` referenced in research; `.EN`, `.TT` UNVERIFIED) <- rung-in, preset, accum, tag-, Clock."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§3"},
+        {"doc": "docs/research/08-format-samples.md", "section": "IR sketch"}
+      ],
+      "notes": [
+        "Spec status 'E-OBS / S-RES (IEC-like) / Logix specifics S-UNV': recorded as S-UNV (the lower level).",
+        "`?` placeholders possible, e.g. `TON(?,?)`.",
+        "Rockwell instruction manual not read (research/02, research/09); VB-7."
+      ]
+    },
+    {
+      "id": "rockwell.tof",
+      "title": "L5X timer TOF",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [{"dialect": "l5x", "name": "TOF", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "timer", "dir": "inout", "status": "observed"},
+        {"name": "preset", "dir": "in", "status": "observed"},
+        {"name": "accum", "dir": "in", "status": "observed"}
+      ],
+      "state": [{"name": "tag", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-off-delay",
+          "description": "Timer tag members (`.DN`, `.ACC` referenced in research; `.EN`, `.TT` UNVERIFIED) <- rung-in, preset, accum, tag-, Clock."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§3"},
+        {"doc": "docs/research/08-format-samples.md", "section": "IR sketch"}
+      ],
+      "notes": [
+        "Spec status 'E-OBS / S-RES (IEC-like) / Logix specifics S-UNV': recorded as S-UNV (the lower level).",
+        "`?` placeholders possible, e.g. `TON(?,?)`.",
+        "Rockwell instruction manual not read (research/02, research/09); VB-7."
+      ]
+    },
+    {
+      "id": "rockwell.rto",
+      "title": "L5X timer RTO",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [{"dialect": "l5x", "name": "RTO", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "timer", "dir": "inout", "status": "observed"},
+        {"name": "preset", "dir": "in", "status": "observed"},
+        {"name": "accum", "dir": "in", "status": "observed"}
+      ],
+      "state": [{"name": "tag", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-retentive",
+          "description": "Timer tag members (`.DN`, `.ACC` referenced in research; `.EN`, `.TT` UNVERIFIED) <- rung-in, preset, accum, tag-, Clock. RTO retentive accumulation UNVERIFIED."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§3"},
+        {"doc": "docs/research/08-format-samples.md", "section": "IR sketch"}
+      ],
+      "notes": [
+        "Spec status 'E-OBS / S-RES (IEC-like) / Logix specifics S-UNV': recorded as S-UNV (the lower level).",
+        "`?` placeholders possible, e.g. `TON(?,?)`.",
+        "Rockwell instruction manual not read (research/02, research/09); VB-7."
+      ]
+    },
+    {
+      "id": "rockwell.res",
+      "title": "L5X reset (RES)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [{"dialect": "l5x", "name": "RES", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "tag", "dir": "inout", "status": "observed"}
+      ],
+      "state": [{"name": "backing", "kind": "internal", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "instance-reset",
+          "description": "Resets the timer/counter tag when rung-in is true."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.ctu",
+      "title": "L5X counter CTU",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.5",
+      "names": [{"dialect": "l5x", "name": "CTU", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "counter", "dir": "inout", "status": "observed"},
+        {"name": "preset", "dir": "in", "status": "observed"},
+        {"name": "accum", "dir": "in", "status": "observed"}
+      ],
+      "state": [{"name": "tag", "kind": "internal", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "counter-up",
+          "description": "Counter tag members <- rung-in, preset, accum, tag-."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.ctd",
+      "title": "L5X counter CTD",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.5",
+      "names": [{"dialect": "l5x", "name": "CTD", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "counter", "dir": "inout", "status": "observed"},
+        {"name": "preset", "dir": "in", "status": "observed"},
+        {"name": "accum", "dir": "in", "status": "observed"}
+      ],
+      "state": [{"name": "tag", "kind": "internal", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "counter-down",
+          "description": "Counter tag members <- rung-in, preset, accum, tag-."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.mov",
+      "title": "L5X move (MOV)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "MOV", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "src", "dir": "in", "status": "observed"},
+        {"name": "dest", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "dest", "from": ["rung-in", "src"]}]},
+      "semantics": {"formulas": [{"target": "dest", "guard": {"pin": "rung-in"}, "value": {"pin": "src"}}]},
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}]
+    },
+    {
+      "id": "rockwell.move",
+      "title": "L5X move (MOVE)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "MOVE", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {"named": {"kind": "move", "description": "Move; semantics UNVERIFIED."}},
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.cop",
+      "title": "L5X copy (COP)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "COP", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "src", "dir": "in", "status": "observed"},
+        {"name": "dest", "dir": "out", "status": "observed"},
+        {"name": "length", "dir": "in", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "copy",
+          "description": "Copies `length` elements from `src` to `dest`; `dest` = whole containing array (or `Top` if not an array), W(pointer-target)."
+        }
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§3"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§A.5"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Tricky cases"}
+      ],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.cpt",
+      "title": "L5X compute (CPT)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "CPT", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "dest", "dir": "out", "status": "observed"},
+        {"name": "expression", "dir": "in", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "dest", "from": ["expression", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compute",
+          "description": "dest+ = expr; dependence exact over the parsed expression (argument splitting must track parenthesis depth)."
+        }
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}]
+    },
+    {
+      "id": "rockwell.cmp.equ",
+      "title": "L5X compare EQU",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "EQU", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.eq",
+      "title": "L5X compare EQ",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "EQ", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.ne",
+      "title": "L5X compare NE",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "NE", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.lt",
+      "title": "L5X compare LT",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "LT", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.gt",
+      "title": "L5X compare GT",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "GT", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.le",
+      "title": "L5X compare LE",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "LE", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.ge",
+      "title": "L5X compare GE",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "GE", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.geq",
+      "title": "L5X compare GEQ",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "GEQ", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.grt",
+      "title": "L5X compare GRT",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "GRT", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.les",
+      "title": "L5X compare LES",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "LES", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.leq",
+      "title": "L5X compare LEQ",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "LEQ", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Operand order UNVERIFIED; operands are positional."]
+    },
+    {
+      "id": "rockwell.cmp.lim",
+      "title": "L5X compare LIM",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "LIM", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands. Comparison semantics UNVERIFIED."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Operand order UNVERIFIED; operands are positional.",
+        "Rockwell instruction manual not read (research/02, research/09); VB-7."
+      ]
+    },
+    {
+      "id": "rockwell.cmp.limit",
+      "title": "L5X compare LIMIT",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "LIMIT", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands. Comparison semantics UNVERIFIED."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Operand order UNVERIFIED; operands are positional.",
+        "Rockwell instruction manual not read (research/02, research/09); VB-7."
+      ]
+    },
+    {
+      "id": "rockwell.cmp.meq",
+      "title": "L5X compare MEQ",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "MEQ", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands. Comparison semantics UNVERIFIED."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Operand order UNVERIFIED; operands are positional.",
+        "Rockwell instruction manual not read (research/02, research/09); VB-7."
+      ]
+    },
+    {
+      "id": "rockwell.cmp.cmp",
+      "title": "L5X compare CMP",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "CMP", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison; exact over operands. Comparison semantics UNVERIFIED."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Operand order UNVERIFIED; operands are positional.",
+        "Rockwell instruction manual not read (research/02, research/09); VB-7."
+      ]
+    },
+    {
+      "id": "rockwell.jmp",
+      "title": "L5X jump (JMP)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "JMP", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {"named": {"kind": "jump", "description": "If power: continue at the label's rung."}},
+      "lowers_to": "jump",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}]
+    },
+    {
+      "id": "rockwell.lbl",
+      "title": "L5X label (LBL)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "LBL", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {"named": {"kind": "label", "description": "Jump target."}},
+      "lowers_to": "label",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Spec gives no semantics status for labels."]
+    },
+    {
+      "id": "rockwell.ret",
+      "title": "L5X return (RET)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "RET", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "return",
+          "description": "If power: end the routine. Return parameters UNVERIFIED."
+        }
+      },
+      "lowers_to": "return",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "`RET` appears in two §3.7 rows: Return (S-RES) and L5X subroutine (S-UNV). Recorded with the lower level S-UNV."
+      ]
+    },
+    {
+      "id": "rockwell.jsr",
+      "title": "L5X subroutine call (JSR)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "JSR", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "call",
+          "description": "Call of a routine (parameters UNVERIFIED); modelled as *Call* with all arguments read and written."
+        }
+      },
+      "lowers_to": "call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.sbr",
+      "title": "L5X subroutine entry (SBR)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "SBR", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "call",
+          "description": "Subroutine parameters (UNVERIFIED); all arguments read and written."
+        }
+      },
+      "lowers_to": "call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.mcr",
+      "title": "L5X master control reset (MCR)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "MCR", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "zone",
+          "description": "Zone: when the zone condition is false, outputs in the zone are de-energised (UNVERIFIED). Must be modelled, not dropped (IR §6.9 zone model)."
+        }
+      },
+      "lowers_to": "zone",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.afi",
+      "title": "L5X always false (AFI)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "AFI", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {"named": {"kind": "zone", "description": "Rung condition forced false."}},
+      "lowers_to": "zone",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.tnd",
+      "title": "L5X temporary end (TND)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "TND", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "zone",
+          "description": "Ends the routine/scan early when true (UNVERIFIED); zone model."
+        }
+      },
+      "lowers_to": "zone",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.for",
+      "title": "L5X loop (FOR)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "FOR", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "loop",
+          "description": "Loop over a routine (UNVERIFIED); CFG back edge, all operands read and written."
+        }
+      },
+      "lowers_to": "call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.brk",
+      "title": "L5X loop break (BRK)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "BRK", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {"kind": "loop", "description": "Loop break (UNVERIFIED); all operands read and written."}
+      },
+      "lowers_to": "jump",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": ["Rockwell instruction manual not read (research/02, research/09); VB-7."]
+    },
+    {
+      "id": "rockwell.nop",
+      "title": "L5X no-op (NOP)",
+      "vendor": "rockwell",
+      "class": "control",
+      "spec_ref": "§3.7",
+      "names": [{"dialect": "l5x", "name": "NOP", "status": "observed"}],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {"named": {"kind": "no-op", "description": "None."}},
+      "lowers_to": "no-op",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-RES",
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}]
+    },
+    {
+      "id": "rockwell.call.aoi",
+      "title": "L5X AOI call",
+      "vendor": "rockwell",
+      "class": "call-form",
+      "spec_ref": "§3.8",
+      "names": [],
+      "pins": [
+        {"name": "EnableIn", "dir": "in", "status": "observed"},
+        {"name": "EnableOut", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "call",
+          "description": "*Call*; mnemonic = AOI name; AOI parameters with `EnableIn`/`EnableOut`."
+        }
+      },
+      "lowers_to": "call",
+      "equiv": false,
+      "safety_op": false,
+      "treatment": "precise",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "The mnemonic is the AOI name, resolved by the L5X reader against the project's AOIs; no catalogue name."
+      ]
+    },
+    {
+      "id": "rockwell.safety.estop",
+      "title": "GuardLogix safety instruction ESTOP",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.10",
+      "names": [{"dialect": "l5x", "name": "ESTOP", "status": "observed"}],
+      "pins": [],
+      "state": [{"name": "backing", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all. State = the instruction's backing tag if one of the operands is a tag of a structured type, otherwise a fresh pseudo-location per occurrence; timed (conservative). Enumerated configuration arguments (e.g. `Equivalent - Active High`) are constants: a change is category `parameter`."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Semantics and operand order UNVERIFIED: check the GuardLogix safety instruction reference (manual review, research/09 blocked list).",
+        "Arguments can contain spaces (e.g. `Equivalent - Active High` in a `DCS(...)` call)."
+      ]
+    },
+    {
+      "id": "rockwell.safety.rin",
+      "title": "GuardLogix safety instruction RIN",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.10",
+      "names": [{"dialect": "l5x", "name": "RIN", "status": "observed"}],
+      "pins": [],
+      "state": [{"name": "backing", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all. State = the instruction's backing tag if one of the operands is a tag of a structured type, otherwise a fresh pseudo-location per occurrence; timed (conservative). Enumerated configuration arguments (e.g. `Equivalent - Active High`) are constants: a change is category `parameter`."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Semantics and operand order UNVERIFIED: check the GuardLogix safety instruction reference (manual review, research/09 blocked list).",
+        "Arguments can contain spaces (e.g. `Equivalent - Active High` in a `DCS(...)` call)."
+      ]
+    },
+    {
+      "id": "rockwell.safety.dcs",
+      "title": "GuardLogix safety instruction DCS",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.10",
+      "names": [{"dialect": "l5x", "name": "DCS", "status": "observed"}],
+      "pins": [],
+      "state": [{"name": "backing", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all. State = the instruction's backing tag if one of the operands is a tag of a structured type, otherwise a fresh pseudo-location per occurrence; timed (conservative). Enumerated configuration arguments (e.g. `Equivalent - Active High`) are constants: a change is category `parameter`."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Semantics and operand order UNVERIFIED: check the GuardLogix safety instruction reference (manual review, research/09 blocked list).",
+        "Arguments can contain spaces (e.g. `Equivalent - Active High` in a `DCS(...)` call)."
+      ]
+    },
+    {
+      "id": "rockwell.safety.lc",
+      "title": "GuardLogix safety instruction LC",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.10",
+      "names": [{"dialect": "l5x", "name": "LC", "status": "observed"}],
+      "pins": [],
+      "state": [{"name": "backing", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all. State = the instruction's backing tag if one of the operands is a tag of a structured type, otherwise a fresh pseudo-location per occurrence; timed (conservative). Enumerated configuration arguments (e.g. `Equivalent - Active High`) are constants: a change is category `parameter`."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Semantics and operand order UNVERIFIED: check the GuardLogix safety instruction reference (manual review, research/09 blocked list).",
+        "Arguments can contain spaces (e.g. `Equivalent - Active High` in a `DCS(...)` call)."
+      ]
+    },
+    {
+      "id": "rockwell.safety.rout",
+      "title": "GuardLogix safety instruction ROUT",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.10",
+      "names": [{"dialect": "l5x", "name": "ROUT", "status": "observed"}],
+      "pins": [],
+      "state": [{"name": "backing", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all. State = the instruction's backing tag if one of the operands is a tag of a structured type, otherwise a fresh pseudo-location per occurrence; timed (conservative). Enumerated configuration arguments (e.g. `Equivalent - Active High`) are constants: a change is category `parameter`."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Semantics and operand order UNVERIFIED: check the GuardLogix safety instruction reference (manual review, research/09 blocked list).",
+        "Arguments can contain spaces (e.g. `Equivalent - Active High` in a `DCS(...)` call)."
+      ]
+    },
+    {
+      "id": "rockwell.safety.crout",
+      "title": "GuardLogix safety instruction CROUT",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.10",
+      "names": [{"dialect": "l5x", "name": "CROUT", "status": "observed"}],
+      "pins": [],
+      "state": [{"name": "backing", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all. State = the instruction's backing tag if one of the operands is a tag of a structured type, otherwise a fresh pseudo-location per occurrence; timed (conservative). Enumerated configuration arguments (e.g. `Equivalent - Active High`) are constants: a change is category `parameter`."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§3"}],
+      "notes": [
+        "Semantics and operand order UNVERIFIED: check the GuardLogix safety instruction reference (manual review, research/09 blocked list).",
+        "Arguments can contain spaces (e.g. `Equivalent - Active High` in a `DCS(...)` call)."
+      ]
+    }
+  ]
+}

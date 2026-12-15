@@ -1,0 +1,277 @@
+{
+  "schema": "lp-catalogue-file/1",
+  "vendor": "siemens",
+  "entries": [
+    {
+      "id": "siemens.fsys.estop1",
+      "title": "ESTOP1",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.9",
+      "names": [
+        {"dialect": "simaticml-part", "name": "ESTOP1", "status": "observed"},
+        {"dialect": "system-type", "name": "ESTOP1", "status": "observed"}
+      ],
+      "versions": {"observed": ["1.6"]},
+      "pins": [],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all over pins and instance; `Clock` read (conservative). Function presumed from the name (emergency stop); a delayed stop would need time (UNVERIFIED)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "§2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Parser edge cases (19)"}
+      ],
+      "notes": [
+        "Observed: deluale `F_Estop_FB` (V19, `Version=\"1.6\"`); SD `lsafe-estop` (`{ f_user_card := \"1\"; f_image_card := \"0\" }`).",
+        "No pins listed in research. An SD actual parameter `ACK_NEC` appears in the SD fixtures; its link to `ESTOP1` is UNVERIFIED, so it is not listed as a pin.",
+        "None of the functional descriptions has been read in a Siemens manual: check the STEP 7 Safety manual (instruction chapter, VB-1)."
+      ]
+    },
+    {
+      "id": "siemens.fsys.fdback",
+      "title": "FDBACK",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.9",
+      "names": [
+        {"dialect": "simaticml-part", "name": "FDBACK", "status": "observed"},
+        {"dialect": "system-type", "name": "FDBACK", "status": "observed"}
+      ],
+      "versions": {"observed": ["1.5"]},
+      "pins": [{"name": "ERROR", "dir": "out", "status": "observed"}],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all over pins and instance; `Clock` read (conservative). Function presumed from the name (feedback monitoring)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.5"}
+      ],
+      "notes": [
+        "Observed: alon211 `SafetyZone1Actuators`: `Part Name=\"FDBACK\" Version=\"1.5\"`, `Instance Scope=\"LocalVariable\"`; member `Datatype=\"FDBACK\" Version=\"1.5\"`.",
+        "Output member `ERROR` read as `#instContactor.ERROR` [08 §1.5]; no other pins known.",
+        "None of the functional descriptions has been read in a Siemens manual: check the STEP 7 Safety manual (instruction chapter, VB-1)."
+      ]
+    },
+    {
+      "id": "siemens.fsys.ack_gl",
+      "title": "ACK_GL",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.9",
+      "names": [
+        {"dialect": "simaticml-part", "name": "ACK_GL", "status": "observed"},
+        {"dialect": "system-type", "name": "ACK_GL", "status": "observed"}
+      ],
+      "pins": [],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "side_effects": ["fio-status-runtime-group"],
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all over pins and instance; `Clock` read (conservative). Presumed: global acknowledgement for F-I/O reintegration. Side effect: writes FIOStatus(m) for every F-I/O module m of its F-runtime group (all F-I/O of the device if the group is unknown)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§2"}
+      ],
+      "notes": [
+        "Also recognised by simaticml-decoder (research/03 §2).",
+        "The side effect keeps a change to its acknowledgement input visible to every function that reads those F-I/O (ANALYSIS_SPEC §a.3).",
+        "None of the functional descriptions has been read in a Siemens manual: check the STEP 7 Safety manual (instruction chapter, VB-1)."
+      ]
+    },
+    {
+      "id": "siemens.fsys.ack_op",
+      "title": "ACK_OP",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.9",
+      "names": [
+        {"dialect": "simaticml-part", "name": "ACK_OP", "status": "observed"},
+        {"dialect": "system-type", "name": "ACK_OP", "status": "observed"}
+      ],
+      "pins": [],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all over pins and instance; `Clock` read (conservative). Presumed from the name: operator acknowledgement (possibly from an HMI)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "If a pin is bound to an HMI-writable location, the `Ext` source makes it visible in feeder traces (rule RC-01).",
+        "Spec row does not mention `Clock`; timed is set by the §3.9 rule 'every entry is all-to-all over its instance and timed'.",
+        "None of the functional descriptions has been read in a Siemens manual: check the STEP 7 Safety manual (instruction chapter, VB-1)."
+      ]
+    },
+    {
+      "id": "siemens.fsys.two_h_en",
+      "title": "TWO_H_EN",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.9",
+      "names": [
+        {"dialect": "simaticml-part", "name": "TWO_H_EN", "status": "observed"},
+        {"dialect": "system-type", "name": "TWO_H_EN", "status": "observed"}
+      ],
+      "pins": [],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "opaque-stateful",
+          "description": "Stateful, all-to-all over pins and instance; `Clock` read (conservative). Presumed from the name: two-hand control with enable."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "None of the functional descriptions has been read in a Siemens manual: check the STEP 7 Safety manual (instruction chapter, VB-1)."
+      ]
+    },
+    {
+      "id": "siemens.fsys.sfdoor",
+      "title": "SFDOOR",
+      "vendor": "siemens",
+      "class": "known-name-unverified",
+      "spec_ref": "§3.9",
+      "names": [
+        {"dialect": "simaticml-part", "name": "SFDOOR", "status": "third-party"},
+        {"dialect": "system-type", "name": "SFDOOR", "status": "third-party"}
+      ],
+      "pins": [],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "unknown",
+          "description": "Catalogue entry `known-name-unverified`: same dependence as `unknown`, but reported by name."
+        }
+      },
+      "lowers_to": "opaque",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-3P",
+      "semantics_status": "S-UNV",
+      "treatment": "widened",
+      "sources": [
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§2 [62]"},
+        {"doc": "docs/product/02-PRD.md", "section": "F-014"}
+      ],
+      "notes": [
+        "Third-party only: simaticml-decoder 'recognises F-system safety boxes (ACK_GL, ESTOP1, SFDOOR, FDBACK)'. Not observed in our samples.",
+        "None of the functional descriptions has been read in a Siemens manual: check the STEP 7 Safety manual (instruction chapter, VB-1)."
+      ]
+    },
+    {
+      "id": "siemens.fsys.muting",
+      "title": "MUTING",
+      "vendor": "siemens",
+      "class": "known-name-unverified",
+      "spec_ref": "§3.9",
+      "names": [
+        {"dialect": "simaticml-part", "name": "MUTING", "status": "unverified"},
+        {"dialect": "system-type", "name": "MUTING", "status": "unverified"}
+      ],
+      "pins": [],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {"kind": "unknown", "description": "Catalogue entry `known-name-unverified` (as `SFDOOR`)."}
+      },
+      "lowers_to": "opaque",
+      "equiv": false,
+      "safety_op": true,
+      "encoding_status": "E-UNV",
+      "semantics_status": "S-UNV",
+      "treatment": "widened",
+      "sources": [{"doc": "docs/architecture/INSTRUCTION_SEMANTICS.md", "section": "§3.9"}],
+      "notes": [
+        "No research evidence. UNVERIFIED: check the STEP 7 Safety manual. If the name never appears in real exports, remove it.",
+        "None of the functional descriptions has been read in a Siemens manual: check the STEP 7 Safety manual (instruction chapter, VB-1)."
+      ]
+    },
+    {
+      "id": "siemens.fsys.template-values",
+      "title": "F-system template values",
+      "vendor": "siemens",
+      "class": "attribute",
+      "spec_ref": "§3.9",
+      "names": [
+        {"dialect": "simaticml-template", "name": "f_user_card", "status": "observed"},
+        {"dialect": "simaticml-template", "name": "f_image_card", "status": "observed"},
+        {"dialect": "simaticml-template", "name": "codedbool_type", "status": "observed"}
+      ],
+      "pins": [],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "configuration",
+          "description": "Observed template values; meaning UNVERIFIED, so a change of any of them is an `attribute` change."
+        }
+      },
+      "lowers_to": "attribute",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
+      "notes": [
+        "Statuses read from the §3.9 introduction ('observed'; 'meaning UNVERIFIED'); the spec has no table row for them."
+      ]
+    }
+  ]
+}

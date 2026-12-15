@@ -1,0 +1,59 @@
+{
+  "schema": "lp-catalogue-file/1",
+  "vendor": "generic",
+  "entries": [
+    {
+      "id": "unknown",
+      "title": "Unknown instruction",
+      "vendor": "generic",
+      "class": "fallback",
+      "spec_ref": "§3.12",
+      "names": [],
+      "pins": [],
+      "state": [{"name": "fresh", "kind": "internal", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "unknown",
+          "description": "Not in the catalogue: all outputs (wired outputs, instance members, InOut operands) depend on all inputs plus fresh persistent state. Never identity or no-op (CR-3, IR-36)."
+        }
+      },
+      "lowers_to": "opaque",
+      "equiv": false,
+      "safety_op": false,
+      "treatment": "widened",
+      "sources": [
+        {"doc": "docs/product/02-PRD.md", "section": "FR-014"},
+        {"doc": "docs/architecture/IR_SPEC.md", "section": "IR-36"}
+      ],
+      "notes": ["Reporting: coverage gap with location and name (FR-014); flag W(unknown-instruction)."]
+    },
+    {
+      "id": "known-name-unverified",
+      "title": "Known name, unverified",
+      "vendor": "generic",
+      "class": "known-name-unverified",
+      "spec_ref": "§3.12",
+      "names": [],
+      "pins": [],
+      "state": [{"name": "fresh", "kind": "internal", "status": "observed"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "unknown",
+          "description": "Same dataflow model as `unknown`: all outputs depend on all inputs plus fresh persistent state; flag W(unverified-semantics)."
+        }
+      },
+      "lowers_to": "opaque",
+      "equiv": false,
+      "safety_op": false,
+      "treatment": "widened",
+      "sources": [{"doc": "docs/architecture/INSTRUCTION_SEMANTICS.md", "section": "§3.12"}],
+      "notes": [
+        "Reported by name and listed in the verification backlog. Also used when a matched entry's `versions.applies` does not cover the element's Version."
+      ]
+    }
+  ]
+}
