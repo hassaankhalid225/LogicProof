@@ -389,3 +389,10 @@ network. Beyond them the network is blocking `graph.too-large` / `graph.expressi
 - **Q-L4 and every `UNVERIFIED` vendor-semantics item:** stay open; verify against the Siemens
   SCL reference and real pilot exports before M4 acceptance. Identifier case folding is
   ASCII-only until verified.
+
+## Lead decision on Q-G1 (2026-12-15)
+Unknown instructions follow INSTRUCTION_SEMANTICS CR-3 exactly: all outputs depend on all inputs plus
+fresh opaque state, widening `W(unknown-instruction)` and a coverage gap. No extra `Top` read/write:
+the widening flag already makes every safety function whose slice reaches the op `unknown` rather than
+`not affected` (ANALYSIS_SPEC). Revisit only if a verified vendor instruction is found to have hidden
+global side effects (as `ACK_GL` has; that one is modelled explicitly).

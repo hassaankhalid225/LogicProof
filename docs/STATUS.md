@@ -60,8 +60,11 @@
 
 - 2026-12-15: M2 part B merged: `lp-sd` reads `.s7dcl`/`.s7res` into LPIR (decisions SD-01..SD-17 in `crates/lp-sd/DESIGN_NOTES.md`). SD graphical networks are one provisional opaque op per network with a content digest (IR-39) until a differential test against SimaticML passes. No YAML crate (panic paths, attack surface): hardened subset reader. Safety class only from `S7_Safety` or F-instructions, else unknown. lp-lower fix: member pragmas on the preceding line were silently dropped. Local measurement (public MIT/Apache samples, not committed): 288 graphical networks, none failed to parse; 2 files blocked by an lp-st gap (keyword `Type` as member name). Fuzz `sd_reader`: one crash fixed; 63,698 runs / 661 s clean. Lead re-ran: 276 tests, clippy/fmt/deny/determinism clean.
 
+- 2026-12-15: M2 part A merged: `lp-simaticml` (namespace-keyed handlers, FB/FC/OB/DB/UDT/tag tables, KHP → opaque, SCL token rebuild, STL/GRAPH opaque) and S-01 LAD/FBD folding in `lp-lower/src/graph` using `lp-catalog`. S-01: 12 synthetic + 9 public networks match hand-derived equations; 48/49 public sample files read without blocking diagnostics (local only). Fuzz `simaticml_reader` 316,769 runs / 621 s clean. Lead fixed an `lp-xml` `skip_element` bug (pending end tag after text; regression test; xml_reader fuzz 4.9M runs / 121 s clean). Lead re-ran: 317 tests, all gates clean.
+- 2026-12-15: **M2 gate not yet met:** master prompt needs hand-verified semantics on ≥30 representative networks; 21 so far, no own vendor exports (no TIA licence). Agent started to reach ≥30 with reproducible public-sample checks and to align SCL/graph catalogue ids.
+
 ## In progress (parallel agents)
-- M2 part A: `lp-simaticml` + LAD/FBD folding (S-01)
+- M2 completion: ≥30 hand-verified networks (public samples, reproducible manifest), catalogue-id alignment SCL ↔ LAD/FBD
 
 ## Next steps
 1. M2 (in progress, three parallel worktree agents): `lp-simaticml` + LAD/FBD folding in `lp-lower` (spike S-01); `lp-sd` SIMATIC SD reader (graphical networks provisional per IR-39); `lp-catalog` instruction catalogue incl. F-system instructions.
@@ -89,7 +92,7 @@
 | Metric | Value | Target |
 |---|---|---|
 | Parse coverage ST/SCL | 100% (470/470 in-scope public files, parse only; 97.9% incl. files judged invalid) | ≥95% |
-| Parse coverage SimaticML LAD/FBD | — | ≥30 hand-verified networks |
+| Parse coverage SimaticML LAD/FBD | 21 hand-verified networks (12 synthetic, 9 public); 48/49 public files read | ≥30 hand-verified networks |
 | Parse coverage L5X | — | ≥90% |
 | Slicing recall (seeded) | — | ≥95% |
 | Slicing false-positive rate | — | ≤20% |
