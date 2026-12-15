@@ -130,9 +130,9 @@
       ]
     },
     "hopKind": {
-      "description": "Dependence edge kinds (research/03 B; PRD FR-036).",
+      "description": "Dependence edge kinds (research/03 B; PRD FR-036). Mapping to ANALYSIS_SPEC.md b.2 edge kinds: intra_scan = D, same_or_next_scan = DO, control = C, call and instance = P, next_scan = NS, cross_task = X, external = E, io = IO, restart = R.",
       "type": "string",
-      "enum": ["intra_scan", "next_scan", "cross_task", "io", "call", "instance", "control"]
+      "enum": ["intra_scan", "same_or_next_scan", "next_scan", "cross_task", "io", "call", "instance", "control", "external", "restart"]
     },
     "varRef": {
       "description": "A variable reference. The path is a list of components and is never built by splitting on dots, because names can contain dots and spaces (research/08 1.2).",

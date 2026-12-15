@@ -4,7 +4,7 @@
 **Rules come from:** `docs/legal/POLICIES_DRAFT.md` §3 (corpus intake) and §5 (vendor artefacts), pending lawyer review. Where this file and the policy differ, the policy wins.
 **How the corpus is used:** `docs/validation/EVALUATION_PLAN.md`.
 
-> **Where the corpus lives.** POLICIES_DRAFT §3 says the corpus lives in a **separate private repository** (planned name `logicproof-corpus`), never inside the product source tree, so test data cannot end up in a shipped product. This folder holds only the README, the licence register and the ground-truth schema until that repository exists. Whether to create it now or in Phase 3 is open question E-05 in the evaluation plan (needs an ADR). Everything below describes the layout of that corpus repository; the same layout is used if the lead decides to keep it here for a while.
+> **Where the corpus lives.** POLICIES_DRAFT §3 says the corpus lives in a **separate private repository** (planned name `logicproof-corpus`), never inside the product source tree, so test data cannot end up in a shipped product. This folder holds only the README, the licence register and the ground-truth schema until that repository exists. ADR-0013 decided this (evaluation plan E-05): the corpus is the separate private repository `logicproof-corpus`. ARCHITECTURE §21 has no `corpus/` folder in the product repository, so this folder is temporary: its files move to `logicproof-corpus` when that repository is created in Phase 3. Everything below describes the layout of that corpus repository.
 
 ## 1. Layout
 
@@ -43,7 +43,7 @@ corpus/
 ```
 
 Not committed:
-- **Scale projects** (`lp-scalegen` output, evaluation plan Q-12). Only the generator config and the expected output hash are committed; the files are rebuilt in CI.
+- **Scale projects** (`tools/corpus-gen` output, ARCHITECTURE §18; evaluation plan Q-12). Only the generator config and the expected output hash are committed; the files are rebuilt in CI.
 - **Hold-out set.** Stored in a separate access-controlled location; only the evaluation lead has access (evaluation plan §1).
 - **Tier B (restricted)** items: fetched at test time into an ignored folder, never committed (POLICIES_DRAFT §3.1).
 - **Tier C (prohibited)** and **tier X (customer)** items: never here.
