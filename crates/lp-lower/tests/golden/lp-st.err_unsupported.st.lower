@@ -1,0 +1,16 @@
+unit FB Fb (dev:cpu0/unit:::Fb)
+  language=ST protection=none
+  var static x: INT
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #x := add(#x, 1) @11:1
+unparsed parse-failure @1:1 fa9a82f7b2938a3f
+unparsed parse-failure @14:1 e807fa0938c976c2
+diag blocking ST0202 @1:1 CONFIGURATION blocks are not supported yet; the block is kept as an unparsed error node
+diag blocking ST0202 @14:1 METHOD blocks are not supported yet; the block is kept as an unparsed error node
+diag blocking lower.unparsed @1:1 text not lowered (parse-failure); it is listed as an unparsed region
+diag blocking lower.unparsed @14:1 text not lowered (parse-failure); it is listed as an unparsed region
+lossless true
+# unit.sem
+4c26d3718b5d9b3cdb9157a955955375a452e0ab24479a79c7da768ae8a10e8f  dev:cpu0/unit:::Fb

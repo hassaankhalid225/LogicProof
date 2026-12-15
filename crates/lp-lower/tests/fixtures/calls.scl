@@ -1,0 +1,102 @@
+// Synthetic fixture authored for lp-lower tests (not a vendor export).
+TYPE "UDT_Axis"
+VERSION : 0.1
+   STRUCT
+      pos : DInt;
+      enabled : Bool;
+      limits : Array[0..1] of DInt;
+   END_STRUCT;
+END_TYPE
+
+FUNCTION "FC_Scale" : Real
+VERSION : 0.1
+   VAR_INPUT
+      raw : Int;
+      factor : Real;
+   END_VAR
+   VAR_OUTPUT
+      clipped : Bool;
+   END_VAR
+   VAR_IN_OUT
+      total : DInt;
+   END_VAR
+BEGIN
+	#total += #raw;
+	#clipped := #raw > 27648;
+	"FC_Scale" := INT_TO_REAL(#raw) * #factor;
+END_FUNCTION
+
+FUNCTION_BLOCK "FB_Motor"
+VERSION : 0.1
+   VAR_INPUT
+      start : Bool;
+      stop : Bool;
+   END_VAR
+   VAR_OUTPUT
+      run : Bool;
+   END_VAR
+   VAR
+      edge : R_TRIG;
+      onDelay : TON;
+      latched : Bool;
+   END_VAR
+BEGIN
+	#edge(CLK := #start);
+	IF #edge.Q AND NOT #stop THEN
+	    #latched := TRUE;
+	ELSIF #stop THEN
+	    #latched := FALSE;
+	END_IF;
+	#onDelay(IN := #latched, PT := T#1s500ms, Q => #run);
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK "FB_Cell"
+VERSION : 0.1
+   VAR_INPUT
+      sel : Int;
+      buttons : Array[0..3] of Bool;
+   END_VAR
+   VAR_OUTPUT
+      speed : Real;
+      ok : Bool;
+   END_VAR
+   VAR
+      motor : "FB_Motor";
+      motors : Array[0..3] of "FB_Motor";
+      axis : "UDT_Axis";
+      sum : DInt;
+      flags : Word;
+   END_VAR
+   VAR_TEMP
+      tmp : Real;
+      clip : Bool;
+   END_VAR
+BEGIN
+	#motor(start := #buttons[0], stop := #buttons[1], run => #ok);
+	#motors[#sel](start := #buttons[2], stop := FALSE);
+	#motors[1](EN := #ok, start := TRUE, run => #axis.enabled, ENO => #clip);
+	#tmp := "FC_Scale"(raw := 100, factor := 0.5, clipped => #clip, total := #sum);
+	"FC_Scale"(raw := #sel, factor := 2.0, total := #axis.limits[#sel]);
+	#speed := LIMIT(MN := 0.0, IN := #tmp, MX := 100.0) + ABS(#tmp);
+	#axis.POS := #axis.pos - 1;
+	#flags.%X0 := #ok;
+	#flags.%B1 := 16#FF;
+	"FC_Unknown"(a := #sel, b => #tmp, 7);
+	#ghost(x := 1);
+	MAX(IN1 := 1, IN2 := 2);
+	"Global_Tag" := #motors[2].run;
+	#sum := #sum + %IW64:P;
+END_FUNCTION_BLOCK
+
+DATA_BLOCK "DB_Cell"
+VERSION : 0.1
+"FB_Cell"
+BEGIN
+END_DATA_BLOCK
+
+ORGANIZATION_BLOCK "OB_Main"
+VERSION : 0.1
+BEGIN
+	"DB_Cell"(sel := 1);
+	%Q0.0 := "DB_Cell".ok;
+END_ORGANIZATION_BLOCK

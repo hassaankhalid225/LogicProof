@@ -1,0 +1,19 @@
+unit FB BODY (dev:cpu0/unit:::BODY)
+  language=?(not-recorded) protection=?(not-recorded)
+  network 1 text
+    entry B0
+    B0 -> [B1, B2]
+      op0: <unresolved:#Io> := add(<unresolved:#Io>, 1) {unresolved-symbol} @1:1
+      op1: <unresolved:#Done> := BOOL#TRUE {unresolved-symbol} @2:1
+      op2: jump $else if not and(<unresolved:"DataToSafety">.run, <unresolved:#faults_clear>) {unresolved-symbol} @3:1
+    B1 -> [B3]
+      op3: <unresolved:"DataFromSafety">.running := BOOL#TRUE {unresolved-symbol} @4:5
+    B2 -> [B3]
+    B3 -> []
+      op4: call ?#inst.TP inst=<unresolved:#inst>.TP in(pt := TIME#100000000ns) inout() out(et => _) {unresolved-symbol,direction-unknown-pin} @6:1
+      op5: call ?#IEC_Timer_0_Instance inst=<unresolved:#IEC_Timer_0_Instance> in(PT := S5TIME#2000000000ns) inout(IN => <unresolved:#start>) out(Q => <unresolved:#q>) {unresolved-symbol,direction-unknown-pin} @7:1
+  diag warning lower.unresolved-callee @6:1 callee '#inst.TP' is not known; its effects are unknown (treat as Top)
+  diag warning lower.unresolved-callee @7:1 callee '#IEC_Timer_0_Instance' is not known; its effects are unknown (treat as Top)
+lossless true
+# unit.sem
+db3d99d1492acdc1b26c97d64bf391b7feb0165afa2d4c771186b807d5b2a8a6  dev:cpu0/unit:::BODY

@@ -20,6 +20,8 @@ use crate::{address, builtins};
 pub(crate) const ATTR_POINTER_TARGET: &str = "lp.pointer.target";
 /// Attribute recording the section keyword of a global-variable entry in an interface.
 pub(crate) const ATTR_SECTION: &str = "lp.section";
+/// Attribute marking a declaration without a name (keyed by its address).
+pub(crate) const ATTR_UNNAMED: &str = "lp.decl.unnamed";
 /// Attribute recording raw pragma content that is not `name := value`.
 pub(crate) const ATTR_PRAGMA_RAW: &str = "lp.pragma.raw";
 
@@ -173,6 +175,17 @@ impl DeclCx<'_, '_, '_> {
         let d = self
             .f
             .diag(code, Severity::Warning, message, range, self.unit.as_ref());
+        self.diags.push(d);
+    }
+
+    fn broken_decl(&mut self, range: TextRange) {
+        let d = self.f.diag(
+            "lower.opaque-declaration",
+            Severity::Blocking,
+            "declaration has syntax errors; its type is opaque",
+            range,
+            self.unit.as_ref(),
+        );
         self.diags.push(d);
     }
 
@@ -369,8 +382,9 @@ impl DeclCx<'_, '_, '_> {
             let mut attrs = Attributes::new();
             pragma_attrs(d.pragmas(), &mut attrs);
             let ty = if broken {
+                self.broken_decl(d.syntax().text_range());
                 Type::Opaque {
-                    reason: "parse-failure".to_owned(),
+                    reason: format!("parse-failure:{}", short_digest(d.syntax())),
                 }
             } else {
                 self.ty(d.ty(), &mut attrs)
@@ -537,6 +551,7 @@ impl DeclCx<'_, '_, '_> {
             let mut attrs = Attributes::new();
             pragma_attrs(d.pragmas(), &mut attrs);
             let ty = if broken {
+                self.broken_decl(range);
                 Type::Opaque {
                     reason: format!("parse-failure:{}", short_digest(d.syntax())),
                 }
@@ -553,8 +568,25 @@ impl DeclCx<'_, '_, '_> {
                 None => Fact::unknown(format!("undecoded-address:{}", t.text())),
             });
             let ty = with_lib_version(ty, &attrs);
-            for name in d.names() {
-                let Some(text) = name.text() else { continue };
+            let mut names: Vec<String> = d.names().filter_map(|n| n.text()).collect();
+            if names.is_empty() {
+                // `AT %IX0.0 : BOOL;` without a name (IEC): keyed by its address as written
+                // (`DESIGN_NOTES.md` L-15); without an address it cannot be referenced.
+                if let Some(a) = d.address() {
+                    names.push(a.text().to_owned());
+                    attrs.insert(ATTR_UNNAMED, "true", AttrClass::Semantic);
+                } else {
+                    let msg = "declaration without a name is ignored".to_owned();
+                    self.diags.push(self.f.diag(
+                        "lower.unnamed-declaration",
+                        Severity::Warning,
+                        msg,
+                        range,
+                        self.unit.as_ref(),
+                    ));
+                }
+            }
+            for text in names {
                 let mut decl = Declaration::new(text, scope, ty.clone());
                 decl.constant = constant || scope == Scope::Constant;
                 if let Some(r) = retentive {

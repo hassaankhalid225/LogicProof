@@ -1,0 +1,29 @@
+unit FC FC_Lex (dev:cpu0/unit:::FC_Lex)
+  language=SCL protection=none
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: opaque parse-failure (visible) reads[<unresolved:#s>] writes[<unresolved:#s>] state=<state:stmt:7e9fc079c0ee6f19> {parse-failure} @3:2
+      op1: opaque parse-failure (visible) reads[<unresolved:#t>] writes[<unresolved:#t>] state=<state:stmt:148a0e796c88beb1> {parse-failure} @4:2
+      op2: opaque parse-failure (visible) reads[<unresolved:#u>] writes[<unresolved:#u>] state=<state:stmt:1fa1a89d1e2314ea> {parse-failure} @5:2
+      op3: opaque parse-failure (visible) reads[<unresolved:#v>] writes[<unresolved:#v>] state=<state:stmt:633369720d344005> {parse-failure} @6:2
+      op4: opaque parse-failure (visible) reads[<unresolved:""unterminated name;">, <unresolved:#w>] writes[<unresolved:""unterminated name;">, <unresolved:#w>] state=<state:stmt:6130e0a93715c8a8> {parse-failure} @7:2
+  diag blocking lower.opaque-statement @3:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # s := 'bad $Q escape' ;
+  diag blocking lower.opaque-statement @4:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # t := 'unterminated
+  diag blocking lower.opaque-statement @5:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # u := 3 € 4 ;
+  diag blocking lower.opaque-statement @6:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # v := 16#FG + 3#12 + INT# ;
+  diag blocking lower.opaque-statement @7:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # w := "unterminated name;
+diag blocking ST0105 @3:13 '$Q' is not a valid '$' escape
+diag blocking ST0103 @4:8 string literal is not closed on the same line
+diag blocking ST0201 @5:2 expected ';', found '#'
+diag blocking ST0101 @5:10 unrecognised character(s) '€'
+diag blocking ST0201 @5:10 expected ';', found unrecognised character '€'
+diag blocking ST0106 @6:8 '16#FG' is not a valid base-16 number
+diag blocking ST0106 @6:16 number base in '3#12' must be 2, 8 or 16
+diag blocking ST0106 @6:23 literal 'INT#' has no value after '#'
+diag blocking ST0104 @7:8 quoted name is not closed on the same line
+diag blocking ST0201 @8:1 expected ';', found keyword END_FUNCTION
+diag blocking ST0102 @9:1 block comment is not closed before the end of the input
+lossless true
+# unit.sem
+4dad104530842af7c0cbaf2d124664d85e000997b9b2424a1a9aac07c63d5372  dev:cpu0/unit:::FC_Lex

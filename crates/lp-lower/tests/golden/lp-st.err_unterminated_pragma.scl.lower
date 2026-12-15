@@ -1,0 +1,10 @@
+unit FB FB_Pragma (dev:cpu0/unit:::FB_Pragma)
+  language=SCL protection=none
+  attr S7_Optimized_Access = TRUE (unknown)
+  var static a: Int
+  body opaque parse-failure (visible) operands[#a, <unresolved:S7_Optimized_Access>]
+  diag blocking lower.opaque-unit @1:1 unit has syntax errors outside statements and declarations; its body is opaque
+diag blocking ST0204 @2:1 '{' is not closed by '}'
+lossless true
+# unit.sem
+9b2f4f9af6d6ec3911cb23f758177d4ac659c9be5b166bc738876e4237a32983  dev:cpu0/unit:::FB_Pragma

@@ -1,0 +1,19 @@
+unit FB FB_Semi (dev:cpu0/unit:::FB_Semi)
+  language=SCL protection=none
+  var static a: opaque[parse-failure:b60afaed6f249f99]
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #a := 1 @7:2
+      op1: opaque parse-failure (visible) reads[<unresolved:#b>] writes[<unresolved:#b>] state=<state:stmt:67a34df1a7016eb2> {parse-failure} @8:2
+      op2: opaque parse-failure (visible) reads[#a] writes[#a] state=<state:stmt:f2e03175044c8641> {parse-failure} @9:2
+      op3: <unresolved:#b> := BOOL#FALSE {unresolved-symbol} @10:2
+  diag blocking lower.opaque-declaration @3:7 declaration has syntax errors; its type is opaque
+  diag blocking lower.opaque-statement @8:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # b := TRUE ;
+  diag blocking lower.opaque-statement @9:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # a := # a + 2 3 ;
+diag blocking ST0201 @4:7 expected ';', found identifier 'b'
+diag blocking ST0201 @8:2 expected ';', found '#'
+diag blocking ST0201 @9:15 expected ';', found integer literal '3'
+lossless true
+# unit.sem
+7bb7783deb19fb4050c78093b2c9c81807923fc621fe94fafe002def58399ea0  dev:cpu0/unit:::FB_Semi

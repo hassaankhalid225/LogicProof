@@ -1,0 +1,18 @@
+unit PROGRAM P (dev:cpu0/unit:::P)
+  language=ST protection=none
+  var static x: INT
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: opaque parse-failure (visible) reads[#x] writes[#x] state=<state:stmt:eed8753e7d196192> {parse-failure} @5:1
+      op1: opaque parse-failure (visible) reads[#x, <unresolved:REGION>, <unresolved:r>] writes[#x, <unresolved:REGION>, <unresolved:r>] state=<state:stmt:04f8375839aa9fc0> {parse-failure} @6:1
+      op2: opaque parse-failure (visible) reads[<unresolved:END_REGION>] writes[<unresolved:END_REGION>] state=<state:stmt:0a84995647f99dd6> {parse-failure} @8:1
+  diag blocking lower.opaque-statement @5:1 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # x := 1 ;
+  diag blocking lower.opaque-statement @6:1 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: REGION r x := 2 ;
+  diag blocking lower.opaque-statement @8:1 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: END_REGION
+diag blocking ST0203 @5:1 '#name' local references are Siemens SCL syntax, not IEC 61131-3 ST
+diag blocking ST0201 @6:8 expected ':=' (an expression statement must be an assignment or a call), found identifier 'r'
+diag blocking ST0201 @9:1 expected ':=' (an expression statement must be an assignment or a call), found keyword END_PROGRAM
+lossless true
+# unit.sem
+258b2bf4db5c4c6e8c5e45d75e67d5a1bdde58b782dc42be208b313ad18485f1  dev:cpu0/unit:::P

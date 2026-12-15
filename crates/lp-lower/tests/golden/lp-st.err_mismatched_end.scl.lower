@@ -1,0 +1,16 @@
+unit FB FB_A (dev:cpu0/unit:::FB_A)
+  language=SCL protection=none
+  body opaque parse-failure (visible) operands[<unresolved:#x>]
+  diag blocking lower.opaque-unit @1:1 unit has syntax errors outside statements and declarations; its body is opaque
+unit FC FC_B (dev:cpu0/unit:::FC_B)
+  language=SCL protection=none
+  var return Ret_Val: Int
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: <unresolved:#FC_B> := 2 {unresolved-symbol} @8:2
+diag blocking ST0201 @4:1 expected END_FUNCTION_BLOCK, found keyword END_FUNCTION
+lossless true
+# unit.sem
+8f8af8483bef9454f0f563a16868f71ebbdc7e6adf1e9a662c3226c676d2c5f3  dev:cpu0/unit:::FB_A
+ba447fd05611c1f664e600cb68ae185b1ad5f13a1f6daa2b9e5f0c4b143839ea  dev:cpu0/unit:::FC_B

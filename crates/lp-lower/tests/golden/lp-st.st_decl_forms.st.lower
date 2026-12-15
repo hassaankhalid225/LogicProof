@@ -1,0 +1,18 @@
+unit UDT Pair (dev:cpu0/type:Pair)
+  language=DATA protection=none
+  var static lo: INT
+  var static hi: INT
+unit PROGRAM Mixer (dev:cpu0/unit:::Mixer)
+  language=ST protection=none
+  var static %IX0.3: BOOL AT %I@3:1 {lp.decl.unnamed=true (semantic)}
+  var static %QW2: WORD := 255 AT %Q@16:16 {lp.decl.unnamed=true (semantic)}
+  var static lamp: BOOL AT %Q@8:1
+  var static limits: ARRAY[1..3] OF type[dev:cpu0/type:Pair] := AGGREGATE#raw:{"items":[{"k":"repeat","n":"3","v":{"fields":{"hi":{"k":"int","v":"100"},"lo":{"k":"int","v":"0"}},"k":"struct"}}],"k":"array"}
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #lamp := not(#lamp) @17:5
+lossless true
+# unit.sem
+b99f84e27f980d6c12297658891e334395a5ec9e5117237fd76c9cab6cefdeee  dev:cpu0/type:Pair
+c4100a4a8ebe1a8b371051ab781614c25ed872117ba3205448e4f67b6faa78d0  dev:cpu0/unit:::Mixer

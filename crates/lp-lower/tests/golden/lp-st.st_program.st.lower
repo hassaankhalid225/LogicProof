@@ -1,0 +1,83 @@
+tag dev:cpu0/tag:MAX_ITEMS constant MAX_ITEMS: INT := 10 CONSTANT
+tag dev:cpu0/tag:gLamp global_tag gLamp: BOOL AT %Q@1:1
+tag dev:cpu0/tag:gStart global_tag gStart: BOOL AT %I@0:1
+tag dev:cpu0/tag:gTimeout global_tag gTimeout: TIME := TIME#1500000000ns
+unit UDT Color (dev:cpu0/type:Color)
+  language=DATA protection=none
+  attr lp.type.def = {"k":"opaque","reason":"enum:(Red,Green:=5,Blue)"} (semantic)
+unit UDT Percent (dev:cpu0/type:Percent)
+  language=DATA protection=none
+  attr lp.type.def = {"k":"opaque","reason":"subrange:INT(0..100)"} (semantic)
+unit UDT Level (dev:cpu0/type:Level)
+  language=DATA protection=none
+  attr lp.type.def = {"k":"opaque","reason":"enum:UINT(Low:=1,High:=2)"} (semantic)
+unit UDT Speed (dev:cpu0/type:Speed)
+  language=DATA protection=none
+  attr lp.type.def = {"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"real","name":"REAL"} (semantic)
+unit UDT Pair (dev:cpu0/type:Pair)
+  language=DATA protection=none
+  var static a: INT
+  var static b: ARRAY[1..2] OF BOOL
+unit FUNCTION Square (dev:cpu0/unit:::Square)
+  language=ST protection=none
+  var input x: LREAL
+  var return Ret_Val: LREAL
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #Ret_Val := pow(#x, 2) @27:1
+unit FB Blinker (dev:cpu0/unit:::Blinker)
+  language=ST protection=none
+  var input run: BOOL
+  var output out: BOOL
+  var static t: sys[TON@?(not-recorded)] := AGGREGATE#raw:{"fields":{"PT":{"k":"duration","ns":"500000000","ty":"TIME"}},"k":"struct"}
+  var static ptr: pointer[pointer] {lp.pointer.target={"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"int","name":"INT"} (semantic)}
+  var static ref: pointer[ref_to] {lp.pointer.target={"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"int","name":"INT"} (semantic)}
+  var static msg: WSTRING[20] := WSTRING#"hello"
+  var static s: STRING[10] := "it's"
+  network 1 text
+    entry B0
+    B0 -> [B1, B2]
+      op0: stateful TON@?(not-recorded) inst=#t in(IN := and(#run, not(#t.Q)), PT := TIME#500000000ns) out() @44:1
+      op1: jump $else if not #t.Q @45:1
+    B1 -> [B3]
+      op2: #out := not(#out) @46:5
+    B2 -> [B3]
+    B3 -> []
+      op3: <top:> := 3 when opaque:target-address(#ref) {pointer-target} @48:1
+unit PROGRAM Main (dev:cpu0/unit:::Main)
+  language=ST protection=none
+  var static blink: fb[dev:cpu0/unit:::Blinker]
+  var static c: type[dev:cpu0/type:Color] := raw:Color#Green
+  var static items: ARRAY[0..10] OF INT := AGGREGATE#raw:{"items":[{"k":"repeat","n":"3","v":{"k":"int","v":"0"}},{"k":"int","v":"1"},{"k":"int","v":"2"}],"k":"array"}
+  var static p: type[dev:cpu0/type:Pair] := AGGREGATE#raw:{"fields":{"a":{"k":"int","v":"1"},"b":{"items":[{"k":"bool","ty":"BOOL","v":true},{"k":"bool","ty":"BOOL","v":false}],"k":"array"}},"k":"struct"}
+  var static n: INT
+  var static r: LREAL
+  var global_tag gStart: BOOL {lp.section=VAR_EXTERNAL (semantic)}
+  network 1 text
+    entry B0
+    B0 -> [B1, B2]
+      op0: call dev:cpu0/unit:::Blinker inst=#blink in(run := tag[dev:cpu0/tag:gStart]) inout() out(out => tag[dev:cpu0/tag:gLamp]) @63:1
+      op1: jump $case-next if not eq(#c, raw:Color#Red) @65:5
+    B1 -> [B5]
+      op2: #n := 1 @65:16
+    B2 -> [B3, B4]
+      op3: jump $case-next if not or(eq(#c, raw:Color#Green), eq(#c, raw:Color#Blue)) @66:5
+    B3 -> [B5]
+      op4: #n := 2 @66:30
+    B4 -> [B5]
+    B5 -> []
+      op5: #n := mul(mod(add(#n, 7), 3), -2) @68:1
+      op6: call dev:cpu0/unit:::Square in(x := INT_TO_LREAL[#n]) inout() out() @69:6
+      op7: #r := div(op6.Ret_Val, real64:0x3fd0000000000000) @69:1
+      op8: tag[dev:cpu0/tag:gLamp] := or(tag[dev:cpu0/tag:gLamp], and(ne(#n, 0), le(#n, tag[dev:cpu0/tag:MAX_ITEMS]))) @70:1
+lossless true
+# unit.sem
+1e8f8973a3ba1c47cb787ca56681bf546040d0bbd2fde451be924b1c0ffe4b3d  dev:cpu0/type:Color
+8f75b7c60fd9b8748fbbc12cf59e3032daaf67933873e258450dbdc30977b885  dev:cpu0/type:Percent
+aed35c512ac1d22d96d3b6267b314421f325f80d706ed1c79a49d48d842bbbf5  dev:cpu0/type:Level
+1eee8b12a4028657638d7cfb875cf8f50427d9c00f57fe9f4099c8fe80160d2f  dev:cpu0/type:Speed
+826f50a2308ab2e0166bb24126e2940c632fc8e3d3133c7b71852b528a92b108  dev:cpu0/type:Pair
+d43a1f2114b1a1cce798e69055655c5c7dd5b5416689385fe138f876141a66cb  dev:cpu0/unit:::Square
+1415717c0d7c608a04b967348d7ff2df36a9322d3ce42a03b3af488647967c87  dev:cpu0/unit:::Blinker
+0c22299148fceb73a92818ede50cceef8de5026cb03281196bcb32106762e16b  dev:cpu0/unit:::Main

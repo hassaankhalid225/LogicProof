@@ -91,6 +91,14 @@ pub(crate) fn is_place_expr(e: &ast::Expr) -> bool {
     }
 }
 
+/// Significant tokens of a callee expression without separators (`#motors[1].sub`).
+fn compact_text(node: &lp_st::SyntaxNode) -> String {
+    super::ctx::significant_tokens(node)
+        .iter()
+        .map(|t| t.text().to_owned())
+        .collect()
+}
+
 fn found(l: Lookup<'_, GlobalSymbol>) -> Option<&GlobalSymbol> {
     l.found()
 }
@@ -157,6 +165,15 @@ impl Lowerer<'_, '_, '_, '_> {
 
     /// Resolves a base name. `hash` is `#name`; `quoted` is `"name"`.
     fn name_place(&mut self, name: &str, quoted: bool, hash: bool, range: TextRange) -> Place {
+        if !hash
+            && matches!(self.u.kind, UnitKind::Fc | UnitKind::Function)
+            && fold_key(name) == fold_key(&self.u.name)
+            && self.u.locals.locals.lookup(name).found().is_none()
+            && let Some(sym) = self.u.locals.locals.lookup(builtins::RET_VAL).found()
+        {
+            // Assigning to the function's own name sets its return value.
+            return Place::new(Location::local(sym.name.clone(), &[]), Some(sym.ty.clone()));
+        }
         if hash || !quoted || self.u.f.options.dialect == lp_st::Dialect::Iec61131 {
             match self.u.locals.locals.lookup(name) {
                 Lookup::Exact(sym) | Lookup::Folded(sym) => {
@@ -180,12 +197,6 @@ impl Lowerer<'_, '_, '_, '_> {
                     return Place::unresolved(format!("#{name}"), Widening::UnresolvedSymbol);
                 }
                 Lookup::Missing => {}
-            }
-            if matches!(self.u.kind, UnitKind::Fc | UnitKind::Function)
-                && fold_key(name) == fold_key(&self.u.name)
-                && let Some(sym) = self.u.locals.locals.lookup(builtins::RET_VAL).found()
-            {
-                return Place::new(Location::local(sym.name.clone(), &[]), Some(sym.ty.clone()));
             }
             if name.eq_ignore_ascii_case(builtins::ENO) {
                 // ENO is implicit (IR-20); kept as an undeclared local (L-09).
@@ -639,9 +650,19 @@ impl Lowerer<'_, '_, '_, '_> {
             || found(self.u.scopes.tag(&name)).is_some()
             || found(self.u.scopes.block(&name))
                 .is_some_and(|b| matches!(b.kind, GlobalKind::DataBlock { .. }));
+        let block = found(self.u.scopes.block(&name))
+            .filter(|b| matches!(b.kind, GlobalKind::Block { .. }))
+            .cloned();
         if var_first {
             let p = self.place(callee);
-            if p.resolved {
+            let callable = matches!(
+                p.ty,
+                Some(Type::FbInstance { .. } | Type::SysInstance { .. } | Type::Opaque { .. })
+            );
+            if p.resolved && !callable && is_name && block.is_some() {
+                // A variable whose name also names a code block (case-insensitive match in
+                // IEC ST): the call means the block.
+            } else if p.resolved {
                 return match p.ty.clone() {
                     Some(Type::FbInstance { fb }) => {
                         let members = self.block_members(&fb);
@@ -665,20 +686,20 @@ impl Lowerer<'_, '_, '_, '_> {
                         instance: Some(p),
                     },
                     _ => Target::Unresolved {
-                        name: normalised_text(callee.syntax()),
+                        name: compact_text(callee.syntax()),
                         instance: Some(p),
                     },
                 };
             }
             if !is_name {
                 return Target::Unresolved {
-                    name: normalised_text(callee.syntax()),
+                    name: compact_text(callee.syntax()),
                     instance: Some(p),
                 };
             }
         }
         // 2. A code block of this file or of the externals.
-        if let Some(b) = found(self.u.scopes.block(&name)).cloned()
+        if let Some(b) = block
             && let GlobalKind::Block { kind, members } = &b.kind
         {
             if *kind == UnitKind::Fb {

@@ -1,0 +1,19 @@
+unit FB FB_Unclosed (dev:cpu0/unit:::FB_Unclosed)
+  language=SCL protection=none
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: opaque parse-failure (visible) reads[<unresolved:#a>, <unresolved:#b>, <unresolved:#run>] writes[<unresolved:#a>, <unresolved:#b>, <unresolved:#run>] state=<state:stmt:4de72bd719a54115> {parse-failure} @3:2
+      op1: <unresolved:#c> := 2 {unresolved-symbol} @7:2
+      op2: opaque parse-failure (visible) reads[] writes[] state=<state:stmt:c539d7699cb662e7> {parse-failure} @8:2
+      op3: opaque parse-failure (visible) reads[<unresolved:#i>, <unresolved:#x>, <unresolved:#y>] writes[<unresolved:#i>, <unresolved:#x>, <unresolved:#y>] state=<state:stmt:33c008a9b32df0fc> {parse-failure} @9:2
+  diag blocking lower.opaque-statement @3:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: WHILE # run DO IF # a THEN # b := 1 ; END_WHILE ;
+  diag blocking lower.opaque-statement @8:2 text that is not a statement; lowered as an opaque op that reads and writes every operand it names: END_IF ;
+  diag blocking lower.opaque-statement @9:2 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: CASE # x OF 1 : # y := 1 ; ELSE # y := 2 ; FOR # i := 1 TO DO END_FOR ;
+diag blocking ST0201 @6:2 expected END_IF, found keyword END_WHILE
+diag blocking ST0201 @8:2 expected a statement, found keyword END_IF
+diag blocking ST0201 @12:17 expected an expression, found keyword DO
+diag blocking ST0201 @14:1 expected END_CASE, found keyword END_FUNCTION_BLOCK
+lossless true
+# unit.sem
+704aaf55dea500c99a3df4fae725ba5cc315ed52007f1e6087d1f495a7fa52a0  dev:cpu0/unit:::FB_Unclosed

@@ -1,0 +1,30 @@
+unit GLOBAL_DB Global_DB (dev:cpu0/unit:::Global_DB)
+  language=DATA protection=none
+  attr S7_Optimized_Access = TRUE (unknown)
+  attr flag:NON_RETAIN = true (unknown)
+  attr header:VERSION = 0.1 (presentation)
+  attr init:{"root":{"k":"local","name":"conveyorSpeed"},"sel":[]} = {"bits":"0x3ff0000000000000","k":"real64"} (semantic)
+  attr init:{"root":{"k":"local","name":"counters"},"sel":[{"idx":[2],"k":"elem"}]} = {"k":"int","v":"7"} (semantic)
+  attr init:{"root":{"k":"local","name":"motor data"},"sel":[{"k":"field","name":"enable"}]} = {"k":"bool","ty":"BOOL","v":false} (semantic)
+  var db_member conveyorSpeed: Real
+  var db_member counters: ARRAY[0..3] OF DInt := AGGREGATE#raw:{"items":[{"k":"repeat","n":"4","v":{"k":"int","v":"0"}}],"k":"array"}
+  var db_member raw: Int := -5
+  var db_member limited: Int
+  var db_member motor data: opaque[unresolved-type:"UDT_Motor"]
+  var db_member names: ARRAY[0..1] OF String[16] := AGGREGATE#raw:{"items":[{"k":"string","v":"left"},{"k":"string","v":"right"}],"k":"array"}
+unit GLOBAL_DB FB_Conveyor_DB (dev:cpu0/unit:::FB_Conveyor_DB)
+  language=DATA protection=none
+  attr S7_Optimized_Access = TRUE (unknown)
+  attr flag:NON_RETAIN = true (unknown)
+  attr header:VERSION = 0.1 (presentation)
+  attr lp.db.based_on = FB_Conveyor (semantic)
+unit GLOBAL_DB Legacy_DB (dev:cpu0/unit:::Legacy_DB)
+  language=DATA protection=none
+  attr init:{"root":{"k":"local","name":"a"},"sel":[]} = {"k":"int","v":"1"} (semantic)
+  var db_member a: Int
+  var db_member b: Bool
+lossless true
+# unit.sem
+9a48eed3f3fa9cd40f22432cfa0c56315f9370295621088b48dfb3253f56b32d  dev:cpu0/unit:::Global_DB
+b3e91f2c84664f4c64c79e96f02b48b009645e99c861d58eaade871d280b2758  dev:cpu0/unit:::FB_Conveyor_DB
+299f201a4b918e519767dbb5cdd2b60f54fc833c93eb63cba02155e985a840c2  dev:cpu0/unit:::Legacy_DB

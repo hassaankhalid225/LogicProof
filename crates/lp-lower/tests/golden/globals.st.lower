@@ -1,0 +1,52 @@
+tag dev:cpu0/tag:N constant N: INT := 4 CONSTANT
+tag dev:cpu0/tag:gAlarm global_tag gAlarm: BOOL AT %Q@19:1
+tag dev:cpu0/tag:gCount global_tag gCount: UDINT retain=true
+tag dev:cpu0/tag:gLevel global_tag gLevel: ARRAY[1..4] OF REAL := AGGREGATE#raw:{"items":[{"bits":"0x3fc00000","k":"real32"},{"bits":"0x40200000","k":"real32"},{"k":"repeat","n":"2","v":{"bits":"0x00000000","k":"real32"}}],"k":"array"}
+tag dev:cpu0/tag:gMode global_tag gMode: opaque[enum:(Off,Manual,Auto)] := ?(non-literal:Manual)
+unit FUNCTION Avg (dev:cpu0/unit:::Avg)
+  language=ST protection=none
+  var input v: ARRAY[1..4] OF REAL
+  var temp k: INT
+  var temp s: REAL
+  var return Ret_Val: REAL
+  network 1 text
+    entry B0
+    B0 -> [B1]
+      op0: #k := 1 @22:1
+    B1 -> [B2, B4]
+      op1: jump $loop-exit if not le(#k, tag[dev:cpu0/tag:N]) @22:1
+    B2 -> [B3]
+      op2: #s := add(#s, lp.index[#v[*], #k]) {variable-index} @23:5
+    B3 -> [B1]
+      op3: #k := add(#k, 1) @22:1
+    B4 -> []
+      op4: #Ret_Val := div(#s, INT_TO_REAL[tag[dev:cpu0/tag:N]]) @25:1
+unit PROGRAM Plant (dev:cpu0/unit:::Plant)
+  language=ST protection=none
+  var global_tag gLevel: ARRAY[1..4] OF REAL {lp.section=VAR_EXTERNAL (semantic)}
+  var global_tag gAlarm: BOOL {lp.section=VAR_EXTERNAL (semantic)}
+  var static mean: REAL
+  var static p: pointer[pointer] {lp.pointer.target={"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"real","name":"REAL"} (semantic)}
+  var static blink: sys[TOF@?(not-recorded)]
+  var static s: STRING[8] := raw:'a$'b$N'
+  var static d: TIME := TIME#-1500000000ns
+  var static big: LREAL := real64:0x7fe1ccf385ebc8a0
+  network 1 text
+    entry B0
+    B0 -> [B1, B2]
+      op0: call dev:cpu0/unit:::Avg in(v := tag[dev:cpu0/tag:gLevel]) inout() out() @41:9
+      op1: #mean := op0.Ret_Val @41:1
+      op2: tag[dev:cpu0/tag:gAlarm] := or(gt(#mean, real64:0x4008000000000000), eq(tag[dev:cpu0/tag:gMode], <unresolved:Auto>)) {unresolved-symbol} @42:1
+      op3: tag[dev:cpu0/tag:gCount] := add(tag[dev:cpu0/tag:gCount], 1) @43:1
+      op4: <top:> := #mean when opaque:target-address(#p) {pointer-target} @44:1
+      op5: stateful TOF@?(not-recorded) inst=#blink in(IN := tag[dev:cpu0/tag:gAlarm], PT := TIME#250000000ns) out() @45:1
+      op6: jump $else if not #blink.Q @46:1
+    B1 -> [B3]
+      op7: tag[dev:cpu0/tag:gLevel][2] := real64:0x8000000000000000 @46:17
+    B2 -> [B3]
+    B3 -> []
+diag warning lower.non-literal-initializer @8:5 initial value is not a literal; kept as unknown with its text
+lossless true
+# unit.sem
+1a5c0b9a769abb4a2a7f43147f604247f51cc3adca2fdf42f8b395a62272d7e5  dev:cpu0/unit:::Avg
+0ae255c5b81965e0da363131e4aeb8c8cd98a7dc05f2c616d786b2b0299bb47e  dev:cpu0/unit:::Plant

@@ -1,0 +1,23 @@
+unit OB Main (dev:cpu0/unit:::Main)
+  language=SCL protection=none
+  title[und] "Main Program Sweep (Cycle)"
+  attr S7_Optimized_Access = TRUE (unknown)
+  attr header:VERSION = 0.1 (presentation)
+  var temp startBit: Bool
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #startBit := and(%I@0:1, not(%I@1:1)) @12:2
+      op1: call ?"FB_Conveyor_DB" in(speedSetpoint := real64:0x4000000000000000) inout(counters => <unresolved:"Global_DB">.counters, door closed => <unresolved:"Tag_Door">, enable => #startBit) out(fault => <unresolved:"Tag_Fault">, running => %Q@0:1) {unresolved-symbol,direction-unknown-pin} @13:2
+      op2: %Q@1:1 := <unresolved:"FB_Conveyor_DB">.running {unresolved-symbol} @19:2
+      op3: <unresolved:"Tag_Byte"> := %I@16:8 {unresolved-symbol} @20:2
+      op4: %M@80:16 := <unresolved:"Tag_Word"> {unresolved-symbol,partial-slice} @21:2
+      op5: call ?"FC_Limit" in(hi := 10, lo := 0, value := 5) inout() out() {unresolved-symbol,direction-unknown-pin} @22:2
+      op6: call ?"FC_Limit" in(hi := 100, lo := -100) inout(value => <unresolved:"Global_DB">.raw) out() {unresolved-symbol,direction-unknown-pin} @23:25
+      op7: <unresolved:"Global_DB">.limited := op6.Ret_Val {unresolved-symbol} @23:2
+  diag warning lower.unresolved-callee @13:2 callee '"FB_Conveyor_DB"' is not known; its effects are unknown (treat as Top)
+  diag warning lower.unresolved-callee @22:2 callee '"FC_Limit"' is not known; its effects are unknown (treat as Top)
+  diag warning lower.unresolved-callee @23:25 callee '"FC_Limit"' is not known; its effects are unknown (treat as Top)
+lossless true
+# unit.sem
+875dd4c5ba9f0d52396159733128eb9c6a7e85d212632ae759b78d2f1f143d36  dev:cpu0/unit:::Main

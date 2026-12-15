@@ -1,0 +1,14 @@
+unit FC FC_Region_Tail (dev:cpu0/unit:::FC_Region_Tail)
+  language=SCL protection=none
+  var temp x: Int
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #x := 1 @8:7
+      op1: #x := 2 @9:15
+      op2: opaque parse-failure (visible) reads[#x] writes[#x] state=<state:stmt:16cd8dc41c4ab014> {parse-failure} @10:4
+  diag blocking lower.opaque-statement @10:4 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: # x := ( ) + 1 ;
+diag blocking ST0201 @10:37 expected an expression, found ')'
+lossless true
+# unit.sem
+6396e5f48694816f79eba790ce744be5480ab7ba2313479649d4e8bf4c8256fd  dev:cpu0/unit:::FC_Region_Tail

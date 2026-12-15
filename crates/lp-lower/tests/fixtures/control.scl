@@ -1,0 +1,44 @@
+// Synthetic fixture authored for lp-lower tests (not a vendor export).
+FUNCTION_BLOCK "FB_Control"
+VERSION : 0.1
+   VAR
+      i : Int;
+      n : Int;
+      step : Int;
+      a : Array[0..9] of Int;
+      done : Bool;
+   END_VAR
+BEGIN
+	{ S7_Inline := 'TRUE' }
+	FOR #i := 9 TO 0 BY -1 DO
+	    #a[#i] := #i;
+	END_FOR;
+	FOR #i := 0 TO 9 BY #step DO
+	    #n := #n + #a[#i];
+	END_FOR;
+	WHILE NOT #done DO
+	    #n := #n - 1;
+	    IF #n < 0 THEN
+	        #done := TRUE;
+	        CONTINUE;
+	    END_IF;
+	    REPEAT
+	        #n := #n / 2;
+	        IF #n = 3 THEN
+	            EXIT;
+	        END_IF;
+	    UNTIL #n < 10
+	    END_REPEAT;
+	END_WHILE;
+	CASE #n OF
+	    1..3, 7:
+	        GOTO finish;
+	    ELSE
+	        #n := 0;
+	END_CASE;
+	GOTO nowhere;
+	EXIT;
+finish:	#done := FALSE;
+	RETURN;
+	#n := 99;
+END_FUNCTION_BLOCK

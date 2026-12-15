@@ -1,0 +1,22 @@
+unit UDT UDT_Motor (dev:cpu0/type:UDT_Motor)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var static enable: Bool
+  var static speed: Real := real32:0x00000000
+  var static limits: STRUCT(lo: Int; hi: Int)
+  var static faults: ARRAY[0..7] OF Bool
+  var static free text: String[40] := "none"
+  var static wideText: WString[10] := WSTRING#"x"
+  var static when: DTL
+  var static started: Date_And_Time := DT#raw:2024-01-31-12:30:00
+  var static day: Date := DATE#raw:2024-01-31
+  var static clock: Time_Of_Day := TOD#raw:06:00:00
+  var static delay: LTime := LTIME#3723000000000ns
+unit UDT UDT_Line (dev:cpu0/type:UDT_Line)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var static motors: ARRAY[1..4] OF type[dev:cpu0/type:UDT_Motor]
+lossless true
+# unit.sem
+d7797879874d7cd0d8d3104f7f68e07f3a677fb3bdba28b0975eb107016d6a1e  dev:cpu0/type:UDT_Motor
+de84b2f8cda89da37a65de8e4a73f60bccd5ddc87834a2629fd1f00cc6bfc857  dev:cpu0/type:UDT_Line

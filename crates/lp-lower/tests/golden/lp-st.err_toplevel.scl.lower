@@ -1,0 +1,11 @@
+unit FB FB_After (dev:cpu0/unit:::FB_After)
+  language=SCL protection=none
+  network 1 text
+    entry B0
+    B0 -> []
+unparsed parse-failure @1:1 46df69ce4bb757bc
+diag blocking ST0201 @1:1 expected a declaration such as FUNCTION_BLOCK, FUNCTION, TYPE or VAR_GLOBAL, found '#'
+diag blocking lower.unparsed @1:1 text not lowered (parse-failure); it is listed as an unparsed region
+lossless true
+# unit.sem
+7559b2f06952608dbe5ad2e982b46a8d9ebc4618df04f325d48400c1090f19a4  dev:cpu0/unit:::FB_After

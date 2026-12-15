@@ -1,0 +1,76 @@
+unit FB FB_Control (dev:cpu0/unit:::FB_Control)
+  language=SCL protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var static i: Int
+  var static n: Int
+  var static step: Int
+  var static a: ARRAY[0..9] OF Int
+  var static done: Bool
+  network 1 text
+    label-decl finish
+    entry B0
+    B0 -> [B1]
+      op0: opaque pragma (visible) reads[] writes[] state=<state:stmt:2bc659d34ed15027> @12:2
+      op1: #i := 9 @13:2
+    B1 -> [B2, B4]
+      op2: jump $loop-exit if not ge(#i, 0) @13:2
+    B2 -> [B3]
+      op3: #a[*] := #i when opaque:target-address(#i) {variable-index} @14:6
+    B3 -> [B1]
+      op4: #i := add(#i, -1) @13:2
+    B4 -> [B5]
+      op5: #i := 0 @16:2
+    B5 -> [B6, B8]
+      op6: jump $loop-exit if not opaque:for-condition(#i, 9, #step) @16:2
+    B6 -> [B7]
+      op7: #n := add(#n, lp.index[#a[*], #i]) {variable-index} @17:6
+    B7 -> [B5]
+      op8: #i := add(#i, #step) @16:2
+    B8 -> [B9]
+    B9 -> [B10, B22]
+      op9: jump $loop-exit if not not(#done) @19:2
+    B10 -> [B11, B13]
+      op10: #n := sub(#n, 1) @20:6
+      op11: jump $else if not lt(#n, 0) @21:6
+    B11 -> [B9]
+      op12: #done := BOOL#TRUE @22:10
+      op13: jump $loop-continue @23:10
+    B12 -> [B14]
+    B13 -> [B14]
+    B14 -> [B15]
+    B15 -> [B16, B18]
+      op14: #n := div(#n, 2) @26:10
+      op15: jump $else if not eq(#n, 3) @27:10
+    B16 -> [B21]
+      op16: jump $loop-exit @28:14
+    B17 -> [B19]
+    B18 -> [B19]
+    B19 -> [B20]
+    B20 -> [B15, B21]
+      op17: jump $loop-head if not lt(#n, 10) @25:6
+    B21 -> [B9]
+    B22 -> [B23, B25]
+      op18: jump $case-next if not or(and(ge(#n, 1), le(#n, 3)), eq(#n, 7)) @34:6
+    B23 -> [B29]
+      op19: jump finish @35:10
+    B24 -> [B26]
+    B25 -> [B26]
+      op20: #n := 0 @37:10
+    B26 -> [B0, B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20, B21, B22, B23, B24, B25, B26, B27, B28, B29, B30]
+      op21: jump nowhere @39:2
+    B27 -> [B31]
+      op22: jump $loop-exit @40:2
+    B28 -> [B29]
+    B29 -> []
+      op23: label finish @41:1
+      op24: #done := BOOL#FALSE @41:9
+      op25: return @42:2
+    B30 -> []
+      op26: #n := 99 @43:2
+    B31 -> []
+  diag warning lower.body-pragma @12:2 pragma inside a body is not interpreted: { S7_Inline := 'TRUE' }
+  diag blocking lower.jump-outside-loop @40:2 EXIT outside a loop; treated as leaving the body
+  diag blocking lower.unknown-label @39:2 GOTO target 'nowhere' is not a label of this body; the jump may go anywhere
+lossless true
+# unit.sem
+c0b8ba391603487b55f0deedcf9c78fab75b19e8c7136a81637406743866a0ce  dev:cpu0/unit:::FB_Control

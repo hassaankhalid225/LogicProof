@@ -1,0 +1,12 @@
+unit PROGRAM Count (dev:cpu0/unit:::Count)
+  language=ST protection=none
+  var static n: INT
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: opaque parse-failure (visible) reads[#n] writes[#n] state=<state:stmt:70d0ebc2b37553be> {parse-failure} @6:5
+  diag blocking lower.opaque-statement @6:5 statement has syntax errors; lowered as an opaque op that reads and writes every operand it names: n += 1 ;
+diag blocking ST0203 @6:7 combined assignments such as '+=' are Siemens SCL syntax, not IEC 61131-3 ST
+lossless true
+# unit.sem
+cddd90c1aa4db9309dab0f93bd3e858fd00181ba6c9d81a1f1c1ce493dfb4752  dev:cpu0/unit:::Count
