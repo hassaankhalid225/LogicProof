@@ -57,17 +57,20 @@
 - 2026-12-15: **M1 gate passed** (delegated; `docs/decisions/ADR-0022-m1-gate.md`). `st_parser` fuzz 3,638,681 runs / 1,811 s clean. Caveats carried to M4: no native TIA safety export parsed yet; UNVERIFIED SCL facts.
 
 ## In progress (parallel agents)
+- M2 part A: `lp-simaticml` + LAD/FBD folding (S-01)
+- M2 part B: `lp-sd` SIMATIC SD reader
+- M2 part C: `lp-catalog` instruction catalogue
 
 ## Next steps
-1. M1 (in progress, parallel worktrees): `lp-ir` types/serialisation/hashes per IR_SPEC; `lp-st` ST/SCL lexer + parser (+ S-02 truST sub-spike). Lead merges both, then an agent lowers ST/SCL AST → IR (`lp-lower`) and builds the M1 golden corpus.
-2. M1 gate: ≥95% of corpus ST/SCL files parse; golden tests; fuzzing clean ≥30 min (RISK_REDUCTION_PLAN §6).
-3. M0 done; first concierge pilot needs a signed NDA and real exports (founder).
-4. Then M2: SimaticML LAD/FBD (spike S-01) and SIMATIC SD reader.
+1. M2 (in progress, three parallel worktree agents): `lp-simaticml` + LAD/FBD folding in `lp-lower` (spike S-01); `lp-sd` SIMATIC SD reader (graphical networks provisional per IR-39); `lp-catalog` instruction catalogue incl. F-system instructions.
+2. Lead: merge each, run all gates, wire `lp-catalog` into `lp-lower` (replace the interim tables), then M2 gate.
+3. After M2: M4 safety-relevance slicing (spike S-03; standard-code feeder trace vs Siemens §11.9 list).
+4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports are the biggest open validation gap (ADR-0022 caveat 1).
 5. CI hygiene: add a secret scan (gitleaks) to CI; observe the first GitHub Actions run.
 6. Founder, in parallel:
    - customer outreach (`docs/validation/`; no German cold e-mail, UWG §7);
    - functional-safety advisor;
-   - lawyer for the P0 items in `docs/legal/OPEN_QUESTIONS.md` (L-01, L-02, L-03, L-10, L-14, L-16, L-18, L-20, L-22, L-31) and the licence items L-37..L-40;
+   - lawyer for the P0 items in `docs/legal/OPEN_QUESTIONS.md` (L-01, L-02, L-03, L-10, L-14, L-16, L-18, L-20, L-22, L-31) and the licence items L-37..L-41;
    - patent FTO (EP2495625) before pilot sales;
    - buy ISO 13849-1:2023, IEC 61508-3 and EN 50742:2026;
    - manual review of the blocked sources listed in `docs/research/09-gap-closing-log.md`.
