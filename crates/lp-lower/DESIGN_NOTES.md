@@ -344,8 +344,10 @@ carry the network reference.
 
 ## G-13 Access resolution (§7.1 step 1, §5)
 `LocalVariable` → the unit interface (`Root::Local`), `GlobalVariable` → global tags
-(`Root::Decl`) then data blocks (`Root::Db`); otherwise `<unresolved:#a.b>` /
-`<unresolved:"a".b>`-style pseudo with `UnresolvedSymbol` (D-05). Literal and typed constants
+(`Root::Decl`) then data blocks (`Root::Db`); otherwise the root name is a pseudo
+`<unresolved:#a>` / `<unresolved:a>` with `UnresolvedSymbol` (D-05) and the remaining fields
+and indices follow as selectors, so `<unresolved:Err>.Bit[700]` and `.Bit[701]` stay distinct
+(found on a public sample during S-01). Literal and typed constants
 are `Const`; local/global constants fold to their integer start value when known. Constant
 array indices become `Sel::Elem`, variable ones `Sel::AnyElem` + `VariableIndex`, read as
 `PureCall("lp.index", [base, indices…])`, written with guard `opaque:target-address(indices)`
