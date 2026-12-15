@@ -155,3 +155,18 @@ How the research was done:
    - manually check the Rockwell manuals (1756-RM014, the GuardLogix safety reference manual);
    - recheck the OJ for a harmonised-standards decision and any postponement before GATE 1.
 5. **Find a functional-safety advisor** (certified FS engineer or consultancy) to review the concept and lend credibility.
+
+---
+
+## Update 2026-12-15 (after gap-closing pass, see `09-gap-closing-log.md`)
+
+- **EN 50742:2026 is confirmed published** in the CENELEC catalogue (project 77624). Date of ratification 2026-11-13; DOP 2027-11-30. Citation in the OJ under 2023/1230 is "expected". This upgrades insight 6 from "most likely ratified" to **confirmed**.
+- **No harmonised-standards decision under 2023/1230 is published yet** (checked against CELLAR, 15 Nov–15 Dec 2026). **No postponement** of Annex III 1.1.9/1.2.1: Art. 54 still says 20 Jan 2027 in the consolidated text. Omnibus IV's "30 months" applies only to its own digital provisions.
+- **No corrigendum** aligns the German 1.2.1(f) "bis zu fünf Jahre". The German 1.1.9 wording quoted in `01` §B1 predates the DE corrigendum of 1.4.2025; see `01` update U4.
+- **Siemens V21:**
+  - The Safety Validation Assistant supports Openness for everything except test execution, and is qualified as a T2 tool.
+  - The opt-in engineering change log is confirmed. It has no stated tamper protection or retention.
+  - V21 Openness can read offline F-signatures, but whether the *collective* signature is exposed is still `UNVERIFIED`.
+  - Openness `SafetyPrintout.Print(...)` (V20) can trigger the vendor safety printout. Whether we may use it is legal question L-24.
+- **Rockwell:** the exploded-L5X layout is now verified from Rockwell's MIT source. The safety-locked export behaviour, SDK licence text and full modification procedure are still blocked (manual review).
+- **Pain signals:** no survey of machine-builder readiness for MR 2027 exists. The nearest is the PwC Product Security Survey 2026 on the CRA (n=100, 65% machine building, 3% fully compliant). Reddit, LinkedIn and SPS-Forum threads blocked automated access, so they need manual review.

@@ -205,3 +205,103 @@ Not found, because the search budget ran out: Reddit r/PLC threads, the SIOS for
 - S20. Job ads and role pages: https://www.stellenmarkt.de/anzeige26370006.html ; https://forum-verlag.com/fachwissen/elektrosicherheit-und-elektrotechnik/ce-beauftragter/ ; https://www.freelancermap.de/profil/experte-ce-konformitaet-und-mvo-ce-koordinator-und-konstrukteur-im-sondermaschinenbau-cmse ; https://www.hirebase.org/company/nordex-group/jobs/testingenieur-validation-engineer-software-funktionale-sicherheit-m-w-d-61646f22 ; https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1003670425-S ; https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1002393808-S ; https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1207345595-S (all except the first are snippets only)
 - S21. Industrial Monitor Direct knowledge base (content marketing; snippets): https://industrialmonitordirect.com/blogs/knowledgebase/plc-software-change-management-version-control-documentation-and-best-practices ; https://industrialmonitordirect.com/blogs/knowledgebase/configuring-plc-program-version-control-for-oem-teams
 - S22. Automation.com, "Git-based version control in industrial automation" (snippet): https://www.automation.com/en-us/articles/july-2022/git-based-version-control-industial-automation
+
+---
+
+## Update 2026-12-15 (gap-closing pass)
+
+Scope: gap 2 (Rockwell GuardLogix modification / impact-analysis procedure) and gap 3 (pain signals: Reddit r/PLC, SPS-Forum, LinkedIn, 2025–2026 readiness surveys). All sources accessed 2026-12-15; numbered G1–G14 (this section only). Labels as above: **[primary]**, **[signal]**. Signals are not proof.
+
+### Access status
+
+| Source | Result |
+|---|---|
+| Rockwell docs (rockwellautomation.com, literature) | HTTP 403 on every fetch. **Blocked — needs manual review by the founder.** Snippets only below |
+| Reddit r/PLC | Search tool refuses the domain; direct fetch refused. **Blocked — needs manual review by the founder.** No Reddit content used |
+| SPS-Forum (sps-forum.de) | Search results returned thread titles and summaries; **direct thread fetch returned 403. Blocked — manual review.** Quotes below are from search-engine summaries. Attribution of each quote to a specific thread is **not verified** |
+| PLCtalk | 403 (as in Phase 0); snippet only |
+| LinkedIn | Search returned profile and post snippets only; not fetched (login wall). **Manual review** |
+
+### Rockwell GuardLogix modification / impact-analysis procedure (gap 2)
+
+These are still snippets of official Rockwell pages. The wording is consistent across several regional copies of the same page, but no page or PDF was opened. **[primary, snippet]**
+
+- **1756-RM012 "Edit a Safety Application"** [G1]:
+  - "When you make offline edits to the safety program, you must revalidate all affected elements of the application, as determined by the impact analysis, before you resume operation."
+  - For online edits: "you must use an alternate protection mechanism to maintain the safety of the system".
+  - "You must sufficiently document all program edits, which include the following: Authorization, Impact analysis …".
+  - Modification Impact Test: "All appropriate phases of the software safety lifecycle must be conducted as indicated by the impact analysis."
+- **1756-UM543, firmware upgrade guidelines for safety controllers** (snippet summary) [G2]:
+  - IEC 61508 requires an impact analysis before modifying a certified safety system.
+  - The safety logic compiler can change between firmware versions, so the application must be re-checked.
+  - Testing can be limited to what the hazard and risk assessment identifies.
+- **1756-UM900 "Requirements for System Integrity"** [G3]:
+  - A safety signature is required for SIL 2/PLd and SIL 3/PLe.
+  - "We recommend that you record and store the safety signature in a separate location to verify its integrity during audits or when tampering is suspected."
+- **1756-RM015 safety signature** [G4]:
+  - "nothing in the standard application is included in the safety signature".
+  - Element timestamps change when the element's signature ID changes.
+  - Copying a routine between projects with different tag scope changes its signature.
+- **FactoryTalk Design Studio** [G5]: deploying safety changes to a signed controller triggers a warning that requires deleting the signature. Safety objects cannot be edited while the controller is safety-locked unless an authorised role unlocks it.
+- Net change versus Phase 0:
+  - Same procedure, now with firmware-upgrade and system-integrity context.
+  - Both vendors (Siemens §11.10, Rockwell RM012) require an impact analysis and leave the method to the user.
+  - Both keep standard-program logic **outside** the safety signature.
+  - Confidence stays **medium** (snippets) until the founder reads 1756-RM012 by hand.
+
+### Pain signals (gap 3): additions to the signals table
+
+| # | Signal | Source type | URL |
+|---|---|---|---|
+| P13 | "Eine geänderte F-Signatur, aus welchem Grund auch immer, macht streng genommen eine neue Abnahme notwendig." A counter-view: write an Änderungsanzeige justifying why the signature changed without functional impact. Library/TIA upgrades change signatures; a conversion protocol is referenced as the way to avoid re-certification | **[signal]** SPS-Forum (search summary; threads 403) | Thread titles in results: "Vorrige F-Gesamtsignatur nach Hochrüstung auf V19 noch einsehbar?" https://www.sps-forum.de/threads/vorrige-f-gesamtsignatur-nach-hochr%C3%BCstung-auf-v19-noch-einsehbar.114885/ ; "Tia V16 Aktual Werte Abzug... Danach Safety Gesamtsignatur unterschiedlich" https://www.sps-forum.de/threads/tia-v16-aktual-werte-abzug-danach-safety-gesamtsignatur-unterschiedlich.113813/ ; "Falscher Zeitstempel F-Programm - Signatur passt" https://www.sps-forum.de/threads/falscher-zeitstempel-f-programm-signatur-passt.119854/ ; "Alte CRC einsehen" https://www.sps-forum.de/threads/alte-crc-einsehen.110371/ [G6] |
+| P14 | On Rückwirkungsfreiheit: "Wenn du nachweist, dass deine Änderungen rückwirkungsfrei auf die Orginal-Sicherheitsfunktionen ist, dann kommt der Hersteller auch nicht raus." Also: a changed F-program CRC "ist ein Grund für neue Validierung"; "Bei Änderungen am Programm der Sicherheits-SPS verliert die Konformitätserklärung des Herstellers nach meinem Wissen ihre Gültigkeit" | **[signal]** SPS-Forum (search summary; threads 403) | "Änderung am F-Programm einer Fremdmaschine" https://www.sps-forum.de/threads/%C3%84nderung-am-f-programm-einer-fremdmaschine.111617/ ; "Validierung von Sicherheitssoftware nach Änderung" https://www.sps-forum.de/threads/validierung-von-sicherheitssoftware-nach-%C3%84nderung.97409/ ; "Entkopplung des Sicherheitsprogramms vom Standardprogramm" https://www.sps-forum.de/threads/entkopplung-des-sicherheitsprogramms-vom-standardprogramm.98332/ [G7] |
+| P15 | Recurring SPS-Forum topics on acceptance records and validation of F-CPUs: "Abnahmeprotokoll Simatic S7 F-Steuerungen"; "Validierung Sicherheits-SPS (F-CPU)"; "Datenaustausch Sicherheitsprogramm mit Standardprogramm"; "1500F Änderungen übersetzen ohne F-Teil" | **[signal]** Forum thread titles (recurrence, not frequency) | https://www.sps-forum.de/threads/abnahmeprotokoll-simatic-s7-f-steuerungen.48453/ ; https://www.sps-forum.de/threads/validierung-sicherheits-sps-f-cpu.68027/ ; https://www.sps-forum.de/threads/datenaustausch-sicherheitsprogramm-mit-standardprogramm.88364/ ; https://www.sps-forum.de/threads/1500f-%C3%84nderungen-%C3%BCbersetzen-ohne-f-teil.93002/ [G7] |
+| P16 | Rockwell practitioners: enable "Protect Signature in Run Mode"; a forum user says reverting changes is detectable via signature timestamps | **[signal]** PLCtalk (403; snippet) | https://www.plctalk.net/threads/cyber-security-question-about-safety-plc-programs.134891/ [G8] |
+| P17 | A LinkedIn post on TIA fail-safe migrations: the F-signature must stay unchanged or costly re-validation follows; a CPU order-number change altered the signature | **[signal]** LinkedIn post (search snippet; author and URL not confirmed) | `UNVERIFIED` (no URL confirmed) [G9] |
+| P18 | **No measured readiness data for MR 2027 exists.** "the most accurate thing anyone can say about industry readiness for 20 January 2027 is that it has not been measured". VDMA, TÜV SÜD and TÜV Rheinland are named as not having published a survey. The Jan 2026 industry postponement request is "a stronger readiness signal than any survey" | **[signal]** Independent blog (Physical AI Safety, M. Melchior, 3 Sep 2026) | https://physical-ai-safety.com/blog/eu-machinery-regulation-readiness-dashboard [G10] |
+| P19 | PwC Product Security Survey 2026 (n=100 German industrial companies, spring 2026; **65 % machine building**): 3 % consider themselves fully CRA-compliant; about half have started active implementation; 27 % create SBOMs for most or all products; 30 % receive SBOMs from suppliers; 50 % lack a dedicated external reporting interface; 27 % have no internal process for product-security issues; 34 % of firms with < 500 employees have not started | **[signal]** Trade press reporting a consultancy survey; about **CRA, not MR** | https://line-of.biz/sicherheit/nur-3-prozent-der-deutschen-industrieunternehmen-sind-vollstaendig-auf-cra-vorbereitet/ [G11] |
+| P20 | 2024 master's thesis (Donau-Universität Krems, M. Nowak): "79% der Befragten" say they are well prepared for the MVO; 58 % expect bigger challenges than first thought. Sample size and method not stated | **[signal]**, weak (unpublished thesis, reported by VDI Wissensforum, 24.09.2025) | https://www.vdi-wissensforum.de/wissen/die-maschinenverordnung-veraenderungen-fuer-die-technische-dokumentation/ [G12] |
+| P21 | Interact Analysis (July 2026): robot suppliers' readiness for ISO 10218:2025 under the MR is split. Mid-sized and emerging suppliers lag, and some European mid-sized manufacturers "showed limited understanding". Robots only | **[signal]** Analyst report via trade press (search summary; not fetched) | https://www.therobotreport.com/are-suppliers-ready-for-new-robot-safety-standards/ ; https://www.automation.com/article/how-ready-suppliers-new-robot-safety-standards [G13] |
+| P22 | Vendor messaging to machine builders: "Starting January 20th 2027, if a change is made to the software of a safety PLC after the machine is put on the market, that intervention must be logged and stored for five years." | **[signal]** Vendor article (ABB; search snippet). It shows how the market frames 1.2.1(f) | https://new.abb.com/news/detail/135252/what-machine-builders-need-to-know-about-the-eu-machinery-regulation [G14] |
+
+### Interpretation (hypotheses for interviews, not findings)
+
+1. **"Signature changed ⇒ full re-acceptance?" is the practitioner pain** (P13, P14).
+   - Engineers treat any F-signature or CRC change as a trigger for new acceptance or validation.
+   - They argue informally (Änderungsanzeige, Rückwirkungsfreiheit) when the change is believed harmless.
+   - A tool that **documents why a signature change does or does not affect each safety function** targets this directly. Test it in interviews: how often does a "harmless" signature change (upgrade, library, scope) force a re-test today?
+2. **Field and upgrade churn** (P13, P15, P17): TIA upgrades, library updates and CPU swaps change signatures, and people struggle to retrieve old signatures. This supports the "accepted signature per machine serial + reconciliation" idea.
+3. **Readiness is unmeasured** (P18–P20).
+   - The only quantified 2026 data is about the CRA, not the MR (P19, n=100, 65 % machine builders). It shows low maturity on SBOM and reporting processes.
+   - The only MR-specific figure (P20, 79 % "well prepared") is weak and dated 2024.
+   - Our own interviews would themselves be new market data. Consider publishing an anonymised mini-survey as content.
+
+### Confidence (updates)
+
+| Item | Previous | Now | Note |
+|---|---|---|---|
+| Rockwell modification requirements | Medium | Medium (unchanged) | More snippets, still no page opened |
+| Pain-point prevalence among EU machine builders | Low | **Low-medium** | DACH forum recurrence (P13–P15) adds EU-practitioner signals; still no frequency data |
+| MR readiness data | n/a | **None exists publicly** (medium confidence) | P18; no VDMA/TÜV survey found |
+
+### Open questions (additions)
+
+- Founder manual review: Reddit r/PLC searches ("safety signature", "F-signature", "safety program change", "version control", "Machinery Regulation 2027"); the SPS-Forum threads in P13–P15 (read in full, note dates and replies); LinkedIn articles by functional-safety consultants on MR 2027 and safety-software change.
+- Interview question to add: "When the F-signature or safety signature changes for a reason you believe is harmless (TIA or library upgrade, tag scope, CPU swap), what do you do: full re-acceptance, partial test, or an Änderungsanzeige? Who signs it?"
+
+### Sources (accessed 2026-12-15)
+
+- G1. Rockwell 1756-RM012, "Edit a Safety Application" (403; snippets of several regional copies): https://www.rockwellautomation.com/en-in/docs/technical/logix5000/_online/1756-rm012/guardlogix-5580-and-compact-guardlogix-5580-safety/safety-applications/edit-a-safety-application.html ; https://www.rockwellautomation.com/en-au/docs/technical/logix5000/_online/1756-rm012/guardlogix-5580-and-compact-guardlogix-5580-safety/safety-applications/edit-a-safety-application.html
+- G2. Rockwell 1756-UM543, "Firmware Upgrade Guidelines for Safety Controllers" (403; snippet): https://www.rockwellautomation.com/en-us/docs/technical/logix5000/_online/1756-um543/controllogix-5580-and-guardlogix-5580-controllers-/connect-to-the-controller/firmware-upgrade-guidelines-for-safety-controllers.html
+- G3. Rockwell 1756-UM900, "Requirements for System Integrity" (403; snippet): https://www.rockwellautomation.com/en-us/docs/technical/logix5000/_online/1756-um900/controllogix-5590-controller-user-manual-ditamap/develop-secure-applications/requirements-for-system-integrity.html
+- G4. Rockwell 1756-RM015, "Programmatic Changes to the Safety Application Signature" and "Safety Signature" (403; snippets): https://www.rockwellautomation.com/en-pl/docs/technical/logix5000/_online/1756-rm015/logix-sis-safety-reference-manual-ditamap/safety-signature/programmatic-changes-to-the-safety-signature.html ; https://www.rockwellautomation.com/en-be/docs/technical/logix5000/_online/1756-rm015/logix-sis-safety-reference-manual-ditamap/safety-signature.html
+- G5. Rockwell FactoryTalk Design Studio, "Safety Signature with Safety Changes" / "Safety-locked with Safety Changes" (403; snippets): https://www.rockwellautomation.com/en-gb/docs/factorytalk-design-studio/current/technical-content/ftds-pm001/web_ftds-pm001-ditamap/deploy-safety-application/safety-signature-safety-changes.html ; https://www.rockwellautomation.com/en-gb/docs/factorytalk-design-studio/current/technical-content/ftds-pm001/web_ftds-pm001-ditamap/deploy-safety-application/safety-locked-safety-changes.html
+- G6. SPS-Forum search results for "F-Signatur geändert Abnahme" (threads 403): URLs as in P13
+- G7. SPS-Forum search results for "Rückwirkungsfreiheit Sicherheitsprogramm Änderung" (threads 403): URLs as in P14/P15
+- G8. PLCtalk, "Cyber Security question about Safety PLC programs" (403; snippet): https://www.plctalk.net/threads/cyber-security-question-about-safety-plc-programs.134891/
+- G9. LinkedIn search results (snippets only; no URL confirmed for the post in P17)
+- G10. Physical AI Safety, "Is the industry ready for 20 January? Nobody has measured it." (3 Sep 2026): https://physical-ai-safety.com/blog/eu-machinery-regulation-readiness-dashboard
+- G11. Line of Biz, "Nur 3 Prozent der deutschen Industrieunternehmen sind vollständig auf CRA vorbereitet" (27 Sep 2026; PwC Product Security Survey 2026): https://line-of.biz/sicherheit/nur-3-prozent-der-deutschen-industrieunternehmen-sind-vollstaendig-auf-cra-vorbereitet/
+- G12. VDI Wissensforum, "Die Maschinenverordnung – Veränderungen für die technische Dokumentation" (24.09.2025): https://www.vdi-wissensforum.de/wissen/die-maschinenverordnung-veraenderungen-fuer-die-technische-dokumentation/
+- G13. The Robot Report (11 Jul 2026) / Automation.com (6 Jul 2026) on Interact Analysis (search summary only): https://www.therobotreport.com/are-suppliers-ready-for-new-robot-safety-standards/ ; https://www.automation.com/article/how-ready-suppliers-new-robot-safety-standards
+- G14. ABB, "What machine builders need to know about the EU Machinery Regulation" (search snippet only): https://new.abb.com/news/detail/135252/what-machine-builders-need-to-know-about-the-eu-machinery-regulation

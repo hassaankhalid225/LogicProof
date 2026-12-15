@@ -434,3 +434,120 @@ Found by the analysis-techniques research (see `03-analysis-techniques.md`) and 
 - **Limitations stated in its README:** Rockwell L5X only (PLCopen, TIA and Schneider are "planned"). ST, FBD and SFC are parsed structurally but not interpreted. Ladder is the only language analysed semantically. Per a model-extracted summary (approximate): single-scan model, no task interleaving, synthetic fixtures only, "a review aid, not a safety verification tool".
 - **Maturity:** 1 star, 22 commits. It looks like an early single-author project.
 - **Implication:** It is the **first artefact found that does safety-function-level impact analysis of PLC changes**. That changes the summary above from "nobody does this" to **"no commercial product does this; one early open-source prototype (Rockwell-only) does"**. It validates the concept, shows the idea is easy to copy at prototype level, and confirms that the moat must come from multi-vendor depth (SimaticML LAD/FBD, ST semantics), scan and task modelling, evidence and workflow, and validation on real projects, not from the idea itself.
+
+---
+
+## Update 2026-12-15 (gap-closing pass)
+
+Scope: gap 2 (Rockwell Design Studio Copilot and AssetCentre) and gap 5 (Siemens TIA Portal V21: Safety Validation Assistant, engineering change log, Openness F-signature API). All sources accessed 2026-12-15; numbered G1–G10 (this section only).
+
+Key access note: **Siemens' official documentation portal `docs.tia.siemens.cloud` loads for automated fetches.** Several V21 claims that rested on the third-party althera.it summary [S31] are now confirmed from Siemens' own text. The V21 Openness API reference pages on the same portal returned **HTTP 401**, so the API-level details below come from the V20 reference. Rockwell pages still return 403, so the Rockwell items are snippets only.
+
+### Siemens TIA Portal V21 (gap 5)
+
+**S1. Safety Validation Assistant (SVA): Siemens-confirmed V21 capabilities.** From "What's new in V21 → Engineering options → TIA Portal Safety Validation Assistant" [G1]:
+- "Openness support for all tasks in TIA Portal Safety Validation Assistant, apart from test execution."
+- "Exporting and importing activation tests via the TIA user interface"; test cases can likewise be exported and imported through the UI.
+- "Signals used as "Reaction" can now be tested for an initial state."
+- "Tool qualification as T2 tool."
+- SIRIUS 3SK2 safety relay supported as a stand-alone evaluation device.
+
+Further sources:
+- The V21 Openness readme lists a dedicated assembly, **`Siemens.Engineering.SafetyValidation.dll`** for "TIA Portal Safety Validation Assistant", which depends only on `Siemens.Engineering.Base.dll` [G2].
+- The V21 "System functions" page lists "Safety Validation Assistant for Safety Activation Tests" among the highlighted Openness API innovations [G3].
+- Siemens' V20 notes (in the V21 docs): SVA "supports the validation of the safety-oriented control chain from the sensor to the actuator". The earlier Startdrive "Safety Activation Test" "is now released via the new, separate product "TIA Portal Safety Validation Assistant"", with "Automatic protocol creation" [G4].
+
+**Is the SVA safety-function model readable via Openness? Partially answered.**
+- Siemens states Openness covers all SVA tasks except test execution, and ships a dedicated assembly.
+- **But** the API reference (V21) returned 401, so the object model was not seen. Specifically, it is unknown whether it exposes safety function → sensor / F-I/O / actuator links, or only activation tests and test cases.
+- Siemens' own label for the API is "for Safety Activation Tests". That suggests the model is organised around **activation tests (sensor stimulus → expected reaction)**, not around F-block code. `UNVERIFIED`.
+- Implication: SVA could plausibly be an **input** for LogicProof's safety-function list and for "which validation test to repeat". It is unlikely to give the code-level slice. Verify with a V21 install and the Openness API reference before relying on it.
+
+**S2. Engineering change log: Siemens-confirmed.**
+- "TIA Portal V21 enables logging of engineering changes" [G1].
+- From the TIA Portal V21 Readme, "Notes on logging: Tracking changes" [G5]:
+  - It is enabled under Options > Settings > General > Logging, "Log changes in the project", with an optional "Include user names in logs".
+  - A log is created at each project save and contains only the changes since the previous save: additions, modifications, deletions and compilation information.
+  - Each entry records object name, storage path, time stamp and (optionally) user name.
+  - Logs are stored in the project under "Common data > Logs", with "Go to" links to the changed object.
+  - Only object types listed in the readme are logged ("Objects not listed are not documented in the change log").
+- The page says **nothing** about tamper protection, retention, export, Openness access, F-blocks specifically, or use for acceptance.
+- Assessment:
+  - It is an **in-project, per-save, optionally attributed engineering log**. It is a useful *input* (who and when, on the engineering side).
+  - It is **not** machine-side intervention evidence under MR 1.1.9 §5 / 1.2.1(f), and not an impact analysis.
+  - Whether F-blocks are among the supported objects: `UNVERIFIED` (the object list was not extracted).
+
+**S3. Openness and F-signatures.**
+- STEP 7 Safety V21 Openness additions (Siemens wording) [G1]:
+  - "Openness: Readability of offline F-signatures.";
+  - "Openness: F-capability activation and deactivation for the F-PLC.";
+  - "Openness: Bulk set attributes for FI/O module parameters."
+- V20 Openness reference, `SafetySignatureProvider` [G6]:
+  - Obtained per `PlcBlock` via `GetService<SafetySignatureProvider>()`.
+  - Returns a `SafetySignatureComposition` of `SafetySignature` objects (`Value` integer, `Type`, e.g. `SafetySignatureType.BlockOfflineSignature`).
+  - A value of 0 means no or invalidated signature. A null provider is returned for non-F-blocks.
+  - Siemens: "The signatures read out give a first indication about changes to F-blocks", and acceptance is referred to the "System acceptance" section of the Safety manual.
+- V20 "F-related Openness" index [G7]: `SafetyModificationsPossible`, `UsernameForFChangeHistory`, `SafetySignatureProvider`, `SafetyAdministration` (offline-program password and login, runtime groups, safety settings including "Activation of F-change history"), and **`SafetyPrintout`**. The latter is described as: "The action `Print(...)` of the service `SafetyPrintout` is used to trigger the safety printout with the given parameters", for S7-1200/1500 F-CPUs.
+- **Collective F-signature via Openness in V21: still `UNVERIFIED`.** Siemens says V21 makes "offline F-signatures" readable, but does not say whether this includes the collective F-signature or which API member provides it. Only the third-party MCP changelog ([33] in 02) names `ProgramSignatures` / collective types as V21-only. The V21 API reference returned 401. Check against the V21 Openness reference or an installed V21.
+- New opportunity, to be checked legally:
+  - Openness can trigger the vendor's **own safety printout** (`SafetyPrintout.Print`).
+  - LogicProof could attach the vendor printout (which carries the collective signature) to its evidence pack, instead of computing acceptance data itself.
+  - Siemens' restriction "must not … generate data for the acceptance" ([S28] §1.2 / 02 [3][4]) still applies. Whether *triggering* the vendor printout falls under it needs the lawyer and Siemens (add to `docs/legal/OPEN_QUESTIONS.md`).
+
+**S4. TIA Portal Test Suite Advanced V21** adds an "Edit Test Suite data" functional authorisation: users without it can only run tests and rule sets and adjust their scope [G1]. There is still no safety-impact feature.
+
+**Siemens threat assessment (update to §4).**
+- Siemens now has, officially:
+  - SVA with near-full Openness and T2 qualification;
+  - a per-save engineering change log;
+  - offline F-signatures via Openness;
+  - a scriptable safety printout.
+- No Siemens source found states a **code-level "changed blocks → affected safety functions → tests to repeat"** feature. The V21.1 manual still assigns the impact analysis to the user ([S28] §11.10).
+- Threat level unchanged: high. The building blocks are now officially in place. The missing link is the code ↔ safety-function trace, which is exactly LogicProof's wedge.
+
+### Rockwell (gap 2): snippets only, pages 403
+
+**R1. FactoryTalk Design Studio Copilot.**
+- Several regional copies of the official "FactoryTalk Design Studio Copilot" doc page (snippets) state that Copilot "can explain, but cannot modify, safety-related PLC code and device configuration". A quick-start copy says Copilot cannot modify safety-related content [G8].
+- A "Project Access" setting (enabled by default) governs whether Copilot and the AI Agent can access and modify a project. Turning it off prevents insights and code generation [G8].
+- Status: `UNVERIFIED (snippet)`, but consistent across copies. Unchanged verdict: Copilot is an explainer for safety code, not an impact analyser.
+
+**R2. FactoryTalk AssetCentre 16.00 Change Detect** (snippets) [G9]:
+- "FactoryTalk AssetCentre can monitor a v20 or higher ControlLogix asset for any changes by continuous polling of the controllers".
+- Change detect works "by FactoryTalk AssetCentre monitoring the controller's change log". After a change, it waits a user-specified period and then generates a report of all changes in that window.
+- No source links Change Detect to the GuardLogix safety signature.
+- Rockwell 1756-UM900 (snippet) recommends: "record and store the safety signature in a separate location to verify its integrity during audits or when tampering is suspected" [G10].
+- Status: `UNVERIFIED (snippet)`. The verdict stays "localisation / change event only; no safety-impact analysis".
+
+### Feature-matrix corrections
+
+| Row | Column | Was | Now |
+|---|---|---|---|
+| Siemens Safety Validation Assistant | Integrations/Openness | (not stated) | **Openness for all tasks except test execution; T2 tool** [G1] |
+| Siemens TIA Portal V21 | Audit trail | "V21 change log [S31, third-party]" | **Confirmed by Siemens** (per-save project log, optional user names) [G1][G5] |
+| Siemens TIA Portal V21 | Safety-aware | signatures | + Openness "Readability of offline F-signatures" (V21) [G1]; collective via Openness `UNVERIFIED` |
+| Rockwell Design Studio Copilot | AI | "explains but cannot modify safety code [S33 UNVERIFIED]" | unchanged (snippet, multiple copies) |
+| Rockwell AssetCentre | Change detection | "[S35 UNVERIFIED]" | unchanged (snippet): change-log polling, v20+ ControlLogix |
+
+### Confidence (updates)
+
+| Item | Previous | Now |
+|---|---|---|
+| SVA Openness + T2 | Low (third-party) | **High** (Siemens docs) |
+| V21 engineering change log | Low (third-party) | **High** (Siemens readme) |
+| Offline F-signatures via Openness (V21) | Low | **High** (Siemens what's-new); collective-signature scope **UNVERIFIED** |
+| SVA safety-function model readable via Openness | UNVERIFIED | **Partially**: Openness exists; object model unseen (401) |
+| Rockwell Copilot / AssetCentre | UNVERIFIED (snippet) | unchanged (snippet) |
+
+### Sources (accessed 2026-12-15)
+
+- G1. Siemens, TIA Portal V21 "What's new → Engineering options" (STEP 7 Safety V21, TIA Portal Safety Validation Assistant, Test Suite Advanced, Tracking changes): https://docs.tia.siemens.cloud/r/en-us/v21/what-s-new-in-tia-portal/what-s-new-in-v21/engineering-options
+- G2. Siemens, "Major changes for long-term stability in TIA Portal Openness V21": https://docs.tia.siemens.cloud/r/en-us/v21/readme-tia-portal-openness/major-changes-for-long-term-stability-in-tia-portal-openness-v21
+- G3. Siemens, TIA Portal V21 "What's new → System functions": https://docs.tia.siemens.cloud/r/en-us/v21/what-s-new-in-tia-portal/what-s-new-in-v21/system-functions
+- G4. Siemens, "What's new in TIA Portal V20 → SINAMICS Startdrive" (in V21 docs): https://docs.tia.siemens.cloud/r/en-us/v21/what-s-new-in-tia-portal/changes-in-previous-versions-of-tia-portal/what-s-new-in-tia-portal-v20/sinamics-startdrive
+- G5. Siemens, TIA Portal V21 Readme, "Notes on logging: Tracking changes": https://docs.tia.siemens.cloud/r/en-us/v21/tia-portal-readme/notes-on-logging-tracking-changes
+- G6. Siemens, TIA Portal Openness V20 API, "SafetySignatureProvider": https://docs.tia.siemens.cloud/r/en-us/v20/tia-portal-openness-api-for-automation-of-engineering-workflows/tia-portal-openness-api/f-related-openness/safetysignatureprovider ; V21 F-related Openness page (HTTP 401): https://docs.tia.siemens.cloud/r/en-us/v21/tia-portal-openness-api-for-automation-of-engineering-workflows/tia-portal-openness-api/f-related-openness
+- G7. Siemens, TIA Portal Openness V20 API, "SafetyPrintout" (incl. F-related Openness index): https://docs.tia.siemens.cloud/r/en-us/v20/tia-portal-openness-api-for-automation-of-engineering-workflows/tia-portal-openness-api/f-related-openness/safetyprintout
+- G8. Rockwell, FactoryTalk Design Studio Copilot docs (403; snippets): https://www.rockwellautomation.com/en-ca/docs/factorytalk-design-studio/current/contents-ditamap/getting-started/factorytalk-design-studio-copilot.html ; https://www.rockwellautomation.com/en-gb/docs/factorytalk-design-studio/current/technical-content/ftds-qs001/web_ftds-qs001-ditamap/factorytalk-design-studio-overview/copilot.html ; "Enable Project Access": https://www.rockwellautomation.com/en-cz/docs/factorytalk-design-studio/current/contents-ditamap/getting-started/basic-concepts/ftds-copilot-project-access.html
+- G9. Rockwell, FactoryTalk AssetCentre 16.00 "ControlLogix Change Detect" and web-client "Change Detect" (403; snippets): https://www.rockwellautomation.com/en-hu/docs/factorytalk-assetcentre/16-00-00/ftacmainen-ditamap/welcome-to-factorytalk-assetcentre/ftac-disaster-recov-capability/controllogix-change-detect.html ; https://www.rockwellautomation.com/en-us/docs/factorytalk-assetcentre/16-00-00/assetcentrewebhelp-ditamap/welcome-to--ftasc--web-client/tools/tools-change-detect.html
+- G10. Rockwell 1756-UM900, "Requirements for System Integrity" (403; snippet): https://www.rockwellautomation.com/en-us/docs/technical/logix5000/_online/1756-um900/controllogix-5590-controller-user-manual-ditamap/develop-secure-applications/requirements-for-system-integrity.html

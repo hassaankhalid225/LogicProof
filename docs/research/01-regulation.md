@@ -365,3 +365,176 @@ I did not find Machinery Expert Group minutes on 1.1.9 or 1.2.1. The CIRCABC lib
 - S32. PLCopen Safety v2.0 release note (search result only, not fetched): https://plcopen.org/node/186
 - S33. TÜV SÜD press release July 2026 (403, snippet only): https://www.tuvsud.com/en/newsroom/press-releases/2026/july/the-biggest-challenges-in-implementing-the-machinery-regulation ; TÜV SÜD knowledge hub (403): https://www.tuvsud.com/en-us/knowledge-hub/articles/new-eu-machinery-regulation-what-you-need-to-know
 - S34. UK DBT Notice of Publication 0155/26 (26 Nov 2026): https://assets.publishing.service.gov.uk/media/6b07150fc49f083f621bd6fd/0155_26_Machinery_Notice_of_Publication.pdf
+
+---
+
+## Update 2026-12-15 (gap-closing pass)
+
+Scope: gap 1 (Official Journal and standards status) and gap 4 (ISO 13849-1:2023 / IEC 61508-3 secondary sources). All sources accessed 2026-12-15. Sources numbered G1–G22 (this section only).
+
+Method note: EUR-Lex HTML pages again returned an empty HTTP 202 to automated fetches. Official status was therefore checked through the **Publications Office's own public machine interfaces** (the CELLAR SPARQL endpoint and cellar resource URIs, which serve the same OJ documents as EUR-Lex), plus the official Council and CENELEC registers. This is the official publisher's open-data interface, not a mirror or cache. The founder may still want to spot-check EUR-Lex by hand.
+
+### Findings
+
+**U1. No Commission Implementing Decision citing harmonised standards under Regulation (EU) 2023/1230 has been published (as of 15 Dec 2026).**
+- The Commission's machinery harmonised-standards page still lists only Implementing Decision (EU) 2023/1586 under Directive 2006/42/EC (amendments up to 2026/2015 of 4 Sep 2026). It says a new decision under the Regulation "is being prepared" and that the first list "can be expected before the end of this year". EN 50742 is not mentioned [G1].
+- CELLAR metadata for every EU decision adopted between 15 Nov and 15 Dec 2026 [G2]:
+  - It contains harmonised-standards decisions for toys (2026/2716, 11 Dec), small craft (2026/2710, 11 Dec), gas appliances (2026/2611), unmanned aircraft (2026/2539) and refrigerating appliances (2026/2540), plus a RED corrigendum.
+  - It contains **none for machinery or 2023/1230**.
+  - No document dated since June 2026 whose English title contains "2023/1230" is a harmonised-standards decision.
+  - Caveat: CELLAR indexes acts when they are published. A decision adopted but not yet in the OJ would not appear.
+- Secondary sources agree:
+  - machineryregulation.net (last updated 19 Nov 2026): "As of 12 November 2026, no harmonised standard is cited in the Official Journal under Regulation (EU) 2023/1230" [G3].
+  - IBF (21 Oct 2026): the first list is expected "before the end of 2026" and should include "the vast majority of harmonised standards currently cited under the Machinery Directive" [G4].
+  - KAN: the list "is planned to appear shortly" [G5].
+  - GlobalNorm's roundup of new harmonised-standards decisions (30 Nov 2026) lists none for machinery [G6].
+- **Which standards the first decision will cite is unknown.** CENELEC marks EN 50742:2026 "Citation expected for Directive 2023/1230" [G11]. Whether EN ISO 13849-1:2023 and EN IEC 62061:2021(+A1) will be cited, and with what restrictions, is `UNVERIFIED`.
+- Reported but not read here: Implementing Decision (EU) 2026/2015 of 4 Sep 2026 amends 2023/1586 and repeals the Directive list with effect from 20 Jan 2027 (IBF, machineryregulation.net) [G3][G4].
+
+**U2. No amendment postponing Annex III 1.1.9 / 1.2.1 has been adopted, and none is pending in the files checked.**
+- The current consolidated text 02023R1230-20260727 (EN and DE) lists two amendments [G7]:
+  - M1: Regulation (EU) 2024/2748 (OJ 8.11.2024);
+  - M2: Regulation (EU) 2026/1744, the Digital Omnibus on AI (OJ 24.7.2026).
+- Consolidated Article 54 still reads "It shall apply from 20 January 2027". It sets no separate date for Annex III [G7].
+- **Omnibus IV (2025/0134(COD), "digitalisation and common specifications").**
+  - The EP adopted its first-reading position on 24 Nov 2026 (P10_TA(2026)0385) [G8].
+  - Council 'I/A' item note ST 16720/26 (4 Dec 2026) asks Coreper and Council to approve it, which would adopt the act. It is not yet in the OJ [G9].
+  - The EP position (Council doc. ST 16470/26) amends 2023/1230 only on: "digital contact", digital DoC, digital information to authorities, common-specification objections, digital product passport linkage, and digital documents to notified bodies (Art. 4) [G10a].
+  - Its Annex IV amends Annex III **only in 1.7.4.2 and 4.3.1** (contact details), plus Annexes V, VII, IX and X [G10a].
+  - Its Article 8 defers listed provisions to "30 months from the date of entry into force of this amending Regulation". **This is the "30 months" in the EGMF report. It concerns the omnibus's own digitalisation changes, not 1.1.9 or 1.2.1.** This closes open question 7 above.
+- **New proposal: COM(2026) 1184 final of 10 Dec 2026, the "European Product Act" (2026/0390(COD)).**
+  - Article 145 amends 2023/1230: definitions, "harmonised standardisation deliverables", a product responsibility record for partly completed machinery, a refurbishment module, and deletion of several articles.
+  - Its annex amends Annex III only in 1.7.4.2(1)(u), 2.2.1.1 and 3.6.3.1 (measurement-method wording).
+  - A keyword search of both documents found **no change to 1.1.9, 1.2.1 or the application date** [G10b]. This was a keyword check, not a full legal reading. It is a proposal only.
+- Conclusion: **high confidence** that 1.1.9 and 1.2.1 apply from 20 Jan 2027 unchanged.
+
+**U3. EN 50742:2026 appears in the CENELEC catalogue (project 77624)** [G11]:
+- Title: "Safety of machinery - Protection against corruption". Status: **Published**.
+- Dates:
+  - DOR (ratification) **2026-11-13**;
+  - DAV (availability) **2026-11-20**;
+  - DOA 2027-05-31 (estimated);
+  - DOP 2027-11-30;
+  - DOW 2029-11-30 (estimated).
+- Directive field: 2023/1230. Mandate: M/605. OJ field: "Citation expected for Directive 2023/1230".
+- Normative references listed: EN IEC 62443-3-3:2019, EN IEC 62443-4-1:2018, EN IEC 62443-4-2:2019, EN ISO 12100:2010.
+- KAN: "all of the 20 responsible national standards committees had approved the final draft" (confirmed 14 Oct 2026); the standard "was published in November 2026" [G5].
+- **This upgrades "ratified Nov 2026" from medium to high confidence. It is still not OJ-cited**, so it gives no presumption of conformity.
+- DGUV Test's GS-IFA-M25 (07-2026) still references the draft prEN 50742:2025 [G12]. Whether DGUV will update it to the final EN is open.
+
+**U4. No corrigendum has aligned German 1.2.1(f) "bis zu fünf Jahre" with English "for five years".** Corrigenda to 2023/1230 in CELLAR [G13]:
+
+| Corrigendum | Date | Languages | Content |
+|---|---|---|---|
+| C1 | 4.7.2023 | all | — |
+| R(02) | 25.3.2025 | NL only | — |
+| R(03) | 1.4.2025 | **DE** + SK | OJ L 2025/90297; 26 items. Item 13 replaces the whole DE 1.1.9 text. Item 14 corrects **1.2.1 paragraph 4(c) only**. Item 9 corrects Art. 54(d) |
+| R(04) | 14.10.2026 | SV only | Annex V A pt 6 |
+| R(05) | 18.11.2026 | DE and 22 other languages (not EN) | Annex V A/B pt 1 only |
+| R(06) | 20.11.2026 | FR only | 1.5.9 "vibrations" |
+
+- The consolidated DE text (27.7.2026, incorporating C2 = the DE corrigendum) still reads "… **bis zu fünf Jahre** nach dem Hochladen …" [G7][G14].
+- **The DE/EN divergence persists. Keep the "design for ≥ 5 years" rule.**
+- Side finding: the DE 1.1.9 wording quoted in B1 [S2] is the *pre-corrigendum* original. The corrected DE text (C2) reads, e.g., "…sind als solche kenntlich zu machen…", "…muss die installierte Software … identifizieren…" and "…Nachweise für ein rechtmäßiges oder unrechtmäßiges Eingreifen in der Software oder eine Veränderung der auf der Maschine bzw. dem dazugehörigen Produkt installierten Software oder ihrer Konfiguration sammeln." [G14]. Use the consolidated DE text in German product material.
+
+**U5. ISO 13849-1:2023: what reliable public secondary sources say about 7.4, 10.6.3, 10.9 and modification (gap 4).**
+- The normative text is **still not read**.
+  - The official iTeh sample gives only the TOC: 7.4 "Safety-related application software (SRASW)" p. 52; 10.6.3 "Validation of safety-related software" p. 65; 10.9 "Validation maintenance requirements" p. 67 [G15].
+  - The ANSI webstore preview returned 403 (blocked; manual review needed).
+- IBF's mapping table (whitepaper; ÖNORM 2016 → ÖNORM 2023) [G16]:
+  - 2015/16 **4.6.3 SRASW → 2023 7.4** (and parameterisation parts → 6.3.x);
+  - 2015/16 **clause 8 Validation → 2023 clause 10** (10.1–10.9);
+  - 2015/16 **clause 9 Maintenance → 2023 clause 11 "Maintainability of SRP/CS"**.
+- **Caution on 10.9 (inference, `UNVERIFIED`).** IFA says the new clause 10 was "taken over entirely from sections 4 to 12 of EN ISO 13849-2" ([S23] above). ISO 13849-2:2012 has a clause "11 Validation of maintenance requirements", between "10 Validation of environmental requirements" and "12 Validation of technical documentation and information for use" (DIN/BSI TOC listings, search results only) [G17]. 2023's 10.9 is therefore probably the successor of that clause, i.e. *validating the maintenance provisions*, **not** a rule on re-validation after software modification. Do not cite 10.9 as "the modification clause" until the text has been read.
+- **IFA Report 2/2017e** (DGUV, July 2019; based on EN ISO 13849-1:2015), §6.3.9 "Software is in a constant state of change: modification" [G18]:
+  - "In principle, a modification means that the design process must be restarted, i.e. in the V model, at the point at which a change was made".
+  - "When the code has been changed, the module and integration test must be repeated, as must validation."
+  - "Changes to safety functions at one end of the installation or machine may also have an impact on the safety functions at the other end that have not been modified".
+  - "the influence of a modification upon the safety functions must be studied and documented systematically … a suitable procedure must be set out from the outset."
+  - This is authoritative secondary guidance (IFA authors the SISTEMA/SOFTEMA tools), but it predates the 2023 edition.
+- Pilz, TÜV SÜD and TÜV Rheinland summaries (search snippets only) describe the new Clause 7 (LVL/FVL), validation moved into Part 1, Annex N and the G.5 functional-safety plan. **None quoted a modification or impact-analysis rule for 2023** [G19]. A Pilz snippet gives a transition for EN ISO 13849-1:2015 "until 15.05.2027" (`UNVERIFIED`, snippet; compare the UK notice [S34]).
+- Excluded: a website that appears to host a full copy of the ISO 13849-1 text was found in search results. It was **not used**: it is likely unauthorised, and using it would breach the "no copies" rule.
+
+**U6. IEC 61508-3:2010 7.8.2: what a reliable public secondary source states.**
+- The normative text is **still not read**. The ANSI-hosted "IEC 61508:2010 Commented Version" returned 403 (blocked; manual review needed).
+- exida's public functional-safety assessment report (Rosemount 3144P, ROS 11-02-57 R002 V1R2, 8 Mar 2013, M. Medoff) lists the IEC 61508-3 **7.8.2** requirements it assessed. The wording is exida's, near-verbatim headings, not IEC text [G20]:
+  - **7.8.2.1** modification "initiated only on the issue of an authorized software modification request";
+  - **7.8.2.5** modifications affecting functional safety "shall initiate a return to an appropriate phase of the software safety lifecycle";
+  - **7.8.2.6 a–d** safety planning for the modification: staff competency; "a detailed specification for the modification"; verification planning; "the scope of re-validation and testing of the modification to the extent required by the safety integrity level" (exida adds "For SIL 3 entire system must be revalidated");
+  - **7.8.2.7** carried out as planned;
+  - **7.8.2.8 a–e** documentation of each modification with references to:
+    - (a) the modification/retrofit request;
+    - (b) "the results of the impact analysis which assesses the impact of the proposed software modification on the functional safety, and the decisions taken with associated justifications";
+    - (c) software configuration management history;
+    - (d) deviation from normal operations and conditions;
+    - (e) "all documented information affected by the modification activity";
+  - **7.8.2.9** a log of modifications including "re-verification and revalidation of data and results";
+  - **7.8.2.10** "The assessment of the required modification or retrofit activity shall be dependent on the results of the impact analysis and the software safety integrity level."
+- exida on Part 2 7.8.2.1(b) practice: "For software, the impact analysis includes a complete listing of all changed software modules."
+- Part-3 clauses 7.8.2.2–7.8.2.4 are not listed. Where the core impact-analysis "shall" sits (probably 7.8.2.3) is `UNVERIFIED`.
+
+### Confidence (updates to the table above)
+
+| Item | Previous | Now | Why |
+|---|---|---|---|
+| No MR harmonised-standards decision in OJ | Medium-high | **High** (to ~15 Dec 2026) | Commission page + CELLAR listing of all decisions to 15 Dec + secondary |
+| No postponement of 1.1.9/1.2.1 | Medium | **High** | Consolidated text (27.7.2026), Omnibus IV final text, EPA proposal checked |
+| EN 50742:2026 ratified/published | Medium | **High** | CENELEC catalogue: DOR 13.11.2026, DAV 20.11.2026 |
+| EN 50742 OJ-cited | — | **Not cited** (high) | CENELEC "Citation expected"; no decision in CELLAR |
+| DE "bis zu fünf Jahre" still in force | Low (corrigendum unchecked) | **High** | All six corrigenda checked; consolidated DE text |
+| ISO 13849-1:2023 7.4/10.9 wording | Low | **Low** (unchanged) | TOC + mapping only; 10.9 likely not a modification clause (inference) |
+| IEC 61508-3 7.8.2 content | Low | **Medium** (structure); low (exact wording) | exida assessment report lists sub-clauses 7.8.2.1, .5–.10 |
+
+### Open questions (updated)
+
+1. When will the first MR harmonised-standards decision appear (before or after 20 Jan 2027)? Will it cite EN ISO 13849-1:2023, EN IEC 62061 and EN 50742:2026, and with what restrictions? Recheck the OJ weekly until GATE 1.
+2. ~~DE corrigendum for 1.2.1(f)~~: answered, none. New: will the Commission guide or a future DE corrigendum address "bis zu"?
+3. ISO 13849-1:2023 7.4, 10.6.3, 10.9 exact text: **buy the standard** (unchanged). Verify the inference that 10.9 = "validation of maintenance requirements".
+4. IEC 61508-3:2010 7.8.2.2–7.8.2.4 exact text: **buy the standard** (unchanged).
+5. Will DGUV Test revise GS-IFA-M25 to the final EN 50742:2026?
+6. ~~Omnibus IV "30 months"~~: answered, digitalisation provisions only.
+7. Track the European Product Act proposal (COM(2026) 1184) for any later amendment that touches Annex III 1.1.9 / 1.2.1.
+
+### Implications for LogicProof (additions)
+
+1. **Plan for 20 Jan 2027 without OJ-cited MR standards.**
+   - Unless a decision appears in the next five weeks, manufacturers will have no presumption of conformity via harmonised standards on day one.
+   - That raises the value of explicit, documented evidence over "we applied standard X".
+   - Position EN 50742:2026 as the published state of the art, not as a presumption.
+2. **Evidence-pack schema: map one-to-one to IEC 61508-3 7.8.2.8 (a)–(e) and 7.8.2.9**, as listed by exida:
+   - modification request reference;
+   - impact-analysis results with decisions and justifications;
+   - configuration-management history;
+   - deviations;
+   - affected documents;
+   - re-verification/re-validation data.
+
+   This is a concrete, assessor-recognisable record layout. It complements the GS-IFA-M25 T-ID mapping.
+3. **IFA's own guidance says a code change means repeating module test, integration test and validation of affected functions**, and that effects can propagate to unmodified safety functions. That is the argument for LogicProof's "affected safety functions + scoped re-test" output. Cite it as IFA guidance on the 2015 edition until the 2023 text is read.
+4. In German material, keep "mindestens fünf Jahre" as a design choice and explain the DE/EN divergence. Do not claim the DE text was corrected.
+
+### Sources (accessed 2026-12-15)
+
+- G1. European Commission, Harmonised standards – Machinery: https://single-market-economy.ec.europa.eu/single-market/goods/european-standards/harmonised-standards/machinery-md_en
+- G2. Publications Office CELLAR SPARQL endpoint (queries: decisions with CELEX 32026D* dated ≥ 2026-11-15; titles containing "2023/1230" dated ≥ 2026-06-01): https://publications.europa.eu/webapi/rdf/sparql
+- G3. machineryregulation.net, "Harmonised Standards under the Machinery Regulation" (last updated 19 Nov 2026): https://machineryregulation.net/standards/
+- G4. IBF, "Machinery Regulation – Status of harmonised standards" (last amendment 21 Oct 2026): https://www.ibf-solutions.com/en/seminars-and-news/news/new-machinery-regulation-status-of-harmonised-standards ; DE: https://www.ibf-solutions.com/fachbeitraege/neue-maschinenverordnung-status-harmonisierter-normen
+- G5. KAN, "EN 50742 passes final voting": https://www.kan.de/en/service/news/detailansicht-en/en-50742-ueberzeugt-in-der-schlussabstimmung/
+- G6. GlobalNorm, "EU: Neue Verzeichnisse harmonisierter Normen" (30 Nov 2026): https://www.globalnorm.de/newsroom/detail/eu-neue-verzeichnisse-harmonisierter-normen-dezember-2026
+- G7. Regulation (EU) 2023/1230, consolidated version 02023R1230-20260727, EN: http://publications.europa.eu/resource/cellar/4dffb5bc-9090-11f1-9262-01aa75ed71a1.0007 ; DE: http://publications.europa.eu/resource/cellar/4dffb5bc-9090-11f1-9262-01aa75ed71a1.0011
+- G8. European Parliament legislative resolution of 24 Nov 2026, P10_TA(2026)0385 (CELLAR metadata): http://publications.europa.eu/resource/cellar/a98519ce-e925-11f1-b745-01aa75ed71a1.0022 (EP site https://www.europarl.europa.eu/doceo/document/TA-10-2026-0385_EN.html returned an empty 202)
+- G9. Council of the EU, 'I/A' item note 16720/26, 4 Dec 2026: https://data.consilium.europa.eu/doc/document/ST-16720-2026-INIT/en/pdf
+- G10a. Council of the EU, 16470/26 (outcome of EP first reading; text of the act, Art. 4, Art. 8, Annex IV): https://data.consilium.europa.eu/doc/document/ST-16470-2026-INIT/en/pdf
+- G10b. European Commission, COM(2026) 1184 final, proposal "European Product Act" (10 Dec 2026), act and annex: http://publications.europa.eu/resource/cellar/3dd1f232-f486-11f1-a9c0-01aa75ed71a1.0001.03/DOC_1 ; http://publications.europa.eu/resource/cellar/3dd1f232-f486-11f1-a9c0-01aa75ed71a1.0001.03/DOC_2
+- G11. CEN-CENELEC catalogue, project 77624, EN 50742:2026: https://standards.cencenelec.eu/ords/f?cs=1A793B0E9FC1AEE6D3C9A836D312A0963&p=305%3A110%3A%3A%3A%3A%3AFSP_PROJECT%2CFSP_LANG_ID%3A77624%2C25
+- G12. DGUV Test, GS-IFA-M25 (Stand 07-2026) (search-result description; PDF read in Phase 0 as [S15]): https://www.dguv.de/medien/dguv-test-medien/_pdf_zip_doc_ppt/pruefgrundsaetze/ifa/gs-ifa-m25_e_protokoll.pdf
+- G13. Corrigenda to 2023/1230 (CELLAR): R(04) SV 14.10.2026 http://publications.europa.eu/resource/cellar/52210623-c76b-11f1-a77b-01aa75ed71a1.0001 ; R(05) DE 18.11.2026 (OJ L 2026/90989) http://publications.europa.eu/resource/cellar/04e8f75e-e319-11f1-aefc-01aa75ed71a1.0004 ; R(06) FR 20.11.2026 (OJ L 2026/90990) http://publications.europa.eu/resource/cellar/11c9c370-e483-11f1-b745-01aa75ed71a1.0001
+- G14. Corrigendum R(03), DE, OJ L 2025/90297, 1.4.2025: http://publications.europa.eu/resource/cellar/b1358dcb-0ebd-11f0-b1a3-01aa75ed71a1.0001 (ELI http://data.europa.eu/eli/reg/2023/1230/corrigendum/2025-04-01/oj)
+- G15. ISO 13849-1:2023 sample (iTeh, TOC): https://cdn.standards.iteh.ai/samples/73481/a2b27fd1dab8460fa3cef34426de7cce/ISO-13849-1-2023.pdf ; ANSI preview (403, blocked): https://webstore.ansi.org/preview-pages/ISO/preview_ISO+13849-1-2023.pdf
+- G16. IBF, "New standard EN ISO 13849-1:2023 – Mapping table": https://www.ibf-solutions.com/fileadmin/Dateidownloads/ibf-mapping-table-en-iso-13849-1.pdf
+- G17. ISO 13849-2:2012 TOC listings (search results only, not fetched): https://www.din.de/de/mitwirken/normenausschuesse/nasg/veroeffentlichungen/wdc-beuth:din21:167356377/toc-1927314/download ; https://webstore.ansi.org/preview-pages/BSI/preview_30198893.pdf
+- G18. IFA Report 2/2017e, "Functional safety of machine controls – Application of EN ISO 13849" (DGUV, July 2019), §6.3.9: https://www.dguv.de/medien/ifa/en/pub/rep/pdf/reports-2019/report0217e/rep0217e.pdf
+- G19. Pilz EN ISO 13849-1 page and TÜV SÜD / TÜV Rheinland summaries (search snippets only): https://www.pilz.com/en-INT/support/law-standards-norms/functional-safety/en-iso-13849-1 ; https://www.tuvsud.com/en-gb/press-and-media/2023/may/updated-iso-standard-13849-1-machinery-control-system-safety ; https://www.tuv.com/content-media-files/master-content/services/industrial-services/1048-tuv-rheinland-functional-safety-of-machinery/pdf/tuv-rheinland-de23_p04_mach_2300435_flyers-set_en_02.pdf
+- G20. exida, "IEC 61508 Functional Safety Assessment – Rosemount 3144P", ROS 11-02-57 R002 V1R2 (8 Mar 2013): https://www.exida.com/images/upload_13/Rosemount_11-02-57_R002_V1R2_IEC_61508_Assessment.pdf
+- G21. ANSI-hosted "IEC 61508:2010 CMV" (403, blocked; manual review): https://share.ansi.org/Shared%20Documents/News%20and%20Publications/Other%20Documents/IEC%2061508%20Commented%20Version.pdf
+- G22. EUR-Lex ELI page for 2023/1230 (returned empty to automated fetch): https://eur-lex.europa.eu/eli/reg/2023/1230

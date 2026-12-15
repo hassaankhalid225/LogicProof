@@ -28,6 +28,7 @@ Details and context: `docs/research/02-plc-formats.md`, `05-oss-and-corpus.md`, 
 | L-21 | Own patent filings vs defensive publication; does a pilot presentation under NDA count as disclosure; order of filing vs publishing | 06 | 2026-12-15 | Open (needs attorney) | P1 (P0 if any public demo, talk or paper is planned before pilots) | [FTO_BRIEF.md §9](FTO_BRIEF.md#9-defensive-publication-and-own-patents) |
 | L-22 | CRA status of 2027 pilot software: is a pilot "making available on the market" (Art. 3(22)), so Art. 14 reporting applies? Does the Art. 4(3) testing exemption help, and what notice wording is needed? | 01 | 2026-12-15 | Open | P0 | [LICENSE_REVIEW_BRIEF.md L-22](LICENSE_REVIEW_BRIEF.md#l-22) |
 | L-23 | Could LogicProof be a "safety component" (MR Art. 3(3)) or otherwise regulated under the Machinery Regulation? (Assumption: no.) | 01 | 2026-12-15 | Open | P1 | [LICENSE_REVIEW_BRIEF.md L-23](LICENSE_REVIEW_BRIEF.md#l-23) |
+| L-24 | May LogicProof trigger the Siemens safety printout (or other STEP 7 Safety functions) through Openness, given Siemens says Openness must not be used "in productive operation" or for F-acceptance data? | 09, 02 | 2026-12-15 | Open | P1 | — |
 
 ## Priority key (added 2026-12-15)
 

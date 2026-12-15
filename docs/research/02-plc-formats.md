@@ -500,3 +500,104 @@ From the V19 manual [3]: "If the block is exported without unlocking, only the p
 51. Phoenix Contact PLCnext Engineer help, Importing/Exporting Project Data and Safety Data Import – https://engineer.plcnext.help/latest/ImportExport_Data.htm ; https://engineer.plcnext.help/latest/ImportExport_SafetyDataImport.htm
 52. B&R community / DevOps package on SafeDESIGNER and Git (snippets) – https://community.br-automation.com/t/gitignore-file-for-as-projects/3714 ; https://br-automation-com.github.io/BnR-DevOps-Package/VersionControl_2_Sourcetree
 53. Schneider Electric FAQ FA241538 (XEF/ZEF) – https://www.se.com/us/en/faqs/FA241538/
+
+---
+
+## Update 2026-12-15 (gap-closing pass)
+
+Scope: gap 2 (Rockwell formats and SDK facts still `UNVERIFIED`), using only openly accessible sources. All sources accessed 2026-12-15; numbered G1–G9 (this section only).
+
+**Access status (unchanged): Rockwell blocks automated fetches.** All rockwellautomation.com documentation pages and literature PDFs tried this pass returned **HTTP 403** to automated fetches:
+- Logix Designer v38.01 "View safety status and signature";
+- "Access the Safety object";
+- 1756-RM012 PDF;
+- the Studio 5000 Logix Designer product page;
+- the Logix Designer SDK blog;
+- the Software and Cloud Services Agreement page.
+
+These are recorded as **blocked — needs manual review by the founder**. No mirrors, caches or distributor copies were used. Text below marked "snippet" comes from search-engine result summaries of the official Rockwell pages.
+
+### Findings
+
+**R1. Rockwell's public GitHub organisation** lists five repositories [G1]. Two are relevant:
+- `ra-logix-designer-vcs-custom-tools` (MIT), already known.
+- **`ra-logix-cicd` (MIT, new to us).** It is an "example CI/CD system for Logix control systems" built around Jenkins, with folders `1-production-files`, `2-cicd-config` (`1-ci-teststage`, `2-cd-deploystage`) and `3-test-report-examples`. It points to a Rockwell "Industrial DevOps: CI/CD for Logix Control Systems Application Technique" document for dependencies. Its README says nothing about the SDK version, safety, GuardLogix or signatures, and states "We are currently not accepting contributions at this time." [G2]
+- Implication: Rockwell itself promotes Git, CI and test pipelines for Logix. A LogicProof "safety-impact stage" fits that pipeline shape (cf. Copia Actions, Jenkins/IndustrialFlow).
+
+**R2. The exploded-L5X layout is now verified from Rockwell's own source code.**
+- `src/L5xploderLib/L5xDefaultConfig.cs` defines the explode targets by XPath [G3]:
+  - `Controller/DataTypes/*`, `Controller/Modules/*`;
+  - `Controller/AddOnInstructionDefinitions/*` (with nested `Routines/*`);
+  - `Controller/AlarmDefinitions/*`, `Controller/Tags/*`;
+  - `Controller/Programs/*` (with nested `Tags/*` and `Routines/*`);
+  - `Controller/Tasks/*`, `Controller/Trends/*`, `Controller/DataLogs/*`.
+- Folder and file names come from each element's `Name` attribute, with invalid filename characters replaced by `_`.
+- So `…/Programs/<Program>/Routines/<Routine>` is the tool's canonical layout. This closes the earlier "UNVERIFIED as canonical layout" note in §2.3.
+- `L5xExportOptions.cs` documents the typical root `ExportOptions` value: "NoRawData L5KData DecoratedData Dependencies ForceProtectedEncoding AllProjDocTrans" [G3].
+- A grep of three core source files found **no special handling** of `Class="Safety"`, `SafetyInfo` or `SafetySignature`. The tool appears to treat safety content as ordinary XML. This was a limited check, not the whole repo (`UNVERIFIED` for the full code base).
+- README facts re-confirmed: "Logix Designer SDK 2.2 or higher"; "Logix Designer V38 or newer" recommended for L5X export; .NET 10; "Source-protected content is non-human readable in XML"; "encoded content mutates with each export" [G4].
+
+**R3. L5X safety markers: no new primary evidence. They remain "observed in public samples" (§2.2).** New snippet-level facts about the controller-side **Safety object**, from Logix Designer v37/v38 "Access the Safety object" (403) [G5]:
+- GSV attributes include `SafetySignatureExists`, `SafetyLockedState`, `SafetySignatureIDLong` (a 32-byte signature ID on Compact GuardLogix 5380 / GuardLogix 5580) and a 27-character signature date-time string.
+- These are runtime (controller) attributes, not L5X attributes. They are relevant for **reading the running signature from the machine** (field reconciliation, MR 1.1.9 §4).
+
+**R4. Export of safety-locked projects: still `UNVERIFIED`.**
+- No openly accessible source states whether L5X/L5K export is blocked, restricted or complete when a project is safety-locked or signed.
+- Snippets say:
+  - a safety application counts as "Safety Secured" when it is locked or a safety signature exists;
+  - on upload from a safety controller, the standard and safety applications and any safety signature are uploaded together, and the lock state follows the controller (two document versions differ in wording) [G5].
+- Hypothesis unchanged: export is not blocked; lock and signature are exported as attributes.
+- **Manual check needed** in 1756-RM014 (Import/Export reference) and in a hands-on test with a locked demo project.
+
+**R5. The Rockwell safety signature is not a semantic diff** (1756-RM015 "Programmatic Changes to the Safety Application Signature", snippet) [G6]:
+- Copying a safety routine between projects where a referenced tag is program-scoped in one and controller-scoped in the other changes the routine's signature.
+- "nothing in the standard application is included in the safety signature".
+- Each element's timestamp changes when its signature ID changes.
+- Implication: signature deltas localise *where* something changed, not *whether behaviour changed*. Standard-side logic feeding safety tags is invisible to it, which is the same "standard-code boundary" gap as on Siemens.
+
+**R6. Logix Designer SDK licensing (third-party statement; Rockwell pages 403).** Copia's public help-centre article [G7]:
+- "You will require Studio 5000 v31 Professional (or Service Edition) or later";
+- the SDK is "included with Studio 5000 Professional (or Service Edition) v35 or later" and "Downloadable from Rockwell";
+- "You will need to be using Logix Designer SDK v2.01 or later";
+- "Your Studio 5000 should be under support with Rockwell";
+- the licence "must be activated as CodeMeter. (not Flexera)".
+
+Rockwell's Software and Cloud Services Agreement page returned 403. Its snippet describes a limited, non-transferable, non-exclusive right to download and use, subject to fees and activation, with an April 2026 revision [G8]. SDK-specific terms (third-party invocation, redistribution) remain **unread → legal open question unchanged**.
+
+Implications:
+- A LogicProof Rockwell agent that drives the SDK would depend on the **customer's** Professional/Service Edition with active support and CodeMeter activation.
+- The zero-install path (user-exported L5X) stays the default.
+- Do not ship or redistribute SDK binaries.
+
+**R7. FactoryTalk Design Studio safety-change rules (snippets)** [G9]:
+- Safety objects (programs, routines, tags, safety I/O) cannot be created or modified when the controller is safety-locked or hardware/firmware is incompatible.
+- When deploying safety changes to a controller that has a safety signature, a warning requires deleting the signature.
+- Authorised roles can acknowledge and unlock.
+
+### Confidence (updates)
+
+| Item | Previous | Now |
+|---|---|---|
+| Rockwell exploded-L5X layout | UNVERIFIED | **High** (Rockwell source code) |
+| L5X safety attributes | Medium (samples) | Medium (unchanged; no manual text) |
+| Export of safety-locked projects | UNVERIFIED | UNVERIFIED (no source either way) |
+| SDK licensing prerequisites | Low | **Low-medium** (one third-party vendor KB; consistent with earlier pyldsdk statement) |
+| Safety-object runtime attributes | n/a | Medium-low (snippets, multiple regional copies) |
+
+### Open questions (updated)
+
+- Founder manual review: 1756-RM014 (L5X `SafetyInfo` attributes; behaviour of export when locked or signed); Logix Designer v38 help "View safety status and signature"; SDK licence text (LDSDK-GR001 + SCSA).
+- Hands-on: export a safety-locked, signed GuardLogix demo project to L5X and diff it against the unlocked export.
+- Does `ra-logix-cicd` (or its Application Technique) include safety-signature checks in the pipeline? The README is silent. Read the scripts and the Application Technique (Rockwell literature, probably 403).
+
+### Sources (accessed 2026-12-15)
+
+- G1. GitHub, RockwellAutomation organisation repositories: https://github.com/orgs/RockwellAutomation/repositories
+- G2. GitHub, RockwellAutomation/ra-logix-cicd (README; `2-cicd-config` folder): https://github.com/RockwellAutomation/ra-logix-cicd ; https://github.com/RockwellAutomation/ra-logix-cicd/tree/main/2-cicd-config
+- G3. Rockwell `ra-logix-designer-vcs-custom-tools` source files: https://raw.githubusercontent.com/RockwellAutomation/ra-logix-designer-vcs-custom-tools/main/src/L5xploderLib/L5xDefaultConfig.cs ; https://raw.githubusercontent.com/RockwellAutomation/ra-logix-designer-vcs-custom-tools/main/src/L5xploderLib/L5xExportOptions.cs ; https://raw.githubusercontent.com/RockwellAutomation/ra-logix-designer-vcs-custom-tools/main/src/L5xploderLib/Constants.cs
+- G4. GitHub, RockwellAutomation/ra-logix-designer-vcs-custom-tools README: https://github.com/RockwellAutomation/ra-logix-designer-vcs-custom-tools
+- G5. Rockwell Logix Designer help, "Access the Safety object" (v37/v38; 403, snippet only): https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/input-output-instructions/access-the-safety-object.html ; "Considerations for Upload from a Safety Controller" (snippet): https://www.rockwellautomation.com/en-us/docs/technical/logix5000/_online/1756-um543/controllogix-5580-and-guardlogix-5580-controllers-/create-a-controller-project/considerations-for-upload-from-a-safety-controller.html ; "Safety application protection" (snippet): https://rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/safety-application-protection.html
+- G6. Rockwell 1756-RM015, "Programmatic Changes to the Safety Application Signature" (403, snippet only): https://www.rockwellautomation.com/en-pl/docs/technical/logix5000/_online/1756-rm015/logix-sis-safety-reference-manual-ditamap/safety-signature/programmatic-changes-to-the-safety-signature.html
+- G7. Copia help centre (third party), "Logix Designer SDK – no valid license": https://help.copia.io/knowledge/rslogix/logix-designer-sdk-no-valid-license
+- G8. Rockwell Software and Cloud Services Agreement (403, snippet only): https://www.rockwellautomation.com/en-hu/company/about-us/legal-notices/software-cloud-services-agreement.html
+- G9. Rockwell FactoryTalk Design Studio docs, "Safety-locked with Safety Changes" and "Safety Signature with Safety Changes" (403, snippets only): https://www.rockwellautomation.com/en-gb/docs/factorytalk-design-studio/current/technical-content/ftds-pm001/web_ftds-pm001-ditamap/deploy-safety-application/safety-locked-safety-changes.html ; https://www.rockwellautomation.com/en-ca/docs/factorytalk-design-studio/current/technical-content/ftds-pm001/web_ftds-pm001-ditamap/deploy-safety-application/safety-signature-safety-changes.html
