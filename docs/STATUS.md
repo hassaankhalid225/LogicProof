@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** Phase 0 — Deep research (**complete; waiting at GATE 0**)
-**Next gate:** GATE 0: founder reviews `docs/research/00-SYNTHESIS.md` and confirms or redirects
+**Current phase:** Phase 1: Product rethink (in progress)
+**Next gate:** GATE 1 (founder approves product shape and v1 scope)
 
 ## Task list
 
@@ -15,7 +15,7 @@
 - [x] 4.6 Patents / FTO (preliminary) → `docs/research/06-ip.md`
 - [x] 4.7 Users and workflows → `docs/research/07-users-workflows.md`
 - [x] 4.8 Synthesis → `docs/research/00-SYNTHESIS.md`
-- [x] GATE 0 summary to founder (waiting for decision)
+- [x] GATE 0 passed 2026-12-15: founder approved proceeding with the recommended direction (Siemens-first safety change-impact & acceptance assistant) and asked for parallel agent-driven execution
 
 ### Phase 1 — Product rethink (after GATE 0)
 - [ ] `docs/product/01-concept-exploration.md` (≥5 reframes, first principles, analogues, wedge)
@@ -27,8 +27,12 @@
 
 - 2026-12-15: Phase 0 research complete. `docs/research/00`–`07` written. Process: a deep-research workflow (3-vote claim verification), 5 focused research passes, and lead re-verification of load-bearing facts (OJ EN/DE text, Siemens V21.1 safety manual, GitHub, patent page, arXiv, IEC webstore).
 
-## In progress
-- Waiting for the founder's GATE 0 decision.
+## In progress (parallel agents, started 2026-12-15)
+- A: `docs/product/01-concept-exploration.md` → `docs/product/02-PRD.md`
+- B: customer-validation pack in `docs/validation/`
+- C: closing research gaps (OJ December check, Rockwell facts, pain signals, ISO 13849) as dated addenda in `docs/research/`
+- D: legal briefing pack for attorney (FTO + licence review) in `docs/legal/`
+- E: public format-sample study → `docs/research/08-format-samples.md`
 
 ## Next steps (after GATE 0 approval)
 1. Phase 1: `docs/product/01-concept-exploration.md` (≥5 reframes; recommended wedge is a "safety change-impact & acceptance assistant", Siemens-first).
