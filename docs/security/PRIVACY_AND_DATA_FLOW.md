@@ -235,7 +235,7 @@ Applies until the pilot contract templates exist (L-20). **POLICIES_DRAFT §7 is
 
 ## 8. Open questions (incl. new legal questions)
 
-Temporary IDs `LQ-Sx` (see `VULNERABILITY_HANDLING.md` §13 for L-30, L-33–L-36); to be numbered in `docs/legal/OPEN_QUESTIONS.md`.
+Numbered in `docs/legal/OPEN_QUESTIONS.md` as L-30 to L-36 (see `VULNERABILITY_HANDLING.md` §13 for L-30, L-33 to L-36).
 
 | ID | Question | Priority (proposal) |
 |---|---|---|
