@@ -49,21 +49,40 @@ and what is next.
 ## Repo map (current)
 ```
 LOGICPROOF_MASTER_PROMPT.md   full founding brief (source of truth for scope)
-CLAUDE.md                     this file
-docs/STATUS.md                current phase, progress, next steps, open questions
-docs/research/                Phase 0 research (never delete; add dated notes)
-docs/product/                 Phase 1 concept + PRD
-docs/architecture/            architecture, threat model
-docs/decisions/               ADR-NNNN-title.md
-docs/legal/                   OPEN_QUESTIONS.md (licensing, IP)
-docs/validation/              customer-validation material
-docs/user-guide/              (later)
+CLAUDE.md, README.md, CONTRIBUTING.md, CHANGELOG.md, LICENSE (placeholder, L-01)
+Cargo.toml, Cargo.lock        Rust workspace; rust-toolchain.toml pins 1.97.0
+clippy.toml, rustfmt.toml     lints incl. determinism bans; edge crates have own clippy.toml
+deny.toml                     cargo-deny: licence allow-list, advisories, bans, sources
+justfile                      task runner (CI calls the same recipes)
+package.json, pnpm-*.yaml     pnpm workspace (apps/*), lockfile committed
+crates/lp-canon               canonical JSON (RFC 8785, no floats) + SHA-256 hashing (REAL)
+crates/lp-xml                 hardened quick-xml reader (REAL)
+crates/lp-*                   other core crates: documented skeletons (ARCHITECTURE §5, §21)
+crates/lp-cli, lp-analyzer    binaries `logicproof`, `lp-analyzer` (skeletons)
+services/api                  lp-server (axum, /healthz) + crates/lp-{api-types,auth,workflow,audit}
+apps/web                      React + TS + Vite SPA (tokens, Fluent EN/DE, Biome, Vitest)
+locales/{en,de}/*.ftl         Fluent messages shared by web and Rust
+fuzz/                         cargo-fuzz targets (own workspace, nightly)
+tests/determinism/            golden canonical-hash vectors
+tools/license-check/          npm licence allow-list check
+agents/tia-export/            README only until L-02
+schemas/ rulesets/ bench/ deploy/ tests/{e2e,malicious}/ tools/*  empty placeholders
+corpus/                       corpus metadata only (corpus is a separate private repo)
+docs/                         STATUS, research, product, architecture, decisions, security,
+                              legal, validation, user-guide
 ```
-Planned code layout (after GATE 2): `crates/`, `services/api/`, `apps/web/`,
-`agents/tia-export/`, `corpus/`, `tests/e2e/`, `deploy/`.
 
 ## Build / test
-No code yet. Commands will be added here after Phase 3.
+Prereqs: rustup, Node 22+, pnpm 10, `cargo install just cargo-deny --locked`.
+- `just ci` runs everything CI runs: fmt-check, clippy, test-rust, determinism, deny, web-*.
+- `just fmt` / `just fmt-check`; `just clippy` (= `cargo clippy --workspace --all-targets --locked -- -D warnings`).
+- `just test` (= `cargo test --workspace --locked` + `pnpm --filter @logicproof/web test`).
+- `just determinism`: canonical vectors twice + compare with `tests/determinism/canon-vectors.txt`.
+  Changing canonical form or hashing: `just determinism-bless` + bump `canon` (IR-35).
+- `just deny`, `just web-licenses`: licence/advisory gates. `just sbom`: cargo-cyclonedx.
+- `just web-install|web-lint|web-typecheck|web-test|web-build|web-dev`.
+- `just fuzz xml_reader` / `canon_json` (nightly + cargo-fuzz, Unix only; `fuzz-secs=600`).
+- `just setup` enables the pre-commit hook (`just precommit`). CI: `.github/workflows/ci.yml`.
 
 ## Research doc format
 Each `docs/research/NN-topic.md`: Summary · Findings · Sources (URL + access date) ·
