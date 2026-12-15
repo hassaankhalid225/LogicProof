@@ -1,0 +1,1023 @@
+//! Assembles LPIR units from an `.s7dcl` file (see the crate documentation).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use lp_canon::Sha256Digest;
+use lp_ir::{
+    ArtefactFormat, AttrClass, Body, ContentStatus, Diagnostic, ExprId, ExprPool, Fact, FactSource,
+    Language, Location, MultilingualText, Network, NetworkContent, NetworkOps, Op, OpKind, OpOrder,
+    OpaqueBody, OpaqueReason, Protection, PseudoKind, Safety, SafetyClass, Severity, Sik,
+    SourceRef, Span, Unit, UnitKind, VendorKey, Widening,
+};
+use lp_lower::lines::LineIndex;
+use lp_lower::{LoweredFile, StOptions, TextOrigin, UnparsedRegion};
+use lp_model::scope::GlobalScope;
+use lp_st::{Dialect, SyntaxKind};
+
+use crate::error::SdError;
+use crate::graph;
+use crate::pragma::Pragma;
+use crate::resolve::{GlobalRef, Resolver};
+use crate::structure::{self, Block, NetSlice, Part};
+use crate::tokens::{Toks, unquote};
+use crate::{NetworkKind, SdFile, SdNetwork, SdOptions};
+
+/// Key of a [`MultilingualText`] entry that holds an unresolved `.s7res` text id (a BCP 47
+/// private-use tag, so it cannot clash with a culture).
+pub(crate) const MLC_KEY: &str = "x-mlc";
+
+/// Prefix of unit attributes that keep network pragma entries other than language and texts.
+pub(crate) const ATTR_NETWORK_PRAGMA: &str = "lp.sd.network.";
+
+/// Widening reason of provisional SD graphical ops (IR-39).
+const WIDEN_PROVISIONAL: &str = "sd-graphical-provisional";
+/// Widening reason when a network calls user blocks whose effects are not visible here.
+const WIDEN_CALL: &str = "sd-call-effects";
+
+/// Source positions of one artefact.
+pub(crate) struct Src<'a> {
+    pub path: &'a str,
+    pub sha: Sha256Digest,
+    pub text: &'a str,
+    pub lines: LineIndex,
+}
+
+impl Src<'_> {
+    pub fn span(&self, start: usize, end: usize) -> Span {
+        let (line, col) = self.lines.position(self.text, start);
+        let (end_line, end_col) = self.lines.position(self.text, end.max(start));
+        Span {
+            line,
+            col,
+            end_line,
+            end_col,
+        }
+    }
+
+    pub fn sref(
+        &self,
+        start: usize,
+        end: usize,
+        unit: Option<&Sik>,
+        ordinal: Option<u32>,
+    ) -> SourceRef {
+        let span = self.span(start, end);
+        let mut r = SourceRef::artefact(self.sha, self.path, ArtefactFormat::SimaticSdDcl);
+        r.unit = unit.cloned();
+        r.network_ordinal = ordinal;
+        r.vendor_key = VendorKey::Line(span.line);
+        r.span = Some(span);
+        r
+    }
+
+    pub fn diag(
+        &self,
+        code: &str,
+        severity: Severity,
+        message: impl Into<String>,
+        (start, end): (usize, usize),
+        unit: Option<&Sik>,
+        ordinal: Option<u32>,
+    ) -> Diagnostic {
+        Diagnostic {
+            code: code.to_owned(),
+            severity,
+            message: message.into(),
+            source: Some(self.sref(start, end, unit, ordinal)),
+        }
+    }
+
+    pub fn err(&self, e: &SdError, unit: Option<&Sik>, ordinal: Option<u32>) -> Diagnostic {
+        self.diag(
+            e.code,
+            Severity::Blocking,
+            e.message.clone(),
+            (e.start, e.end),
+            unit,
+            ordinal,
+        )
+    }
+}
+
+fn rejected(bytes: &[u8], path: &str, code: &str, message: &str) -> SdFile {
+    let sha = lp_canon::sha256(bytes);
+    let mut source = SourceRef::artefact(sha, path, ArtefactFormat::SimaticSdDcl);
+    source.span = Some(Span {
+        line: 1,
+        col: 1,
+        end_line: 1,
+        end_col: 1,
+    });
+    let hex = sha.to_hex();
+    SdFile {
+        lowered: LoweredFile {
+            units: Vec::new(),
+            tags: BTreeMap::new(),
+            diagnostics: vec![Diagnostic {
+                code: code.to_owned(),
+                severity: Severity::Blocking,
+                message: format!("{message}; the file is listed as one unparsed region"),
+                source: Some(source.clone()),
+            }],
+            unparsed: vec![UnparsedRegion {
+                reason: code.trim_start_matches("sd.").to_owned(),
+                source,
+                digest: hex.get(..16).unwrap_or(&hex).to_owned(),
+            }],
+            lossless: false,
+        },
+        networks: Vec::new(),
+    }
+}
+
+/// Global scope: the file's own symbols first, then `externals`.
+fn global_scope(lowered: &LoweredFile, externals: &GlobalScope) -> GlobalScope {
+    let mut g = GlobalScope::new();
+    for u in &lowered.units {
+        g.add_unit(u);
+    }
+    for (sik, d) in &lowered.tags {
+        g.add_tag(sik.clone(), d);
+    }
+    for s in externals.blocks.iter() {
+        g.blocks.insert(s.clone());
+    }
+    for s in externals.types.iter() {
+        g.types.insert(s.clone());
+    }
+    for s in externals.tags.iter() {
+        g.tags.insert(s.clone());
+    }
+    g
+}
+
+#[allow(clippy::too_many_lines)] // the per-block pipeline, kept in one place
+pub(crate) fn read(
+    bytes: &[u8],
+    path: &str,
+    options: &SdOptions,
+    externals: &GlobalScope,
+) -> SdFile {
+    if bytes.len() > options.limits.max_input_bytes() {
+        return rejected(
+            bytes,
+            path,
+            "sd.too-large",
+            &format!(
+                "input is {} bytes; the limit is {} bytes",
+                bytes.len(),
+                options.limits.max_input_bytes()
+            ),
+        );
+    }
+    let text = match std::str::from_utf8(bytes) {
+        Ok(t) => t,
+        Err(e) => {
+            return rejected(
+                bytes,
+                path,
+                "sd.invalid-utf8",
+                &format!(
+                    "input is not valid UTF-8 (first invalid byte at offset {})",
+                    e.valid_up_to()
+                ),
+            );
+        }
+    };
+    let origin = TextOrigin::file(path, bytes, ArtefactFormat::SimaticSdDcl);
+    let st = StOptions {
+        dialect: Dialect::SiemensScl,
+        device: options.device.clone(),
+        namespace: options.namespace.clone(),
+        limits: options.st_limits,
+    };
+    let toks = Toks::lex(text, &options.st_limits);
+    let scan = structure::scan(&toks, options.limits);
+    let skeleton = structure::skeleton(text, &scan.blanks);
+    let mut lowered = lp_lower::lower_st_source_with(skeleton.as_bytes(), &origin, &st, externals);
+    let src = Src {
+        path,
+        sha: origin.artefact_sha256,
+        text,
+        lines: LineIndex::new(text),
+    };
+    for e in &scan.errors {
+        lowered.diagnostics.push(src.err(e, None, None));
+    }
+    if let Some(&first) = scan.root_ns.first() {
+        lowered.diagnostics.push(src.diag(
+            "sd.root-namespace",
+            Severity::Info,
+            format!(
+                "{} type reference(s) written `_.Name` are read as `Name` (root namespace; \
+                 UNVERIFIED)",
+                scan.root_ns.len()
+            ),
+            (first, first + 2),
+            None,
+            None,
+        ));
+    }
+    let globals = global_scope(&lowered, externals);
+    let device = Sik::device(&options.device);
+    let mut networks = Vec::new();
+    let mut used: BTreeSet<usize> = BTreeSet::new();
+    for block in &scan.blocks {
+        let Some(idx) = find_unit(&lowered.units, block, &used) else {
+            if block.parts.iter().any(|p| matches!(p, Part::Network(_))) {
+                let (start, end) = block_range(&toks, block);
+                lowered.diagnostics.push(src.diag(
+                    "sd.block-not-lowered",
+                    Severity::Blocking,
+                    "the block's declarations were not lowered; its networks are listed as one \
+                     unparsed region",
+                    (start, end),
+                    None,
+                    None,
+                ));
+                let digest = lp_canon::sha256(toks_text(&toks, block).as_bytes()).to_hex();
+                lowered.unparsed.push(UnparsedRegion {
+                    reason: "networks-without-unit".to_owned(),
+                    source: src.sref(start, end, None, None),
+                    digest: digest.get(..16).unwrap_or(&digest).to_owned(),
+                });
+            }
+            continue;
+        };
+        used.insert(idx);
+        let Some(unit) = lowered.units.get_mut(idx) else {
+            continue;
+        };
+        let mut cx = UnitBuild {
+            src: &src,
+            toks: &toks,
+            options,
+            st: &st,
+            globals: &globals,
+            device: device.clone(),
+            f_evidence: BTreeSet::new(),
+            diags: Vec::new(),
+            infos: Vec::new(),
+            languages: BTreeSet::new(),
+            graphical: 0,
+        };
+        let header = HeaderInfo::apply(&mut cx, unit, block.header.as_ref());
+        if block.kw.is_code() {
+            if unit.protection.value() == Some(&Protection::KnowHowProtected) {
+                cx.diags.push(src.diag(
+                    "sd.know-how-protected",
+                    Severity::Warning,
+                    "know-how-protected block: its body is kept opaque and is not read",
+                    block_range(&toks, block),
+                    Some(&unit.sik),
+                    None,
+                ));
+                unit.body = Some(Body::Opaque(OpaqueBody {
+                    reason: OpaqueReason::KnowHowProtected,
+                    operand_set: Fact::unknown("know-how-protected"),
+                    content_status: ContentStatus::Invisible,
+                    content_digest: None,
+                }));
+            } else if !block.parts.is_empty() {
+                cx.body(unit, block, &header);
+            }
+            set_language(unit, &header, &cx.languages);
+        }
+        set_safety(&mut cx, unit, &header, block);
+        if cx.graphical > 0 {
+            cx.diags.push(Diagnostic {
+                code: "sd.graphical-provisional".to_owned(),
+                severity: Severity::Info,
+                message: format!(
+                    "{} LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the \
+                     effects are one opaque op over the named variables",
+                    cx.graphical
+                ),
+                source: Some(src.sref(
+                    toks.start(block.kw_tok),
+                    toks.end(block.kw_tok),
+                    Some(&unit.sik),
+                    None,
+                )),
+            });
+        }
+        unit.diagnostics.append(&mut cx.diags);
+        networks.append(&mut cx.infos);
+    }
+    SdFile { lowered, networks }
+}
+
+fn block_range(t: &Toks<'_>, b: &Block) -> (usize, usize) {
+    let start = b.header.as_ref().map_or(t.start(b.kw_tok), |p| p.start);
+    let end = b
+        .parts
+        .iter()
+        .map(|p| match p {
+            Part::Network(n) => n.end,
+            Part::Stray { to, .. } => t.start(*to),
+        })
+        .max()
+        .unwrap_or(t.end(b.kw_tok));
+    (start, end)
+}
+
+fn toks_text(t: &Toks<'_>, b: &Block) -> String {
+    let mut s = String::new();
+    for p in &b.parts {
+        match p {
+            Part::Network(n) => s.push_str(&t.normalised(n.net_tok, n.body.1 + 1)),
+            Part::Stray { from, to } => s.push_str(&t.normalised(*from, *to)),
+        }
+        s.push('\n');
+    }
+    s
+}
+
+fn find_unit(units: &[Unit], b: &Block, used: &BTreeSet<usize>) -> Option<usize> {
+    let name = b.name.as_deref()?;
+    let code = b.kw.is_code();
+    let fits = |u: &Unit| {
+        let is_code = matches!(
+            u.kind,
+            UnitKind::Fb | UnitKind::Fc | UnitKind::Ob | UnitKind::Program | UnitKind::Function
+        );
+        is_code == code
+    };
+    let pick = |exact: bool| {
+        units.iter().enumerate().find_map(|(i, u)| {
+            let same = if exact {
+                u.name == name
+            } else {
+                u.name.eq_ignore_ascii_case(name)
+            };
+            (same && fits(u) && !used.contains(&i)).then_some(i)
+        })
+    };
+    pick(true).or_else(|| pick(false))
+}
+
+/// What the header pragma says.
+#[derive(Debug, Default)]
+pub(crate) struct HeaderInfo {
+    preferred: Option<String>,
+    language: Option<String>,
+    safety: Option<String>,
+}
+
+impl HeaderInfo {
+    fn apply(cx: &mut UnitBuild<'_, '_>, unit: &mut Unit, p: Option<&Pragma>) -> Self {
+        let mut h = Self::default();
+        let Some(p) = p else { return h };
+        unit.provenance
+            .push(cx.src.sref(p.start, p.end, Some(&unit.sik), None));
+        for e in &p.entries {
+            let upper = e.name.to_ascii_uppercase();
+            let class = match upper.as_str() {
+                "S7_OPTIMIZED" | "S7_SAFETY" | "S7_IECCHECK" | "S7_STANDARDRETAIN" => {
+                    AttrClass::Semantic
+                }
+                "S7_VERSION"
+                | "S7_AUTHOR"
+                | "S7_FAMILY"
+                | "S7_EDITORMODE"
+                | "S7_BLOCKNUMBER"
+                | "S7_BLOCKTITLE"
+                | "S7_BLOCKCOMMENT"
+                | "S7_PREFERREDLANGUAGE"
+                | "S7_LANGUAGE" => AttrClass::Presentation,
+                _ => AttrClass::Unknown,
+            };
+            unit.attributes
+                .insert(e.name.clone(), e.value.clone(), class);
+            match upper.as_str() {
+                "S7_PREFERREDLANGUAGE" => h.preferred = Some(e.value.clone()),
+                "S7_LANGUAGE" => h.language = Some(e.value.clone()),
+                "S7_SAFETY" => h.safety = Some(e.value.clone()),
+                "S7_BLOCKNUMBER" => {
+                    unit.number = Some(match e.value.trim().parse::<i64>() {
+                        Ok(n) if n >= 0 => Fact::exported(n),
+                        _ => {
+                            cx.diags.push(cx.src.diag(
+                                "sd.block-number",
+                                Severity::Warning,
+                                format!("S7_BlockNumber `{}` is not a block number", e.value),
+                                (e.start, e.end),
+                                Some(&unit.sik),
+                                None,
+                            ));
+                            Fact::unknown("sd-invalid-block-number")
+                        }
+                    });
+                }
+                "S7_BLOCKTITLE" => {
+                    unit.title.0.insert(MLC_KEY.to_owned(), e.value.clone());
+                }
+                "S7_BLOCKCOMMENT" => {
+                    unit.comment.0.insert(MLC_KEY.to_owned(), e.value.clone());
+                }
+                _ => {}
+            }
+            // Know-how protection: no SD sample shows it; any protection-looking pragma name is
+            // taken as protection (conservative, UNVERIFIED; DESIGN_NOTES SD-11).
+            let lower = e.name.to_ascii_lowercase();
+            if (lower.contains("knowhow")
+                || lower.contains("know_how")
+                || lower.contains("protect"))
+                && !e.value.eq_ignore_ascii_case("false")
+            {
+                unit.protection = Fact::known(Protection::KnowHowProtected, FactSource::Inferred);
+            }
+        }
+        h
+    }
+}
+
+/// Maps an `S7_Language` value: (IR language, graphical, safety evidence).
+fn language_of(value: &str) -> (Language, bool, bool) {
+    match value.to_ascii_uppercase().as_str() {
+        "LAD" => (Language::Lad, true, false),
+        "FBD" => (Language::Fbd, true, false),
+        "F_LAD" => (Language::Lad, true, true),
+        "F_FBD" => (Language::Fbd, true, true),
+        "SCL" => (Language::Scl, false, false),
+        "STL" => (Language::Stl, false, false),
+        "GRAPH" => (Language::Graph, false, false),
+        _ => (Language::Other(value.to_owned()), false, false),
+    }
+}
+
+fn set_language(unit: &mut Unit, h: &HeaderInfo, seen: &BTreeSet<Language>) {
+    if let Some(v) = h.preferred.as_deref().or(h.language.as_deref()) {
+        unit.language = Fact::exported(language_of(v).0);
+        return;
+    }
+    let mut it = seen.iter();
+    match (it.next(), it.next()) {
+        (Some(l), None) => unit.language = Fact::known(l.clone(), FactSource::Inferred),
+        (Some(_), Some(_)) => unit.language = Fact::known(Language::Mixed, FactSource::Inferred),
+        _ => {}
+    }
+}
+
+fn set_safety(cx: &mut UnitBuild<'_, '_>, unit: &mut Unit, h: &HeaderInfo, block: &Block) {
+    unit.safety = match h.safety.as_deref() {
+        Some(v) if v.eq_ignore_ascii_case("TRUE") => {
+            Safety::new(SafetyClass::Safety, "sd-pragma:S7_Safety=TRUE")
+        }
+        _ if !cx.f_evidence.is_empty() => {
+            let ev: Vec<&str> = cx.f_evidence.iter().map(String::as_str).collect();
+            cx.diags.push(cx.src.diag(
+                "sd.safety-inferred",
+                Severity::Warning,
+                format!(
+                    "no S7_Safety pragma, but F-system evidence was found ({}); the unit is flagged \
+                     as safety (inferred)",
+                    ev.join(", ")
+                ),
+                (cx.toks.start(block.kw_tok), cx.toks.end(block.kw_tok)),
+                Some(&unit.sik),
+                None,
+            ));
+            Safety::new(SafetyClass::Safety, format!("sd-inferred:{}", ev.join(",")))
+        }
+        Some(v) => Safety::new(
+            SafetyClass::Unknown,
+            format!("sd-pragma:S7_Safety={v} (meaning UNVERIFIED)"),
+        ),
+        None => Safety::new(
+            SafetyClass::Unknown,
+            "sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED)",
+        ),
+    };
+}
+
+struct UnitBuild<'a, 't> {
+    src: &'a Src<'a>,
+    toks: &'a Toks<'t>,
+    options: &'a SdOptions,
+    st: &'a StOptions,
+    globals: &'a GlobalScope,
+    device: Sik,
+    f_evidence: BTreeSet<String>,
+    diags: Vec<Diagnostic>,
+    infos: Vec<SdNetwork>,
+    languages: BTreeSet<Language>,
+    graphical: usize,
+}
+
+fn short(hex: &str) -> &str {
+    hex.get(..16).unwrap_or(hex)
+}
+
+/// One opaque op that reads and writes `operands` (IR-21), with a digest state location.
+fn opaque_ops(
+    reason: OpaqueReason,
+    mut operands: BTreeSet<Location>,
+    state: String,
+    widening: BTreeSet<Widening>,
+    provenance: Vec<SourceRef>,
+    graph: bool,
+) -> NetworkOps {
+    let mut exprs = ExprPool::new();
+    let guard = exprs.true_().unwrap_or(ExprId(0));
+    if widening
+        .iter()
+        .any(|w| matches!(w, Widening::PointerTarget))
+        || widening.contains(&Widening::Other(WIDEN_CALL.to_owned()))
+    {
+        operands.insert(Location::top());
+    }
+    let mut op = Op::new(
+        OpKind::Opaque {
+            reason,
+            reads: operands.clone(),
+            writes: operands,
+            state: Location::pseudo(PseudoKind::State, state),
+            content_status: ContentStatus::Visible,
+        },
+        guard,
+    );
+    op.widening = widening;
+    op.provenance = provenance;
+    NetworkOps {
+        exprs,
+        ops: vec![op],
+        order: if graph {
+            OpOrder::Partial {
+                before: BTreeSet::new(),
+            }
+        } else {
+            OpOrder::Sequential
+        },
+    }
+}
+
+/// Operands named by tokens `from..to` (a coarse scan for content that did not parse).
+fn token_operands(t: &Toks<'_>, from: usize, to: usize, r: &Resolver<'_>) -> BTreeSet<Location> {
+    let mut out = BTreeSet::new();
+    let mut i = from;
+    while i < to {
+        let prev_dot = i > from && t.kind(i - 1) == SyntaxKind::DOT;
+        match t.kind(i) {
+            SyntaxKind::HASH
+                if i + 1 < to
+                    && (t.is_wordlike(i + 1) || t.kind(i + 1) == SyntaxKind::QUOTED_IDENT) =>
+            {
+                if !prev_dot {
+                    out.insert(r.local_location(&unquote(t.text_of(i + 1))));
+                }
+                i += 2;
+                continue;
+            }
+            SyntaxKind::QUOTED_IDENT if !prev_dot => {
+                out.extend(r.global_location(&unquote(t.text_of(i))));
+            }
+            SyntaxKind::DIRECT_ADDRESS if !prev_dot => {
+                out.insert(r.address_location(t.text_of(i)));
+            }
+            SyntaxKind::IDENT if !prev_dot && !t.is_wire(i) => {
+                let name = t.text_of(i);
+                if r.local_symbol(name).is_some() {
+                    out.insert(r.local_location(name));
+                } else if matches!(r.global(name), GlobalRef::Tag { .. } | GlobalRef::Db { .. }) {
+                    out.extend(r.global_location(name));
+                }
+            }
+            SyntaxKind::CARET => {
+                out.insert(Location::top());
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out
+}
+
+impl UnitBuild<'_, '_> {
+    fn body(&mut self, unit: &mut Unit, block: &Block, header: &HeaderInfo) {
+        let resolver = Resolver::new(&unit.interface, self.globals, self.device.clone());
+        let snapshot = unit.clone();
+        let mut nets: Vec<Network> = Vec::new();
+        // Text before the first network (lowered by lp-lower from the skeleton).
+        match unit.body.take() {
+            Some(Body::Networks(pre)) => {
+                for n in pre {
+                    let blank = n.ops.ops.is_empty()
+                        && match &n.content {
+                            NetworkContent::Text(t) => t.text.trim().is_empty(),
+                            NetworkContent::Empty => true,
+                            _ => false,
+                        };
+                    if !blank {
+                        self.text_before(&n, &unit.sik);
+                        self.infos.push(SdNetwork {
+                            unit: unit.sik.clone(),
+                            ordinal: n.ordinal,
+                            kind: NetworkKind::Text,
+                            language: String::new(),
+                            digest: None,
+                        });
+                        nets.push(n);
+                    }
+                }
+            }
+            Some(Body::Opaque(ob)) => {
+                let ordinal = 1;
+                let state = format!(
+                    "sd-text:{}",
+                    ob.content_digest
+                        .map(|d| short(&d.to_hex()).to_owned())
+                        .unwrap_or_default()
+                );
+                let operands = ob.operand_set.value().cloned().unwrap_or_default();
+                let mut n = Network::new(
+                    ordinal,
+                    Fact::exported(Language::Scl),
+                    NetworkContent::Opaque {
+                        reason: ob.reason.clone(),
+                    },
+                    opaque_ops(
+                        ob.reason,
+                        operands,
+                        state,
+                        BTreeSet::new(),
+                        Vec::new(),
+                        false,
+                    ),
+                );
+                n.provenance.clone_from(&unit.provenance);
+                self.diags.push(Diagnostic {
+                    code: "sd.text-before-networks".to_owned(),
+                    severity: Severity::Warning,
+                    message: "text before the first network did not parse; it is kept as an \
+                              opaque network"
+                        .to_owned(),
+                    source: unit.provenance.first().cloned(),
+                });
+                self.infos.push(SdNetwork {
+                    unit: unit.sik.clone(),
+                    ordinal,
+                    kind: NetworkKind::Opaque,
+                    language: String::new(),
+                    digest: None,
+                });
+                nets.push(n);
+            }
+            None => {}
+        }
+        for part in &block.parts {
+            let ordinal = u32::try_from(nets.len() + 1).unwrap_or(u32::MAX);
+            let net = match part {
+                Part::Stray { from, to } => self.stray(&resolver, &unit.sik, ordinal, *from, *to),
+                Part::Network(ns) => self.network(&resolver, &snapshot, unit, ordinal, ns, header),
+            };
+            nets.push(net);
+        }
+        unit.body = Some(Body::Networks(nets));
+    }
+
+    fn text_before(&mut self, n: &Network, sik: &Sik) {
+        self.diags.push(Diagnostic {
+            code: "sd.text-before-networks".to_owned(),
+            severity: Severity::Warning,
+            message: "statements before the first network are not an SD layout seen in samples; \
+                      they are lowered as SCL network 1"
+                .to_owned(),
+            source: n.provenance.first().cloned().map(|mut r| {
+                r.unit = Some(sik.clone());
+                r
+            }),
+        });
+    }
+
+    fn stray(
+        &mut self,
+        r: &Resolver<'_>,
+        sik: &Sik,
+        ordinal: u32,
+        from: usize,
+        to: usize,
+    ) -> Network {
+        let t = self.toks;
+        let (start, end) = (t.start(from), t.end(to.saturating_sub(1).max(from)));
+        let digest = lp_canon::sha256(t.normalised(from, to).as_bytes()).to_hex();
+        self.diags.push(self.src.diag(
+            "sd.stray-content",
+            Severity::Blocking,
+            "content between networks that is not a network; kept as an opaque network",
+            (start, end),
+            Some(sik),
+            Some(ordinal),
+        ));
+        let sref = self.src.sref(start, end, Some(sik), Some(ordinal));
+        let mut n = Network::new(
+            ordinal,
+            Fact::unknown("sd-stray-content"),
+            NetworkContent::Opaque {
+                reason: OpaqueReason::ParseFailure,
+            },
+            opaque_ops(
+                OpaqueReason::ParseFailure,
+                token_operands(t, from, to, r),
+                format!("sd-stray:{}", short(&digest)),
+                BTreeSet::new(),
+                vec![sref.clone()],
+                false,
+            ),
+        );
+        n.provenance = vec![sref];
+        self.infos.push(SdNetwork {
+            unit: sik.clone(),
+            ordinal,
+            kind: NetworkKind::Opaque,
+            language: String::new(),
+            digest: Some(digest),
+        });
+        n
+    }
+
+    #[allow(clippy::too_many_lines)] // one branch per network kind, kept together
+    fn network(
+        &mut self,
+        r: &Resolver<'_>,
+        snapshot: &Unit,
+        unit: &mut Unit,
+        ordinal: u32,
+        ns: &NetSlice,
+        header: &HeaderInfo,
+    ) -> Network {
+        let t = self.toks;
+        let sik = unit.sik.clone();
+        let sref = self.src.sref(ns.start, ns.end, Some(&sik), Some(ordinal));
+        // Network pragma: language, texts, other entries.
+        let mut title = MultilingualText::new();
+        let mut comment = MultilingualText::new();
+        let mut lang_text: Option<(String, bool)> = None;
+        let mut digest_pragmas: BTreeMap<String, String> = BTreeMap::new();
+        if let Some(p) = &ns.pragma {
+            for e in &p.entries {
+                match e.name.to_ascii_uppercase().as_str() {
+                    "S7_LANGUAGE" => lang_text = Some((e.value.clone(), true)),
+                    "S7_NETWORKTITLE" => {
+                        title.0.insert(MLC_KEY.to_owned(), e.value.clone());
+                    }
+                    "S7_NETWORKCOMMENT" => {
+                        comment.0.insert(MLC_KEY.to_owned(), e.value.clone());
+                    }
+                    _ => {
+                        unit.attributes.insert(
+                            format!("{ATTR_NETWORK_PRAGMA}{ordinal}.{}", e.name),
+                            e.value.clone(),
+                            AttrClass::Unknown,
+                        );
+                        digest_pragmas.insert(e.name.clone(), e.value.clone());
+                    }
+                }
+            }
+        }
+        if lang_text.is_none() {
+            lang_text = header.language.clone().map(|l| (l, false));
+        }
+        let (from, to) = ns.body;
+        let mut info = SdNetwork {
+            unit: sik.clone(),
+            ordinal,
+            kind: NetworkKind::Opaque,
+            language: lang_text
+                .as_ref()
+                .map(|(l, _)| l.clone())
+                .unwrap_or_default(),
+            digest: None,
+        };
+        let starts_with_rung = from >= to || t.is_word(from, "RUNG");
+        let (language, graphical, f_lang) = match &lang_text {
+            Some((l, _)) => language_of(l),
+            None if starts_with_rung => (Language::Other(String::new()), true, false),
+            None => (Language::Other(String::new()), false, false),
+        };
+        let lang_fact = match &lang_text {
+            Some((_, true)) => Fact::exported(language.clone()),
+            Some((_, false)) => Fact::known(language.clone(), FactSource::Inferred),
+            None => Fact::unknown("sd-no-network-language"),
+        };
+        if lang_text.is_some() {
+            self.languages.insert(language.clone());
+        }
+        if f_lang {
+            self.f_evidence
+                .insert(format!("network language {}", info.language));
+        }
+        if !ns.terminated {
+            self.diags.push(self.src.diag(
+                "sd.network-unterminated",
+                Severity::Blocking,
+                "NETWORK without END_NETWORK; the network is kept opaque",
+                (ns.start, ns.end),
+                Some(&sik),
+                Some(ordinal),
+            ));
+        }
+        let mut digest_pragmas_with_lang = digest_pragmas.clone();
+        digest_pragmas_with_lang.insert("S7_Language".to_owned(), info.language.clone());
+        let opaque = |reason: OpaqueReason, key: &str, info: &mut SdNetwork| {
+            let digest = lp_canon::sha256(
+                format!("{}\n{}", info.language, t.normalised(from, to)).as_bytes(),
+            )
+            .to_hex();
+            let ops = opaque_ops(
+                reason.clone(),
+                token_operands(t, from, to, r),
+                format!("{key}:{}", short(&digest)),
+                BTreeSet::new(),
+                vec![sref.clone()],
+                graphical,
+            );
+            info.digest = Some(digest);
+            info.kind = NetworkKind::Opaque;
+            (NetworkContent::Opaque { reason }, ops)
+        };
+        let (content, ops, labels) = if !ns.terminated {
+            let (c, o) = opaque(OpaqueReason::ParseFailure, "sd-network", &mut info);
+            (c, o, BTreeSet::new())
+        } else if language == Language::Scl {
+            let (line, col) = self.src.lines.position(self.src.text, t.end(ns.net_tok));
+            let inner_start = t.end(ns.net_tok);
+            let inner_end = t.start(to);
+            let inner = self.src.text.get(inner_start..inner_end).unwrap_or("");
+            let origin = TextOrigin {
+                path: self.src.path.to_owned(),
+                artefact_sha256: self.src.sha,
+                format: ArtefactFormat::SimaticSdDcl,
+                line,
+                col,
+            };
+            let lowered =
+                lp_lower::lower_st_body(inner.as_bytes(), &origin, self.st, snapshot, self.globals);
+            for mut d in lowered.diagnostics {
+                if let Some(s) = &mut d.source {
+                    s.network_ordinal = Some(ordinal);
+                }
+                self.diags.push(d);
+            }
+            let mut n = lowered.network;
+            for op in &mut n.ops.ops {
+                for p in &mut op.provenance {
+                    p.network_ordinal = Some(ordinal);
+                }
+            }
+            info.kind = NetworkKind::Scl;
+            n.ordinal = ordinal;
+            n.title = title;
+            n.comment = comment;
+            n.provenance = vec![sref];
+            n.language = lang_fact;
+            self.infos.push(info);
+            return n;
+        } else if graphical {
+            self.graphical_content(
+                r,
+                &sik,
+                ordinal,
+                ns,
+                &sref,
+                &digest_pragmas_with_lang,
+                &language,
+                &mut info,
+            )
+            .unwrap_or_else(|| {
+                let (c, o) = opaque(OpaqueReason::ParseFailure, "sd-network", &mut info);
+                (c, o, BTreeSet::new())
+            })
+        } else {
+            let reason = match &language {
+                Language::Stl => OpaqueReason::Stl,
+                Language::Graph => OpaqueReason::Graph,
+                _ => OpaqueReason::Other(format!("sd-language:{}", info.language)),
+            };
+            self.diags.push(self.src.diag(
+                "sd.language-unsupported",
+                Severity::Warning,
+                format!(
+                    "network language `{}` is not modelled; the network is kept opaque",
+                    info.language
+                ),
+                (ns.start, ns.end),
+                Some(&sik),
+                Some(ordinal),
+            ));
+            let (c, o) = opaque(reason, "sd-network", &mut info);
+            (c, o, BTreeSet::new())
+        };
+        let mut n = Network::new(ordinal, lang_fact, content, ops);
+        n.labels = labels;
+        n.title = title;
+        n.comment = comment;
+        n.provenance = vec![sref];
+        self.infos.push(info);
+        n
+    }
+
+    /// A graphical network; `None` if it does not parse (diagnostics are already reported).
+    #[allow(clippy::too_many_arguments)]
+    fn graphical_content(
+        &mut self,
+        r: &Resolver<'_>,
+        sik: &Sik,
+        ordinal: u32,
+        ns: &NetSlice,
+        sref: &SourceRef,
+        pragmas: &BTreeMap<String, String>,
+        language: &Language,
+        info: &mut SdNetwork,
+    ) -> Option<(NetworkContent, NetworkOps, BTreeSet<String>)> {
+        let (from, to) = ns.body;
+        let ast = match crate::rung::parse_network(self.toks, from, to, self.options.limits) {
+            Ok(a) => a,
+            Err(e) => {
+                self.diags.push(self.src.err(&e, Some(sik), Some(ordinal)));
+                return None;
+            }
+        };
+        let problems = graph::check_wires(&ast);
+        if !problems.is_empty() {
+            for (code, msg, s, e) in problems {
+                self.diags.push(self.src.diag(
+                    code,
+                    Severity::Blocking,
+                    msg,
+                    (s, e),
+                    Some(sik),
+                    Some(ordinal),
+                ));
+            }
+            return None;
+        }
+        let built = graph::build(&ast, r);
+        let size = built.graph.nodes.len()
+            + built
+                .graph
+                .wires
+                .iter()
+                .map(|w| w.sinks.len())
+                .sum::<usize>();
+        if size > self.options.limits.max_network_elements() {
+            self.diags.push(self.src.diag(
+                "sd.limit",
+                Severity::Blocking,
+                format!(
+                    "network has {size} graph elements; the limit is {}",
+                    self.options.limits.max_network_elements()
+                ),
+                (ns.start, ns.end),
+                Some(sik),
+                Some(ordinal),
+            ));
+            return None;
+        }
+        for (code, msg, s, e) in &built.notes {
+            self.diags.push(self.src.diag(
+                code,
+                Severity::Warning,
+                msg.clone(),
+                (*s, *e),
+                Some(sik),
+                Some(ordinal),
+            ));
+        }
+        self.f_evidence.extend(built.f_evidence.iter().cloned());
+        let canonical = graph::canonical(&ast, language.as_str(), pragmas);
+        let digest = lp_canon::sha256(&lp_canon::to_canonical_bytes(&canonical)).to_hex();
+        info.digest = Some(digest.clone());
+        if built.empty {
+            info.kind = NetworkKind::Empty;
+            return Some((
+                NetworkContent::Empty,
+                NetworkOps::empty_graph(),
+                built.labels,
+            ));
+        }
+        info.kind = NetworkKind::Graphical;
+        self.graphical += 1;
+        let mut widening = BTreeSet::new();
+        widening.insert(Widening::Other(WIDEN_PROVISIONAL.to_owned()));
+        if built.calls_block {
+            widening.insert(Widening::Other(WIDEN_CALL.to_owned()));
+        }
+        if built.pointer_like {
+            widening.insert(Widening::PointerTarget);
+        }
+        let mut provenance = vec![sref.clone()];
+        for (s, e) in built.spans.values() {
+            provenance.push(self.src.sref(*s, *e, Some(sik), Some(ordinal)));
+        }
+        let ops = opaque_ops(
+            OpaqueReason::SdGraphicalProvisional,
+            built.operands.clone(),
+            format!("sd-graphical:{}", short(&digest)),
+            widening,
+            provenance,
+            true,
+        );
+        Some((NetworkContent::Graph(built.graph), ops, built.labels))
+    }
+}
