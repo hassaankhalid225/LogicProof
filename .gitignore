@@ -40,3 +40,6 @@ id_ed25519*
 .DS_Store
 Thumbs.db
 *.cdx.json
+
+# Agent worktrees (local only)
+.claude/worktrees/
