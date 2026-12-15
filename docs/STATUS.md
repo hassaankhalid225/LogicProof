@@ -1,7 +1,7 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** Phase 3: Repository foundation (in progress); Phase 2 consistency review running
+**Current phase:** Phase 3: Repository foundation (in progress); M0 concierge tooling (in progress)
 **Next gate:** M1 demo gate (IR + ST/SCL parser)
 
 ## Task list
@@ -42,8 +42,10 @@
   - EVALUATION_PLAN and the corpus schema.
 - 2026-12-15: GATE 2 passed (the founder delegated the decision). Founder-only items stay open: release root-key custody, and the CRA support period with counsel.
 
+- 2026-12-15: Consistency review done (`docs/architecture/CONSISTENCY_REVIEW.md`, 39 fixes). ADR-0002..0020 Accepted; GATE 2 decisions D-01..D-12 recorded in `docs/decisions/ADR-0021-gate2-decisions.md`. D-02 and D-03 remain open for founder/counsel.
+
 ## In progress (parallel agents)
-- Phase 2 consistency review → `docs/architecture/CONSISTENCY_REVIEW.md`
+- M0 concierge tooling → `tools/concierge/` (stdlib Python, offline, synthetic test fixtures)
 - Phase 3 repo foundation: Cargo workspace, hardened XML reader, canonical JSON + hashing, axum skeleton, web skeleton, justfile, CI
 
 ## Next steps (after GATE 1 approval)
