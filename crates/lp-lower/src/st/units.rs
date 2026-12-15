@@ -120,6 +120,24 @@ pub(crate) fn lower_file(
         lossless: parse.is_lossless(),
     };
 
+    if text.is_empty() && !bytes.is_empty() {
+        // Nothing was parsed (invalid UTF-8 or a resource limit): the whole file is unparsed.
+        let range = TextRange::empty(0.into());
+        out.diagnostics.push(f.diag(
+            "lower.unparsed",
+            Severity::Blocking,
+            "the file was not parsed; it is listed as one unparsed region",
+            range,
+            None,
+        ));
+        let hex = lp_canon::sha256(bytes).to_hex();
+        out.unparsed.push(UnparsedRegion {
+            reason: "not-parsed".to_owned(),
+            source: f.sref(range, None, None),
+            digest: hex.get(..16).unwrap_or(&hex).to_owned(),
+        });
+    }
+
     // ---------------------------------------------------------------- pass 1: names
     let mut plan = Vec::new();
     let mut pre = GlobalScope::new();

@@ -349,3 +349,16 @@ fn changing_a_literal_value_changes_unit_sem() {
     assert_ne!(sem(&lower(a)), sem(&lower(&b)));
     assert_eq!(sem(&lower(a)), sem(&lower(&c)));
 }
+
+#[test]
+fn invalid_utf8_is_one_unparsed_region() {
+    // Regression input found by the st_lower fuzz target (diagnostic past an empty tree).
+    let mut bytes = b"#x := 1;\nFUNCTION_BLOCK \"F\"\nBEGIN\nEND_FUNCTIO".to_vec();
+    bytes.extend([0xa8, 0xa0]);
+    bytes.extend(b"BLOCK\n");
+    let origin = TextOrigin::file("bad.scl", &bytes, ArtefactFormat::SclSource);
+    let f = lp_lower::lower_st_source(&bytes, &origin, &StOptions::new(Dialect::SiemensScl));
+    assert!(f.has_blocking());
+    assert!(f.units.is_empty());
+    assert_eq!(f.unparsed.len(), 1);
+}

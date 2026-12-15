@@ -74,7 +74,8 @@ impl ErrorMap {
             if d.severity() != lp_st::Severity::Error {
                 continue;
             }
-            let offset = d.range().start();
+            // Limit diagnostics (e.g. invalid UTF-8) can point past an empty tree.
+            let offset = d.range().start().min(root.text_range().end());
             let token = root
                 .token_at_offset(offset)
                 .right_biased()
