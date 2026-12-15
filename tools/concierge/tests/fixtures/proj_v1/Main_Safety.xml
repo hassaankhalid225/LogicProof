@@ -1,0 +1,160 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC fixture written by hand for the LogicProof M0 concierge tests.
+     It is NOT a TIA Portal export and contains no vendor or customer content.
+     Layout follows docs/research/08-format-samples.md section 1 (observed V19 exports).
+     UNVERIFIED details: the order of the endpoints in a Coil "operand" wire, and the pin
+     names of the F-system instruction ESTOP1 (E_STOP, ACK_NEC, ACK, Q). -->
+<Document>
+  <Engineering version="V19" />
+  <DocumentInfo>
+    <Created>2026-01-01T08:00:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Blocks.FB ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+        <Section Name="Input" />
+        <Section Name="Output" />
+        <Section Name="InOut" />
+        <Section Name="Static">
+          <Member Name="lastAck" Datatype="Bool" />
+          <Member Name="faultsClear" Datatype="Bool" />
+          <Member Name="estopOk" Datatype="Bool" />
+          <Member Name="instEstop" Datatype="ESTOP1" Version="1.6" />
+        </Section>
+        <Section Name="Temp" />
+        <Section Name="Constant" />
+      </Sections></Interface>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>Main_Safety</Name>
+      <Number>1</Number>
+      <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+    <SW.Blocks.CompileUnit ID="3" CompositionName="CompileUnits">
+      <AttributeList>
+        <NetworkSource>
+          <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+            <Parts>
+              <Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="DataToSafety" /><Component Name="reqRun" /></Symbol></Access>
+              <Access Scope="LocalVariable" UId="22"><Symbol><Component Name="faultsClear" /></Symbol></Access>
+              <Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="DataFromSafety" /><Component Name="fbRunning" /></Symbol></Access>
+              <Part Name="A" UId="24"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part>
+              <Part Name="Coil" UId="25" />
+            </Parts>
+            <Wires>
+              <Wire UId="26"><IdentCon UId="21" /><NameCon UId="24" Name="in1" /></Wire>
+              <Wire UId="27"><IdentCon UId="22" /><NameCon UId="24" Name="in2" /></Wire>
+              <Wire UId="28"><NameCon UId="24" Name="out" /><NameCon UId="25" Name="in" /></Wire>
+              <Wire UId="29"><IdentCon UId="23" /><NameCon UId="25" Name="operand" /></Wire>
+            </Wires>
+          </FlgNet>
+        </NetworkSource>
+        <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+      </AttributeList>
+      <ObjectList>
+        <MultilingualText ID="4" CompositionName="Comment">
+          <ObjectList>
+            <MultilingualTextItem ID="5" CompositionName="Items">
+              <AttributeList><Culture>en-US</Culture><Text>Run feedback to standard program</Text></AttributeList>
+            </MultilingualTextItem>
+          </ObjectList>
+        </MultilingualText>
+      </ObjectList>
+    </SW.Blocks.CompileUnit>
+    <SW.Blocks.CompileUnit ID="8" CompositionName="CompileUnits">
+      <AttributeList>
+        <NetworkSource>
+          <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+            <Parts>
+              <Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="AckButton" /></Symbol></Access>
+              <Access Scope="LocalVariable" UId="22"><Symbol><Component Name="lastAck" /></Symbol></Access>
+              <Access Scope="LocalVariable" UId="23"><Symbol><Component Name="faultsClear" /></Symbol></Access>
+              <Part Name="PBox" UId="24" />
+              <Part Name="SCoil" UId="25" />
+            </Parts>
+            <Wires>
+              <Wire UId="26"><IdentCon UId="21" /><NameCon UId="24" Name="in" /></Wire>
+              <Wire UId="27"><IdentCon UId="22" /><NameCon UId="24" Name="bit" /></Wire>
+              <Wire UId="28"><NameCon UId="24" Name="out" /><NameCon UId="25" Name="in" /></Wire>
+              <Wire UId="29"><IdentCon UId="23" /><NameCon UId="25" Name="operand" /></Wire>
+            </Wires>
+          </FlgNet>
+        </NetworkSource>
+        <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+      </AttributeList>
+      <ObjectList>
+        <MultilingualText ID="9" CompositionName="Comment">
+          <ObjectList>
+            <MultilingualTextItem ID="A" CompositionName="Items">
+              <AttributeList><Culture>en-US</Culture><Text>Acknowledge sets faults clear</Text></AttributeList>
+            </MultilingualTextItem>
+          </ObjectList>
+        </MultilingualText>
+      </ObjectList>
+    </SW.Blocks.CompileUnit>
+    <SW.Blocks.CompileUnit ID="D" CompositionName="CompileUnits">
+      <AttributeList>
+        <NetworkSource>
+          <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+            <Parts>
+              <Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="EStopChannel" /></Symbol></Access>
+              <Access Scope="LiteralConstant" UId="22"><Constant><ConstantType>Bool</ConstantType><ConstantValue>TRUE</ConstantValue></Constant></Access>
+              <Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="AckButton" /></Symbol></Access>
+              <Access Scope="LocalVariable" UId="24"><Symbol><Component Name="estopOk" /></Symbol></Access>
+              <Part Name="ESTOP1" UId="25" Version="1.6"><Instance Scope="LocalVariable" UId="26"><Component Name="instEstop" /></Instance></Part>
+            </Parts>
+            <Wires>
+              <Wire UId="27"><IdentCon UId="21" /><NameCon UId="25" Name="E_STOP" /></Wire>
+              <Wire UId="28"><IdentCon UId="22" /><NameCon UId="25" Name="ACK_NEC" /></Wire>
+              <Wire UId="29"><IdentCon UId="23" /><NameCon UId="25" Name="ACK" /></Wire>
+              <Wire UId="30"><NameCon UId="25" Name="Q" /><IdentCon UId="24" /></Wire>
+            </Wires>
+          </FlgNet>
+        </NetworkSource>
+        <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+      </AttributeList>
+      <ObjectList>
+        <MultilingualText ID="E" CompositionName="Comment">
+          <ObjectList>
+            <MultilingualTextItem ID="F" CompositionName="Items">
+              <AttributeList><Culture>en-US</Culture><Text>Emergency stop evaluation</Text></AttributeList>
+            </MultilingualTextItem>
+          </ObjectList>
+        </MultilingualText>
+      </ObjectList>
+    </SW.Blocks.CompileUnit>
+    <SW.Blocks.CompileUnit ID="12" CompositionName="CompileUnits">
+      <AttributeList>
+        <NetworkSource>
+          <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+            <Parts>
+              <Access Scope="LocalVariable" UId="21"><Symbol><Component Name="estopOk" /></Symbol></Access>
+              <Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="DoorClosed" /></Symbol></Access>
+              <Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="Q_STO_Drive1" /></Symbol></Access>
+              <Part Name="A" UId="24"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part>
+              <Part Name="Coil" UId="25" />
+            </Parts>
+            <Wires>
+              <Wire UId="26"><IdentCon UId="21" /><NameCon UId="24" Name="in1" /></Wire>
+              <Wire UId="27"><IdentCon UId="22" /><NameCon UId="24" Name="in2" /></Wire>
+              <Wire UId="28"><NameCon UId="24" Name="out" /><NameCon UId="25" Name="in" /></Wire>
+              <Wire UId="29"><IdentCon UId="23" /><NameCon UId="25" Name="operand" /></Wire>
+            </Wires>
+          </FlgNet>
+        </NetworkSource>
+        <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+      </AttributeList>
+      <ObjectList>
+        <MultilingualText ID="13" CompositionName="Comment">
+          <ObjectList>
+            <MultilingualTextItem ID="14" CompositionName="Items">
+              <AttributeList><Culture>en-US</Culture><Text>STO for drive 1</Text></AttributeList>
+            </MultilingualTextItem>
+          </ObjectList>
+        </MultilingualText>
+      </ObjectList>
+    </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>

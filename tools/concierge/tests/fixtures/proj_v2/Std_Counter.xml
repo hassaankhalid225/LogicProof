@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC fixture written by hand for the LogicProof M0 concierge tests.
+     It is NOT a TIA Portal export and contains no vendor or customer content.
+     Layout follows docs/research/08-format-samples.md section 1 (observed V19 exports).
+     UNVERIFIED details: the order of the endpoints in a Coil "operand" wire, and the pin
+     names of the F-system instruction ESTOP1 (E_STOP, ACK_NEC, ACK, Q). -->
+<Document>
+  <Engineering version="V19" />
+
+  <DocumentInfo>
+    <Created>2026-02-02T09:30:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Blocks.FB ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+        <Section Name="Input" />
+        <Section Name="Output" />
+        <Section Name="InOut" />
+        <Section Name="Static">
+          <Member Name="cycleCount" Datatype="DInt" />
+        </Section>
+        <Section Name="Temp" />
+        <Section Name="Constant" />
+      </Sections></Interface>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>Std_Counter</Name>
+      <Number>11</Number>
+      <ProgrammingLanguage>SCL</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+    <SW.Blocks.CompileUnit ID="3" CompositionName="CompileUnits">
+      <AttributeList>
+        <NetworkSource>
+          <StructuredText xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v4">
+            <NewLine Num="1" UId="21" />
+            <Access Scope="LocalVariable" UId="22"><Symbol UId="23"><Component Name="cycleCount" UId="24" /></Symbol></Access>
+            <Blank Num="1" UId="25" />
+            <Token Text=":=" UId="26" />
+            <Blank Num="1" UId="27" />
+            <Access Scope="LocalVariable" UId="28"><Symbol UId="29"><Component Name="cycleCount" UId="30" /></Symbol></Access>
+            <Blank Num="1" UId="31" />
+            <Token Text="+" UId="32" />
+            <Blank Num="1" UId="33" />
+            <Access Scope="LiteralConstant" UId="34"><Constant UId="35"><ConstantValue UId="36">1</ConstantValue></Constant></Access>
+            <Token Text=";" UId="37" />
+            <NewLine Num="1" UId="38" />
+          </StructuredText>
+        </NetworkSource>
+        <ProgrammingLanguage>SCL</ProgrammingLanguage>
+      </AttributeList>
+      <ObjectList>
+        <MultilingualText ID="4" CompositionName="Comment">
+          <ObjectList>
+            <MultilingualTextItem ID="5" CompositionName="Items">
+              <AttributeList><Culture>en-US</Culture><Text>Count cycles</Text></AttributeList>
+            </MultilingualTextItem>
+          </ObjectList>
+        </MultilingualText>
+      </ObjectList>
+    </SW.Blocks.CompileUnit>
+    <SW.Blocks.CompileUnit ID="8" CompositionName="CompileUnits">
+      <AttributeList>
+        <NetworkSource>
+          <StructuredText xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v4">
+            <NewLine Num="1" UId="21" />
+            <Access Scope="GlobalVariable" UId="22"><Symbol UId="23"><Component Name="Stats" UId="24" /><Component Name="cycleTotal" UId="25" /></Symbol></Access>
+            <Blank Num="1" UId="26" />
+            <Token Text=":=" UId="27" />
+            <Blank Num="1" UId="28" />
+            <Access Scope="LocalVariable" UId="29"><Symbol UId="30"><Component Name="cycleCount" UId="31" /></Symbol></Access>
+            <Token Text=";" UId="32" />
+            <NewLine Num="1" UId="33" />
+          </StructuredText>
+        </NetworkSource>
+        <ProgrammingLanguage>SCL</ProgrammingLanguage>
+      </AttributeList>
+      <ObjectList>
+        <MultilingualText ID="9" CompositionName="Comment">
+          <ObjectList>
+            <MultilingualTextItem ID="A" CompositionName="Items">
+              <AttributeList><Culture>en-US</Culture><Text>Publish count</Text></AttributeList>
+            </MultilingualTextItem>
+          </ObjectList>
+        </MultilingualText>
+      </ObjectList>
+    </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>

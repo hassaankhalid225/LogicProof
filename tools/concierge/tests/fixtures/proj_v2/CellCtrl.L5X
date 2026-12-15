@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SYNTHETIC fixture written by hand for the LogicProof M0 concierge tests.
+     It is NOT a Studio 5000 export. Layout follows docs/research/08-format-samples.md
+     section 3. Neutral-text rungs are our own. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="CellCtrl" TargetType="Controller" ContainsContext="false" ExportDate="Mon Feb 02 09:30:00 2026" ExportOptions="NoRawData L5KData DecoratedData">
+<Controller Use="Target" Name="CellCtrl" ProcessorType="1756-L83ES" MajorRev="35" MinorRev="11">
+<SafetyInfo SafetyLevel="SIL2/PLd" />
+<Tags>
+<Tag Name="GuardClosed" TagType="Base" DataType="BOOL" Class="Safety" />
+<Tag Name="SafeOut1" TagType="Base" DataType="BOOL" Class="Safety" />
+<Tag Name="SafeOut2" TagType="Base" DataType="BOOL" Class="Safety" />
+<Tag Name="ResetPB" TagType="Base" DataType="BOOL" Class="Standard" />
+<Tag Name="StdResetReq" TagType="Base" DataType="BOOL" Class="Standard" />
+<Tag Name="EstopStd" TagType="Base" DataType="BOOL" Class="Standard" />
+</Tags>
+<Programs>
+<Program Name="SafetyProg" Class="Safety" MainRoutineName="MainRoutine">
+<Tags>
+<Tag Name="ResetDone" TagType="Base" DataType="BOOL" Class="Safety" />
+<Tag Name="ResetOns" TagType="Base" DataType="BOOL" Class="Safety" />
+</Tags>
+<Routines>
+<Routine Name="MainRoutine" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N">
+<Text>
+<![CDATA[XIC(StdResetReq)ONS(ResetOns)OTL(ResetDone);]]>
+</Text>
+</Rung>
+<Rung Number="1" Type="N">
+<Text>
+<![CDATA[XIC(GuardClosed)XIC(ResetDone)[OTE(SafeOut1) ,OTE(SafeOut2) ];]]>
+</Text>
+</Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+<Program Name="StdProg" Class="Standard" MainRoutineName="MainRoutine">
+<Routines>
+<Routine Name="MainRoutine" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N">
+<Text>
+<![CDATA[XIC(ResetPB)XIO(EstopStd)OTE(StdResetReq);]]>
+</Text>
+</Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+</Programs>
+<Tasks>
+<Task Name="SafetyTask" Type="PERIODIC" Class="Safety" />
+</Tasks>
+</Controller>
+</RSLogix5000Content>

@@ -1,0 +1,5 @@
+# SYNTHETIC safety-output list for the fixture project (LogicProof M0 tests).
+sf_id,tag,scope,owner
+SF-01,"""Q_STO_Drive1""",global,
+SF-02,"""DataFromSafety"".fbRunning",global,
+SF-03,SafeOut1,global,

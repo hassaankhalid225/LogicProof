@@ -1,0 +1,6 @@
+# SYNTHETIC fixture (LogicProof M0 tests); layout follows research/08 section 2.
+MultiLingualTexts:
+- id: MLC_1
+  en-US: 'Conveyor start'
+- id: MLC_2
+  en-US: 'Motor delay'

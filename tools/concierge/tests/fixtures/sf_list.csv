@@ -1,0 +1,5 @@
+# SYNTHETIC safety-function list for the fixture project (LogicProof M0 tests).
+sf_id,name,plr,sensor,logic,actuator,tests
+SF-01,E-stop and guard door -> STO drive 1,PL d,EStopChannel / DoorClosed,Main_Safety,Q_STO_Drive1,VT-01
+SF-02,Run feedback to standard program,PL c,-,Main_Safety,DataFromSafety.fbRunning,VT-02
+SF-03,Guard closed and reset -> safe output 1,PL d,GuardClosed,SafetyProg,SafeOut1,VT-03;VT-04

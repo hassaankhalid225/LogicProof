@@ -1,0 +1,38 @@
+{
+    S7_Optimized := "TRUE";
+    S7_PreferredLanguage := "LAD";
+    S7_Version := "0.1"
+}
+// SYNTHETIC fixture written by hand for the LogicProof M0 concierge tests.
+// Not a TIA Portal export. Layout follows docs/research/08-format-samples.md section 2.
+// UNVERIFIED: comment syntax in SD files and the exact IEC timer call form.
+FUNCTION_BLOCK "Conveyor"
+    VAR
+        convRun : Bool;
+        timerStart : TON_TIME;
+    END_VAR
+    {
+        S7_Language := "LAD";
+        S7_NetworkTitle := "MLC_1"
+    }
+    NETWORK
+        RUNG wire#powerrail
+            Contact( "ConvStartPB" )
+            I_Contact( "JamFault" )
+            Coil( #convRun )
+        END_RUNG
+    END_NETWORK
+    {
+        S7_Language := "LAD";
+        S7_NetworkTitle := "MLC_2"
+    }
+    NETWORK
+        RUNG wire#powerrail
+            Contact( #convRun )
+            #timerStart.TON(
+                pt := T#3s,
+                q => "ConvMotor"
+            )
+        END_RUNG
+    END_NETWORK
+END_FUNCTION_BLOCK
