@@ -132,3 +132,7 @@ check needs the TIA Portal online help for the instruction.
     stay local-only, so CI keeps only the synthetic fixtures.
 - **Recommendation:** (a). The public samples cannot be committed, and they cannot answer the
   UNVERIFIED semantics questions.
+- **Outcome (M2):** path (b) was taken, because no licence was available. 49 SimaticML networks
+  are now hand-checked: 31 public and 18 synthetic. The public ones are reproducible through
+  `tests/public_samples.json` with the fetch script and an `#[ignore]`d test. See
+  `M2_VERIFICATION.md`. Q-S01-1…7 stay open, because only (a) can answer them.
