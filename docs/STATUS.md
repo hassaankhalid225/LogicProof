@@ -1,7 +1,7 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-15
-**Current phase:** Phase 3: Repository foundation (in progress); M0 concierge tooling (in progress)
+**Current phase:** M1: IR + ST/SCL parser (starting); M0 concierge tooling (in progress)
 **Next gate:** M1 demo gate (IR + ST/SCL parser)
 
 ## Task list
@@ -44,9 +44,10 @@
 
 - 2026-12-15: Consistency review done (`docs/architecture/CONSISTENCY_REVIEW.md`, 39 fixes). ADR-0002..0020 Accepted; GATE 2 decisions D-01..D-12 recorded in `docs/decisions/ADR-0021-gate2-decisions.md`. D-02 and D-03 remain open for founder/counsel.
 
+- 2026-12-15: Phase 3 foundation complete. Cargo workspace (all ARCHITECTURE §21 crates as skeletons), hardened `lp-xml`, `lp-canon` (RFC 8785, domain-separated SHA-256 incl. `record`/`audit.entry`), axum `/healthz`, Vite/React web skeleton with EN/DE, justfile, fuzz targets, CI workflow, cargo-deny. Lead re-ran `cargo test` (85 passed) and clippy (clean). GitHub CI not yet observed. Open: no secret scan in CI yet (gitleaks), L-40 (`lru-cache`, BlueOak-1.0.0, dev-only).
+
 ## In progress (parallel agents)
 - M0 concierge tooling → `tools/concierge/` (stdlib Python, offline, synthetic test fixtures)
-- Phase 3 repo foundation: Cargo workspace, hardened XML reader, canonical JSON + hashing, axum skeleton, web skeleton, justfile, CI
 
 ## Next steps (after GATE 1 approval)
 1. Phase 2: `docs/architecture/ARCHITECTURE.md`, ADRs, `THREAT_MODEL.md`, design system and wireframes, then GATE 2.
