@@ -1,0 +1,17 @@
+unit INSTANCE_DB Motor_DB (dev:cpu0/unit:::Motor_DB)
+  language=DATA protection=?(not-recorded)
+  title[en-US] Motor_DB title
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V19 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr InstanceOfName = Motor (semantic)
+  attr InstanceOfType = FB (semantic)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = DB (semantic)
+  attr lp.db.based_on = Motor (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  var db_member start: Bool {lp.section=Input (semantic)}
+  var db_member on: Bool {lp.section=Output (semantic)}
+lossless true
+# unit.sem
+acd185d9b798303d9bc56887c9920e1ac670504ebc24a522e48249fd69ff4cb4  dev:cpu0/unit:::Motor_DB

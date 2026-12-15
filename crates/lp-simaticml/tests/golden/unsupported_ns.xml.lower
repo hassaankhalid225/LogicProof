@@ -1,0 +1,18 @@
+unit FC S01_Future (dev:cpu0/unit:::S01_Future)
+  language=LAD protection=none
+  title[en-US] S01_Future title
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V19 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = LAD (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  attr ns.network.1 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v99 (presentation)
+  var input a: Bool
+  var output q: Bool
+  body opaque unsupported-version (visible) operands[?(unsupported-version)]
+  diag blocking simaticml.unsupported-version @32:7 unsupported namespace version: http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v99
+diag blocking simaticml.unsupported-version @1:1 the file uses an unsupported namespace version; its code units are opaque (FR-002)
+lossless true
+# unit.sem
+1e06df0dcc610c3d0ec4796ae1bd1b97b2c7512a081cfc386e7da5a1f15bc682  dev:cpu0/unit:::S01_Future

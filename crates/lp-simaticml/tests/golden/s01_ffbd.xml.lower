@@ -1,0 +1,31 @@
+unit FB S01_Safety (dev:cpu0/unit:::S01_Safety)
+  language=FBD protection=none
+  title[en-US] S01_Safety title
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V16 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = F_FBD (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  attr ns.network.1 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.2 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  var output estop_ok: Bool
+  var static last_ack: Bool
+  var static last_reset: Bool
+  var static fault_latch: Bool
+  var static estop_inst: sys[ESTOP1@1.6] {Version=1.6 (unknown)}
+  network 1 graph
+    op0: edge falling tag[dev:cpu0/tag:ack_button] mem=#last_ack @41:1124 uid[31,21,22]
+    op1: #fault_latch := BOOL#FALSE when op0.out @41:1153 uid[32,21,23,31]
+    op2: edge rising tag[dev:cpu0/tag:reset_button] mem=#last_reset @41:1183 uid[33,24,25]
+    op3: #fault_latch := BOOL#TRUE when op2.out @41:1212 uid[34,24,26,33]
+    op4: db[dev:cpu0/unit:::SafeOut].enable := and(db[dev:cpu0/unit:::SafeIn].ok, #fault_latch) @41:1336 uid[36,27,28,29,35]
+    op5: tag[dev:cpu0/tag:Lamp] := and(db[dev:cpu0/unit:::SafeIn].ok, #fault_latch) @41:1365 uid[37,27,28,30,35,36]
+    order op0<op1 op2<op3 op4<op5
+  network 2 graph
+    op0: stateful siemens.fsys.estop1@1.6 inst=#estop_inst in(ACK := tag[dev:cpu0/tag:ack_button], ACK_NEC := BOOL#TRUE, E_STOP := tag[dev:cpu0/tag:estop_ch]) out(Q => _) {catalogue-default} @50:544 uid[25,21,22,23]
+    op1: #estop_ok := op0.Q @50:677 uid[27,21,22,23,24,25]
+    order op0<op1
+lossless true
+# unit.sem
+bfb541aca594d4546a3496deb8414b1156da357c9322f42a8b968566fe1349da  dev:cpu0/unit:::S01_Safety

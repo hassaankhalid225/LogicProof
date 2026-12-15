@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof test fixture, hand-written to the structure documented in
+     docs/research/08-format-samples.md. Not a TIA Portal export; no vendor content.
+     Names, UIds and values are invented. -->
+<Document>
+  <Engineering version="V19" />
+  <DocumentInfo>
+    <Created>2026-12-01T10:00:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Tags.PlcTagTable ID="0">
+    <AttributeList><Name>Synthetic IO</Name></AttributeList>
+    <ObjectList>
+      <SW.Tags.PlcTag ID="1" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><ExternalAccessible>true</ExternalAccessible><ExternalVisible>true</ExternalVisible><ExternalWritable>true</ExternalWritable><LogicalAddress>%I0.1</LogicalAddress><Name>ack_button</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="2" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><ExternalAccessible>true</ExternalAccessible><ExternalVisible>true</ExternalVisible><ExternalWritable>true</ExternalWritable><LogicalAddress>%I0.2</LogicalAddress><Name>reset_button</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="3" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><ExternalAccessible>true</ExternalAccessible><ExternalVisible>true</ExternalVisible><ExternalWritable>true</ExternalWritable><LogicalAddress>%I0.0</LogicalAddress><Name>estop_ch</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="4" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><ExternalAccessible>true</ExternalAccessible><ExternalVisible>true</ExternalVisible><ExternalWritable>true</ExternalWritable><LogicalAddress>%Q0.0</LogicalAddress><Name>Lamp</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcUserConstant ID="9" CompositionName="UserConstants"><AttributeList><DataTypeName>Int</DataTypeName><Name>MAX_SPEED</Name><Value>1500</Value></AttributeList></SW.Tags.PlcUserConstant>
+    </ObjectList>
+  </SW.Tags.PlcTagTable>
+</Document>

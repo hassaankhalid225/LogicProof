@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof test fixture, hand-written to the structure documented in
+     docs/research/08-format-samples.md. Not a TIA Portal export; no vendor content.
+     Names, UIds and values are invented. -->
+<Document>
+  <Engineering version="V19" />
+  <DocumentInfo>
+    <Created>2026-12-01T10:00:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Types.PlcStruct ID="0">
+    <AttributeList>
+      <Interface>
+        <Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+          <Section Name="None">
+            <Member Name="open" Datatype="Bool" />
+            <Member Name="pos" Datatype="Int" />
+          </Section>
+        </Sections>
+      </Interface>
+      <Name>UDT_Valve</Name>
+    </AttributeList>
+  </SW.Types.PlcStruct>
+</Document>

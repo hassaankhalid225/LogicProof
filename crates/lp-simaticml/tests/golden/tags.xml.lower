@@ -1,0 +1,11 @@
+tag dev:cpu0/tag:Lamp global_tag Lamp: Bool AT %Q@0:1 {ExternalAccessible=true (unknown)} {ExternalVisible=true (unknown)} {ExternalWritable=true (unknown)} {TagTable=Synthetic IO (presentation)}
+tag dev:cpu0/tag:MAX_SPEED global_tag MAX_SPEED: Int := Int#1500 CONSTANT {TagTable=Synthetic IO (presentation)}
+tag dev:cpu0/tag:ack_button global_tag ack_button: Bool AT %I@1:1 {ExternalAccessible=true (unknown)} {ExternalVisible=true (unknown)} {ExternalWritable=true (unknown)} {TagTable=Synthetic IO (presentation)}
+tag dev:cpu0/tag:estop_ch global_tag estop_ch: Bool AT %I@0:1 {ExternalAccessible=true (unknown)} {ExternalVisible=true (unknown)} {ExternalWritable=true (unknown)} {TagTable=Synthetic IO (presentation)}
+tag dev:cpu0/tag:reset_button global_tag reset_button: Bool AT %I@2:1 {ExternalAccessible=true (unknown)} {ExternalVisible=true (unknown)} {ExternalWritable=true (unknown)} {TagTable=Synthetic IO (presentation)}
+unit TAG_TABLE Synthetic IO (dev:cpu0/unit:::Synthetic IO)
+  language=?(not-recorded) protection=?(not-recorded)
+  attr Engineering.version = V19 (presentation)
+lossless true
+# unit.sem
+b45fa8824480ead9ee2a5a351996fca11ee667cba48d5754c32a8c0259b8211d  dev:cpu0/unit:::Synthetic IO

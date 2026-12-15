@@ -1,0 +1,24 @@
+unit FB S01_Scl (dev:cpu0/unit:::S01_Scl)
+  language=SCL protection=none
+  title[en-US] S01_Scl title
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V21 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = SCL (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  attr ns.network.1 = http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v4 (presentation)
+  var input a: Bool
+  var input b: Bool
+  var output out: Bool
+  var output done: Bool
+  var static t1: sys[TON_TIME@1.0] {Version=1.0 (unknown)}
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #out := and(#a, not(#b)) @2:1 uid[44]
+      op1: stateful TON_TIME@1.0 inst=#t1 in(IN := #a, PT := TIME#1000000000ns) out() @3:1 uid[21]
+      op2: #done := #t1.Q @4:1 uid[68]
+lossless true
+# unit.sem
+653a4e8028c9f8dc636908ba2d1c97387c219890877bc3433eead98e1d23425a  dev:cpu0/unit:::S01_Scl

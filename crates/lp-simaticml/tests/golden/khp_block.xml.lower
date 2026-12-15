@@ -1,0 +1,16 @@
+unit FB S01_Protected (dev:cpu0/unit:::S01_Protected)
+  language=LAD protection=know-how-protected
+  title[en-US] S01_Protected title
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V19 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr IsKnowHowProtected = true (semantic)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = LAD (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  var input a: Bool
+  var output q: Bool
+  body opaque know-how-protected (invisible) operands[?(know-how-protected)]
+lossless true
+# unit.sem
+7b9552d3d8b4c4e3ab7daa498acfaa5260125e38734d32120b7b00c8b86c856e  dev:cpu0/unit:::S01_Protected

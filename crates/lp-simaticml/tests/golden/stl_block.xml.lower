@@ -1,0 +1,17 @@
+unit FC S01_Stl (dev:cpu0/unit:::S01_Stl)
+  language=STL protection=none
+  title[en-US] S01_Stl title
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V19 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = STL (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  attr ns.network.1 = http://www.siemens.com/automation/Openness/SW/NetworkSource/StatementList/v5 (presentation)
+  var input a: Bool
+  network 1 opaque:stl
+    op0: opaque stl (visible) reads[<top:>] writes[<top:>] state=<state:network:1258ed33b8c988e5> @32:7
+  diag warning simaticml.opaque-language @32:7 STL network is not modelled; kept as one opaque op (coverage gap)
+lossless true
+# unit.sem
+22d61bd7486b0103675d4e549abac2893d8442f5e369f45769d6a5af2b56fffb  dev:cpu0/unit:::S01_Stl

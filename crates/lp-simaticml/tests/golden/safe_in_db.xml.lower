@@ -1,0 +1,13 @@
+unit GLOBAL_DB SafeIn (dev:cpu0/unit:::SafeIn)
+  language=DATA protection=?(not-recorded)
+  title[en-US] SafeIn title
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V19 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = F_DB (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  var db_member ok: Bool := BOOL#FALSE {lp.section=Static (semantic)}
+lossless true
+# unit.sem
+98099b2f870843f320dc24ef506e3eed6b26a0a9b16aadb64d1f6658cbf79520  dev:cpu0/unit:::SafeIn

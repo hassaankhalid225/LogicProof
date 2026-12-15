@@ -1,0 +1,70 @@
+unit FB S01_Lad (dev:cpu0/unit:::S01_Lad)
+  language=LAD protection=none
+  title[en-US] S01_Lad title
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V19 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr IsKnowHowProtected = false (semantic)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = LAD (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  attr ns.network.1 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.10 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.2 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.3 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.4 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.5 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.6 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.7 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.8 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.9 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  var input start: Bool
+  var input stop: Bool
+  var input a: Bool
+  var input b: Bool
+  var input c: Bool
+  var input speed: Int
+  var output run: Bool
+  var output alarm: Bool
+  var output q1: Bool
+  var output q2: Bool
+  var output high: Bool
+  var output timer_done: Bool
+  var output motor_on: Bool
+  var output vendor_out: Bool
+  var static sr_mem: Bool retain=true
+  var static t1: sys[TON_TIME@1.0] {Version=1.0 (unknown)}
+  var static count: Int := Int#7
+  network 1 graph
+    op0: #run := and(or(#start, #run), not(#stop)) @55:699 uid[29,21,22,23,24,25,26,27,28]
+  network 2 graph
+    op0: #alarm := not(and(#a, #b)) @64:500 uid[25,21,22,23,24]
+  network 3 graph
+    op0: setreset #sr_mem s=#a r=#b {catalogue-default} @73:473 uid[25,21,22,23]
+    op1: #q1 := op0.q @73:500 uid[26,21,22,24,25]
+    order op0<op1
+  network 4 graph
+    op0: stateful siemens.ton@1.0 inst=#t1 in($tpl:time_type := raw:Time, IN := #a, PT := TIME#5000000000ns) out(Q => _) @82:471 uid[25,21,22,24]
+    op1: #timer_done := op0.Q @82:657 uid[27,21,22,23,24,25]
+    order op0<op1
+  network 5 graph
+    op0: jump L_skip if #c @91:301 uid[24,21,22,23]
+  network 6 graph
+    label-decl L_skip
+    op0: label L_skip @100:120 uid[21]
+    op1: #q2 := #a @100:412 uid[25,22,23,24]
+  network 7 graph
+    op0: #high := lp.tpl:SrcType=Int[gt(#speed, Int#100)] @109:530 uid[25,21,22,23,24]
+  network 8 graph
+    op0: #count := #speed when #a @118:420 uid[25,21,22,23,24]
+  network 9 graph
+    op0: call ?Motor inst=db[dev:cpu0/unit:::Motor_DB] in(start := #a) inout() out(on => #motor_on) {unresolved-symbol} @127:300 uid[23,21,22]
+  network 10 graph
+    op0: opaque unknown-instruction (visible) reads[] writes[] state=<state:instr:XYZ_VendorBox:6fedbc20f7becf89> when opaque:instruction-inputs(#a) {unknown-instruction} @136:334 uid[24,21,23]
+    op1: #vendor_out := op0.out @136:372 uid[25,21,22,23,24]
+    order op0<op1
+  network 11 empty
+  diag warning graph.unknown-instruction @136:334 instruction 'XYZ_VendorBox' is not in the catalogue; modelled as opaque (every output depends on every input)
+lossless true
+# unit.sem
+bf2893927296808f1271a1313699b869018c2f2060a644548dc0413fc8108ec0  dev:cpu0/unit:::S01_Lad

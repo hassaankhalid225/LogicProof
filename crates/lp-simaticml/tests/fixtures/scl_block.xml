@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof test fixture, hand-written to the structure documented in
+     docs/research/08-format-samples.md. Not a TIA Portal export; no vendor content.
+     Names, UIds and values are invented. -->
+<Document>
+  <Engineering version="V21" />
+  <DocumentInfo>
+    <Created>2026-12-01T10:00:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Blocks.FB ID="0">
+    <AttributeList>
+      <AutoNumber>true</AutoNumber>
+      <HeaderVersion>0.1</HeaderVersion>
+      <Interface>
+        <Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+          <Section Name="Input">
+            <Member Name="a" Datatype="Bool" />
+            <Member Name="b" Datatype="Bool" />
+          </Section>
+          <Section Name="Output">
+            <Member Name="out" Datatype="Bool" />
+            <Member Name="done" Datatype="Bool" />
+          </Section>
+          <Section Name="InOut" />
+          <Section Name="Static">
+            <Member Name="t1" Datatype="TON_TIME" Version="1.0" />
+          </Section>
+          <Section Name="Temp" />
+          <Section Name="Constant" />
+        </Sections>
+      </Interface>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>S01_Scl</Name>
+      <Number>103</Number>
+      <ProgrammingLanguage>SCL</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="11" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>synthetic block</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+      <SW.Blocks.CompileUnit ID="30" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><StructuredText xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v4"><NewLine Num="1" UId="43" /><Access Scope="LocalVariable" UId="44"><Symbol UId="45"><Component Name="out" UId="46" /></Symbol></Access><Blank Num="1" UId="47" /><Token Text=":=" UId="48" /><Blank Num="1" UId="49" /><Access Scope="LocalVariable" UId="50"><Symbol UId="51"><Component Name="a" UId="52" /></Symbol></Access><Blank Num="1" UId="53" /><Token Text="AND" UId="54" /><Blank Num="1" UId="55" /><Token Text="NOT" UId="56" /><Blank Num="1" UId="57" /><Access Scope="LocalVariable" UId="58"><Symbol UId="59"><Component Name="b" UId="60" /></Symbol></Access><Token Text=";" UId="61" /><Blank Num="1" UId="62" /><LineComment UId="63"><Text UId="64"> synthetic comment</Text></LineComment><NewLine Num="1" UId="65" /><Access Scope="Call" UId="21"><CallInfo Name="TON" BlockType="FB" UId="22"><Instance Scope="LocalVariable" UId="23"><Component Name="t1" UId="24" /></Instance><Token Text="(" UId="25" /><Parameter Name="IN" UId="26"><Blank Num="1" UId="27" /><Token Text=":=" UId="28" /><Blank Num="1" UId="29" /><Access Scope="LocalVariable" UId="30"><Symbol UId="31"><Component Name="a" UId="32" /></Symbol></Access></Parameter><Token Text="," UId="33" /><Blank Num="1" UId="34" /><Parameter Name="PT" UId="35"><Blank Num="1" UId="36" /><Token Text=":=" UId="37" /><Blank Num="1" UId="38" /><Access Scope="LiteralConstant" UId="39"><Constant UId="40"><ConstantValue UId="41">T#1s</ConstantValue></Constant></Access></Parameter><Token Text=")" UId="42" /></CallInfo></Access><Token Text=";" UId="66" /><NewLine Num="1" UId="67" /><Access Scope="LocalVariable" UId="68"><Symbol UId="69"><Component Name="done" UId="70" /></Symbol></Access><Blank Num="1" UId="71" /><Token Text=":=" UId="72" /><Blank Num="1" UId="73" /><Access Scope="LocalVariable" UId="77"><Symbol UId="78"><Component Name="t1" UId="79" /><Token Text="." UId="80" /><Component Name="Q" UId="81" /></Symbol></Access><Token Text=";" UId="82" /></StructuredText></NetworkSource>
+          <ProgrammingLanguage>SCL</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="30A" CompositionName="Title"><ObjectList><MultilingualTextItem ID="30A1" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>SCL network</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <MultilingualText ID="F0" CompositionName="Title"><ObjectList><MultilingualTextItem ID="F01" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>S01_Scl title</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>

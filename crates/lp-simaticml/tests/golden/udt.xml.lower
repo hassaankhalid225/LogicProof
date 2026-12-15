@@ -1,0 +1,9 @@
+unit UDT UDT_Valve (dev:cpu0/unit:::UDT_Valve)
+  language=?(not-recorded) protection=?(not-recorded)
+  attr Engineering.version = V19 (presentation)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  var static open: Bool
+  var static pos: Int
+lossless true
+# unit.sem
+eae8e3e1203293b6ce2430b787f564929cff56c272b2d147f6289bed40ab2b6b  dev:cpu0/unit:::UDT_Valve
