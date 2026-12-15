@@ -223,16 +223,21 @@ declares that the address is used; it is kept as a declaration named by the addr
 (`IR_SPEC.md` §7). The SimaticML reader (`crates/lp-simaticml`) builds the graph; the fold
 does not know about XML. Results and limits of the spike: `crates/lp-simaticml/SPIKE_S01.md`.
 
-## G-01 Catalogue interface (until `lp-catalog` lands)
-The fold sees only `trait InstructionCatalog { version(); lookup(part_name, version) }`.
-`BuiltinCatalog` (version `lp-lower-builtin/2026.12.0-draft`) holds the entries S-01 needs:
-Contact, Coil, SCoil, RCoil, A, O, Not, PBox, NBox, PContact, NContact, Sr, Rs, TON, TOF, TP,
-CTU, R_TRIG, Move, S_Move, Eq/Ne/Gt/Ge/Lt/Le, Add, Mul, Sin, Dec, Jump, JmpList, ESTOP1,
-FDBACK, ACK_GL, ACK_OP, TWO_H_EN, SFDOOR, MUTING. Each pin carries `Evidence::Observed`
-(name in research/08 §1.2 or E-OBS in `INSTRUCTION_SEMANTICS.md`) or `Unverified` (seen only
-in a local, uncommitted census of public samples, or inferred). Each entry carries
-`SemStatus::Researched|Unverified`. `lp-catalog` can implement the trait (or the trait moves
-there and is re-exported); nothing else in the fold changes.
+## G-01 Catalogue interface: `lp-catalog` through a small trait
+The fold sees only `trait InstructionCatalog { version(); lookup(part_name, version) }`, which
+returns a folding rule, pins (role + evidence) and a status, or `None` for an unknown name.
+`LpCatalog` implements it over `lp_catalog::InstructionSemantics` (dialect `simaticml-part`);
+the instruction data lives only in `crates/lp-catalog/data`. The rule is chosen by the entry's
+`lowers_to`, its named semantics kind and, for expression/assign/box entries, its id
+(`siemens.contact`, `siemens.coil.set`, `siemens.cmp.gt`, `siemens.move` ...). Anything the
+mapping does not recognise, a `known-name-unverified` entry, or a version the catalogue does not
+cover folds as `KnownNameUnverified` (G-11). Pin roles: `power-in` → power, `in`, `out` and
+`power-out` → output, `inout` and `unknown` → read and written (`dest*` of a jump list →
+label); aliases (`pt` for `PT`) are listed as pins. Evidence: catalogue pin status observed →
+`Observed`, else `Unverified`. Status: S-UNV or a non-precise treatment → `Unverified`
+(*coarse*, `CatalogueDefault` widening, CR-6). If the built-in catalogue fails to load,
+`LpCatalog::builtin()` is empty and every instruction is unknown (conservative). Callers record
+`version()` (catalogue version + content hash) next to the IR (FR-015).
 
 ## G-02 Wire indexing and blocking shapes (IR-12, IR-14, IR-40)
 Every input pin has at most one source: the rail, an operand (`IdentCon`), another pin, or an
@@ -300,7 +305,9 @@ operand)` and guard `opaque:edge-memory-update(pre)` (unless `pre` is `TRUE`), w
 suggests dominance but the spec keeps `Unknown` until verified); `q = OpResult(op, "q")`.
 
 ## G-09 Stateful instructions (CR-1, IR-17)
-Timers, counters, `R_TRIG` and the F-system instructions become one
+`R_TRIG`/`F_TRIG` placed as a `Part` become `Edge{input: CLK, mem: <instance>}` guarded by `en`
+(IR_SPEC §6.5; the memory is the whole instance, the member name of the stored bit is not
+assumed); `Q` is `OpResult(op, "Q")`. Timers, counters and the F-system instructions become one
 `Stateful{catalogue_id, version (Exported or Unknown "not-in-export"), instance, in_bind,
 out_bind}` guarded by `en`. The instance is the `Part`'s `Instance` access; when it is missing
 the instance is `<state:instance:ID>` with `Other("missing-instance")`. Output pins wired to

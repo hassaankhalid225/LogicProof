@@ -1,23 +1,24 @@
-//! A minimal instruction table for folding graph networks, behind the
-//! [`InstructionCatalog`] trait.
+//! The instruction view of the graph folder, fed by `lp-catalog`.
 //!
-//! `lp-catalog` (the versioned catalogue of `INSTRUCTION_SEMANTICS.md`) is built in parallel.
-//! Until it lands, [`BuiltinCatalog`] holds the entries spike S-01 needs. `lp-catalog` can
-//! implement [`InstructionCatalog`] (or the trait can move there and be re-exported here); the
-//! folder only sees the trait.
+//! The folder sees only the small [`InstructionCatalog`] trait: a SimaticML `Part` name (and
+//! `Version`) maps to a [`CatalogEntry`] (folding rule, pins with directions and evidence,
+//! status) or to `None` (unknown, IR-36). [`LpCatalog`] implements it on top of
+//! [`lp_catalog::InstructionSemantics`] (dialect `simaticml-part`), so the data lives in
+//! `crates/lp-catalog/data` only. The mapping from catalogue entries to folding rules is by
+//! `lowers_to`, the named semantics kind and the catalogue id; an entry the mapping does not
+//! recognise folds as `known-name-unverified` (opaque, all outputs depend on all inputs).
 //!
 //! # Evidence
-//! Every pin carries an [`Evidence`] level. `Observed` means the name is listed in
-//! `docs/research/08-format-samples.md` §1.2 or `INSTRUCTION_SEMANTICS.md` with status E-OBS.
-//! `Unverified` means it is not: it was seen only in a local census of public sample files
-//! made for this spike (not committed, not documented in research/08), or it is inferred. A
-//! pin's evidence never changes the dataflow: unlisted pins and unverified pins are handled by
-//! the conservative rules (CR-2, CR-3, CR-6), see `crates/lp-lower/DESIGN_NOTES.md` G-04.
+//! Every pin carries an [`Evidence`] level: `Observed` if the catalogue pin status is
+//! observed (E-OBS), `Unverified` otherwise. A pin's evidence never changes the dataflow:
+//! unlisted and unverified pins are handled by the conservative rules (CR-2, CR-3, CR-6), see
+//! `crates/lp-lower/DESIGN_NOTES.md` G-04.
 
+use lp_catalog::{
+    Dialect, EntryClass, InstructionSemantics, LowersTo, NameStatus, PinDir, PinStatus, Query,
+    Resolution, SemanticsKind, SemanticsStatus, Treatment,
+};
 use lp_ir::{CmpOp, EdgeKind};
-
-/// Version of the built-in table. Recorded in tool versions until `lp-catalog` supplies one.
-pub const BUILTIN_CATALOG_VERSION: &str = "lp-lower-builtin/2026.12.0-draft";
 
 /// How sure we are of a name or pin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -96,6 +97,16 @@ pub enum Semantics {
     EdgeBox(EdgeKind),
     /// Edge contact (`PContact`/`NContact`): edge-tested signal `UNVERIFIED`.
     EdgeContact(EdgeKind),
+    /// Edge function block placed as a `Part` (`R_TRIG`/`F_TRIG`, `IR_SPEC.md` §6.5): input
+    /// and output pin, memory in the instance.
+    EdgeFb {
+        /// Rising or falling.
+        edge: EdgeKind,
+        /// Input pin (`CLK`).
+        input: String,
+        /// Output pin (`Q`).
+        output: String,
+    },
     /// Flip-flop with its set and reset pin names; dominance `UNVERIFIED` (VB-2).
     FlipFlop {
         /// Set pin.
@@ -141,7 +152,7 @@ pub enum SemStatus {
 /// One catalogue entry as the folder sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogEntry {
-    /// Catalogue id (e.g. `TON`, `ESTOP1`).
+    /// Catalogue id (e.g. `siemens.ton`, `siemens.fsys.estop1`).
     pub id: String,
     /// Folding rule.
     pub semantics: Semantics,
@@ -149,7 +160,8 @@ pub struct CatalogEntry {
     pub pins: Vec<PinSpec>,
     /// Numbered pins.
     pub variadic: Vec<VariadicPins>,
-    /// `true` if pin names are matched ASCII-case-insensitively (TON `PT`/`pt`, edge case 11).
+    /// `true` if pin names are matched ASCII-case-insensitively (catalogue aliases are
+    /// listed as pins instead; kept for other sources).
     pub case_insensitive_pins: bool,
     /// `true` if the pin list is complete enough to give directions (CR-2 step a). When
     /// `false`, directions of unlisted pins come from wiring topology.
@@ -184,325 +196,224 @@ impl CatalogEntry {
 
 /// Source of instruction entries for the folder.
 pub trait InstructionCatalog {
-    /// Catalogue version (FR-015); recorded by callers next to the IR.
-    fn version(&self) -> &str;
+    /// Catalogue version and content hash (FR-015); recorded by callers next to the IR.
+    fn version(&self) -> String;
     /// The entry for a SimaticML `Part Name` and optional `Version`, or `None` (→ `unknown`,
     /// IR-36).
     fn lookup(&self, part_name: &str, version: Option<&str>) -> Option<CatalogEntry>;
 }
 
-/// The built-in table (see the module documentation).
-#[derive(Debug, Clone, Copy, Default)]
-pub struct BuiltinCatalog;
+/// [`InstructionCatalog`] over an `lp-catalog` semantics provider.
+#[derive(Clone, Copy)]
+pub struct LpCatalog<'a> {
+    sem: Option<&'a dyn InstructionSemantics>,
+}
 
-use Evidence::{Observed as Obs, Unverified as Unv};
-use PinRole::{In, InOut, Label as Lbl, Out, PowerIn};
-
-fn pin(name: &str, role: PinRole, evidence: Evidence) -> PinSpec {
-    PinSpec {
-        name: name.to_owned(),
-        role,
-        evidence,
+impl std::fmt::Debug for LpCatalog<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LpCatalog")
+            .field("loaded", &self.sem.is_some())
+            .finish()
     }
 }
 
-fn var(prefix: &str, role: PinRole, evidence: Evidence) -> VariadicPins {
-    VariadicPins {
-        prefix: prefix.to_owned(),
-        role,
-        evidence,
+impl<'a> LpCatalog<'a> {
+    /// An adapter over `sem`.
+    pub fn new(sem: &'a dyn InstructionSemantics) -> Self {
+        Self { sem: Some(sem) }
+    }
+
+    /// No catalogue: every instruction is unknown (the conservative fallback when the
+    /// built-in catalogue fails to load).
+    pub const fn empty() -> Self {
+        Self { sem: None }
     }
 }
 
-fn entry(id: &str, semantics: Semantics, pins: Vec<PinSpec>, status: SemStatus) -> CatalogEntry {
+impl LpCatalog<'static> {
+    /// The adapter over [`lp_catalog::Catalogue::builtin`], or [`LpCatalog::empty`] if the
+    /// built-in catalogue does not load (it is validated by `lp-catalog`'s own tests).
+    pub fn builtin() -> Self {
+        match lp_catalog::Catalogue::builtin() {
+            Ok(c) => Self::new(c),
+            Err(_) => Self::empty(),
+        }
+    }
+}
+
+fn role(dir: PinDir) -> PinRole {
+    match dir {
+        PinDir::PowerIn => PinRole::PowerIn,
+        PinDir::In => PinRole::In,
+        PinDir::Out | PinDir::PowerOut => PinRole::Out,
+        PinDir::Inout | PinDir::Unknown => PinRole::InOut,
+    }
+}
+
+fn cmp_of(id: &str) -> Option<CmpOp> {
+    Some(match id.rsplit('.').next()? {
+        "eq" => CmpOp::Eq,
+        "ne" => CmpOp::Ne,
+        "gt" => CmpOp::Gt,
+        "ge" => CmpOp::Ge,
+        "lt" => CmpOp::Lt,
+        "le" => CmpOp::Le,
+        _ => return None,
+    })
+}
+
+fn edge_of(e: Option<lp_catalog::EdgeKind>) -> Option<EdgeKind> {
+    Some(match e? {
+        lp_catalog::EdgeKind::Rising => EdgeKind::Rising,
+        lp_catalog::EdgeKind::Falling => EdgeKind::Falling,
+    })
+}
+
+/// The folding rule of a catalogue entry (`DESIGN_NOTES.md` G-01). `None` = not recognised.
+fn rule(e: &lp_catalog::Entry) -> Option<Semantics> {
+    let kind = match &e.semantics {
+        lp_catalog::Semantics::Named(n) => Some(n.kind),
+        lp_catalog::Semantics::Formulas(_) => None,
+    };
+    let first = |dir: PinDir| e.pins.iter().find(|p| p.dir == dir).map(|p| p.name.clone());
+    Some(match (e.lowers_to, e.id.as_str()) {
+        (LowersTo::Expression, "siemens.contact" | "siemens.contact.negated") => Semantics::Contact,
+        (LowersTo::Expression, "siemens.and") => Semantics::And,
+        (LowersTo::Expression, "siemens.or") => Semantics::Or,
+        (LowersTo::Expression, "siemens.not") => Semantics::Not,
+        (LowersTo::Expression, id) if id.starts_with("siemens.cmp.") => {
+            Semantics::Compare(cmp_of(id)?)
+        }
+        (LowersTo::Assign, "siemens.coil") => Semantics::Coil,
+        (LowersTo::Assign, "siemens.coil.set") => Semantics::SetCoil,
+        (LowersTo::Assign, "siemens.coil.reset") => Semantics::ResetCoil,
+        (LowersTo::Edge, _) => {
+            let edge = edge_of(e.edge)?;
+            if kind == Some(SemanticsKind::EdgeContact) {
+                Semantics::EdgeContact(edge)
+            } else if e.pins.iter().any(|p| p.name == "bit") {
+                Semantics::EdgeBox(edge)
+            } else {
+                Semantics::EdgeFb {
+                    edge,
+                    input: first(PinDir::In)?,
+                    output: first(PinDir::Out)?,
+                }
+            }
+        }
+        (LowersTo::SetReset, _) => {
+            let ins: Vec<&str> = e
+                .pins
+                .iter()
+                .filter(|p| p.dir == PinDir::In)
+                .map(|p| p.name.as_str())
+                .collect();
+            let set = ins.iter().find(|n| n.starts_with('s'))?;
+            let reset = ins.iter().find(|n| n.starts_with('r'))?;
+            Semantics::FlipFlop {
+                set: (*set).to_owned(),
+                reset: (*reset).to_owned(),
+            }
+        }
+        (LowersTo::Stateful, _) => Semantics::Stateful { timed: e.timed },
+        (LowersTo::Box, "siemens.move") => Semantics::Move,
+        (LowersTo::Box, "siemens.add") => Semantics::Arith(ArithKind::Add),
+        (LowersTo::Box, "siemens.mul") => Semantics::Arith(ArithKind::Mul),
+        (LowersTo::Box, "siemens.sin") => Semantics::PureBox("SIN".to_owned()),
+        (LowersTo::Box, "siemens.dec") => Semantics::Decrement,
+        (LowersTo::Box, _) => Semantics::GenericBox,
+        (LowersTo::Jump, _) if kind == Some(SemanticsKind::Jump) => Semantics::Jump,
+        (LowersTo::JumpList, _) => Semantics::JumpList,
+        _ => return None,
+    })
+}
+
+fn convert(e: &lp_catalog::Entry) -> CatalogEntry {
+    let semantics = if e.class == EntryClass::KnownNameUnverified {
+        Semantics::KnownNameUnverified
+    } else {
+        rule(e).unwrap_or(Semantics::KnownNameUnverified)
+    };
+    let jumplist = semantics == Semantics::JumpList;
+    let mut pins = Vec::new();
+    let mut variadic = Vec::new();
+    for p in &e.pins {
+        let evidence = if p.status == PinStatus::Observed {
+            Evidence::Observed
+        } else {
+            Evidence::Unverified
+        };
+        let r = if jumplist && p.name.starts_with("dest") {
+            PinRole::Label
+        } else {
+            role(p.dir)
+        };
+        if p.variadic {
+            variadic.push(VariadicPins {
+                prefix: p.name.clone(),
+                role: r,
+                evidence,
+            });
+        }
+        for name in std::iter::once(&p.name).chain(p.aliases.iter()) {
+            pins.push(PinSpec {
+                name: name.clone(),
+                role: r,
+                evidence,
+            });
+        }
+    }
+    let status =
+        if e.semantics_status == Some(SemanticsStatus::SUnv) || e.treatment != Treatment::Precise {
+            SemStatus::Unverified
+        } else {
+            SemStatus::Researched
+        };
     CatalogEntry {
-        id: id.to_owned(),
+        id: e.id.clone(),
         semantics,
+        pin_list_observed: !e.pins.is_empty(),
         pins,
-        variadic: Vec::new(),
+        variadic,
         case_insensitive_pins: false,
-        pin_list_observed: true,
         status,
     }
 }
 
-/// Power input pins of LAD/FBD bit logic: `in` is observed; `pre` (compare boxes, edge
-/// contacts) was seen only in the local census: `UNVERIFIED`.
-fn power_pins() -> Vec<PinSpec> {
-    vec![pin("in", PowerIn, Obs), pin("pre", PowerIn, Unv)]
-}
-
-fn box_pins(extra: Vec<PinSpec>) -> Vec<PinSpec> {
-    let mut v = vec![pin("en", PowerIn, Obs), pin("eno", Out, Obs)];
-    v.extend(extra);
-    v
-}
-
-#[allow(clippy::too_many_lines)] // one arm per catalogue entry; the table is the point
-fn builtin(part: &str) -> Option<CatalogEntry> {
-    use SemStatus::{Researched as Res, Unverified as SUnv};
-    let e = match part {
-        "Contact" => entry(
-            "Contact",
-            Semantics::Contact,
-            vec![
-                pin("in", PowerIn, Obs),
-                pin("operand", In, Obs),
-                pin("out", Out, Obs),
-            ],
-            Res,
-        ),
-        "Coil" => entry(
-            "Coil",
-            Semantics::Coil,
-            vec![
-                pin("in", PowerIn, Obs),
-                pin("operand", Out, Obs),
-                pin("out", Out, Obs),
-            ],
-            Res,
-        ),
-        // `out` on S/R coils: UNVERIFIED in INSTRUCTION_SEMANTICS §3.1.
-        "SCoil" | "RCoil" => entry(
-            part,
-            if part == "SCoil" {
-                Semantics::SetCoil
-            } else {
-                Semantics::ResetCoil
+impl InstructionCatalog for LpCatalog<'_> {
+    fn version(&self) -> String {
+        self.sem.map_or_else(
+            || "none".to_owned(),
+            |s| {
+                let st = s.stamp();
+                format!("{}+{}", st.version, st.hash.to_hex())
             },
-            vec![
-                pin("in", PowerIn, Obs),
-                pin("operand", Out, Obs),
-                pin("out", Out, Unv),
-            ],
-            Res,
-        ),
-        "A" | "O" => {
-            let mut e = entry(
-                part,
-                if part == "A" {
-                    Semantics::And
-                } else {
-                    Semantics::Or
-                },
-                vec![pin("out", Out, Obs)],
-                Res,
-            );
-            e.variadic = vec![var("in", In, Obs)];
-            e
-        }
-        // `Not` pin names: UNVERIFIED (INSTRUCTION_SEMANTICS §3.1).
-        "Not" => entry(
-            "Not",
-            Semantics::Not,
-            vec![pin("in", In, Unv), pin("out", Out, Unv)],
-            Res,
-        ),
-        "PBox" | "NBox" => entry(
-            part,
-            Semantics::EdgeBox(if part == "PBox" {
-                EdgeKind::Rising
-            } else {
-                EdgeKind::Falling
-            }),
-            vec![
-                pin("in", In, Obs),
-                pin("bit", InOut, Obs),
-                pin("out", Out, Obs),
-            ],
-            Res,
-        ),
-        "PContact" | "NContact" => {
-            let mut pins = power_pins();
-            pins.extend([
-                pin("operand", In, Obs),
-                pin("bit", InOut, Obs),
-                pin("out", Out, Obs),
-            ]);
-            entry(
-                part,
-                Semantics::EdgeContact(if part == "PContact" {
-                    EdgeKind::Rising
-                } else {
-                    EdgeKind::Falling
-                }),
-                pins,
-                SUnv,
-            )
-        }
-        // Flip-flops: pins observed [08 §1.2]; the memory pin `operand` is UNVERIFIED.
-        "Sr" => entry(
-            "Sr",
-            Semantics::FlipFlop {
-                set: "s".to_owned(),
-                reset: "r1".to_owned(),
-            },
-            vec![
-                pin("s", In, Obs),
-                pin("r1", In, Obs),
-                pin("operand", InOut, Unv),
-                pin("q", Out, Obs),
-            ],
-            SUnv,
-        ),
-        "Rs" => entry(
-            "Rs",
-            Semantics::FlipFlop {
-                set: "s1".to_owned(),
-                reset: "r".to_owned(),
-            },
-            vec![
-                pin("r", In, Obs),
-                pin("s1", In, Obs),
-                pin("operand", InOut, Unv),
-                pin("q", Out, Obs),
-            ],
-            SUnv,
-        ),
-        // Timers: both spellings observed (edge case 11); matched case-insensitively.
-        "TON" | "TOF" | "TP" => {
-            let mut e = entry(
-                part,
-                Semantics::Stateful { timed: true },
-                box_pins(vec![
-                    pin("IN", In, Obs),
-                    pin("PT", In, Obs),
-                    pin("Q", Out, Obs),
-                    pin("ET", Out, Obs),
-                ]),
-                Res,
-            );
-            e.case_insensitive_pins = true;
-            e
-        }
-        // CTU pin names: IEC names, UNVERIFIED for Siemens.
-        "CTU" => {
-            let mut e = entry(
-                "CTU",
-                Semantics::Stateful { timed: false },
-                box_pins(vec![
-                    pin("CU", In, Unv),
-                    pin("R", In, Unv),
-                    pin("PV", In, Unv),
-                    pin("Q", Out, Unv),
-                    pin("CV", Out, Unv),
-                ]),
-                Res,
-            );
-            e.case_insensitive_pins = true;
-            e
-        }
-        "R_TRIG" => entry(
-            "R_TRIG",
-            Semantics::Stateful { timed: false },
-            box_pins(vec![pin("CLK", In, Obs), pin("Q", Out, Obs)]),
-            Res,
-        ),
-        "Move" => {
-            let mut e = entry(
-                "Move",
-                Semantics::Move,
-                box_pins(vec![pin("in", In, Unv)]),
-                Res,
-            );
-            e.variadic = vec![var("out", Out, Obs)];
-            e
-        }
-        "S_Move" => {
-            let mut e = entry("S_Move", Semantics::GenericBox, box_pins(Vec::new()), SUnv);
-            e.pin_list_observed = false;
-            e
-        }
-        "Eq" | "Ne" | "Gt" | "Ge" | "Lt" | "Le" => {
-            let op = match part {
-                "Eq" => CmpOp::Eq,
-                "Ne" => CmpOp::Ne,
-                "Gt" => CmpOp::Gt,
-                "Ge" => CmpOp::Ge,
-                "Lt" => CmpOp::Lt,
-                _ => CmpOp::Le,
-            };
-            let mut pins = power_pins();
-            pins.extend([
-                pin("in1", In, Unv),
-                pin("in2", In, Unv),
-                pin("out", Out, Obs),
-            ]);
-            entry(part, Semantics::Compare(op), pins, Res)
-        }
-        "Add" | "Mul" => {
-            let mut e = entry(
-                part,
-                Semantics::Arith(if part == "Add" {
-                    ArithKind::Add
-                } else {
-                    ArithKind::Mul
-                }),
-                box_pins(vec![pin("out", Out, Obs)]),
-                Res,
-            );
-            e.variadic = vec![var("in", In, Obs)];
-            e
-        }
-        "Sin" => entry(
-            "Sin",
-            Semantics::PureBox("SIN".to_owned()),
-            box_pins(vec![pin("in", In, Unv), pin("out", Out, Obs)]),
-            Res,
-        ),
-        "Dec" => entry(
-            "Dec",
-            Semantics::Decrement,
-            box_pins(vec![pin("operand", InOut, Unv)]),
-            SUnv,
-        ),
-        "Jump" => entry(
-            "Jump",
-            Semantics::Jump,
-            vec![pin("in", PowerIn, Obs), pin("label", Lbl, Unv)],
-            Res,
-        ),
-        // Index pin name `k`: UNVERIFIED (VB-5).
-        "JmpList" => {
-            let mut e = entry(
-                "JmpList",
-                Semantics::JumpList,
-                box_pins(vec![pin("k", In, Unv)]),
-                Res,
-            );
-            e.variadic = vec![var("dest", Lbl, Obs)];
-            e
-        }
-        // F-system instructions (§3.9): names and `Version` observed; pins not listed in
-        // research, so directions come from wiring (CR-2 step d). Timing UNVERIFIED: `timed`.
-        "ESTOP1" | "FDBACK" | "ACK_GL" | "ACK_OP" | "TWO_H_EN" => {
-            let mut e = entry(
-                part,
-                Semantics::Stateful { timed: true },
-                box_pins(Vec::new()),
-                SUnv,
-            );
-            e.pin_list_observed = false;
-            e
-        }
-        // §3.12: names not observed in exports.
-        "SFDOOR" | "MUTING" => {
-            let mut e = entry(part, Semantics::KnownNameUnverified, Vec::new(), SUnv);
-            e.pin_list_observed = false;
-            e
-        }
-        _ => return None,
-    };
-    Some(e)
-}
-
-impl InstructionCatalog for BuiltinCatalog {
-    fn version(&self) -> &str {
-        BUILTIN_CATALOG_VERSION
+        )
     }
 
-    fn lookup(&self, part_name: &str, _version: Option<&str>) -> Option<CatalogEntry> {
-        builtin(part_name)
+    fn lookup(&self, part_name: &str, version: Option<&str>) -> Option<CatalogEntry> {
+        let sem = self.sem?;
+        let hit = sem.resolve(&Query::new(Dialect::SimaticmlPart, part_name).version(version));
+        match hit.resolution {
+            Resolution::Unknown => None,
+            Resolution::Matched => {
+                let mut c = convert(hit.entry);
+                // A name the catalogue lists only as unverified keeps its rule but is coarse.
+                if hit.entry.names.iter().any(|n| {
+                    n.dialect == Dialect::SimaticmlPart && n.status == NameStatus::Unverified
+                }) {
+                    c.status = SemStatus::Unverified;
+                }
+                Some(c)
+            }
+            Resolution::VersionNotCovered => {
+                let id = hit.matched.map_or(hit.entry.id.as_str(), |m| m.id.as_str());
+                let mut c = convert(hit.entry);
+                id.clone_into(&mut c.id);
+                c.semantics = Semantics::KnownNameUnverified;
+                Some(c)
+            }
+        }
     }
 }
 
@@ -511,23 +422,66 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lookups() {
-        let c = BuiltinCatalog;
+    fn lookups_through_lp_catalog() {
+        let c = LpCatalog::builtin();
+        assert!(c.version().starts_with("20"), "{}", c.version());
         assert!(c.lookup("XOR_unknown", None).is_none());
-        let ton = c.lookup("TON", Some("1.0")).unwrap();
-        assert_eq!(ton.pin("pt"), Some((In, Obs)));
-        assert_eq!(ton.pin("ET"), Some((Out, Obs)));
+        let ton = c.lookup("TON", None).unwrap();
+        assert_eq!(ton.id, "siemens.ton");
+        assert_eq!(ton.semantics, Semantics::Stateful { timed: true });
+        assert_eq!(ton.pin("pt"), Some((PinRole::In, Evidence::Observed)));
+        assert_eq!(ton.pin("ET"), Some((PinRole::Out, Evidence::Observed)));
         let a = c.lookup("A", None).unwrap();
-        assert_eq!(a.pin("in3"), Some((In, Obs)));
-        assert_eq!(a.pin("in"), None);
+        assert_eq!(a.semantics, Semantics::And);
+        assert_eq!(a.pin("in3").map(|p| p.0), Some(PinRole::In));
         assert_eq!(a.pin("inx"), None);
-        let mv = c.lookup("Move", None).unwrap();
-        assert_eq!(mv.pin("out2"), Some((Out, Obs)));
         assert_eq!(
-            c.lookup("Eq", None).unwrap().pin("pre"),
-            Some((PowerIn, Unv))
+            c.lookup("Contact", None).unwrap().semantics,
+            Semantics::Contact
         );
-        assert!(!c.lookup("ESTOP1", None).unwrap().pin_list_observed);
-        assert_eq!(c.version(), BUILTIN_CATALOG_VERSION);
+        assert_eq!(
+            c.lookup("SCoil", None).unwrap().semantics,
+            Semantics::SetCoil
+        );
+        assert_eq!(
+            c.lookup("Gt", None).unwrap().semantics,
+            Semantics::Compare(CmpOp::Gt)
+        );
+        assert_eq!(
+            c.lookup("Sr", None).unwrap().semantics,
+            Semantics::FlipFlop {
+                set: "s".to_owned(),
+                reset: "r1".to_owned()
+            }
+        );
+        assert_eq!(
+            c.lookup("PBox", None).unwrap().semantics,
+            Semantics::EdgeBox(EdgeKind::Rising)
+        );
+        assert_eq!(
+            c.lookup("NContact", None).unwrap().semantics,
+            Semantics::EdgeContact(EdgeKind::Falling)
+        );
+        assert!(matches!(
+            c.lookup("R_TRIG", None).unwrap().semantics,
+            Semantics::EdgeFb { .. }
+        ));
+        let estop = c.lookup("ESTOP1", Some("1.6")).unwrap();
+        assert!(!estop.pin_list_observed);
+        assert_eq!(
+            estop.semantics,
+            Semantics::Stateful { timed: true },
+            "{estop:?}"
+        );
+        assert_eq!(estop.status, SemStatus::Unverified);
+        assert_eq!(
+            c.lookup("SFDOOR", None).unwrap().semantics,
+            Semantics::KnownNameUnverified
+        );
+        assert_eq!(
+            c.lookup("JmpList", None).unwrap().pin("dest2").map(|p| p.0),
+            Some(PinRole::Label)
+        );
+        assert!(LpCatalog::empty().lookup("Contact", None).is_none());
     }
 }

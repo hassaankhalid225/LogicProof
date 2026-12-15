@@ -10,6 +10,7 @@ authors.workspace = true
 
 [dependencies]
 lp-canon = { workspace = true }
+lp-catalog = { workspace = true }
 lp-ir = { workspace = true }
 lp-model = { workspace = true }
 lp-st = { workspace = true }

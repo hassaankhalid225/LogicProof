@@ -16,6 +16,8 @@
 //! two drivers, a wire cycle, dangling references, resource limits) are blocking: the network
 //! becomes one opaque op over its visible operand set (IR-40).
 //!
+//! Instruction semantics come from `lp-catalog` through [`LpCatalog`].
+//!
 //! Decisions: `crates/lp-lower/DESIGN_NOTES.md` G-01 … G-14.
 
 pub mod catalog;
@@ -24,7 +26,7 @@ mod fold;
 mod tests;
 
 pub use catalog::{
-    ArithKind, BUILTIN_CATALOG_VERSION, BuiltinCatalog, CatalogEntry, Evidence, InstructionCatalog,
-    PinRole, PinSpec, SemStatus, Semantics, VariadicPins,
+    ArithKind, CatalogEntry, Evidence, InstructionCatalog, LpCatalog, PinRole, PinSpec, SemStatus,
+    Semantics, VariadicPins,
 };
 pub use fold::{FoldInput, FoldLimits, FoldedNetwork, fold_graph, graph_digest, node_key};

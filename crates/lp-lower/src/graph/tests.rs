@@ -17,7 +17,7 @@ use lp_ir::{
 };
 use lp_model::scope::GlobalScope;
 
-use super::{BuiltinCatalog, FoldInput, FoldLimits, FoldedNetwork, fold_graph, graph_digest};
+use super::{FoldInput, FoldLimits, FoldedNetwork, LpCatalog, fold_graph, graph_digest};
 use crate::dump;
 
 fn local(name: &str) -> Access {
@@ -151,7 +151,7 @@ fn unit() -> Unit {
 fn fold(g: &GraphL2) -> FoldedNetwork {
     let u = unit();
     let globals = GlobalScope::new();
-    let catalog = BuiltinCatalog;
+    let catalog = LpCatalog::builtin();
     let net = SourceRef::artefact(
         Sha256Digest::from_bytes([0; 32]),
         "synthetic.xml",
@@ -303,7 +303,7 @@ fn timer_is_stateful_with_instance() {
     g.out(t, "Q", q);
     let f = fold(&g.g);
     let r = render(&f);
-    assert!(r.contains("op0: stateful TON"), "{r}");
+    assert!(r.contains("op0: stateful siemens.ton"), "{r}");
     assert!(r.contains("IN := #a"), "{r}");
     assert!(r.contains("Q => #q"), "{r}");
     // Unresolved global instance: a pseudo location and a widening, never silently dropped.

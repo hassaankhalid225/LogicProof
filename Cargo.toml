@@ -26,6 +26,8 @@ lp-st = { path = "crates/lp-st" }
 lp-model = { path = "crates/lp-model" }
 lp-lower = { path = "crates/lp-lower" }
 lp-sd = { path = "crates/lp-sd" }
+lp-catalog = { path = "crates/lp-catalog" }
+lp-simaticml = { path = "crates/lp-simaticml" }
 
 # Third-party (licences checked by cargo-deny against POLICIES §2.1; see deny.toml)
 axum = { version = "0.8.9", default-features = false }

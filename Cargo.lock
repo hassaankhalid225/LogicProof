@@ -440,6 +440,7 @@ name = "lp-lower"
 version = "0.1.0"
 dependencies = [
  "lp-canon",
+ "lp-catalog",
  "lp-ir",
  "lp-model",
  "lp-st",

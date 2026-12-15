@@ -1483,6 +1483,42 @@ impl Folder<'_> {
                 let t = self.const_val(true);
                 self.write_targets(k, "out", &v, &t, neg, &BTreeSet::new(), false);
             }
+            Semantics::EdgeFb {
+                edge,
+                input,
+                output,
+            } => {
+                // R_TRIG/F_TRIG as a Part: memory is the instance (IR_SPEC §6.5); the stored
+                // bit's member name is not used (whole-instance memory, conservative).
+                let en = self.power(k, &["en"], neg, &mut extra);
+                let i = self.input_req(k, input, neg, &mut extra);
+                let (inst, mut w) = self.instance_loc(instance.as_ref(), &entry.id);
+                w.extend(coarse.iter().cloned());
+                let op = self.emit(
+                    k,
+                    OpKind::Edge {
+                        edge: *edge,
+                        input: i.e,
+                        mem: inst,
+                        out: None,
+                    },
+                    en.e,
+                    &[&i, &en],
+                    &extra,
+                    w,
+                );
+                let r = self.e(Expr::OpResult {
+                    op,
+                    pin: output.clone(),
+                });
+                let mut v = Self::val(r, &[&i, &en]);
+                v.prod.insert(op);
+                self.set_output(k, output, v.clone(), neg);
+                let t = self.const_val(true);
+                self.write_targets(k, output, &v, &t, neg, &BTreeSet::new(), false);
+                let eno = self.eno(&en, &[&i], *disabled_eno);
+                self.set_output(k, "eno", eno, neg);
+            }
             Semantics::FlipFlop { set, reset } => {
                 let s = self.input_req(k, set, neg, &mut extra);
                 let r = self.input_req(k, reset, neg, &mut extra);
