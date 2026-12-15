@@ -1,0 +1,79 @@
+# cargo-deny configuration (ADR-0014; SECURE_DEVELOPMENT §10 DP-1/DP-2; POLICIES_DRAFT §2).
+# Run: `cargo deny check` (or `just deny`). CI fails on any violation.
+
+[graph]
+# Only the platforms we ship for; keeps licence noise from unrelated targets out.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+]
+all-features = true
+
+[advisories]
+# RustSec advisory database (https://github.com/RustSec/advisory-db). Unmaintained crates
+# and yanked versions fail. Waivers go into `ignore` with an ID, reason and expiry date
+# (SECURE_DEVELOPMENT §14: time-limited waiver file).
+unmaintained = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# POLICIES_DRAFT §2.1 allow-list. A crate with several licences ("MIT OR Apache-2.0") passes
+# if one option is listed. Anything else needs written approval (POLICIES_DRAFT §2.2) and an
+# entry in `exceptions` naming the crate and the approval.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "MPL-2.0",        # file-level copyleft: unmodified dependency only (POLICIES_DRAFT §2.1)
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+]
+confidence-threshold = 0.93
+# The allow-list is policy, not a list of what is currently used.
+unused-allowed-license = "allow"
+exceptions = []
+
+[licenses.private]
+# Our own crates are proprietary (LicenseRef-LogicProof-Proprietary, ADR-0018) and unpublished.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+# No HTTP clients, TLS client stacks or telemetry SDKs anywhere in the product
+# (CLAUDE.md rule 4, NFR-030, SECURE_DEVELOPMENT SR-114). Outbound network must be a
+# deliberate, reviewed decision that edits this list.
+deny = [
+    { crate = "reqwest", reason = "HTTP client: no outbound network (NFR-030)" },
+    { crate = "ureq", reason = "HTTP client: no outbound network (NFR-030)" },
+    { crate = "curl", reason = "HTTP client: no outbound network (NFR-030)" },
+    { crate = "curl-sys", reason = "HTTP client: no outbound network (NFR-030)" },
+    { crate = "isahc", reason = "HTTP client: no outbound network (NFR-030)" },
+    { crate = "surf", reason = "HTTP client: no outbound network (NFR-030)" },
+    { crate = "attohttpc", reason = "HTTP client: no outbound network (NFR-030)" },
+    { crate = "hyper-tls", reason = "HTTP client TLS connector: no outbound network (NFR-030)" },
+    { crate = "hyper-rustls", reason = "HTTP client TLS connector: no outbound network (NFR-030)" },
+    { crate = "sentry", reason = "telemetry: no telemetry by default (CLAUDE.md rule 4)" },
+    { crate = "opentelemetry-otlp", reason = "telemetry exporter: no telemetry by default (CLAUDE.md rule 4)" },
+    { crate = "openssl", reason = "prefer pure-Rust crypto; native OpenSSL needs an ADR" },
+    { crate = "openssl-sys", reason = "prefer pure-Rust crypto; native OpenSSL needs an ADR" },
+]
+# axum's server needs hyper/hyper-util, but never their HTTP client parts.
+features = [
+    { crate = "hyper", deny = ["client"] },
+    { crate = "hyper-util", deny = ["client", "client-legacy", "client-proxy"] },
+]
+
+[sources]
+# crates.io only (DP-2). Git or other registries need approval.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
