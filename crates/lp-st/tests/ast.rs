@@ -367,3 +367,80 @@ fn keywords_are_case_insensitive() {
     assert!(matches!(stmts[0], Stmt::If(_)));
     assert!(matches!(stmts[1], Stmt::While(_)));
 }
+
+#[test]
+fn scl_combined_assignments() {
+    let body = scl_body("#a += 1; #b -= #a; #c *= 2; #d /= 4; #e := 5;");
+    let ops: Vec<_> = body
+        .iter()
+        .map(|s| {
+            let Stmt::Assign(a) = s else { panic!() };
+            (a.compound_op(), a.value().is_some(), a.rhs().is_some())
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        [
+            (Some(BinaryOp::Add), false, true),
+            (Some(BinaryOp::Sub), false, true),
+            (Some(BinaryOp::Mul), false, true),
+            (Some(BinaryOp::Div), false, true),
+            (None, true, true),
+        ]
+    );
+    let Stmt::Assign(a) = &body[1] else { panic!() };
+    assert_eq!(a.op_token().unwrap().text(), "-=");
+    assert!(matches!(a.target(), Some(Expr::LocalRef(_))));
+}
+
+#[test]
+fn region_end_title_and_paren_comment() {
+    let body = scl_body("REGION Inputs\n(/* note */)\n#x := 1;\nEND_REGION Inputs\n#y := 2;\n");
+    assert_eq!(body.len(), 2);
+    let Stmt::Region(r) = &body[0] else { panic!() };
+    assert_eq!(r.title(), "Inputs");
+    assert_eq!(r.end_title(), "Inputs");
+    assert_eq!(r.body().unwrap().statements().count(), 1);
+}
+
+#[test]
+fn sd_and_tia_declaration_forms() {
+    let text = "DATA_BLOCK \"DB_S\" : \"UDT_S\"\nEND_DATA_BLOCK\n\
+                FUNCTION_BLOCK \"FB\"\nVAR DB_SPECIFIC\n a : Array[0..1] of Int := 1, 2;\nEND_VAR\n\
+                VAR_OUTPUT\n persistent : Bool;\nEND_VAR\nBEGIN\nEND_FUNCTION_BLOCK\n";
+    let parse = lp_st::parse(text, &ParseOptions::new(Dialect::SiemensScl));
+    assert!(parse.diagnostics().is_empty(), "{:#?}", parse.diagnostics());
+    let items: Vec<_> = parse.tree().items().collect();
+    let Item::Pou(db) = &items[0] else { panic!() };
+    assert!(matches!(db.data_block_type(), Some(TypeRef::Named(t)) if t.text() == "UDT_S"));
+    let Item::Pou(fb) = &items[1] else { panic!() };
+    let sections: Vec<_> = fb.var_sections().collect();
+    assert_eq!(sections[0].word_qualifiers(), ["DB_SPECIFIC"]);
+    let decl = sections[0].decls().next().unwrap();
+    let Some(Initializer::Array(init)) = decl.initializer() else {
+        panic!()
+    };
+    assert_eq!(init.elements().count(), 2);
+    assert!(sections[1].word_qualifiers().is_empty());
+    assert_eq!(sections[1].decls().count(), 1);
+}
+
+#[test]
+fn iec_unnamed_located_variables_and_struct_repeat() {
+    let text = "TYPE P : STRUCT a : INT; END_STRUCT END_TYPE\n\
+                PROGRAM M\nVAR\n AT %IX0.1 : BOOL;\n v : ARRAY[0..1] OF P := [2(a := 3)];\nEND_VAR\n\
+                END_PROGRAM\n";
+    let parse = lp_st::parse(text, &ParseOptions::new(Dialect::Iec61131));
+    assert!(parse.diagnostics().is_empty(), "{:#?}", parse.diagnostics());
+    let items: Vec<_> = parse.tree().items().collect();
+    let Item::Pou(program) = &items[1] else {
+        panic!()
+    };
+    let decls: Vec<_> = program.var_sections().next().unwrap().decls().collect();
+    assert_eq!(decls[0].names().count(), 0);
+    assert_eq!(decls[0].address().unwrap().text(), "%IX0.1");
+    let Some(Initializer::Array(init)) = decls[1].initializer() else {
+        panic!()
+    };
+    assert_eq!(init.elements().count(), 1);
+}

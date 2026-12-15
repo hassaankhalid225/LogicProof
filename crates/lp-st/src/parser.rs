@@ -161,14 +161,17 @@ impl<'a> Parser<'a> {
 
     /// `true` if a line break separates the current token from the previous significant token.
     pub(crate) fn newline_before_current(&self) -> bool {
-        let Some(&end) = self.sig.get(self.cur) else {
+        self.newline_before(0)
+    }
+
+    /// `true` if a line break separates the `n`-th significant token ahead from the significant
+    /// token before it (`true` past the end).
+    pub(crate) fn newline_before(&self, n: usize) -> bool {
+        let at = self.cur + n;
+        let Some(&end) = self.sig.get(at) else {
             return true;
         };
-        let start = if self.cur == 0 {
-            0
-        } else {
-            self.sig[self.cur - 1] + 1
-        };
+        let start = if at == 0 { 0 } else { self.sig[at - 1] + 1 };
         self.tokens[start..end].iter().any(|t| {
             t.kind != SyntaxKind::LINE_COMMENT && self.text[t.range].contains(['\n', '\r'])
         })
@@ -178,6 +181,16 @@ impl<'a> Parser<'a> {
     pub(crate) fn touches(&self, n: usize) -> bool {
         match (self.sig.get(self.cur + n), self.sig.get(self.cur + n + 1)) {
             (Some(&a), Some(&b)) => b == a + 1,
+            _ => false,
+        }
+    }
+
+    /// `true` if a comment lies between the `n`-th and `n + 1`-th significant tokens ahead.
+    pub(crate) fn comment_after(&self, n: usize) -> bool {
+        match (self.sig.get(self.cur + n), self.sig.get(self.cur + n + 1)) {
+            (Some(&a), Some(&b)) => self.tokens[a + 1..b]
+                .iter()
+                .any(|t| matches!(t.kind, SyntaxKind::BLOCK_COMMENT | SyntaxKind::LINE_COMMENT)),
             _ => false,
         }
     }

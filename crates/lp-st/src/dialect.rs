@@ -40,6 +40,13 @@ impl Dialect {
         matches!(self, Self::SiemensScl)
     }
 
+    /// Combined assignments `+=`, `-=`, `*=`, `/=` (`#x += 1;`) are accepted. TIA Portal SCL
+    /// has them (UNVERIFIED against the SCL reference: seen in public SCL sources, see
+    /// `COVERAGE.md`); in IEC ST they are reported as a dialect mismatch.
+    pub const fn compound_assignment(self) -> bool {
+        matches!(self, Self::SiemensScl)
+    }
+
     /// `/* ... */` is a comment. IEC 61131-3 edition 3 lists it (from memory of the standard,
     /// UNVERIFIED: the standard text was not read in research); for Siemens SCL it is UNVERIFIED
     /// and accepted for tolerance.

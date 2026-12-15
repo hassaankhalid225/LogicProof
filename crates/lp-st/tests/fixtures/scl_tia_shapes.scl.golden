@@ -1,0 +1,192 @@
+SOURCE_FILE@0..893
+  LINE_COMMENT@0..85 "// Synthetic fixture (self-authored for lp-st): SCL source shapes found in the public"
+  LINE_COMMENT@86..146 "// coverage set (COVERAGE.md). Names and logic are invented."
+  FUNCTION_BLOCK_DECL@147..824
+    FUNCTION_BLOCK_KW@147..161 "FUNCTION_BLOCK"
+    NAME@162..176
+      QUOTED_IDENT@162..176 "\"FB_Tank_Fill\""
+    PRAGMA@177..210
+      LBRACE@177..178 "{"
+      PRAGMA_ENTRY@179..208
+        NAME@179..198
+          IDENT@179..198 "S7_Optimized_Access"
+        ASSIGN@199..201 ":="
+        STRING_LIT@202..208 "'TRUE'"
+      RBRACE@209..210 "}"
+    HEADER_ATTR@211..224
+      IDENT@211..218 "VERSION"
+      COLON@219..220 ":"
+      REAL_NUMBER@221..224 "0.1"
+    VAR_SECTION@228..270
+      VAR_INPUT_KW@228..237 "VAR_INPUT"
+      VAR_DECL@244..259
+        NAME@244..252
+          IDENT@244..252 "level_mm"
+        COLON@253..254 ":"
+        NAMED_TYPE@255..258
+          IDENT@255..258 "Int"
+        SEMICOLON@258..259 ";"
+      END_VAR_KW@263..270 "END_VAR"
+    VAR_SECTION@274..328
+      VAR_OUTPUT_KW@274..284 "VAR_OUTPUT"
+      IDENT@285..296 "DB_SPECIFIC"
+      VAR_DECL@303..317
+        NAME@303..309
+          IDENT@303..309 "pulses"
+        COLON@310..311 ":"
+        NAMED_TYPE@312..316
+          IDENT@312..316 "DInt"
+        SEMICOLON@316..317 ";"
+      END_VAR_KW@321..328 "END_VAR"
+    VAR_SECTION@332..432
+      VAR_KW@332..335 "VAR"
+      IDENT@336..347 "DB_SPECIFIC"
+      VAR_DECL@354..421
+        NAME@354..361
+          IDENT@354..361 "history"
+        PRAGMA@362..387
+          LBRACE@362..363 "{"
+          PRAGMA_ENTRY@364..386
+            NAME@364..375
+              IDENT@364..375 "S7_SetPoint"
+            ASSIGN@376..378 ":="
+            STRING_LIT@379..386 "'False'"
+          RBRACE@386..387 "}"
+        COLON@388..389 ":"
+        ARRAY_TYPE@390..408
+          ARRAY_KW@390..395 "Array"
+          LBRACKET@395..396 "["
+          ARRAY_DIM@396..400
+            LITERAL@396..397
+              INT_NUMBER@396..397 "0"
+            DOTDOT@397..399 ".."
+            LITERAL@399..400
+              INT_NUMBER@399..400 "2"
+          RBRACKET@400..401 "]"
+          OF_KW@402..404 "of"
+          NAMED_TYPE@405..408
+            IDENT@405..408 "Int"
+        ASSIGN@409..411 ":="
+        ARRAY_INIT@412..420
+          LITERAL@412..413
+            INT_NUMBER@412..413 "7"
+          COMMA@413..414 ","
+          UNARY_EXPR@415..417
+            MINUS@415..416 "-"
+            LITERAL@416..417
+              INT_NUMBER@416..417 "7"
+          COMMA@417..418 ","
+          LITERAL@419..420
+            INT_NUMBER@419..420 "0"
+        SEMICOLON@420..421 ";"
+      END_VAR_KW@425..432 "END_VAR"
+    VAR_SECTION@436..476
+      VAR_KW@436..439 "VAR"
+      VAR_DECL@446..465
+        NAME@446..457
+          IDENT@446..457 "db_specific"
+        COLON@458..459 ":"
+        NAMED_TYPE@460..464
+          IDENT@460..464 "Bool"
+        SEMICOLON@464..465 ";"
+      END_VAR_KW@469..476 "END_VAR"
+    BEGIN_KW@478..483 "BEGIN"
+    STMT_LIST@487..805
+      REGION_STMT@487..595
+        REGION_KW@487..493 "REGION"
+        REGION_NAME@494..505
+          IDENT@494..505 "DESCRIPTION"
+        STMT_LIST@512..569
+          PAREN_COMMENT@512..569
+            LPAREN@512..513 "("
+            BLOCK_COMMENT@513..568 "/* Counts fill pulses\n         and scales the level. */"
+            RPAREN@568..569 ")"
+        END_REGION_KW@573..583 "END_REGION"
+        REGION_END_NAME@584..595
+          IDENT@584..595 "DESCRIPTION"
+      REGION_STMT@600..738
+        REGION_KW@600..606 "REGION"
+        REGION_NAME@607..615
+          IDENT@607..615 "Counting"
+        STMT_LIST@622..715
+          ASSIGN_STMT@622..635
+            LOCAL_REF@622..629
+              HASH@622..623 "#"
+              IDENT@623..629 "pulses"
+            PLUS_ASSIGN@630..632 "+="
+            LITERAL@633..634
+              INT_NUMBER@633..634 "1"
+            SEMICOLON@634..635 ";"
+          ASSIGN_STMT@642..667
+            INDEX_EXPR@642..653
+              LOCAL_REF@642..650
+                HASH@642..643 "#"
+                IDENT@643..650 "history"
+              LBRACKET@650..651 "["
+              LITERAL@651..652
+                INT_NUMBER@651..652 "0"
+              RBRACKET@652..653 "]"
+            MINUS_ASSIGN@654..656 "-="
+            LOCAL_REF@657..666
+              HASH@657..658 "#"
+              IDENT@658..666 "level_mm"
+            SEMICOLON@666..667 ";"
+          ASSIGN_STMT@674..691
+            INDEX_EXPR@674..685
+              LOCAL_REF@674..682
+                HASH@674..675 "#"
+                IDENT@675..682 "history"
+              LBRACKET@682..683 "["
+              LITERAL@683..684
+                INT_NUMBER@683..684 "1"
+              RBRACKET@684..685 "]"
+            STAR_ASSIGN@686..688 "*="
+            LITERAL@689..690
+              INT_NUMBER@689..690 "2"
+            SEMICOLON@690..691 ";"
+          ASSIGN_STMT@698..715
+            INDEX_EXPR@698..709
+              LOCAL_REF@698..706
+                HASH@698..699 "#"
+                IDENT@699..706 "history"
+              LBRACKET@706..707 "["
+              LITERAL@707..708
+                INT_NUMBER@707..708 "2"
+              RBRACKET@708..709 "]"
+            SLASH_ASSIGN@710..712 "/="
+            LITERAL@713..714
+              INT_NUMBER@713..714 "4"
+            SEMICOLON@714..715 ";"
+        END_REGION_KW@719..729 "END_REGION"
+        REGION_END_NAME@730..738
+          IDENT@730..738 "Counting"
+      REGION_STMT@743..805
+        REGION_KW@743..749 "REGION"
+        REGION_NAME@750..754
+          IDENT@750..754 "Tail"
+        STMT_LIST@761..790
+          ASSIGN_STMT@761..790
+            LOCAL_REF@761..773
+              HASH@761..762 "#"
+              IDENT@762..773 "db_specific"
+            ASSIGN@774..776 ":="
+            BIN_EXPR@777..789
+              LOCAL_REF@777..784
+                HASH@777..778 "#"
+                IDENT@778..784 "pulses"
+              GT@785..786 ">"
+              LITERAL@787..789
+                INT_NUMBER@787..789 "10"
+            SEMICOLON@789..790 ";"
+        END_REGION_KW@794..804 "END_REGION"
+        SEMICOLON@804..805 ";"
+    END_FUNCTION_BLOCK_KW@806..824 "END_FUNCTION_BLOCK"
+  DATA_BLOCK_DECL@826..892
+    DATA_BLOCK_KW@826..836 "DATA_BLOCK"
+    NAME@837..855
+      QUOTED_IDENT@837..855 "\"Tank_Settings_DB\""
+    COLON@856..857 ":"
+    NAMED_TYPE@858..877
+      QUOTED_IDENT@858..877 "\"UDT_Tank_Settings\""
+    STMT_LIST@878..878
+    END_DATA_BLOCK_KW@878..892 "END_DATA_BLOCK"

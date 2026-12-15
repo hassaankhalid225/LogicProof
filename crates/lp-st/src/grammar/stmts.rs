@@ -2,6 +2,7 @@
 
 use super::{exprs, items, name};
 use crate::SyntaxKind::{self, *};
+use crate::diagnostic::DiagnosticCode;
 use crate::parser::{Parser, TokenSet};
 
 /// Keywords that start a statement; recovery stops before them.
@@ -17,6 +18,10 @@ const STMT_KEYWORDS: TokenSet = TokenSet::new(&[
     GOTO_KW,
     REGION_KW,
 ]);
+
+/// Siemens SCL combined assignment operators.
+const COMPOUND_ASSIGN: TokenSet =
+    TokenSet::new(&[PLUS_ASSIGN, MINUS_ASSIGN, STAR_ASSIGN, SLASH_ASSIGN]);
 
 /// Tokens that start an assignment or call statement.
 const STMT_START: TokenSet = TokenSet::new(&[IDENT, QUOTED_IDENT, HASH, DIRECT_ADDRESS]);
@@ -67,6 +72,15 @@ fn stmt(p: &mut Parser<'_>) {
         }
         REGION_KW => region_stmt(p),
         LBRACE => items::pragma(p),
+        LPAREN if p.peek(1) == RPAREN && p.comment_after(0) => {
+            // `(/* ... */)`: a comment in parentheses, as TIA Portal block templates place it in
+            // `REGION DESCRIPTION` (UNVERIFIED against the SCL reference; see `COVERAGE.md`).
+            // Never a valid statement otherwise, so it is kept as a comment node.
+            p.start(PAREN_COMMENT);
+            p.bump();
+            p.bump();
+            p.finish();
+        }
         IDENT if p.peek(1) == COLON => {
             p.start(LABEL_STMT);
             name(p, "a label");
@@ -125,6 +139,21 @@ fn assign_or_call(p: &mut Parser<'_>) {
     let kind = exprs::expr(p);
     if p.at(ASSIGN) {
         p.start_at(checkpoint, ASSIGN_STMT);
+        p.bump();
+        exprs::expr(p);
+    } else if p.at_set(COMPOUND_ASSIGN) {
+        // Siemens SCL combined assignment (`#x += 1;`). Kept as an ASSIGN_STMT whose operator
+        // token is not `:=`, so `AssignStmt::value()` stays `None` for consumers that do not
+        // know the form; `AssignStmt::compound_op()` and `rhs()` give its meaning.
+        p.start_at(checkpoint, ASSIGN_STMT);
+        if !p.dialect.compound_assignment() {
+            let range = p.current_range();
+            p.error_at_range(
+                DiagnosticCode::DialectMismatch,
+                range,
+                "combined assignments such as '+=' are Siemens SCL syntax, not IEC 61131-3 ST",
+            );
+        }
         p.bump();
         exprs::expr(p);
     } else {
@@ -304,6 +333,39 @@ fn region_stmt(p: &mut Parser<'_>) {
         p.finish();
     }
     loop_body(p, END_REGION_KW);
-    end_keyword(p, END_REGION_KW);
+    if p.expect(END_REGION_KW, "END_REGION") && !p.eat(SEMICOLON) {
+        region_end_name(p);
+    }
+    p.finish();
+}
+
+/// Longest `END_REGION` title, in tokens.
+const REGION_END_NAME_MAX_TOKENS: usize = 64;
+
+/// Text after `END_REGION` on the same line (`END_REGION Inputs`), as TIA Portal templates
+/// write it (UNVERIFIED against the SCL reference; see `COVERAGE.md`). A rest of line that holds
+/// an assignment operator or `;` is parsed as statements instead, so code is never taken for a
+/// title.
+fn region_end_name(p: &mut Parser<'_>) {
+    if p.at(EOF) || p.newline_before_current() {
+        return;
+    }
+    // Bounded scan: a longer rest of line is parsed as statements.
+    for i in 0..REGION_END_NAME_MAX_TOKENS {
+        let kind = p.peek(i);
+        if kind == EOF || (i > 0 && p.newline_before(i)) {
+            break;
+        }
+        if i + 1 == REGION_END_NAME_MAX_TOKENS {
+            return;
+        }
+        if matches!(kind, ASSIGN | SEMICOLON) || COMPOUND_ASSIGN.contains(kind) {
+            return;
+        }
+    }
+    p.start(REGION_END_NAME);
+    while !p.at(EOF) && !p.newline_before_current() {
+        p.bump();
+    }
     p.finish();
 }

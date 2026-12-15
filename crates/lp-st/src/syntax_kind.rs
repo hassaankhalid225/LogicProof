@@ -109,6 +109,10 @@ syntax_kinds! {
         AMP => "`&`", "`&` (Boolean AND in IEC ST).";
         HASH => "`#`", "`#` (Siemens SCL local-variable prefix, or enum value separator).";
         CARET => "`^`", "Dereference `^`.";
+        PLUS_ASSIGN => "`+=`", "Siemens SCL combined assignment `+=`.";
+        MINUS_ASSIGN => "`-=`", "Siemens SCL combined assignment `-=`.";
+        STAR_ASSIGN => "`*=`", "Siemens SCL combined assignment `*=`.";
+        SLASH_ASSIGN => "`/=`", "Siemens SCL combined assignment `/=`.";
     }
     keywords {
         IF_KW => "IF";
@@ -226,6 +230,8 @@ syntax_kinds! {
         LABEL_STMT => "jump label";
         REGION_STMT => "`REGION` block";
         REGION_NAME => "`REGION` title";
+        REGION_END_NAME => "text after `END_REGION` on the same line";
+        PAREN_COMMENT => "parenthesised comment `(/* ... */)` between statements";
         EMPTY_STMT => "empty statement";
         LITERAL => "literal";
         NAME_REF => "name reference";

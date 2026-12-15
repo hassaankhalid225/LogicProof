@@ -1,0 +1,113 @@
+SOURCE_FILE@0..393
+  BLOCK_COMMENT@0..123 "(* Synthetic fixture (self-authored for lp-st): IEC declaration forms found in the public\n   coverage set (COVERAGE.md). *)"
+  TYPE_DECL@124..190
+    TYPE_KW@124..128 "TYPE"
+    TYPE_DEF@129..181
+      NAME@129..133
+        IDENT@129..133 "Pair"
+      COLON@134..135 ":"
+      STRUCT_TYPE@136..181
+        STRUCT_KW@136..142 "STRUCT"
+        VAR_DECL@147..156
+          NAME@147..149
+            IDENT@147..149 "lo"
+          COLON@150..151 ":"
+          NAMED_TYPE@152..155
+            IDENT@152..155 "INT"
+          SEMICOLON@155..156 ";"
+        VAR_DECL@161..170
+          NAME@161..163
+            IDENT@161..163 "hi"
+          COLON@164..165 ":"
+          NAMED_TYPE@166..169
+            IDENT@166..169 "INT"
+          SEMICOLON@169..170 ";"
+        END_STRUCT_KW@171..181 "END_STRUCT"
+    END_TYPE_KW@182..190 "END_TYPE"
+  PROGRAM_DECL@192..392
+    PROGRAM_KW@192..199 "PROGRAM"
+    NAME@200..205
+      IDENT@200..205 "Mixer"
+    VAR_SECTION@206..358
+      VAR_KW@206..209 "VAR"
+      VAR_DECL@214..231
+        AT_CLAUSE@214..223
+          AT_KW@214..216 "AT"
+          DIRECT_ADDRESS@217..223 "%IX0.3"
+        COLON@224..225 ":"
+        NAMED_TYPE@226..230
+          IDENT@226..230 "BOOL"
+        SEMICOLON@230..231 ";"
+      VAR_DECL@236..262
+        AT_CLAUSE@236..243
+          AT_KW@236..238 "AT"
+          DIRECT_ADDRESS@239..243 "%QW2"
+        COLON@244..245 ":"
+        NAMED_TYPE@246..250
+          IDENT@246..250 "WORD"
+        ASSIGN@251..253 ":="
+        LITERAL@254..261
+          INT_NUMBER@254..261 "16#00FF"
+        SEMICOLON@261..262 ";"
+      VAR_DECL@267..289
+        NAME@267..271
+          IDENT@267..271 "lamp"
+        AT_CLAUSE@272..281
+          AT_KW@272..274 "AT"
+          DIRECT_ADDRESS@275..281 "%QX1.0"
+        COLON@282..283 ":"
+        NAMED_TYPE@284..288
+          IDENT@284..288 "BOOL"
+        SEMICOLON@288..289 ";"
+      VAR_DECL@294..350
+        NAME@294..300
+          IDENT@294..300 "limits"
+        COLON@301..302 ":"
+        ARRAY_TYPE@303..322
+          ARRAY_KW@303..308 "ARRAY"
+          LBRACKET@308..309 "["
+          ARRAY_DIM@309..313
+            LITERAL@309..310
+              INT_NUMBER@309..310 "1"
+            DOTDOT@310..312 ".."
+            LITERAL@312..313
+              INT_NUMBER@312..313 "3"
+          RBRACKET@313..314 "]"
+          OF_KW@315..317 "OF"
+          NAMED_TYPE@318..322
+            IDENT@318..322 "Pair"
+        ASSIGN@323..325 ":="
+        ARRAY_INIT@326..349
+          LBRACKET@326..327 "["
+          ARRAY_INIT_REPEAT@327..348
+            INT_NUMBER@327..328 "3"
+            LPAREN@328..329 "("
+            STRUCT_INIT@329..347
+              STRUCT_INIT_FIELD@329..336
+                NAME@329..331
+                  IDENT@329..331 "lo"
+                ASSIGN@332..334 ":="
+                LITERAL@335..336
+                  INT_NUMBER@335..336 "0"
+              COMMA@336..337 ","
+              STRUCT_INIT_FIELD@338..347
+                NAME@338..340
+                  IDENT@338..340 "hi"
+                ASSIGN@341..343 ":="
+                LITERAL@344..347
+                  INT_NUMBER@344..347 "100"
+            RPAREN@347..348 ")"
+          RBRACKET@348..349 "]"
+        SEMICOLON@349..350 ";"
+      END_VAR_KW@351..358 "END_VAR"
+    STMT_LIST@363..380
+      ASSIGN_STMT@363..380
+        NAME_REF@363..367
+          IDENT@363..367 "lamp"
+        ASSIGN@368..370 ":="
+        UNARY_EXPR@371..379
+          NOT_KW@371..374 "NOT"
+          NAME_REF@375..379
+            IDENT@375..379 "lamp"
+        SEMICOLON@379..380 ";"
+    END_PROGRAM_KW@381..392 "END_PROGRAM"

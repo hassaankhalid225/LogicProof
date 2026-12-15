@@ -1,0 +1,38 @@
+// Synthetic fixture (self-authored for lp-st): SCL source shapes found in the public
+// coverage set (COVERAGE.md). Names and logic are invented.
+FUNCTION_BLOCK "FB_Tank_Fill"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      level_mm : Int;
+   END_VAR
+   VAR_OUTPUT DB_SPECIFIC
+      pulses : DInt;
+   END_VAR
+   VAR DB_SPECIFIC
+      history { S7_SetPoint := 'False'} : Array[0..2] of Int := 7, -7, 0;
+   END_VAR
+   VAR
+      db_specific : Bool;
+   END_VAR
+
+BEGIN
+   REGION DESCRIPTION
+      (/* Counts fill pulses
+         and scales the level. */)
+   END_REGION DESCRIPTION
+
+   REGION Counting
+      #pulses += 1;
+      #history[0] -= #level_mm;
+      #history[1] *= 2;
+      #history[2] /= 4;
+   END_REGION Counting
+
+   REGION Tail
+      #db_specific := #pulses > 10;
+   END_REGION;
+END_FUNCTION_BLOCK
+
+DATA_BLOCK "Tank_Settings_DB" : "UDT_Tank_Settings"
+END_DATA_BLOCK

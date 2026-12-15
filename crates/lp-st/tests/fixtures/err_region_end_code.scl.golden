@@ -1,0 +1,60 @@
+SOURCE_FILE@0..263
+  LINE_COMMENT@0..85 "// Synthetic fixture: code after END_REGION on the same line is not taken as a title."
+  FUNCTION_DECL@86..262
+    FUNCTION_KW@86..94 "FUNCTION"
+    NAME@95..111
+      QUOTED_IDENT@95..111 "\"FC_Region_Tail\""
+    RETURN_TYPE@112..118
+      COLON@112..113 ":"
+      NAMED_TYPE@114..118
+        IDENT@114..118 "Void"
+    VAR_SECTION@119..147
+      VAR_TEMP_KW@119..127 "VAR_TEMP"
+      VAR_DECL@131..139
+        NAME@131..132
+          IDENT@131..132 "x"
+        COLON@133..134 ":"
+        NAMED_TYPE@135..138
+          IDENT@135..138 "Int"
+        SEMICOLON@138..139 ";"
+      END_VAR_KW@140..147 "END_VAR"
+    BEGIN_KW@148..153 "BEGIN"
+    STMT_LIST@157..249
+      REGION_STMT@157..197
+        REGION_KW@157..163 "REGION"
+        REGION_NAME@164..168
+          IDENT@164..168 "Main"
+        STMT_LIST@175..183
+          ASSIGN_STMT@175..183
+            LOCAL_REF@175..177
+              HASH@175..176 "#"
+              IDENT@176..177 "x"
+            ASSIGN@178..180 ":="
+            LITERAL@181..182
+              INT_NUMBER@181..182 "1"
+            SEMICOLON@182..183 ";"
+        END_REGION_KW@187..197 "END_REGION"
+      ASSIGN_STMT@198..206
+        LOCAL_REF@198..200
+          HASH@198..199 "#"
+          IDENT@199..200 "x"
+        ASSIGN@201..203 ":="
+        LITERAL@204..205
+          INT_NUMBER@204..205 "2"
+        SEMICOLON@205..206 ";"
+      ASSIGN_STMT@210..249
+        LOCAL_REF@210..212
+          HASH@210..211 "#"
+          IDENT@211..212 "x"
+        ASSIGN@213..215 ":="
+        BIN_EXPR@216..248
+          PAREN_EXPR@216..244
+            LPAREN@216..217 "("
+            BLOCK_COMMENT@217..243 "/* not a statement here */"
+            RPAREN@243..244 ")"
+          PLUS@245..246 "+"
+          LITERAL@247..248
+            INT_NUMBER@247..248 "1"
+        SEMICOLON@248..249 ";"
+    END_FUNCTION_KW@250..262 "END_FUNCTION"
+error[ST0201] 243..244: expected an expression, found ')'

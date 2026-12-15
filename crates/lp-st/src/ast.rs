@@ -411,6 +411,17 @@ impl VarSection {
     pub fn is_non_retain(&self) -> bool {
         token(&self.0, NON_RETAIN_KW).is_some()
     }
+    /// Contextual section qualifiers that are not keywords, upper-cased, in order:
+    /// `PERSISTENT` (CODESYS) and `DB_SPECIFIC` (TIA Portal "set in IDB" retentivity,
+    /// UNVERIFIED against the SCL reference).
+    pub fn word_qualifiers(&self) -> Vec<String> {
+        self.0
+            .children_with_tokens()
+            .filter_map(rowan::NodeOrToken::into_token)
+            .filter(|t| t.kind() == IDENT)
+            .map(|t| t.text().to_ascii_uppercase())
+            .collect()
+    }
     /// Declarations in order.
     pub fn decls(&self) -> impl Iterator<Item = VarDecl> + use<> {
         children(&self.0)
@@ -723,8 +734,8 @@ ast_node!(
 );
 
 impl StmtList {
-    /// Statements in order (pragmas and error nodes between statements are skipped; error
-    /// nodes are reported as diagnostics).
+    /// Statements in order (pragmas, parenthesised comments `(/* ... */)` and error nodes
+    /// between statements are skipped; error nodes are reported as diagnostics).
     pub fn statements(&self) -> impl Iterator<Item = Stmt> + use<> {
         children(&self.0)
     }
@@ -774,9 +785,39 @@ impl AssignStmt {
     pub fn target(&self) -> Option<Expr> {
         child(&self.0)
     }
-    /// Assigned value.
+    /// Assigned value of a plain `:=` assignment. `None` for a combined assignment such as
+    /// `#x += 1;` (see [`AssignStmt::compound_op`]), so code that does not handle combined
+    /// assignments cannot mistake `x += 1` for `x := 1`.
     pub fn value(&self) -> Option<Expr> {
         expr_after(&self.0, ASSIGN)
+    }
+    /// Operator token: `:=`, or `+=`, `-=`, `*=`, `/=` for a combined assignment.
+    pub fn op_token(&self) -> Option<SyntaxToken> {
+        self.0
+            .children_with_tokens()
+            .filter_map(rowan::NodeOrToken::into_token)
+            .find(|t| {
+                matches!(
+                    t.kind(),
+                    ASSIGN | PLUS_ASSIGN | MINUS_ASSIGN | STAR_ASSIGN | SLASH_ASSIGN
+                )
+            })
+    }
+    /// For a Siemens SCL combined assignment (`#x += e;`), the binary operator it applies
+    /// (`x := x + e`); `None` for a plain `:=` assignment.
+    pub fn compound_op(&self) -> Option<BinaryOp> {
+        Some(match self.op_token()?.kind() {
+            PLUS_ASSIGN => BinaryOp::Add,
+            MINUS_ASSIGN => BinaryOp::Sub,
+            STAR_ASSIGN => BinaryOp::Mul,
+            SLASH_ASSIGN => BinaryOp::Div,
+            _ => return None,
+        })
+    }
+    /// Right-hand side after the operator, for plain and combined assignments.
+    pub fn rhs(&self) -> Option<Expr> {
+        let op = self.op_token()?.kind();
+        expr_after(&self.0, op)
     }
 }
 
@@ -1022,6 +1063,14 @@ impl RegionStmt {
         self.0
             .children()
             .find(|n| n.kind() == REGION_NAME)
+            .map(|n| n.text().to_string().trim().to_owned())
+            .unwrap_or_default()
+    }
+    /// Text after `END_REGION` on the same line, trimmed (empty if none).
+    pub fn end_title(&self) -> String {
+        self.0
+            .children()
+            .find(|n| n.kind() == REGION_END_NAME)
             .map(|n| n.text().to_string().trim().to_owned())
             .unwrap_or_default()
     }

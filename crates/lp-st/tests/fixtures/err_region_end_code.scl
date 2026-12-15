@@ -1,0 +1,11 @@
+// Synthetic fixture: code after END_REGION on the same line is not taken as a title.
+FUNCTION "FC_Region_Tail" : Void
+VAR_TEMP
+   x : Int;
+END_VAR
+BEGIN
+   REGION Main
+      #x := 1;
+   END_REGION #x := 2;
+   #x := (/* not a statement here */) + 1;
+END_FUNCTION

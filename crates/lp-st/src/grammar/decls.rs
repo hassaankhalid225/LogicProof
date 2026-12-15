@@ -4,8 +4,22 @@ use super::{ITEM_END, ITEM_START, VAR_SECTION_START, exprs, items, name};
 use crate::SyntaxKind::{self, *};
 use crate::parser::{Parser, TokenSet};
 
-/// Section qualifiers after `VAR*`. `PERSISTENT` is a contextual word (CODESYS; UNVERIFIED).
+/// Section qualifiers after `VAR*`. `PERSISTENT` (CODESYS) and `DB_SPECIFIC` (TIA Portal
+/// "set in IDB" retentivity, seen in public SCL sources) are contextual words, see
+/// [`WORD_QUALIFIERS`]; both are UNVERIFIED against vendor manuals.
 const SECTION_QUALIFIERS: TokenSet = TokenSet::new(&[CONSTANT_KW, RETAIN_KW, NON_RETAIN_KW]);
+
+/// Contextual section-qualifier words.
+const WORD_QUALIFIERS: &[&str] = &["PERSISTENT", "DB_SPECIFIC"];
+
+/// A qualifier word, unless it is the first name of a declaration (`persistent : INT;`).
+fn at_word_qualifier(p: &mut Parser<'_>) -> bool {
+    p.current() == IDENT
+        && WORD_QUALIFIERS
+            .iter()
+            .any(|w| p.nth_text(0).eq_ignore_ascii_case(w))
+        && !matches!(p.peek(1), COLON | COMMA | LBRACE | AT_KW)
+}
 
 /// Tokens that end any declaration list even if its own `END_*` is missing.
 const DECL_LIST_STOP: TokenSet = ITEM_START
@@ -20,7 +34,7 @@ pub(crate) fn var_section(p: &mut Parser<'_>) {
     }
     p.start(VAR_SECTION);
     p.bump();
-    while p.at_set(SECTION_QUALIFIERS) || p.at_word("PERSISTENT") {
+    while p.at_set(SECTION_QUALIFIERS) || at_word_qualifier(p) {
         p.bump();
     }
     decl_list(p, END_VAR_KW);
@@ -37,7 +51,7 @@ fn decl_list(p: &mut Parser<'_>, end: SyntaxKind) {
             EOF => break,
             _ if p.at_closer() => break,
             LBRACE => items::pragma(p),
-            IDENT | QUOTED_IDENT => var_decl(p),
+            IDENT | QUOTED_IDENT | AT_KW => var_decl(p),
             _ => {
                 p.error_expected("a variable declaration");
                 p.skip_until(TokenSet::new(&[SEMICOLON]));
@@ -48,14 +62,17 @@ fn decl_list(p: &mut Parser<'_>, end: SyntaxKind) {
     p.pop_closers();
 }
 
-/// `a, b {attrs} AT %IX0.0 : type {attrs} [R_EDGE] := init {attrs};`
+/// `a, b {attrs} AT %IX0.0 : type {attrs} [R_EDGE] := init {attrs};`, and the IEC 61131-3
+/// directly represented variable without a name, `AT %IX0.0 : type;`.
 fn var_decl(p: &mut Parser<'_>) {
     p.start(VAR_DECL);
-    name(p, "a variable name");
-    pragmas(p);
-    while p.eat(COMMA) {
+    if !p.at(AT_KW) {
         name(p, "a variable name");
         pragmas(p);
+        while p.eat(COMMA) {
+            name(p, "a variable name");
+            pragmas(p);
+        }
     }
     if p.at(AT_KW) {
         p.start(AT_CLAUSE);
@@ -73,7 +90,18 @@ fn var_decl(p: &mut Parser<'_>) {
         p.bump();
     }
     if p.eat(ASSIGN) {
+        let checkpoint = p.checkpoint();
         initializer(p);
+        if p.at(COMMA) {
+            // `ARRAY[0..2] OF INT := 1, 2, 3;`: array start values without brackets, as written
+            // in public SIMATIC SD sources (UNVERIFIED against the vendor reference). A `,` can
+            // never follow a complete initialiser otherwise, so this is unambiguous.
+            p.start_at(checkpoint, ARRAY_INIT);
+            while p.eat(COMMA) {
+                array_init_element(p);
+            }
+            p.finish();
+        }
     }
     pragmas(p);
     decl_semicolon(p);
@@ -267,18 +295,7 @@ fn array_init(p: &mut Parser<'_>) {
     p.bump();
     if !p.at(RBRACKET) {
         loop {
-            if p.at(INT_NUMBER) && p.peek(1) == LPAREN {
-                p.start(ARRAY_INIT_REPEAT);
-                p.bump();
-                p.bump();
-                if !p.at(RPAREN) {
-                    initializer(p);
-                }
-                p.expect(RPAREN, "')'");
-                p.finish();
-            } else {
-                initializer(p);
-            }
+            array_init_element(p);
             if !p.eat(COMMA) {
                 break;
             }
@@ -288,9 +305,38 @@ fn array_init(p: &mut Parser<'_>) {
     p.finish();
 }
 
+/// One array initialiser element: a value or `n(value)`.
+fn array_init_element(p: &mut Parser<'_>) {
+    if p.at(INT_NUMBER) && p.peek(1) == LPAREN {
+        p.start(ARRAY_INIT_REPEAT);
+        p.bump();
+        p.bump();
+        if matches!(p.current(), IDENT | QUOTED_IDENT) && p.peek(1) == ASSIGN {
+            // `2(a := 1, b := 2)`: the repeat parentheses also enclose the structure
+            // initialiser (accepted for tolerance; strict IEC writes `2((a := 1))`).
+            p.start(STRUCT_INIT);
+            struct_init_fields(p);
+            p.finish();
+        } else if !p.at(RPAREN) {
+            initializer(p);
+        }
+        p.expect(RPAREN, "')'");
+        p.finish();
+    } else {
+        initializer(p);
+    }
+}
+
 fn struct_init(p: &mut Parser<'_>) {
     p.start(STRUCT_INIT);
     p.bump();
+    struct_init_fields(p);
+    p.expect(RPAREN, "')'");
+    p.finish();
+}
+
+/// `a := 1, b := (c := 2)` up to (not including) the closing parenthesis.
+fn struct_init_fields(p: &mut Parser<'_>) {
     loop {
         p.start(STRUCT_INIT_FIELD);
         name(p, "a member name");
@@ -301,6 +347,4 @@ fn struct_init(p: &mut Parser<'_>) {
             break;
         }
     }
-    p.expect(RPAREN, "')'");
-    p.finish();
 }

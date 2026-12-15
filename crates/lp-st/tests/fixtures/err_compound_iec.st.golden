@@ -1,0 +1,26 @@
+SOURCE_FILE@0..145
+  BLOCK_COMMENT@0..81 "(* Synthetic fixture: SCL combined assignment in IEC ST is a dialect mismatch. *)"
+  PROGRAM_DECL@82..144
+    PROGRAM_KW@82..89 "PROGRAM"
+    NAME@90..95
+      IDENT@90..95 "Count"
+    VAR_SECTION@96..120
+      VAR_KW@96..99 "VAR"
+      VAR_DECL@104..112
+        NAME@104..105
+          IDENT@104..105 "n"
+        COLON@106..107 ":"
+        NAMED_TYPE@108..111
+          IDENT@108..111 "INT"
+        SEMICOLON@111..112 ";"
+      END_VAR_KW@113..120 "END_VAR"
+    STMT_LIST@125..132
+      ASSIGN_STMT@125..132
+        NAME_REF@125..126
+          IDENT@125..126 "n"
+        PLUS_ASSIGN@127..129 "+="
+        LITERAL@130..131
+          INT_NUMBER@130..131 "1"
+        SEMICOLON@131..132 ";"
+    END_PROGRAM_KW@133..144 "END_PROGRAM"
+error[ST0203] 127..129: combined assignments such as '+=' are Siemens SCL syntax, not IEC 61131-3 ST

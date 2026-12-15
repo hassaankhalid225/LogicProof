@@ -126,6 +126,14 @@ enum Raw {
     Hash,
     #[token("^")]
     Caret,
+    #[token("+=")]
+    PlusAssign,
+    #[token("-=")]
+    MinusAssign,
+    #[token("*=")]
+    StarAssign,
+    #[token("/=")]
+    SlashAssign,
 }
 
 /// Scans a `(* ... *)` comment after the opener. Returns `false` if unterminated.
@@ -476,6 +484,10 @@ impl Sink<'_> {
             Raw::Amp => SyntaxKind::AMP,
             Raw::Hash => SyntaxKind::HASH,
             Raw::Caret => SyntaxKind::CARET,
+            Raw::PlusAssign => SyntaxKind::PLUS_ASSIGN,
+            Raw::MinusAssign => SyntaxKind::MINUS_ASSIGN,
+            Raw::StarAssign => SyntaxKind::STAR_ASSIGN,
+            Raw::SlashAssign => SyntaxKind::SLASH_ASSIGN,
         };
         self.push(kind, start, end);
     }
@@ -690,6 +702,46 @@ mod tests {
             .into_iter()
             .filter(|(k, _)| !k.is_trivia())
             .collect()
+    }
+
+    #[test]
+    fn combined_assignment_tokens() {
+        use SyntaxKind as K;
+        assert_eq!(
+            sig(
+                "a+=1 b-=c d*=e f/=g (*=*) x>=-1 y:=-2 z**=3",
+                Dialect::SiemensScl
+            )
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect::<Vec<_>>(),
+            vec![
+                K::IDENT,
+                K::PLUS_ASSIGN,
+                K::INT_NUMBER,
+                K::IDENT,
+                K::MINUS_ASSIGN,
+                K::IDENT,
+                K::IDENT,
+                K::STAR_ASSIGN,
+                K::IDENT,
+                K::IDENT,
+                K::SLASH_ASSIGN,
+                K::IDENT,
+                K::IDENT,
+                K::GE,
+                K::MINUS,
+                K::INT_NUMBER,
+                K::IDENT,
+                K::ASSIGN,
+                K::MINUS,
+                K::INT_NUMBER,
+                K::IDENT,
+                K::POWER,
+                K::EQ,
+                K::INT_NUMBER,
+            ]
+        );
     }
 
     #[test]

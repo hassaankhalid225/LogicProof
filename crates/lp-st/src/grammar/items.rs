@@ -62,14 +62,22 @@ fn pou(p: &mut Parser<'_>, keyword: SyntaxKind) {
     p.start(kind);
     p.bump();
     name(p, "a block name");
+    let mut db_typed = false;
     if kind == FUNCTION_DECL && p.at(COLON) {
         p.start(RETURN_TYPE);
         p.bump();
         decls::type_ref(p);
         p.finish();
+    } else if kind == DATA_BLOCK_DECL && p.at(COLON) {
+        // SIMATIC SD form `DATA_BLOCK name : "UDT"` (seen in public `.s7dcl` sources); the type
+        // is a direct child, as in the TIA form `DATA_BLOCK "DB" "UDT"`.
+        p.bump();
+        decls::type_ref(p);
+        p.eat(SEMICOLON);
+        db_typed = true;
     }
     p.push_closers(TokenSet::new(&[end]).union(ITEM_END).union(ITEM_START));
-    header(p, kind);
+    header(p, kind, db_typed);
     loop {
         let current = p.current();
         if VAR_SECTION_START.contains(current) {
@@ -108,8 +116,8 @@ fn close_item(p: &mut Parser<'_>, end: SyntaxKind) {
 
 /// Block header between the name and the declarations: pragmas, Siemens header attributes and
 /// flags, and for `DATA_BLOCK` the instance or structure type.
-pub(super) fn header(p: &mut Parser<'_>, kind: SyntaxKind) {
-    let mut seen_db_type = false;
+pub(super) fn header(p: &mut Parser<'_>, kind: SyntaxKind, db_typed: bool) {
+    let mut seen_db_type = db_typed;
     loop {
         let current = p.current();
         if current == LBRACE {
@@ -246,9 +254,13 @@ fn type_def(p: &mut Parser<'_>) {
         if p.eat(ASSIGN) {
             decls::initializer(p);
         }
-        decls::decl_semicolon(p);
+        // The `;` before `END_TYPE` is optional (`TYPE T : STRUCT ... END_STRUCT END_TYPE`, as
+        // CODESYS-style sources write it; accepted for tolerance).
+        if !p.at(END_TYPE_KW) {
+            decls::decl_semicolon(p);
+        }
     } else {
-        header(p, TYPE_DEF);
+        header(p, TYPE_DEF, false);
         decls::type_ref(p);
         p.eat(SEMICOLON);
     }
