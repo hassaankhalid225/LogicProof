@@ -266,6 +266,90 @@ fn s01_networks_fold_to_the_hand_derived_equations() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Milestone M2: self-authored networks for shapes no permissively licensed public export
+/// has (`JmpList`, `F_LAD`, ENO chaining, FC call with EN/ENO, TIA V18/V20 labels). The
+/// equations were written by hand from the fixture XML before the reader was run on it
+/// (`M2_VERIFICATION.md`). Public exports are checked by `tests/public_samples.rs`.
+#[test]
+#[allow(clippy::too_many_lines, reason = "one table of hand-derived equations")]
+fn m2_networks_fold_to_the_hand_derived_equations() {
+    let lad = read_fixture("m2_lad.xml");
+    let safety = read_fixture("m2_flad.xml");
+    let expected: [(&SimaticFile, u32, &[&str]); 6] = [
+        // S1 jump list: index `k`, labels on `dest0`/`dest1`, enabled by a contact.
+        (
+            &lad,
+            1,
+            &["op0: jumplist #k_sel [L_a, L_b] when #sel_on uid[26,21,22,23,24,25]"],
+        ),
+        // S2 label; compare on a contact drives MOVE.en; MOVE.eno drives a coil (G-06: ENO =
+        // EN and an opaque "ENO ok" of the inputs; the coil is not ordered after the move).
+        (
+            &lad,
+            2,
+            &[
+                "op0: label L_a uid[21]",
+                "op1: #level_copy := #level when and(#enable, lp.tpl:SrcType=Int[ge(#level, Int#10)]) uid[30,22,23,24,25,26,28,29]",
+                "op2: #moved := and(#enable, lp.tpl:SrcType=Int[ge(#level, Int#10)], opaque:eno-ok(#level)) uid[31,22,23,24,25,27,28,29,30]",
+            ],
+        ),
+        // S3 label; FC call with EN from a contact, Ret_Val to an operand, ENO into a coil.
+        (
+            &lad,
+            3,
+            &[
+                "op0: label L_b uid[21]",
+                "op1: call ?M2_Helper en=#call_on in(x := #level) inout() out(Ret_Val => #fc_result) {unresolved-symbol} uid[27,22,23,24,26]",
+                "op2: #fc_done := op1.eno uid[28,22,23,25,26,27]",
+                "order op1<op2",
+            ],
+        ),
+        // F1 (F_LAD, FlgNet/v4) parallel branch into a series contact and two chained coils.
+        (
+            &safety,
+            1,
+            &[
+                "op0: #enable_out := and(or(#ch1_ok, #bypass_ok), #ch2_ok) uid[30,21,22,23,24,26,27,28,29]",
+                "op1: #lamp := and(or(#ch1_ok, #bypass_ok), #ch2_ok) uid[31,21,22,23,25,26,27,28,29,30]",
+                "order op0<op1",
+            ],
+        ),
+        // F2 reset and set coil on one operand in parallel branches: no wire between them, so
+        // no order (Q-S01-1, UNVERIFIED vendor order).
+        (
+            &safety,
+            2,
+            &[
+                "op0: #latched := BOOL#FALSE when not(#estop_ok) uid[27,21,22,26]",
+                "op1: #latched := BOOL#TRUE when and(#ack, #estop_ok) uid[30,23,24,25,28,29]",
+            ],
+        ),
+        // F3 ACK_GL F-system box (pin list not in the catalogue: sinks are inputs, coarse).
+        (
+            &safety,
+            3,
+            &[
+                "op0: stateful siemens.fsys.ack_gl@1.0 inst=#ack_gl_inst in(ACK_GLOB := #ack) out() {catalogue-default} uid[23,21,22]",
+            ],
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (file, n, want) in expected {
+        let got = ops_of(file, n);
+        let want: Vec<String> = want.iter().map(|s| (*s).to_owned()).collect();
+        if got != want {
+            failures.push(format!(
+                "network {n} of {}:\n  want {want:#?}\n  got  {got:#?}",
+                file.lowered.units[0].name
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_eq!(lad.engineering_version.as_deref(), Some("V20"));
+    assert_eq!(safety.engineering_version.as_deref(), Some("V18"));
+    assert_eq!(safety.lowered.units[0].safety.class, SafetyClass::Safety);
+}
+
 #[test]
 fn every_graph_op_has_artefact_line_and_uid_provenance() {
     let scope = global_scope();

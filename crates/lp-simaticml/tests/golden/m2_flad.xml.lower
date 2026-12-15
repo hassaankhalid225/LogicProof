@@ -1,0 +1,33 @@
+unit FB M2_FLad (dev:cpu0/unit:::M2_FLad)
+  language=LAD protection=none
+  attr AutoNumber = true (presentation)
+  attr Engineering.version = V18 (presentation)
+  attr HeaderVersion = 0.1 (presentation)
+  attr IsKnowHowProtected = false (semantic)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = F_LAD (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  attr ns.network.1 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4 (presentation)
+  attr ns.network.2 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4 (presentation)
+  attr ns.network.3 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4 (presentation)
+  var input ch1_ok: Bool
+  var input bypass_ok: Bool
+  var input ch2_ok: Bool
+  var input estop_ok: Bool
+  var input ack: Bool
+  var output enable_out: Bool
+  var output lamp: Bool
+  var output latched: Bool
+  var static ack_gl_inst: sys[ACK_GL@1.0] {Version=1.0 (unknown)}
+  network 1 graph
+    op0: #enable_out := and(or(#ch1_ok, #bypass_ok), #ch2_ok) @46:774 uid[30,21,22,23,24,26,27,28,29]
+    op1: #lamp := and(or(#ch1_ok, #bypass_ok), #ch2_ok) @46:803 uid[31,21,22,23,25,26,27,28,29,30]
+    order op0<op1
+  network 2 graph
+    op0: #latched := BOOL#FALSE when not(#estop_ok) @55:645 uid[27,21,22,26]
+    op1: #latched := BOOL#TRUE when and(#ack, #estop_ok) @55:739 uid[30,23,24,25,28,29]
+  network 3 graph
+    op0: stateful siemens.fsys.ack_gl@1.0 inst=#ack_gl_inst in(ACK_GLOB := #ack) out() {catalogue-default} @64:240 uid[23,21,22]
+lossless true
+# unit.sem
+311cca7ddf4c9131c74c1f1aaea6257108fd5eb0d549d20ca949c2fe9eb2b97d  dev:cpu0/unit:::M2_FLad

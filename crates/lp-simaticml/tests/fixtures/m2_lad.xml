@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof test fixture, hand-written to the structure documented in
+     docs/research/08-format-samples.md. Not a TIA Portal export; no vendor content.
+     Names, UIds and values are invented. M2 networks S1-S3 (crates/lp-simaticml/M2_VERIFICATION.md). -->
+<Document>
+  <Engineering version="V20" />
+  <DocumentInfo>
+    <Created>2026-12-15T10:00:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Blocks.FB ID="0">
+    <AttributeList>
+      <AutoNumber>true</AutoNumber>
+      <HeaderVersion>0.1</HeaderVersion>
+      <Interface>
+        <Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+          <Section Name="Input">
+            <Member Name="sel_on" Datatype="Bool" />
+            <Member Name="k_sel" Datatype="Int" />
+            <Member Name="enable" Datatype="Bool" />
+            <Member Name="level" Datatype="Int" />
+            <Member Name="call_on" Datatype="Bool" />
+          </Section>
+          <Section Name="Output">
+            <Member Name="level_copy" Datatype="Int" />
+            <Member Name="moved" Datatype="Bool" />
+            <Member Name="fc_result" Datatype="Bool" />
+            <Member Name="fc_done" Datatype="Bool" />
+          </Section>
+          <Section Name="InOut" />
+          <Section Name="Static" />
+          <Section Name="Temp" />
+          <Section Name="Constant" />
+        </Sections>
+      </Interface>
+      <IsKnowHowProtected>false</IsKnowHowProtected>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>M2_Lad</Name>
+      <Number>102</Number>
+      <ProgrammingLanguage>LAD</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID="9" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="LocalVariable" UId="21"><Symbol><Component Name="sel_on" /></Symbol></Access><Access Scope="LocalVariable" UId="22"><Symbol><Component Name="k_sel" /></Symbol></Access><Access Scope="Label" UId="23"><Label Name="L_a" /></Access><Access Scope="Label" UId="24"><Label Name="L_b" /></Access><Part Name="Contact" UId="25" /><Part Name="JmpList" UId="26"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part></Parts><Wires><Wire UId="27"><Powerrail /><NameCon UId="25" Name="in" /></Wire><Wire UId="28"><IdentCon UId="21" /><NameCon UId="25" Name="operand" /></Wire><Wire UId="29"><NameCon UId="25" Name="out" /><NameCon UId="26" Name="en" /></Wire><Wire UId="30"><IdentCon UId="22" /><NameCon UId="26" Name="k" /></Wire><Wire UId="31"><IdentCon UId="23" /><NameCon UId="26" Name="dest0" /></Wire><Wire UId="32"><IdentCon UId="24" /><NameCon UId="26" Name="dest1" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="9A" CompositionName="Title"><ObjectList><MultilingualTextItem ID="9A1" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>M2-S1 jump list</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="C" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Labels><LabelDeclaration UId="21"><Label Name="L_a" /></LabelDeclaration></Labels><Parts><Access Scope="LocalVariable" UId="22"><Symbol><Component Name="enable" /></Symbol></Access><Access Scope="LocalVariable" UId="23"><Symbol><Component Name="level" /></Symbol></Access><Access Scope="LiteralConstant" UId="24"><Constant><ConstantType>Int</ConstantType><ConstantValue>10</ConstantValue></Constant></Access><Access Scope="LocalVariable" UId="25"><Symbol><Component Name="level" /></Symbol></Access><Access Scope="LocalVariable" UId="26"><Symbol><Component Name="level_copy" /></Symbol></Access><Access Scope="LocalVariable" UId="27"><Symbol><Component Name="moved" /></Symbol></Access><Part Name="Contact" UId="28" /><Part Name="Ge" UId="29"><TemplateValue Name="SrcType" Type="Type">Int</TemplateValue></Part><Part Name="Move" UId="30"><TemplateValue Name="Card" Type="Cardinality">1</TemplateValue></Part><Part Name="Coil" UId="31" /></Parts><Wires><Wire UId="32"><Powerrail /><NameCon UId="28" Name="in" /></Wire><Wire UId="33"><IdentCon UId="22" /><NameCon UId="28" Name="operand" /></Wire><Wire UId="34"><NameCon UId="28" Name="out" /><NameCon UId="29" Name="pre" /></Wire><Wire UId="35"><IdentCon UId="23" /><NameCon UId="29" Name="in1" /></Wire><Wire UId="36"><IdentCon UId="24" /><NameCon UId="29" Name="in2" /></Wire><Wire UId="37"><NameCon UId="29" Name="out" /><NameCon UId="30" Name="en" /></Wire><Wire UId="38"><IdentCon UId="25" /><NameCon UId="30" Name="in" /></Wire><Wire UId="39"><NameCon UId="30" Name="out1" /><IdentCon UId="26" /></Wire><Wire UId="40"><NameCon UId="30" Name="eno" /><NameCon UId="31" Name="in" /></Wire><Wire UId="41"><IdentCon UId="27" /><NameCon UId="31" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="CA" CompositionName="Title"><ObjectList><MultilingualTextItem ID="CA1" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>M2-S2 label, compare into MOVE EN, ENO into coil</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="F" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Labels><LabelDeclaration UId="21"><Label Name="L_b" /></LabelDeclaration></Labels><Parts><Access Scope="LocalVariable" UId="22"><Symbol><Component Name="call_on" /></Symbol></Access><Access Scope="LocalVariable" UId="23"><Symbol><Component Name="level" /></Symbol></Access><Access Scope="LocalVariable" UId="24"><Symbol><Component Name="fc_result" /></Symbol></Access><Access Scope="LocalVariable" UId="25"><Symbol><Component Name="fc_done" /></Symbol></Access><Part Name="Contact" UId="26" /><Call UId="27"><CallInfo Name="M2_Helper" BlockType="FC"><Parameter Name="x" Section="Input" Type="Int" /><Parameter Name="Ret_Val" Section="Return" Type="Bool" /></CallInfo></Call><Part Name="Coil" UId="28" /></Parts><Wires><Wire UId="29"><Powerrail /><NameCon UId="26" Name="in" /></Wire><Wire UId="30"><IdentCon UId="22" /><NameCon UId="26" Name="operand" /></Wire><Wire UId="31"><NameCon UId="26" Name="out" /><NameCon UId="27" Name="en" /></Wire><Wire UId="32"><IdentCon UId="23" /><NameCon UId="27" Name="x" /></Wire><Wire UId="33"><NameCon UId="27" Name="Ret_Val" /><IdentCon UId="24" /></Wire><Wire UId="34"><NameCon UId="27" Name="eno" /><NameCon UId="28" Name="in" /></Wire><Wire UId="35"><IdentCon UId="25" /><NameCon UId="28" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="FA" CompositionName="Title"><ObjectList><MultilingualTextItem ID="FA1" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>M2-S3 label, FC call with EN and ENO</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>
