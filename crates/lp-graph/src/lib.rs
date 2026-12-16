@@ -232,7 +232,6 @@ pub struct ScanDg {
     contexts: Vec<ContextInfo>,
     defs_by_loc: Vec<Vec<u32>>,
     uses_by_loc: Vec<Vec<u32>>,
-    index: BTreeMap<NodeKind, u32>,
     coverage: Coverage,
     /// Derived lookup tables (not part of the dump or digest): widened nodes, hub nodes, the
     /// units of the frames sorted by SIK, and each frame's rank in that list.
@@ -337,9 +336,13 @@ impl ScanDg {
         &self.coverage
     }
 
-    /// The node of a kind, if it exists.
+    /// The node of a kind, if it exists. Nodes are in canonical order (sorted by kind,
+    /// each kind once), so this is a binary search (no separate index, G-21).
     pub fn find(&self, kind: &NodeKind) -> Option<u32> {
-        self.index.get(kind).copied()
+        self.nodes
+            .binary_search_by(|n| n.kind.cmp(kind))
+            .ok()
+            .and_then(|i| u32::try_from(i).ok())
     }
 
     /// Code nodes (ops, parameter nodes) that define location `l` (linkage excluded).

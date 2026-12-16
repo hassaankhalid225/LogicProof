@@ -209,10 +209,21 @@ version after the warm run; all outputs byte-identical to the cold run of the sa
 | S-03 synthetic, 2,000 POUs, ~159k ops | `diff --json --hints` | 20.08 s, 3,254 MiB | 18.69 s, 3,254 MiB | 0.09 s, 44 MiB | 19.26 s, 3,254 MiB |
 | S-03 synthetic, ~200 POUs (180 modules), ~6.3k ops | `impact --json --rules --revalidation` (84 MB output) | 33.71 s, 1,589 MiB | 33.99 s, 1,591 MiB | 0.29 s, 171 MiB | 32.94 s, 1,591 MiB |
 
-Not measured: `impact` on the 2,000-POU projects. At ~65k ops it ran for more than 6 CPU
-minutes at about 11 GB resident and was stopped; at 600 modules (~21k ops) it took 4 min 18 s
-and wrote 248 MB, of which about 99 % is the `trace` member (FR-055, ADR-0039). This is a
-scaling problem of the impact/trace output, not of the cache, and is reported to the lead.
+`impact` on the 2,000-POU projects was not measured in this first round (more than 6 CPU
+minutes and about 11 GB with `logicproof.trace/1`). After ADR-0045 (trace tables) and
+ADR-0046 (impact analysis, IM-25), measured 2026-12-16 the same way (S-03, `LP_BENCH_REPS=4`;
+"one file changed" is a logic edit, one `AND NOT` → `OR NOT` in `Mod_187.scl` of the new
+version; every output byte-identical between the two builds):
+
+| Input | Build | First run with cache | Warm (hit) | One file changed (miss) | Hit after the change |
+|---|---|---|---|---|---|
+| S-03, 600 modules, `impact --json` (6.0 MB) | before ADR-0046 (6bdd2bf) | 54.9 s, 1,066 MiB | 0.05 s, 26 MiB | 64.5 s, 1,066 MiB | 0.05 s |
+| same | after ADR-0046 | 22.5 s, 967 MiB | 0.05 s, 26 MiB | 20.1 s, 967 MiB | 0.05 s |
+| S-03, 2,000 POUs, `impact --json` (18.9 MB) | before ADR-0046 | 219.1 s, 3,341 MiB | 0.12 s, 62 MiB | 240.1 s, 3,342 MiB | 0.14 s |
+| same | after ADR-0046 | 87.2 s, 3,041 MiB | 0.13 s, 62 MiB | 82.8 s, 3,042 MiB | 0.14 s |
+
+A one-file change is still a full recomputation (stage 0, IN-11). NFR-002 (< 30 s) is met at
+600 modules and not at 2,000 POUs on this shared VM.
 
 Reproduce: `LP_BENCH_DIR=<dir> LP_BENCH_REPS=10 cargo test --release -p lp-pipeline --test
 bench_gen -- --ignored` writes `old/`, `new/`, `register.json`, `hints.json` (reps 4 ≈ 65k
@@ -236,10 +247,22 @@ What would make a one-file change faster, in order of payoff and risk:
 
 Each step must keep the differential harness at zero differences before it ships.
 
+**Status (2026-12-16, ADR-0046): stages 1–3 are not built; the cache stays at stage 0 (whole
+results).** Measured first: after the impact analysis itself was made ~3× faster with
+byte-identical output (lp-impact IM-25, lp-graph G-21, lp-slice S-12), a cold run of S-03 at
+2,000 POUs spends ≈ 5 s reading and lowering both versions and ≈ 8–9 s building the old
+version's two graphs, of ≈ 82 s; the per-function loop (≈ 25 s) and the trace builder
+(≈ 28 s) dominate and depend on both versions' whole graphs. Stages 1–3 together could save
+at most ≈ 15 % of a one-file change (ESTIMATE from temporary timers), while each needs a new
+reader of derived customer data (IR or ScanDG) with its own correctness argument, and stage 3
+entries of hundreds of MiB per version and mode. A next step with payoff would reuse work
+inside the per-function loop and the trace builder (per function, keyed by the content of its
+slices); not designed yet (ADR-0046 open question 3).
+
 ## Open questions
 
 - Q-IN-1: should the CLI cache default to on? It stores results derived from customer code
-  in the user's cache folder (on the same computer, `0600`). It is on by default now; an
-  administrator can set `--no-cache` in wrappers. Lead to decide.
+  in the user's cache folder (on the same computer, `0600`). Lead decision: off unless
+  `--cache <dir>` or `LOGICPROOF_CACHE` is given (`crates/lp-cli/src/cache.rs`).
 - Q-IN-2: should a server administrator get an API endpoint to clear a project's cache? Now
   it is `logicproof cache clear --cache <data_dir>/cache/<project id>` on the host.

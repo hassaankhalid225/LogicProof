@@ -373,8 +373,8 @@ struct Base {
     outs: BTreeMap<u32, Vec<u32>>,
     /// Nodes that a declared register input re-maps, by location: `In(l)`, `Pre(l)`.
     ins: BTreeMap<u32, Vec<u32>>,
-    /// Display text of locations, interned on first use.
-    display: BTreeMap<u32, u32>,
+    /// Display text of locations by location id, interned on first use (`NONE`: not yet).
+    display: Vec<u32>,
     /// Number of frames.
     frames: usize,
 }
@@ -402,7 +402,7 @@ impl Base {
             member: vec![NONE; n],
             outs: BTreeMap::new(),
             ins: BTreeMap::new(),
-            display: BTreeMap::new(),
+            display: Vec::new(),
             frames: g.frames().len(),
         };
         let frame_desc: Vec<u32> = g
@@ -448,10 +448,18 @@ impl Base {
     }
 
     fn display(&mut self, g: &ScanDg, strings: &mut Strings, l: u32) -> u32 {
-        *self
-            .display
-            .entry(l)
-            .or_insert_with(|| strings.intern(g.locs().display(l)))
+        let i = l as usize;
+        if i >= self.display.len() {
+            self.display.resize(i + 1, NONE);
+        }
+        match self.display.get_mut(i) {
+            Some(x) if *x == NONE => {
+                *x = strings.intern(g.locs().display(l));
+                *x
+            }
+            Some(x) => *x,
+            None => strings.intern(g.locs().display(l)),
+        }
     }
 }
 
@@ -579,6 +587,22 @@ struct Scratch {
     seen_at: Vec<u32>,
     /// Level the node was seen with.
     seen_lv: Vec<u8>,
+    /// The location lists of the current search as a persistent list: (location, parent
+    /// entry, `NONE` = empty list). A list is extended without copying it (IM-25).
+    via: Vec<(u32, u32)>,
+    /// A location list, oldest location first.
+    shown: Vec<u32>,
+}
+
+/// `true` if the location list `at` (see [`Scratch::via`]) holds `loc`.
+fn via_contains(via: &[(u32, u32)], mut at: u32, loc: u32) -> bool {
+    while let Some(&(l, parent)) = via.get(at as usize) {
+        if l == loc {
+            return true;
+        }
+        at = parent;
+    }
+    false
 }
 
 /// The builder: per-graph tables, interned strings, and the shared tables of the result.
@@ -594,7 +618,7 @@ pub(crate) struct Builder {
 }
 
 /// One work item of the contraction: node, level, edge kinds, locations on the path.
-type Work = (u32, u8, u16, Vec<u32>);
+type Work = (u32, u8, u16, u32);
 
 impl Builder {
     pub(crate) fn new() -> Self {
@@ -808,16 +832,23 @@ impl Builder {
         scratch.seen_lv.clear();
         scratch.seen_lv.resize(nn, 0);
         let mut work: VecDeque<Work> = VecDeque::new();
-        let push_out = |work: &mut VecDeque<Work>, n: u32, lv: u8, mask: u16, via: &[u32]| {
+        let push_out = |work: &mut VecDeque<Work>,
+                        vias: &mut Vec<(u32, u32)>,
+                        n: u32,
+                        lv: u8,
+                        mask: u16,
+                        via: u32| {
             for &ei in g.out_edges(n) {
                 let Some(e) = g.edge(ei) else { continue };
                 if !inp.back_all.contains(e.dst as usize) {
                     continue;
                 }
-                let mut v = via.to_vec();
-                if e.loc != u32::MAX && !v.contains(&e.loc) {
-                    v.push(e.loc);
-                }
+                let v = if e.loc != u32::MAX && !via_contains(vias, via, e.loc) {
+                    vias.push((e.loc, via));
+                    u32::try_from(vias.len() - 1).unwrap_or(NONE)
+                } else {
+                    via
+                };
                 work.push_back((
                     e.dst,
                     lv.min(level(e.dst as usize)),
@@ -826,6 +857,10 @@ impl Builder {
                 ));
             }
         };
+        // The connections one search finds, merged per target element before they enter the
+        // graph (`kinds` and `via` are unions, the impact is the highest level: the order of
+        // the hits does not matter, IM-25): target key, kinds, highest level, locations.
+        let mut found: Vec<(u32, u16, u8, Vec<u32>)> = Vec::new();
         for (stamp, &a) in in_slice.iter().enumerate() {
             let ka = at(&key, a as usize);
             if ka == NONE {
@@ -833,7 +868,9 @@ impl Builder {
             }
             let stamp = u32::try_from(stamp).unwrap_or(NONE - 1);
             work.clear();
-            push_out(&mut work, a, level(a as usize), 0, &[]);
+            scratch.via.clear();
+            found.clear();
+            push_out(&mut work, &mut scratch.via, a, level(a as usize), 0, NONE);
             while let Some((b, lv, mask, via)) = work.pop_front() {
                 let bi = b as usize;
                 let kb = at(&key, bi);
@@ -841,14 +878,29 @@ impl Builder {
                     if kb == ka {
                         continue;
                     }
-                    let mut shown: Vec<u32> = Vec::with_capacity(via.len());
-                    for l in &via {
-                        shown.push(base.display(g, strings, *l));
+                    scratch.shown.clear();
+                    let mut cur = via;
+                    while let Some(&(l, parent)) = scratch.via.get(cur as usize) {
+                        scratch.shown.push(l);
+                        cur = parent;
                     }
-                    let edge = acc.edge(ka, kb, inp.side);
-                    edge.kinds |= mask;
-                    edge.via.extend(shown);
-                    raise(&mut edge.impact, &mut edge.basis, lv);
+                    let slot = found.iter().position(|x| x.0 == kb).unwrap_or_else(|| {
+                        found.push((kb, 0, 0, Vec::new()));
+                        found.len() - 1
+                    });
+                    let Some(x) = found.get_mut(slot) else {
+                        continue;
+                    };
+                    x.1 |= mask;
+                    x.2 = x.2.max(lv);
+                    // Oldest location first, as the locations were met (the order in which
+                    // display texts are interned).
+                    for l in scratch.shown.iter().rev() {
+                        let d = base.display(g, strings, *l);
+                        if !x.3.contains(&d) {
+                            x.3.push(d);
+                        }
+                    }
                     continue;
                 }
                 let (Some(sa), Some(sl)) =
@@ -861,7 +913,13 @@ impl Builder {
                 }
                 *sa = stamp;
                 *sl = lv;
-                push_out(&mut work, b, lv, mask, &via);
+                push_out(&mut work, &mut scratch.via, b, lv, mask, via);
+            }
+            for (kb, mask, lv, via) in found.drain(..) {
+                let edge = acc.edge(ka, kb, inp.side);
+                edge.kinds |= mask;
+                edge.via.extend(via);
+                raise(&mut edge.impact, &mut edge.basis, lv);
             }
         }
         m

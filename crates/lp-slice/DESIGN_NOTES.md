@@ -25,6 +25,8 @@ pub struct Incompleteness { pub top: bool, pub contributors: Vec<Contributor> /*
 impl Incompleteness {
     pub fn of_graph(&ScanDg) -> Self;               // the whole project (graph)
     pub fn of_nodes(&ScanDg, &BitSet) -> Self;      // a slice: SliceReport::incompleteness
+    pub fn w_edges(&ScanDg) -> Vec<u32>;            // S-12: the `W` edges, once per graph
+    pub fn of_nodes_in(&ScanDg, &BitSet, &[u32]) -> Self; // = of_nodes with w_edges given
     pub fn is_complete(&self) -> bool;  pub fn of_kind(&self, ContributorKind) -> impl Iterator;
     pub fn counts(&self) -> Vec<(ContributorKind, usize)>;  pub fn headline(&self) -> String;
     pub fn to_value(&self) -> Value;  pub fn render_text(&self, indent: &str) -> String;
@@ -154,6 +156,13 @@ and feeder digests equal before/after on three generated projects in all modes):
 - edge-flag tiers and witness costs are computed once per interned flag set, widened/hub
   tests use bit sets on the graph; witness search stops at the last target (S-05).
 - No parallelism: output order and hashes never depend on scheduling.
+
+**S-12 `W` edges once per graph (2026-12-16; ADR-0046).** `Incompleteness::of_nodes` scanned
+every edge of the graph per call; lp-impact calls it per function and version (V3 summary).
+`w_edges(g)` lists the `W` edges once and `of_nodes_in(g, nodes, &w)` scans only those;
+`of_nodes` is `of_nodes_in` with `w_edges` computed in place. Unit test
+`of_nodes_in_equals_the_scan_of_every_edge` compares it with the all-edges loop on 64 node
+sets per mode of a SYNTHETIC program.
 
 ## Deviations (summary)
 

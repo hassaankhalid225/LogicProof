@@ -44,7 +44,8 @@ pub fn line_nodes(&ScanDg, start, &[Hop]) -> Vec<u32>;   // graph node of every 
 ```
 
 `lp-slice` is used through its public API only: `seeds`, `tiers`, `reach`, `WitnessTree`,
-`render`, `Criterion`, `SliceMode`, `Tier`, `Cost`. No additions to `lp-slice` were needed.
+`render`, `Criterion`, `SliceMode`, `Tier`, `Cost`, `Incompleteness` (`w_edges` and
+`of_nodes_in` were added for IM-25, lp-slice S-12).
 `lp-graph` is used through `ScanDg` accessors (`node`, `op_ref`, `frame_of`, `frames`, `locs`,
 `global_loc`, `overlaps`, `defs_of`, `uses_of`, `find`, `in_edges`, `edge`, `flags`) and
 `BitSet`.
@@ -282,6 +283,36 @@ order key and then by their canonical JSON, so a function's rows form few runs.
   `trace_hash` changes; the result-cache key holds `trace_schema`, so `/1` entries miss.
 - *Numbers* (S-03, 600 modules, release): 263.9 s → 52–62 s, 4,725 → 1,066 MiB, output 247.6 →
   6.05 MB; 2,000 POUs: 231 s, 3,337 MiB, 18.9 MB (ADR-0045 §Measurements).
+
+**IM-25 Two-phase function analysis (2026-12-16; ADR-0046).** Performance only: the impact
+report, `impact_hash`, `trace` and every record are byte-identical (no `ANALYSIS_VERSION`
+bump). The per-function analysis of `analyse_both` is split:
+- *Phase 1, `analyse::assess`* (every candidate result: both modes, both versions): tiers,
+  reached seeds, the not-coarse test (`reaches_not_coarse` stops at the first affected seed
+  and uses a per-flag-set table), and the backward sets (`BitSet::from_fn`). No witness search.
+- *Phase 2, `analyse::explain`* (only for the results that are kept after the `ci+refine`
+  choice): the whole witness tree only when a change reaches the function (affected), else
+  `WitnessTree::new_for` stops at the widened seeds and the tree is dropped; no tree when
+  nothing is reached. Inputs and invisible units come from per-graph tables.
+- *Per-graph tables, `analyse::Prepared`* (once per graph and mode, kept on `Version`): the
+  register inputs grouped by input id with label and kind bits, the invisible-unit nodes, and a
+  dense op id per op node. §g.6 (inputs added/removed) compares the groups
+  (`Prepared::inputs_not_in`); AN-03 (`is` ops ⊆ `ci` ops) compares dense op ids through the
+  is→ci map built once in `ensure_is` (`ops_subset`), not `OpRef` sets per function.
+- *V3 summary:* the forward closure of all changes and the `W` edges
+  (`lp_slice::Incompleteness::w_edges` / `of_nodes_in`) once per (version, mode).
+- *Trace builder:* location lists (`via`) are a persistent list (no copy per extension), hits
+  are merged per target element before they enter the graph, the display string of a node is
+  cached in a dense vector. Strings are still interned in the first order, so ids and output
+  are unchanged.
+- *Oracle:* `analyse_oracle.rs` (`#[cfg(test)]`) keeps the first version of the per-function
+  analysis. In test builds every `analyse_both` call also runs it and panics on any
+  difference (affected, widened, unmerged, not-coarse, path, back sets, invisible units,
+  unmatched, inputs, AN-03 in both directions, notes, §g.6 lists), so every lib, integration
+  and property test (press fixture, random programs, chains, generated S-03) compares the two.
+  Mutations of the new code (a dropped input group, a wrong AN-03 subset) were caught.
+- *Numbers* (S-03, release, shared 4-core VM, noisy): 600 modules 51.2 s → 19.5 s, 1,066 →
+  969 MiB; 2,000 POUs 240.0 s → 82.5 s, 3,341 → 3,043 MiB; outputs byte-identical (ADR-0046).
 
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 

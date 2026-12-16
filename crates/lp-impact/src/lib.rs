@@ -25,6 +25,8 @@ extern crate self as lp_impact;
 mod common;
 
 mod analyse;
+#[cfg(test)]
+mod analyse_oracle;
 mod map;
 pub mod reconcile;
 pub mod scope;
@@ -44,7 +46,10 @@ use lp_safety::refs::{RefError, Resolver};
 use lp_safety::register::{Register, Status};
 use lp_slice::{ContributorKind, Criterion, CriterionKind, Incompleteness, SliceMode, WitnessTree};
 
-use analyse::{SideResult, analyse, forward, forward_all, forward_unwidened};
+use analyse::{
+    Assessed, Prepared, SideResult, assess, explain, forward, forward_all, forward_unwidened,
+    ops_subset,
+};
 pub use map::{SeedMap, Side, map_seeds, seed_text};
 
 /// Schema identifier of the impact JSON.
@@ -348,7 +353,11 @@ struct Version<'a> {
     extra: Vec<Location>,
     ci: ScanDg,
     ci_seeds: SeedMap,
-    is: Option<(ScanDg, SeedMap)>,
+    /// Per-graph tables of the ci graph (IM-25).
+    ci_prep: Prepared,
+    is: Option<(ScanDg, SeedMap, Prepared)>,
+    /// The ci op id of every op of the is graph (AN-03).
+    is_to_ci: Vec<u32>,
     invisible: BTreeSet<Sik>,
     /// Invisible units whose unchanged status is established: SIK → (name, sources).
     established: BTreeMap<Sik, (String, BTreeSet<String>)>,
@@ -390,13 +399,16 @@ impl<'a> Version<'a> {
                 }
             }
         }
+        let ci_prep = Prepared::new(&ci, &invisible, renames_of(side, changes));
         Ok(Self {
             side,
             model,
             extra,
             ci,
             ci_seeds,
+            ci_prep,
             is: None,
+            is_to_ci: Vec::new(),
             invisible,
             established,
         })
@@ -417,16 +429,34 @@ impl<'a> Version<'a> {
             let is = ScanDg::build(self.model, catalog, &g, &self.extra)
                 .map_err(|error| ImpactError::Graph { side, error })?;
             let seeds = map_seeds(&is, changes, side);
-            self.is = Some((is, seeds));
+            let prep = Prepared::new(&is, &self.invisible, renames_of(side, changes));
+            self.is_to_ci = prep.op_map(&is, &self.ci_prep, &self.ci);
+            self.is = Some((is, seeds, prep));
         }
         Ok(())
     }
 
     fn graph(&self, mode: Mode) -> (&ScanDg, &SeedMap) {
         match (mode, &self.is) {
-            (Mode::Is, Some((g, s))) => (g, s),
+            (Mode::Is, Some((g, s, _))) => (g, s),
             _ => (&self.ci, &self.ci_seeds),
         }
+    }
+
+    fn prepared(&self, mode: Mode) -> &Prepared {
+        match (mode, &self.is) {
+            (Mode::Is, Some((_, _, p))) => p,
+            _ => &self.ci_prep,
+        }
+    }
+}
+
+/// The renames that map a version's locations to new names: the old version's only (the
+/// input ids of §g.6 compare in new names).
+const fn renames_of(side: Side, changes: &ChangeSet) -> Option<&Renames> {
+    match side {
+        Side::Old => Some(&changes.renames),
+        Side::New => None,
     }
 }
 
@@ -546,36 +576,147 @@ fn analyse_both(
     opts: &ImpactOptions,
     notes: &mut Vec<String>,
 ) -> Result<(Done, Done), ImpactError> {
-    let run = |v: &Version<'_>, crit: &Criterion, mode: Mode, ren: Option<&Renames>| {
+    #[cfg(test)]
+    let first_note = notes.len();
+    let out = analyse_both_new(vo, vn, crit_old, crit_new, catalog, changes, opts, notes)?;
+    #[cfg(test)]
+    oracle_check(
+        (vo, vn),
+        (crit_old, crit_new),
+        changes,
+        opts.mode,
+        &out,
+        &notes[first_note..],
+    );
+    Ok(out)
+}
+
+/// Runs the first version's analysis of the function next to the new one (IM-25) and panics
+/// on any difference (test builds only).
+#[cfg(test)]
+fn oracle_check(
+    (vo, vn): (&Version<'_>, &Version<'_>),
+    (crit_old, crit_new): (&Criterion, &Criterion),
+    changes: &ChangeSet,
+    mode: SliceMode,
+    out: &(Done, Done),
+    notes: &[String],
+) {
+    fn side<'a>(v: &'a Version<'_>, changes: &'a ChangeSet) -> analyse_oracle::Side<'a> {
+        analyse_oracle::Side {
+            ci: (&v.ci, &v.ci_seeds),
+            is: v.is.as_ref().map(|(g, s, _)| (g, s)),
+            invisible: &v.invisible,
+            renames: renames_of(v.side, changes),
+        }
+    }
+    let (so, sn) = (side(vo, changes), side(vn, changes));
+    let (o, n, oracle_notes) = analyse_oracle::analyse_both(&so, &sn, crit_old, crit_new, mode);
+    assert_eq!(
+        notes,
+        oracle_notes.as_slice(),
+        "{}: AN-03 notes",
+        crit_old.id
+    );
+    for (what, d, v, (m, old)) in [("old", &out.0, vo, &o), ("new", &out.1, vn, &n)] {
+        let what = format!("{} {what} version", crit_old.id);
+        assert_eq!(d.mode, *m, "{what}: graph mode");
+        analyse_oracle::assert_same(&what, &d.r, v.prepared(d.mode), old);
+    }
+    // AN-03 in both directions (is ⊆ ci normally holds, ci ⊆ is normally does not), against
+    // the first version's sets of `OpRef`.
+    for (v, crit) in [(vo, crit_old), (vn, crit_new)] {
+        let Some((gi, si, pi)) = &v.is else { continue };
+        let s = side(v, changes);
+        let c = analyse_oracle::analyse(&v.ci, crit, &v.ci_seeds, s.invisible, s.renames);
+        let i = analyse_oracle::analyse(gi, crit, si, s.invisible, s.renames);
+        assert_eq!(
+            ops_subset(pi, &i.back_all, &v.ci_prep, &c.back_all, &v.is_to_ci),
+            i.back_ops.is_subset(&c.back_ops),
+            "{}: AN-03 is in ci",
+            crit.id
+        );
+        let ci_to_is = v.ci_prep.op_map(&v.ci, pi, gi);
+        assert_eq!(
+            ops_subset(&v.ci_prep, &c.back_all, pi, &i.back_all, &ci_to_is),
+            c.back_ops.is_subset(&i.back_ops),
+            "{}: AN-03 ci in is",
+            crit.id
+        );
+    }
+    let (po, pn) = (vo.prepared(out.0.mode), vn.prepared(out.1.mode));
+    assert_eq!(
+        pn.inputs_not_in(&out.1.r.inputs, po, &out.0.r.inputs),
+        analyse_oracle::inputs_not_in(&n.1.inputs, &o.1.inputs),
+        "{}: inputs added",
+        crit_old.id
+    );
+    assert_eq!(
+        po.inputs_not_in(&out.0.r.inputs, pn, &out.1.r.inputs),
+        analyse_oracle::inputs_not_in(&o.1.inputs, &n.1.inputs),
+        "{}: inputs removed",
+        crit_old.id
+    );
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "both versions with their criteria"
+)]
+fn analyse_both_new(
+    vo: &mut Version<'_>,
+    vn: &mut Version<'_>,
+    crit_old: &Criterion,
+    crit_new: &Criterion,
+    catalog: &Catalogue,
+    changes: &ChangeSet,
+    opts: &ImpactOptions,
+    notes: &mut Vec<String>,
+) -> Result<(Done, Done), ImpactError> {
+    // Phase 1 (verdict inputs) for every candidate result; phase 2 (explanation) only for
+    // the results that are kept (IM-25).
+    let assess_in = |v: &Version<'_>, crit: &Criterion, mode: Mode| {
         let (g, s) = v.graph(mode);
+        assess(g, crit, s)
+    };
+    let explain_in = |v: &Version<'_>, a: Assessed, mode: Mode| {
+        let (g, _) = v.graph(mode);
         Done {
             mode,
-            r: analyse(g, crit, s, &v.invisible, ren),
+            r: explain(g, v.prepared(mode), a),
         }
     };
-    let ren = Some(&changes.renames);
     if opts.mode == SliceMode::Is {
         vo.ensure_is(catalog, changes, opts)?;
         vn.ensure_is(catalog, changes, opts)?;
-        return Ok((
-            run(vo, crit_old, Mode::Is, ren),
-            run(vn, crit_new, Mode::Is, None),
-        ));
+        let (io, inn) = (
+            assess_in(vo, crit_old, Mode::Is),
+            assess_in(vn, crit_new, Mode::Is),
+        );
+        return Ok((explain_in(vo, io, Mode::Is), explain_in(vn, inn, Mode::Is)));
     }
-    let co = run(vo, crit_old, Mode::Ci, ren);
-    let cn = run(vn, crit_new, Mode::Ci, None);
-    let needs = |d: &Done| d.r.merged_any || (d.r.affected.is_empty() && !d.r.widened.is_empty());
-    if opts.mode == SliceMode::Ci || !(needs(&co) || needs(&cn)) {
-        return Ok((co, cn));
+    let co = assess_in(vo, crit_old, Mode::Ci);
+    let cn = assess_in(vn, crit_new, Mode::Ci);
+    if opts.mode == SliceMode::Ci || !(co.needs_refine() || cn.needs_refine()) {
+        return Ok((explain_in(vo, co, Mode::Ci), explain_in(vn, cn, Mode::Ci)));
     }
     vo.ensure_is(catalog, changes, opts)?;
     vn.ensure_is(catalog, changes, opts)?;
-    let io = run(vo, crit_old, Mode::Is, ren);
-    let inn = run(vn, crit_new, Mode::Is, None);
-    let ok_o = io.r.back_ops.is_subset(&co.r.back_ops);
-    let ok_n = inn.r.back_ops.is_subset(&cn.r.back_ops);
+    let io = assess_in(vo, crit_old, Mode::Is);
+    let inn = assess_in(vn, crit_new, Mode::Is);
+    let an03 = |v: &Version<'_>, is: &Assessed, ci: &Assessed| {
+        ops_subset(
+            v.prepared(Mode::Is),
+            &is.back_all,
+            &v.ci_prep,
+            &ci.back_all,
+            &v.is_to_ci,
+        )
+    };
+    let ok_o = an03(vo, &io, &co);
+    let ok_n = an03(vn, &inn, &cn);
     if ok_o && ok_n {
-        return Ok((io, inn));
+        return Ok((explain_in(vo, io, Mode::Is), explain_in(vn, inn, Mode::Is)));
     }
     // AN-03 does not hold (internal error): keep the larger ci results.
     for (ok, side) in [(ok_o, Side::Old), (ok_n, Side::New)] {
@@ -587,7 +728,7 @@ fn analyse_both(
             ));
         }
     }
-    Ok((co, cn))
+    Ok((explain_in(vo, co, Mode::Ci), explain_in(vn, cn, Mode::Ci)))
 }
 
 fn record_ids(seeds: &SeedMap, nodes: &BTreeSet<u32>) -> BTreeSet<usize> {
@@ -683,6 +824,9 @@ pub fn impact(
 
     let mut functions = Vec::new();
     let mut done: BTreeMap<(String, Side), Done> = BTreeMap::new();
+    // The forward closure of the changes at every tier and the W-flagged edges, once per
+    // version and graph mode (the same for every function, IM-25).
+    let mut fwd_all: BTreeMap<(Side, Mode), (BitSet, Vec<u32>)> = BTreeMap::new();
     // The explanation path of each function with its nodes, for the traceability graph.
     let mut chosen: BTreeMap<String, trace::ReportPath> = BTreeMap::new();
     let mut sfs: Vec<_> = register
@@ -759,22 +903,9 @@ pub fn impact(
             Side::New => vn.graph(d.mode).1,
         };
         // §g.6.
-        let show = |label: &String, kinds: &BTreeSet<&str>| {
-            format!(
-                "{label} ({})",
-                kinds.iter().copied().collect::<Vec<_>>().join(", ")
-            )
-        };
-        for (k, (label, kinds)) in &dnew.r.inputs {
-            if !dold.r.inputs.contains_key(k) {
-                f.inputs_added.push(show(label, kinds));
-            }
-        }
-        for (k, (label, kinds)) in &dold.r.inputs {
-            if !dnew.r.inputs.contains_key(k) {
-                f.inputs_removed.push(show(label, kinds));
-            }
-        }
+        let (po, pn) = (vo.prepared(dold.mode), vn.prepared(dnew.mode));
+        f.inputs_added = pn.inputs_not_in(&dnew.r.inputs, po, &dold.r.inputs);
+        f.inputs_removed = po.inputs_not_in(&dold.r.inputs, pn, &dnew.r.inputs);
         let best_path = |pick: &dyn Fn(&SideResult) -> bool| -> Option<(Side, analyse::Path)> {
             let o = dold
                 .r
@@ -899,10 +1030,13 @@ pub fn impact(
                     Side::Old => vo.graph(d.mode),
                     Side::New => vn.graph(d.mode),
                 };
-                let mut chop = forward_all(g, seeds);
+                let (fa, w_edges) = fwd_all
+                    .entry((side, d.mode))
+                    .or_insert_with(|| (forward_all(g, seeds), Incompleteness::w_edges(g)));
+                let mut chop = fa.clone();
                 chop.intersect_with(&d.r.back_all);
                 f.incompleteness
-                    .insert(side, Incompleteness::of_nodes(g, &chop));
+                    .insert(side, Incompleteness::of_nodes_in(g, &chop, w_edges));
             }
             f.path = p.map(|(s, p)| (s, p.lines));
         } else if !device.is_empty() {
@@ -944,13 +1078,13 @@ pub fn impact(
         f.notes.sort();
         f.notes.dedup();
         functions.push(f);
-        // Keep only what the passes after this loop read (memory, NFR-003; ADR-0045): the
-        // ops and inputs of the slice are compared above, and the witness tree is read again
-        // only for a function that a change reaches (§g.4, unchanged but affected).
+        // Keep only what the passes after this loop read (memory, NFR-003; ADR-0045,
+        // ADR-0046): the inputs of the slice are compared above, and the witness tree is read
+        // again only for a function that a change reaches (§g.4, unchanged but affected;
+        // `explain` already keeps no tree otherwise, IM-25).
         for side in [Side::Old, Side::New] {
             if let Some(d) = done.get_mut(&(sf.id.clone(), side)) {
-                d.r.back_ops = BTreeSet::new();
-                d.r.inputs = BTreeMap::new();
+                d.r.inputs = Vec::new();
                 if d.r.affected.is_empty() {
                     d.r.tree = None;
                 }
