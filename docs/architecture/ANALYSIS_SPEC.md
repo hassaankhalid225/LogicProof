@@ -330,14 +330,15 @@ For each `b ∈ B` (§c.3):
    - **physical inputs**: `In` nodes;
    - **opaque contributors**: widened nodes, with reasons;
    - for each writer and each external path, the shortest explanation path to the F-unit read (§g.5).
-3. **Rule checks** (F-037, v1 set; each has its own specification and tests, FR-041):
-   - `RC-01` external write path (writable) into any `Slice(SF)`;
+3. **Rule checks** (F-037, v1 set; each has its own specification and tests, FR-041). Implemented in `lp-rules` as rule set `logicproof.safety-rules` 2026.1 (`rulesets/safety-rules.json`; specification `crates/lp-rules/RULES.md`; ADR-0036) for RC-01..RC-04; RC-05..RC-07 are deferred:
+   - `RC-01` external write path (writable) into any `Slice(SF)`; writability from the export or from the hints file `external_access` (SB-17), otherwise "not checked";
    - `RC-02` location named or commented as bypass/muting/override (pattern list, deterministic) written in a standard unit and inside any `Slice(SF)`;
    - `RC-03` safety location written outside the safety domain. For Rockwell this includes standard code writing a `Class="Safety"` tag or a safety module's connection tag (`:SI`/`:SO`), with aliases classified by their ultimate base; lp-safety implements it, with related class-isolation flags, as rules `CL-01`..`CL-10` (`crates/lp-safety/DESIGN_NOTES.md` SB-13..SB-15). The vendor behaviour (GuardLogix rejecting such writes) is `UNVERIFIED` (L-45) and is never a verdict input (AL-11);
-   - `RC-04` timer preset inside any `Slice(SF)` coming from a non-constant source;
-   - `RC-05` edge memory shared by two edge ops;
-   - `RC-06` undefined temp read inside any `Slice(SF)`.
-   Rule findings never change verdicts. They are findings that need a disposition.
+   - `RC-04` timer-preset **change** (§f, category `timer-preset`) seeded inside any `Slice(SF)` of the new version (v1, 2026-12-16; the verdict already carries the `timing` qualifier, the rule makes it a finding that needs a disposition);
+   - `RC-05` edge memory shared by two edge ops (deferred);
+   - `RC-06` undefined temp read inside any `Slice(SF)` (deferred);
+   - `RC-07` timer preset inside any `Slice(SF)` coming from a non-constant source (deferred; this was the RC-04 draft before 2026-12-16).
+   Rule findings never change verdicts. They are findings that need a disposition. A rule that lacks a fact it needs reports "not checked" with the reason; it never guesses.
 
 ---
 

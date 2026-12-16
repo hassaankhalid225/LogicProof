@@ -1,0 +1,68 @@
+{
+  "schema": "logicproof.rule-set/1",
+  "id": "logicproof.safety-rules",
+  "version": "2026.1",
+  "spec": "crates/lp-rules/RULES.md",
+  "rules": [
+    {
+      "id": "RC-01",
+      "version": 1,
+      "name": "external-write-on-safety-path",
+      "title": "HMI- or communication-writable location on a safety path",
+      "severity": "high",
+      "blocking": true,
+      "needs": [
+        "confirmed safety functions",
+        "writability: export attribute or hints external_access"
+      ]
+    },
+    {
+      "id": "RC-02",
+      "version": 1,
+      "name": "bypass-written-in-standard-code",
+      "title": "Bypass, muting or override signal written in standard code on a safety path",
+      "severity": "high",
+      "blocking": true,
+      "needs": [
+        "confirmed safety functions"
+      ],
+      "name_stems": [
+        "bypass",
+        "muting",
+        "overrid",
+        "ueberbr",
+        "überbr"
+      ],
+      "name_tokens": [
+        "bypass",
+        "mute",
+        "muted",
+        "override",
+        "overridden"
+      ]
+    },
+    {
+      "id": "RC-03",
+      "version": 1,
+      "name": "safety-data-written-by-standard-code",
+      "title": "Safety output or safety data written outside the safety program",
+      "severity": "high",
+      "blocking": true,
+      "needs": [
+        "safety boundary (F-units, F-DBs, F-I/O, safety-class tags)"
+      ]
+    },
+    {
+      "id": "RC-04",
+      "version": 1,
+      "name": "timer-preset-change-on-safety-path",
+      "title": "Timer preset change on a safety path",
+      "severity": "medium",
+      "blocking": true,
+      "needs": [
+        "confirmed safety functions",
+        "two versions (a change set)"
+      ]
+    }
+  ]
+}

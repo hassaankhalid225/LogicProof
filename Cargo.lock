@@ -732,6 +732,19 @@ version = "0.1.0"
 [[package]]
 name = "lp-rules"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-graph",
+ "lp-intake",
+ "lp-ir",
+ "lp-model",
+ "lp-safety",
+ "lp-slice",
+ "proptest",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "lp-safety"
