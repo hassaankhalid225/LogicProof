@@ -110,7 +110,10 @@ difference to the CLI; it only affects inputs the CLI would also report as block
   descriptor (`O_NOFOLLOW`, then `fstat` compared with the listed entry). A folder swapped
   for a link after a check is refused (`path.symlink`) or recorded as a link, never followed
   (`crates/lp-spool/tests/capture_race.rs`, 600 attempts against a `RENAME_EXCHANGE`
-  swapper). `lp_intake::FsSource` (the CLI path) still opens by path (not in the server).
+  swapper). `lp_intake::FsSource` (the CLI path) walks the same way on Unix since the
+  pre-pilot hardening (root opened once with `O_NOFOLLOW`, every folder and file relative to
+  its parent's descriptor; `crates/lp-intake/tests/fs_race.rs`); on other systems it keeps
+  the documented path-based fallback (`docs/security/M8_SECURITY_REVIEW.md` §10).
 
 ## AZ-06 The server does not trust the output
 

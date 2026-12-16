@@ -23,3 +23,10 @@ proptest = { workspace = true }
 
 [lints]
 workspace = true
+
+# Descriptor-relative folder walk of `FsSource` (M8 review F-06 and §9 residual; ADR-0031
+# decision 2 for lp-spool, extended to this crate): `openat` with `O_NOFOLLOW`, `fstatat`,
+# `getdents` through a safe API. The `unsafe` stays inside rustix; this crate keeps
+# `#![forbid(unsafe_code)]`. Same version and features as lp-spool (no new crate in the lock).
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["std", "fs"] }
