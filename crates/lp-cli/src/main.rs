@@ -9,9 +9,10 @@
 //!
 //! Status: `--version`, `--help`, `ir` (lower one ST/SCL file to IR, M1; SimaticML and
 //! SIMATIC SD `.s7dcl`/`.s7res`, M2; a folder as one linked project), `inventory` and
-//! `safety boundary|suggest|check` and `slice` (M4) exist.
+//! `safety boundary|suggest|check` and `slice` (M4), `diff` and `impact` (M5) exist.
 #![forbid(unsafe_code)]
 
+mod change;
 mod ir;
 mod project;
 mod safety;
@@ -37,6 +38,13 @@ USAGE:
                                        slices of criteria, witness paths and the
                                        standard-to-safety feeder trace (see
                                        `logicproof slice --help`)
+    logicproof diff [OPTIONS] <old-folder> <new-folder>
+                                       semantic changes between two versions (see
+                                       `logicproof diff --help`)
+    logicproof impact [OPTIONS] --register <file> <old-folder> <new-folder>
+                                       flags which confirmed safety functions the changes
+                                       may affect, with evidence (see
+                                       `logicproof impact --help`)
 
 Status: early. Analysis commands arrive with milestones M1-M6.";
 
@@ -71,6 +79,8 @@ fn run(args: &[String], io: &Io<'_>) -> Outcome {
         Some("inventory") => project::inventory(args.get(1..).unwrap_or_default(), io),
         Some("safety") => safety::run(args.get(1..).unwrap_or_default(), io),
         Some("slice") => slice::run(args.get(1..).unwrap_or_default(), io),
+        Some("diff") => change::diff(args.get(1..).unwrap_or_default(), io),
+        Some("impact") => change::impact(args.get(1..).unwrap_or_default(), io),
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }
