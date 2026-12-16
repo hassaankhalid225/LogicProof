@@ -1,0 +1,7 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+ORGANIZATION_BLOCK "FOB_RTG1"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"F_Main_DB"(); // LP:K-F
+END_ORGANIZATION_BLOCK

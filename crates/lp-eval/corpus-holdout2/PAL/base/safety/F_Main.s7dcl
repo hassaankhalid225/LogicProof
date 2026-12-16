@@ -1,0 +1,60 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_Main"
+    VAR
+        es : ESTOP1;
+        mute : "F_Mute";
+        mute2 : "F_Mute";
+        es_ok : Bool;
+        lc_ok : Bool;
+        muted : Bool;
+        hoist_hold : Bool;
+        lc_trip : Bool;
+    END_VAR
+    VAR_TEMP
+        t_ok : Bool;
+    END_VAR
+
+    { S7_Language := "FBD" }
+    NETWORK
+        // LP:P-ES E-stop evaluation
+        RUNG
+            #es.ESTOP1(
+                E_STOP := "es_ch",
+                ACK_NEC := TRUE,
+                ACK := "ack_btn",
+                Q => #es_ok
+            )
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        #lc_ok := "lc_a" AND "lc_b"; // LP:P-LC light curtain, both channels
+        #mute(s1 := "mute_s1", s2 := "mute_s2", lc_ok := #lc_ok, en := "PalData".mute_en, active => #muted); // LP:P-MUTE
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        #t_ok := "PalHmi".force_on; // LP:P-KILL
+        #t_ok := "door_closed" AND #lc_ok; // LP:P-CTMP
+        "conv_sto" := #es_ok AND (#lc_ok OR #muted) AND "PalData".conv_run; // LP:P-CONV
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        IF "PalData".layer_cnt >= "PalData".max_layers THEN #hoist_hold := TRUE; END_IF; // LP:P-HL
+        IF "ack_btn" AND NOT "PalData".conv_run THEN #hoist_hold := FALSE; END_IF; // LP:P-HR
+        "hoist_sto" := #es_ok AND "door_closed" AND NOT #hoist_hold; // LP:P-HOIST
+        IF NOT #lc_ok THEN #lc_trip := TRUE; END_IF; // LP:P-DIAG
+    END_NETWORK
+
+    { S7_Language := "FBD" }
+    NETWORK
+        // LP:P-DISCH pallet discharge
+        RUNG #t_ok
+            A( in2 := #es_ok )
+            Coil( "disch_sto" )
+        END_RUNG
+    END_NETWORK
+END_FUNCTION_BLOCK

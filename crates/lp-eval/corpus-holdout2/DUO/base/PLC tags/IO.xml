@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC: lp-eval holdout2 corpus, machine DUO. Hand-written; not a TIA Portal export; names invented. -->
+<Document>
+  <Engineering version="V19" />
+  <SW.Tags.PlcTagTable ID="0">
+    <AttributeList><Name>IO</Name></AttributeList>
+    <ObjectList>
+      <SW.Tags.PlcTag ID="1" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.0</LogicalAddress><Name>th_l</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="2" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.1</LogicalAddress><Name>th_r</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="3" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.2</LogicalAddress><Name>guard_cl</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="4" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.3</LogicalAddress><Name>press_top</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="5" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.4</LogicalAddress><Name>fence_a</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="6" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.5</LogicalAddress><Name>fence_b</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="7" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.0</LogicalAddress><Name>robot_moving</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="8" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.1</LogicalAddress><Name>sel_auto</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="9" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.2</LogicalAddress><Name>sel_setup</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="10" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.3</LogicalAddress><Name>robot_home</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="11" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.4</LogicalAddress><Name>hs_timeout</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="12" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.0</LogicalAddress><Name>press_valve</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="13" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.1</LogicalAddress><Name>robot_sto</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="14" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.2</LogicalAddress><Name>robot_sls</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="15" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q0.0</LogicalAddress><Name>lamp_auto</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="16" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q0.1</LogicalAddress><Name>lamp_hs</Name></AttributeList></SW.Tags.PlcTag>
+    </ObjectList>
+  </SW.Tags.PlcTagTable>
+</Document>

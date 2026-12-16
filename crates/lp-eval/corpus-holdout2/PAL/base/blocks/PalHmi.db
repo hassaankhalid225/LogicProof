@@ -1,0 +1,15 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+DATA_BLOCK "PalHmi"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      auto : Bool;
+      maint : Bool;
+      force_on : Bool;
+      bypass : Bool;
+      full_lamp : Bool;
+      mute_lamp : Bool;
+      ack : Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

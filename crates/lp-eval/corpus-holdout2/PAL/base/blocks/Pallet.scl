@@ -1,0 +1,19 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+// palletiser sequence (standard)
+FUNCTION_BLOCK "Pallet"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      edge_mem : Bool;
+      edge_done : Bool;
+   END_VAR
+BEGIN
+	"PalData".conv_run := "pallet_present" AND "PalHmi".auto AND NOT "PalHmi".maint; // LP:PL-RUN
+	"PalData".mute_en := "PalHmi".auto AND "pallet_present"; // LP:PL-MEN
+	#edge_done := "layer_done" AND NOT #edge_mem; // LP:PL-EDGE
+	#edge_mem := "layer_done"; // LP:PL-EMEM
+	IF #edge_done THEN "PalData".layer_cnt := "PalData".layer_cnt + 1; END_IF; // LP:PL-LAY
+	IF "pallet_removed" THEN "PalData".layer_cnt := 0; END_IF; // LP:PL-FULL
+	"lamp_run" := "PalData".conv_run AND NOT "PalHmi".maint; // LP:PL-LAMP
+	"PalHmi".full_lamp := "PalData".layer_cnt > 5; // LP:PL-HBLK
+END_FUNCTION_BLOCK

@@ -1,0 +1,73 @@
+{
+  "project": "SYNTHETIC Batch mixer with lid interlock (MIX)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-01",
+      "inputs": [
+        {
+          "ref": "\"lid_closed\""
+        },
+        {
+          "ref": "\"es_a\""
+        }
+      ],
+      "name": "Agitator STO (lid closed, E-stop, acknowledged)",
+      "outputs": [
+        {
+          "ref": "\"agit_sto\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-01",
+          "text": "Validate: Agitator STO (lid closed, E-stop, acknowledged)"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-02",
+      "inputs": [],
+      "name": "Dosing valve off (lid, E-stop, maximum level)",
+      "outputs": [
+        {
+          "ref": "\"dose_valve\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-02",
+          "text": "Validate: Dosing valve off (lid, E-stop, maximum level)"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-03",
+      "inputs": [],
+      "name": "Lid lock while the agitator turns",
+      "outputs": [
+        {
+          "ref": "\"lid_lock\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-03",
+          "text": "Validate: Lid lock while the agitator turns"
+        }
+      ]
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

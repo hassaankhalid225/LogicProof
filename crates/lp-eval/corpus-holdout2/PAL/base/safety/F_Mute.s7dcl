@@ -1,0 +1,25 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_Mute"
+    VAR_INPUT
+        s1 : Bool;
+        s2 : Bool;
+        lc_ok : Bool;
+        en : Bool;
+    END_VAR
+    VAR_OUTPUT
+        active : Bool;
+    END_VAR
+    VAR
+        t_mute : TON_TIME;
+        both : Bool;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // two-sensor muting with maximum muting time
+        #both := #s1 AND #s2 AND #en; // LP:M-BOTH
+        #t_mute(IN := #both AND NOT #lc_ok, PT := "F_Par".mute_max); // LP:M-TMR
+        #active := #both AND NOT #t_mute.Q; // LP:M-ACT
+    END_NETWORK
+END_FUNCTION_BLOCK

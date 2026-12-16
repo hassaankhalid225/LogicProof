@@ -1,0 +1,14 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine DUO. Hand-written; not a TIA Portal export; names invented.
+// standard data read by both F-runtime groups
+DATA_BLOCK "Std2F"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      press_auto : Bool;
+      robot_auto : Bool;
+      setup_req : Bool;
+      hmi_bypass : Bool;
+      spare : Int;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

@@ -1,0 +1,10 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine DUO. Hand-written; not a TIA Portal export; names invented.
+// robot handshake (standard, 100 ms cyclic interrupt)
+FUNCTION "Handshake" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"DuoDiag".hs_ok := "robot_home" AND NOT "DuoDiag".hs_fault; // LP:H-POS
+	IF "hs_timeout" THEN "DuoDiag".hs_fault := TRUE; END_IF; // LP:H-FLT
+	"lamp_hs" := "DuoDiag".hs_ok OR "DuoDiag".hs_fault; // LP:H-LAMP
+END_FUNCTION

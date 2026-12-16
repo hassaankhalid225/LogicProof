@@ -1,0 +1,10 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine DUO. Hand-written; not a TIA Portal export; names invented.
+DATA_BLOCK "DuoDiag"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      hs_ok : Bool;
+      hs_fault : Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

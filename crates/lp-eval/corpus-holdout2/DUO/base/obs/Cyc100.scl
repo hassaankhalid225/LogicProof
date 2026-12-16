@@ -1,0 +1,7 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine DUO. Hand-written; not a TIA Portal export; names invented.
+ORGANIZATION_BLOCK "Cyc100"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"Handshake"(); // LP:K-C1
+END_ORGANIZATION_BLOCK

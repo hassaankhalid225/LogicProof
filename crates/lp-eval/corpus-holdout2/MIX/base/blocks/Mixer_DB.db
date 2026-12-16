@@ -1,0 +1,6 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine MIX. Hand-written; not a TIA Portal export; names invented.
+DATA_BLOCK "Mixer_DB"
+VERSION : 0.1
+"Mixer"
+BEGIN
+END_DATA_BLOCK

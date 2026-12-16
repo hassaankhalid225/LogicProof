@@ -1,0 +1,8 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+FUNCTION "Hmi" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"lamp_mute" := "PalHmi".mute_lamp OR "mute_s1"; // LP:H-ML
+	"PalHmi".ack := "ack_btn"; // LP:H-ACK
+END_FUNCTION

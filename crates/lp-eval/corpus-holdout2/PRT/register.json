@@ -1,0 +1,46 @@
+{
+  "project": "SYNTHETIC Cell with source-protected content (PRT)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-01",
+      "inputs": [],
+      "name": "Feeder drive STO (door, standard run request)",
+      "outputs": [
+        {
+          "ref": "\"SafeOut:SO\".Pt00Data"
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-01",
+          "text": "Validate: Feeder drive STO (door, standard run request)"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-02",
+      "inputs": [],
+      "name": "E-stop STO (safety data only)",
+      "outputs": [
+        {
+          "ref": "\"SafeOut:SO\".Pt01Data"
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-02",
+          "text": "Validate: E-stop STO (safety data only)"
+        }
+      ]
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

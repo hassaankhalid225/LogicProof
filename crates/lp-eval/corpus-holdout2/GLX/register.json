@@ -1,0 +1,69 @@
+{
+  "project": "SYNTHETIC GuardLogix-style robot cell with conveyor (L5X) (GLX)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-01",
+      "inputs": [],
+      "name": "E-stop: robot STO on both channels (channel B delayed, stop category 1)",
+      "outputs": [
+        {
+          "ref": "\"SafeOut:SO\".Pt00Data"
+        },
+        {
+          "ref": "\"SafeOut:SO\".Pt01Data"
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-01",
+          "text": "Validate: E-stop: robot STO on both channels (channel B delayed, stop category 1)"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-02",
+      "inputs": [],
+      "name": "Gate and E-stop: conveyor drive enable",
+      "outputs": [
+        {
+          "ref": "\"SafeOut:SO\".Pt02Data"
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-02",
+          "text": "Validate: Gate and E-stop: conveyor drive enable"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-03",
+      "inputs": [],
+      "name": "Safe reduced speed select (setup, gate open or speed high)",
+      "outputs": [
+        {
+          "ref": "\"SafeOut:SO\".Pt03Data"
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-03",
+          "text": "Validate: Safe reduced speed select (setup, gate open or speed high)"
+        }
+      ]
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

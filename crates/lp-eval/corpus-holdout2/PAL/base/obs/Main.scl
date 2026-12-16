@@ -1,0 +1,8 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+ORGANIZATION_BLOCK "Main"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"Pallet_DB"(); // LP:K-PAL
+	"Hmi"(); // LP:K-HMI
+END_ORGANIZATION_BLOCK

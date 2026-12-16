@@ -1,0 +1,22 @@
+{
+  "schema": "logicproof.model-hints/1",
+  "source": "user",
+  "tasks": [
+    { "ob": "Main", "kind": "program-cycle" },
+    { "ob": "FastCyc", "kind": "cyclic" },
+    { "ob": "FOB_RTG1", "kind": "cyclic" }
+  ],
+  "runtime_groups": [
+    { "id": "RTG1", "main_block": "F_MixMain", "calling_ob": "FOB_RTG1" }
+  ],
+  "f_io": [
+    { "tag": "lid_closed", "direction": "in", "module": "F-DI 8x24VDC", "channel": "0" },
+    { "tag": "lid_locked_fb", "direction": "in", "module": "F-DI 8x24VDC", "channel": "1" },
+    { "tag": "es_a", "direction": "in", "module": "F-DI 8x24VDC", "channel": "2" },
+    { "tag": "es_b", "direction": "in", "module": "F-DI 8x24VDC", "channel": "3" },
+    { "tag": "agit_sto", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "0" },
+    { "tag": "dose_valve", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "1" },
+    { "tag": "lid_lock", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "2" }
+  ],
+  "standard_io": ["ack", "start_btn", "stop_btn", "enc_speed", "level_raw", "temp_raw", "heat_on", "lamp_run", "lamp_alarm"]
+}

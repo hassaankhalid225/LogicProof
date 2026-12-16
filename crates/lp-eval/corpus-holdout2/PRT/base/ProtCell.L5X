@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SYNTHETIC: lp-eval holdout2 corpus, machine PRT (protected content). Written by hand for LogicProof
+     evaluation; not exported by Studio 5000. Element and attribute names follow the self-authored
+     lp-l5x test fixture only; the EncodedData blobs are base64 of invented words, not encryption. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="33.01" TargetName="ProtCell" TargetType="Controller" ContainsContext="false" ExportDate="Wed Dec 16 09:00:00 2026" ExportOptions="NoRawData L5KData DecoratedData ForceProtectedEncoding AllProjDocTrans">
+<Controller Use="Target" Name="ProtCell" ProcessorType="1756-L83ES" MajorRev="33" MinorRev="11">
+<Description><![CDATA[SYNTHETIC cell with protected content (lp-eval holdout2 PRT)]]></Description>
+<SafetyInfo SafetyLocked="false" SignatureRunModeProtect="false" ConfigureSafetyIOAlways="false" SafetyLevel="SIL3/PLe"/>
+<Modules>
+<Module Name="Local" CatalogNumber="1756-L83ES" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false">
+<Ports><Port Id="1" Address="0" Type="ICP" Upstream="false"/></Ports>
+</Module>
+<Module Name="SafeIn" CatalogNumber="1734-IB8S/B" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false" SafetyEnabled="true">
+<Ports><Port Id="2" Address="192.168.1.31" Type="Ethernet" Upstream="true"/></Ports>
+<Communications><Connections>
+<Connection Name="SafetyInput" RPI="10000" Type="Input" InputTagSuffix="SI">
+<InputTag Class="Safety" ExternalAccess="Read/Write"/>
+</Connection>
+</Connections></Communications>
+</Module>
+<Module Name="SafeOut" CatalogNumber="1734-OB8S/A" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false" SafetyEnabled="true">
+<Ports><Port Id="2" Address="192.168.1.32" Type="Ethernet" Upstream="true"/></Ports>
+<Communications><Connections>
+<Connection Name="SafetyOutput" RPI="20000" Type="Output" OutputTagSuffix="SO">
+<OutputTag Class="Safety" ExternalAccess="Read/Write"/>
+</Connection>
+</Connections></Communications>
+</Module>
+</Modules>
+<AddOnInstructionDefinitions>
+<EncodedData EncodedType="AddOnInstructionDefinition" Name="VendorValve" Class="Standard" Revision="2.1" SignatureID="16#00A1_0001" EncryptionConfig="3">
+<Description><![CDATA[SYNTHETIC source-protected valve AOI; the blob is base64 of an invented word]]></Description>
+<Parameters>
+<Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="false" Visible="false" ExternalAccess="Read Only"/>
+<Parameter Name="EnableOut" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="false" Visible="false" ExternalAccess="Read Only"/>
+<Parameter Name="Cmd" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read/Write"/>
+<Parameter Name="Fb" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read Only"/>
+</Parameters>
+VkFMVkVfQQ==
+</EncodedData>
+</AddOnInstructionDefinitions>
+<Tags>
+<Tag Name="Door_A" TagType="Alias" AliasFor="SafeIn:SI.Pt00Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Door_B" TagType="Alias" AliasFor="SafeIn:SI.Pt01Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="EStop_A" TagType="Alias" AliasFor="SafeIn:SI.Pt02Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="EStop_B" TagType="Alias" AliasFor="SafeIn:SI.Pt03Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Door_Ok" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Std_Run" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Start_PB" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Stop_PB" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Hmi_Stop" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Hmi_Bypass" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Run_Req" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Valve_Fb" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Lamp" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Valve1" TagType="Base" DataType="VendorValve" Class="Standard" ExternalAccess="Read/Write"/>
+</Tags>
+<Programs>
+<Program Name="SafetyProg" TestEdits="false" MainRoutineName="SafetyMain" Disabled="false" Class="Safety" UseAsFolder="false">
+<Tags>
+</Tags>
+<Routines>
+<Routine Name="SafetyMain" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:R-S0]]></Comment><Text><![CDATA[XIC(Door_A)XIC(Door_B)OTE(Door_Ok);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:R-S1]]></Comment><Text><![CDATA[XIC(Door_Ok)XIC(Std_Run)OTE(SafeOut:SO.Pt00Data);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:R-S2]]></Comment><Text><![CDATA[XIC(EStop_A)XIC(EStop_B)OTE(SafeOut:SO.Pt01Data);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+<Program Name="CellProg" TestEdits="false" MainRoutineName="MainRoutine" Disabled="false" UseAsFolder="false">
+<Tags>
+</Tags>
+<Routines>
+<Routine Name="MainRoutine" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:R-M0]]></Comment><Text><![CDATA[[XIC(Start_PB) ,XIC(Run_Req) ]XIO(Stop_PB)OTE(Run_Req);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:R-M1]]></Comment><Text><![CDATA[XIC(Run_Req)VendorValve(Valve1,Run_Req,Valve_Fb);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:R-M2]]></Comment><Text><![CDATA[JSR(Secret,0);]]></Text></Rung>
+<Rung Number="3" Type="N"><Comment><![CDATA[LP:R-M3]]></Comment><Text><![CDATA[XIC(Valve_Fb)OTE(Lamp);]]></Text></Rung>
+<Rung Number="4" Type="N"><Comment><![CDATA[LP:R-M4]]></Comment><Text><![CDATA[XIC(Run_Req)XIO(Hmi_Stop)OTE(Std_Run);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<EncodedData EncodedType="Routine" Name="Secret" Type="RLL" SignatureID="16#00A1_0002" EncryptionConfig="3">U0VDUkVUX0E=</EncodedData>
+</Routines>
+</Program>
+</Programs>
+<Tasks>
+<Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+<ScheduledPrograms><ScheduledProgram Name="CellProg"/></ScheduledPrograms>
+</Task>
+<Task Name="SafetyTask" Type="PERIODIC" Rate="20" Priority="1" Watchdog="20" DisableUpdateOutputs="false" InhibitTask="false" Class="Safety">
+<ScheduledPrograms><ScheduledProgram Name="SafetyProg"/></ScheduledPrograms>
+</Task>
+</Tasks>
+</Controller>
+</RSLogix5000Content>

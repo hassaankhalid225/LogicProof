@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof evaluation corpus (lp-eval). Hand-written to the structure of the self-authored lp-simaticml fixtures; not a TIA Portal export; no vendor content; names invented. -->
+<Document>
+  <Engineering version="V19" />
+  <DocumentInfo>
+    <Created>2026-12-16T09:00:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Blocks.FC ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <HeaderVersion>0.1</HeaderVersion>
+      <Interface>
+        <Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+          <Section Name="Input">
+            <Member Name="speed" Datatype="Int" />
+            <Member Name="still" Datatype="Bool" />
+          </Section>
+          <Section Name="Output">
+            <Member Name="lock" Datatype="Bool" />
+          </Section>
+          <Section Name="Return">
+            <Member Name="Ret_Val" Datatype="Void" />
+          </Section>
+        </Sections>
+      </Interface>
+      <IsKnowHowProtected>false</IsKnowHowProtected>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>F_LockAlt</Name>
+      <Number>12</Number>
+      <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID="1" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="LocalVariable" UId="22"><Symbol><Component Name="speed" /></Symbol></Access><Access Scope="LiteralConstant" UId="23"><Constant><ConstantType>Int</ConstantType><ConstantValue>50</ConstantValue></Constant></Access><Access Scope="LocalVariable" UId="25"><Symbol><Component Name="still" /></Symbol></Access><Access Scope="LocalVariable" UId="26"><Symbol><Component Name="lock" /></Symbol></Access><Part Name="O" UId="21"><Negated Name="in2" /><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part><Part Name="Gt" UId="24"><TemplateValue Name="SrcType" Type="Type">Int</TemplateValue></Part><Part Name="Coil" UId="27"></Part></Parts><Wires><Wire UId="28"><IdentCon UId="22" /><NameCon UId="24" Name="in1" /></Wire><Wire UId="29"><IdentCon UId="23" /><NameCon UId="24" Name="in2" /></Wire><Wire UId="30"><NameCon UId="24" Name="out" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="31"><IdentCon UId="25" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="32"><NameCon UId="21" Name="out" /><NameCon UId="27" Name="in" /></Wire><Wire UId="33"><IdentCon UId="26" /><NameCon UId="27" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="2" CompositionName="Title"><ObjectList><MultilingualTextItem ID="3" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:Y-ALT lock while turning</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <MultilingualText ID="4" CompositionName="Title"><ObjectList><MultilingualTextItem ID="5" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>F_LockAlt</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+    </ObjectList>
+  </SW.Blocks.FC>
+</Document>
