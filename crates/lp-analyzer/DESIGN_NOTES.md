@@ -275,6 +275,16 @@ of one can be reverted by the same code), AppContainer. The CPU-time limit
 (`--max-cpu-secs`, the server's timeout) is also set on Linux (`RLIMIT_CPU`), so an analyzer
 left behind by a stopped server ends.
 
+## AZ-10 Every analysis runs the safety rule checks (ADR-0038)
+
+The worker calls `lp_pipeline::analyse_with_rules` with the project's hints. The hints'
+`external_access` facts feed RC-01; without them RC-01 is reported as not checked, with the
+reason. The result therefore carries `impact.rules` and the binding is record-binding/3. Byte
+identity (AZ-03) now holds against `logicproof impact --json --revalidation --rules
+[--vendor-compare]` and `logicproof record --rules` (`tests/spool.rs` `direct()` and the
+server tests). `ANALYSIS_VERSION` is unchanged: the rule section is an option of the same
+analysis version, and the binding schema states whether it ran.
+
 ## Tests
 
 - `crates/lp-spool`: canonical/strict job round trip; inconsistent trees and bad blob ids

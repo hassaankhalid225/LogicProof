@@ -30,8 +30,8 @@ exactly which rules ran. A *safety path* is everything the outputs of a **confir
 function in your register depend on.
 
 *Severity* is the rule's own label, not a risk rating of your machine. *Blocking* means the
-review workflow will ask for a decision on each finding (fixed, or accepted with a written
-reason) before approval.
+review workflow asks for a disposition of each finding before approval (see
+[Findings, dispositions and comments](FINDINGS_AND_COMMENTS.md)).
 
 ## Running the checks
 
@@ -118,6 +118,31 @@ record (binding schema 3). The full rule report is part of the bound impact repo
 says that the results are not comparable and which rule set the record used. Records made
 without `--rules` are unchanged, and older records still verify.
 
+## In the server, the web app and the report
+
+The server runs the rule checks for **every** analysis, with the project's hints file. Give
+the hints file with `external_access` so that RC-01 can be checked. The change record then
+has binding schema 3.
+
+- **Findings section.** **Safety rule checks** lists every rule with its status (glyph and
+  text: ✓ *Checked*, ◐ *Partly checked*, ✗ *Not checked*), the reason, and what was not
+  checked. Each rule finding is a card among the other findings. It shows the rule title,
+  a message in your language, severity, location, block, source line, the facts found, the
+  evidence path, and the analysis's English text (the text the analysis hashed).
+- **Dispositions.** *Accepted deviation*, *Not relevant* or *Product defect*. Each needs a
+  justification; the first two need at least one sentence. The approval binds them, and
+  `logicproof verify --approval` checks them against the re-run.
+- **Rule-set change.** When a new server version brings another rule set, approvals made
+  with the old one are withdrawn at the first start. These analyses cannot be approved
+  again: analyse the change again (FR-054).
+- **Report.** The report (HTML, JSON, SARIF) has a **Rule checks** section: the rule set, the
+  status of each rule, and each finding with its evidence and disposition. In SARIF a rule
+  finding is a `review` result `rule/RC-nn`, and a rule that was not fully checked is an
+  `open` result. See [Reports](reports.md).
+
+Rule titles and messages are rendered in English or German from the rule id and the
+finding's facts, after hashing. The hashes do not depend on the language.
+
 ## Known limits
 
 - RC-02 matches whole words and word stems in names and comments (`Bypass_Req`, `MutingOn`,
@@ -126,4 +151,6 @@ without `--rules` are unchanged, and older records still verify.
   instances can be flagged; such paths are marked `widened`.
 - RC-03 on GuardLogix flags standard-code writes to safety-class tags; how the controller
   treats them is not yet verified (UNVERIFIED).
-- The web app does not show rule findings yet. The CLI output is in English only.
+- The CLI output (`logicproof rules`, `verify`) is in English only. The web app and the report
+  are in English and German.
+- A rule that was not checked does not block approval. It is shown, never hidden.
