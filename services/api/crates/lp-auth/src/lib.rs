@@ -480,11 +480,23 @@ pub enum Permission {
     Review,
     /// Approve (subject to the four-eyes policy).
     Approve,
+    /// Enter the test-result references of an approved change (PRD J5 step 4; ADR-0040).
+    RecordTests,
+    /// Create a release, generate its evidence pack and assign serial numbers (PRD J5, J6;
+    /// ADR-0040).
+    Release,
 }
 
 impl Permission {
     /// Every permission.
-    pub const ALL: [Self; 4] = [Self::Read, Self::Author, Self::Review, Self::Approve];
+    pub const ALL: [Self; 6] = [
+        Self::Read,
+        Self::Author,
+        Self::Review,
+        Self::Approve,
+        Self::RecordTests,
+        Self::Release,
+    ];
 }
 
 /// The static permission matrix (ADR-0011 "Authorisation: option 1"): `true` if any of
@@ -500,6 +512,8 @@ const fn role_permits(r: Role, p: Permission) -> bool {
         Permission::Author => matches!(r, Role::Author),
         Permission::Review => matches!(r, Role::SafetyReviewer | Role::SafetyApprover),
         Permission::Approve => matches!(r, Role::SafetyApprover),
+        Permission::RecordTests => matches!(r, Role::SafetyReviewer | Role::SafetyApprover),
+        Permission::Release => matches!(r, Role::ReleaseManager),
     }
 }
 
@@ -718,6 +732,13 @@ mod tests {
         assert!(!permits(&[Role::SafetyReviewer], Approve));
         assert!(permits(&[Role::SafetyApprover], Approve));
         assert!(!permits(&[Role::Auditor, Role::ReleaseManager], Review));
+        assert!(permits(&[Role::ReleaseManager], Release));
+        assert!(!permits(
+            &[Role::SafetyApprover, Role::Author, Role::Auditor],
+            Release
+        ));
+        assert!(permits(&[Role::SafetyReviewer], RecordTests));
+        assert!(!permits(&[Role::ReleaseManager, Role::Author], RecordTests));
         assert!(!permits(&[], Read));
         let m = matrix();
         assert_eq!(m.len(), Role::ALL.len());

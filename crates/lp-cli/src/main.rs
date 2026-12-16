@@ -17,6 +17,7 @@ mod bundle;
 mod change;
 mod evidence;
 mod ir;
+mod pack;
 mod project;
 mod render;
 mod report;
@@ -70,6 +71,12 @@ USAGE:
                                        side by side (see `logicproof render --help`)
     logicproof audit init|append|verify|checkpoint ...
                                        hash-chained audit log (see `logicproof audit --help`)
+    logicproof pack --release <spec> --key <file> --program <folder> --out <path>
+                                       release evidence pack with signed manifest (see
+                                       `logicproof pack --help`)
+    logicproof verify-pack --pubkey <file> <pack-folder | pack.tar>
+                                       checks a release evidence pack offline (see
+                                       `logicproof verify-pack --help`)
     logicproof verify-bundle --pubkey <file> <bundle-folder>
                                        checks an offline release bundle before installation
                                        (see `logicproof verify-bundle --help`)
@@ -129,6 +136,8 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("audit") => evidence::audit(args.get(1..).unwrap_or_default(), io),
         Some("sign-bundle") => bundle::sign(args.get(1..).unwrap_or_default()),
         Some("verify-bundle") => bundle::verify(args.get(1..).unwrap_or_default()),
+        Some("pack") => pack::run(args.get(1..).unwrap_or_default(), io),
+        Some("verify-pack") => pack::verify(args.get(1..).unwrap_or_default(), io),
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }

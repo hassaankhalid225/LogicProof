@@ -70,6 +70,18 @@ pub(crate) fn problem(status: StatusCode, code: &str, detail: impl Into<String>)
     }
 }
 
+/// A problem with a list of items (e.g. every missing release precondition).
+pub(crate) fn problem_list(
+    status: StatusCode,
+    code: &str,
+    detail: impl Into<String>,
+    items: Vec<String>,
+) -> ApiError {
+    let mut e = problem(status, code, detail);
+    e.violations = items;
+    e
+}
+
 /// An internal error: the detail (which may name server paths) goes to the server log under
 /// an error id; the client gets the id only (M8 review F-16).
 pub(crate) fn internal(detail: impl Into<String>) -> ApiError {
@@ -210,6 +222,7 @@ pub(crate) fn router(state: Shared) -> Router {
             get(download_result),
         )
         .merge(crate::review::routes())
+        .merge(crate::release::routes())
         .route(
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}/report"),
             get(report::download_report),

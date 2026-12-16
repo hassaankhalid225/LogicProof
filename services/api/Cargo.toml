@@ -24,6 +24,7 @@ lp-auth = { workspace = true }
 lp-canon = { workspace = true }
 lp-evidence = { workspace = true }
 lp-i18n = { workspace = true }
+lp-pack = { workspace = true }
 lp-report = { workspace = true }
 lp-rules = { workspace = true }
 lp-spool = { workspace = true }

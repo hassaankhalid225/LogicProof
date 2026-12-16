@@ -14,6 +14,8 @@ import { LoginPage } from "./pages/LoginPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { TracePage } from "./pages/TracePage";
+import { ReleasesPage } from "./pages/ReleasesPage";
+import { SerialTimelinePage } from "./pages/SerialTimelinePage";
 import { href, type Route, useRoute } from "./router";
 
 export type Theme = "light" | "dark";
@@ -106,6 +108,8 @@ function Shell({
       analysis: t("analysis-title-suffix"),
       changes: t("diff-page-heading"),
       trace: t("trace-link"),
+      releases: t("releases-heading"),
+      serial: t("releases-current-heading"),
       "not-found": t("not-found-heading"),
     };
     document.title =
@@ -236,7 +240,9 @@ function MainNav({ route, user }: { route: Route; user: UserInfo }) {
     route.name === "project" ||
     route.name === "analysis" ||
     route.name === "changes" ||
-    route.name === "trace"
+    route.name === "trace" ||
+    route.name === "releases" ||
+    route.name === "serial"
       ? "projects"
       : (route.name as string);
   const items: { name: "dashboard" | "projects" | "users"; label: string }[] = [
@@ -349,6 +355,16 @@ function Page({
       return <ChangesPage key={`${route.pid}/${route.aid}`} pid={route.pid} aid={route.aid} />;
     case "trace":
       return <TracePage key={href(route)} pid={route.pid} aid={route.aid} sf={route.sf} />;
+    case "releases":
+      return <ReleasesPage key={route.pid} pid={route.pid} />;
+    case "serial":
+      return (
+        <SerialTimelinePage
+          key={`${route.pid}/${route.serial}`}
+          pid={route.pid}
+          serial={route.serial}
+        />
+      );
     default:
       return <NotFound />;
   }

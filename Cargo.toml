@@ -43,6 +43,8 @@ lp-analyzer = { path = "crates/lp-analyzer" }
 lp-i18n = { path = "crates/lp-i18n" }
 lp-render = { path = "crates/lp-render" }
 lp-report = { path = "crates/lp-report" }
+lp-cas = { path = "crates/lp-cas" }
+lp-pack = { path = "crates/lp-pack" }
 lp-api-types = { path = "services/api/crates/lp-api-types" }
 lp-auth = { path = "services/api/crates/lp-auth" }
 lp-workflow = { path = "services/api/crates/lp-workflow" }
