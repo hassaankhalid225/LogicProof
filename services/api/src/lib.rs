@@ -44,6 +44,10 @@ pub const DEFAULT_BIND: &str = "127.0.0.1:8080";
 /// Actor id of the server itself in the audit log (genesis entry).
 pub const SERVER_ACTOR: &str = "lp-server";
 
+/// Actor id in the audit log for accounts added offline with `lp-server user-add`: the
+/// operator at the host, who is not authenticated by the server (the server is stopped).
+pub const LOCAL_OPERATOR: &str = "lp-server.local-operator";
+
 /// Body of `GET /healthz`. Deliberately reveals no version, host or configuration details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Health {
@@ -262,27 +266,64 @@ pub(crate) fn check_new_user(
     Ok(dn.to_owned())
 }
 
-/// Adds a local account to the state file of `data_dir` (CLI `lp-server user-add`; run it
-/// while the server is stopped). Returns the new person id. Accounts can also be added by an
-/// administrator through the API (`POST /api/v1/users`), which also logs `user-create`.
+/// Adds a local account to the state file of the configured data folder (CLI
+/// `lp-server user-add`; run it while the server is stopped). Returns the new person id.
+///
+/// Like an account created by an administrator through the API (`POST /api/v1/users`), the
+/// creation is written to the audit log as `user-create` (ADR-0027 condition 3, lp-evidence
+/// Q-EV-7): actor [`LOCAL_OPERATOR`], details `{person, admin, channel: "offline"}`, no name and
+/// no password. The audit log is verified first (a broken chain refuses, ADR-0010) and created
+/// with its genesis entry if missing, so the signing key must be readable. The entry is
+/// written before the state, as in the server (API-09).
 ///
 /// # Errors
-/// Invalid name or password, duplicate name, I/O.
+/// Invalid name or password, duplicate name, a broken audit log, an unreadable key, I/O.
 pub fn add_user(
-    data_dir: &Path,
+    config: &Config,
+    clock: &dyn Clock,
     username: &str,
     display_name: &str,
     password: &str,
     admin: bool,
 ) -> Result<String, String> {
+    let data_dir = &config.data_dir;
     std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
     let mut state = State::load(data_dir)?;
     let dn = check_new_user(&state, username, display_name, password).map_err(|e| match e {
         NewUserError::Exists => format!("user {username:?} exists already"),
         other => other.detail(),
     })?;
+    let public_key = read_signing_key(&config.signing_key)?.public_key();
+    let now = clock::rfc3339(clock.now());
+    let mut audit = AuditLog::open(
+        &data_dir.join("audit.log"),
+        &public_key,
+        env!("CARGO_PKG_VERSION"),
+        SERVER_ACTOR,
+        &now,
+    )
+    .map_err(|e| e.to_string())?;
     let actor_id = lp_auth::new_actor_id().map_err(|e| e.to_string())?;
     let password_hash = Argon2idHasher.hash(password).map_err(|e| e.to_string())?;
+    let mut d = lp_canon::Object::new();
+    d.insert("person", actor_id.as_str());
+    d.insert("admin", admin);
+    d.insert("channel", "offline");
+    let hash = lp_canon::hash_value(
+        lp_canon::HashKind::AuditEntry,
+        &lp_canon::Value::Object(d.clone()),
+    );
+    audit
+        .append(lp_evidence::audit::EntryInput {
+            ts: now,
+            actor_id: LOCAL_OPERATOR.to_owned(),
+            action: "user-create".to_owned(),
+            object_type: "person".to_owned(),
+            object_id: actor_id.clone(),
+            object_hash: hash,
+            details: d,
+        })
+        .map_err(|e| e.to_string())?;
     state.users.insert(
         actor_id.clone(),
         store::User {

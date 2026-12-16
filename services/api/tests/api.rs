@@ -101,16 +101,6 @@ fn harness(name: &str, behind_tls: bool) -> H {
         std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600)).unwrap();
     }
     let data_dir = dir.join("data");
-    for (u, admin) in [
-        ("admin", true),
-        ("alice", false),
-        ("bob", false),
-        ("rita", false),
-        ("vera", false),
-        ("olga", false),
-    ] {
-        lp_server::add_user(&data_dir, u, &format!("{u} Example"), PW, admin).unwrap();
-    }
     let config = lp_server::Config {
         bind: lp_server::DEFAULT_BIND.to_owned(),
         data_dir,
@@ -120,9 +110,26 @@ fn harness(name: &str, behind_tls: bool) -> H {
         web_dist: None,
         behind_tls,
     };
-    let state =
-        lp_server::AppState::open(config, Arc::new(FixedClock(AtomicU64::new(1_797_413_400))))
-            .unwrap();
+    let clock = Arc::new(FixedClock(AtomicU64::new(1_797_413_400)));
+    for (u, admin) in [
+        ("admin", true),
+        ("alice", false),
+        ("bob", false),
+        ("rita", false),
+        ("vera", false),
+        ("olga", false),
+    ] {
+        lp_server::add_user(
+            &config,
+            clock.as_ref(),
+            u,
+            &format!("{u} Example"),
+            PW,
+            admin,
+        )
+        .unwrap();
+    }
+    let state = lp_server::AppState::open(config, clock).unwrap();
     H {
         app: lp_server::app(Arc::clone(&state)),
         dir,
@@ -736,6 +743,13 @@ async fn four_eyes_and_signed_record() {
         actions,
         [
             "genesis",
+            // The six accounts of the harness, added offline with `user-add`.
+            "user-create",
+            "user-create",
+            "user-create",
+            "user-create",
+            "user-create",
+            "user-create",
             "project-create",
             "role-change",
             "role-change",
@@ -747,7 +761,7 @@ async fn four_eyes_and_signed_record() {
             "export"
         ]
     );
-    let approval = &entries[8];
+    let approval = &entries[14];
     assert_eq!(approval.input.actor_id, bob_id);
     assert_eq!(approval.input.object_hash, rec.binding.record_hash());
     let text = String::from_utf8(log).unwrap();
@@ -758,7 +772,7 @@ async fn four_eyes_and_signed_record() {
     assert!(text.contains("lp.four-eyes.default@1"));
     let hist = d["history"].as_array().unwrap();
     assert_eq!(hist.len(), 3);
-    assert_eq!(hist[2]["audit_seq"], 8);
+    assert_eq!(hist[2]["audit_seq"], 14);
     assert_eq!(
         approval.input.details.get("approval_sha256"),
         Some(&lp_canon::Value::from(
@@ -1022,17 +1036,58 @@ async fn admin_adds_users_and_creation_is_audited() {
             .status,
         StatusCode::OK
     );
-    // The audit log has project-create, role-change and user-create; no names or passwords.
+    // The audit log has user-create for the six offline accounts (`lp-server user-add`, actor
+    // the local operator), then project-create, role-change and user-create by the admin; no
+    // names or passwords.
     let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     let actions: Vec<&str> = entries.iter().map(|e| e.input.action.as_str()).collect();
-    assert_eq!(actions[1], "project-create");
-    assert_eq!(entries[1].input.object_id, pid);
+    for e in entries.get(1..7).unwrap() {
+        assert_eq!(e.input.action, "user-create");
+        assert_eq!(e.input.actor_id, lp_server::LOCAL_OPERATOR);
+        assert_eq!(e.input.object_type, "person");
+        assert_eq!(
+            e.input.details.get("channel"),
+            Some(&lp_canon::Value::from("offline"))
+        );
+    }
+    let offline: Vec<&str> = entries
+        .get(1..7)
+        .unwrap()
+        .iter()
+        .map(|e| e.input.object_id.as_str())
+        .collect();
+    let users = h.get("/api/v1/users", &admin).await.json();
+    let lj_ids: Vec<String> = users
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["actor_id"].as_str().unwrap().to_owned())
+        .collect();
+    let admin_id = users
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "admin")
+        .unwrap()["actor_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for id in &offline {
+        assert!(
+            lj_ids.iter().any(|x| x == id),
+            "offline account {id} logged"
+        );
+    }
+    assert_eq!(actions[7], "project-create");
+    assert_eq!(entries[7].input.object_id, pid);
     let created = entries
         .iter()
-        .find(|e| e.input.action == "user-create")
+        .filter(|e| e.input.action == "user-create")
+        .nth(6)
         .unwrap();
     assert_eq!(created.input.object_id, nina_id);
+    assert_eq!(created.input.actor_id, admin_id);
     assert_eq!(actions.last(), Some(&"role-change"));
     let text = String::from_utf8(log).unwrap();
     assert!(!text.contains("nina") && !text.contains("New") && !text.contains(PW));
@@ -1162,39 +1217,44 @@ async fn vendor_compare_list_is_bound_into_the_record() {
         b
     };
     let url = format!("/api/v1/projects/{pid}/analyses");
+    // Who typed the list is the signed-in author: a stated name is refused (ADR-0027
+    // condition 3), with or without a list.
+    for extra in [
+        json!({"vendor_compare_path": "press/vc.json", "vendor_compare_typed_by": "p-typist"}),
+        json!({"vendor_compare_typed_by": "Erik Engineer"}),
+    ] {
+        let r = h.post(&url, &alice, body(extra)).await;
+        assert_eq!(
+            (r.status, r.code().as_str()),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "input.vendor-compare-typed-by"
+            )
+        );
+    }
+    let r = h
+        .post(
+            &url,
+            &alice,
+            body(json!({"vendor_compare_path": "../vc.json"})),
+        )
+        .await;
+    assert_eq!(r.code(), "path.invalid");
+    std::fs::write(h.dir.join("inputs/press/bad-vc.json"), "{\"schema\":\"x\"}").unwrap();
+    let r = h
+        .post(
+            &url,
+            &alice,
+            body(json!({"vendor_compare_path": "press/bad-vc.json"})),
+        )
+        .await;
+    assert_eq!(r.code(), "input.vendor-compare-invalid");
     let r = h
         .post(
             &url,
             &alice,
             body(json!({"vendor_compare_path": "press/vc.json"})),
         )
-        .await;
-    assert_eq!(r.code(), "input.vendor-compare-typed-by");
-    let r = h
-        .post(
-            &url,
-            &alice,
-            body(json!({"vendor_compare_typed_by": "p-typist"})),
-        )
-        .await;
-    assert_eq!(r.code(), "input.vendor-compare-path");
-    let r = h
-        .post(
-            &url,
-            &alice,
-            body(
-                json!({"vendor_compare_path": "../vc.json", "vendor_compare_typed_by": "p-typist"}),
-            ),
-        )
-        .await;
-    assert_eq!(r.code(), "path.invalid");
-    std::fs::write(h.dir.join("inputs/press/bad-vc.json"), "{\"schema\":\"x\"}").unwrap();
-    let r = h
-        .post(&url, &alice, body(json!({"vendor_compare_path": "press/bad-vc.json", "vendor_compare_typed_by": "p-typist"})))
-        .await;
-    assert_eq!(r.code(), "input.vendor-compare-invalid");
-    let r = h
-        .post(&url, &alice, body(json!({"vendor_compare_path": "press/vc.json", "vendor_compare_typed_by": "p-typist"})))
         .await;
     assert_eq!(
         r.status,
@@ -1204,8 +1264,20 @@ async fn vendor_compare_list_is_bound_into_the_record() {
     );
     let d = r.json();
     let aid = d["summary"]["id"].as_str().unwrap().to_owned();
+    let alice_id = d["summary"]["author"]["actor_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(d["inputs"]["vendor_compare_path"], "press/vc.json");
-    assert_eq!(d["inputs"]["vendor_compare_typed_by"], "p-typist");
+    assert_eq!(d["inputs"]["vendor_compare_typed_by"], alice_id.as_str());
+    assert_eq!(
+        d["inputs"]["vendor_compare_typist"]["actor_id"],
+        alice_id.as_str()
+    );
+    assert_eq!(
+        d["inputs"]["vendor_compare_typist"]["display_name"],
+        "alice Example"
+    );
     assert!(d["result"]["vendor_compare"].is_object());
     assert!(d["result"]["vendor_compare_hash"].is_string());
     // The same result as the library run with the list (and so as `logicproof impact --json
@@ -1218,7 +1290,7 @@ async fn vendor_compare_list_is_bound_into_the_record() {
         new: &root.join("press/new"),
         register: &reg,
         hints: Some(&hints),
-        vendor_compare: Some((VENDOR_LIST.as_bytes(), "p-typist")),
+        vendor_compare: Some((VENDOR_LIST.as_bytes(), alice_id.as_str())),
     })
     .unwrap();
     assert_eq!(
@@ -1266,10 +1338,14 @@ async fn vendor_compare_list_is_bound_into_the_record() {
     assert_eq!(rec.binding.schema(), lp_evidence::BINDING_SCHEMA_V2);
     let vc = rec.binding.vendor_compare.unwrap();
     assert_eq!(vc.sha256, lp_canon::sha256(VENDOR_LIST.as_bytes()));
-    assert_eq!(vc.typed_by, "p-typist");
+    assert_eq!(vc.typed_by, alice_id);
     // Changing the list after the analysis makes approval refuse (inputs changed).
     let a2 = h
-        .post(&url, &alice, body(json!({"vendor_compare_path": "press/vc.json", "vendor_compare_typed_by": "p-typist"})))
+        .post(
+            &url,
+            &alice,
+            body(json!({"vendor_compare_path": "press/vc.json"})),
+        )
         .await
         .json()["summary"]["id"]
         .as_str()
@@ -1289,4 +1365,45 @@ async fn vendor_compare_list_is_bound_into_the_record() {
         (r.status, r.code().as_str()),
         (StatusCode::CONFLICT, "inputs.changed")
     );
+}
+
+#[tokio::test]
+async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
+    let h = harness("user-add", false);
+    let config = lp_server::Config {
+        bind: lp_server::DEFAULT_BIND.to_owned(),
+        data_dir: h.state.data_dir().to_owned(),
+        input_root: h.dir.join("inputs"),
+        input_root_label: "test inputs".to_owned(),
+        signing_key: h.dir.join("server.key"),
+        web_dist: None,
+        behind_tls: false,
+    };
+    let clock = FixedClock(AtomicU64::new(1_797_413_500));
+    let log_path = h.state.data_dir().join("audit.log");
+    let before = lp_evidence::audit::verify_chain(&std::fs::read(&log_path).unwrap())
+        .unwrap()
+        .len();
+    let id = lp_server::add_user(&config, &clock, "otto", "Otto Example", PW, false).unwrap();
+    let log = std::fs::read(&log_path).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    assert_eq!(entries.len(), before + 1);
+    let last = entries.last().unwrap();
+    assert_eq!(last.input.action, "user-create");
+    assert_eq!(last.input.object_id, id);
+    assert_eq!(last.input.actor_id, lp_server::LOCAL_OPERATOR);
+    let text = String::from_utf8(log.clone()).unwrap();
+    assert!(!text.contains("otto") && !text.contains("Otto") && !text.contains(PW));
+    // A refused account (duplicate) writes nothing.
+    assert!(lp_server::add_user(&config, &clock, "OTTO", "Otto Again", PW, false).is_err());
+    assert_eq!(std::fs::read(&log_path).unwrap(), log);
+    // A broken chain refuses the account (ADR-0010: never extend a broken log).
+    let mut broken = log.clone();
+    let i = broken.len() / 2;
+    broken[i] ^= 0x01;
+    std::fs::write(&log_path, &broken).unwrap();
+    let e = lp_server::add_user(&config, &clock, "paula", "Paula Example", PW, false).unwrap_err();
+    assert!(e.contains("audit"), "{e}");
+    let state = std::fs::read_to_string(h.state.data_dir().join("state.json")).unwrap();
+    assert!(!state.contains("paula"));
 }

@@ -27,7 +27,7 @@ use lp_api_types::{
 use lp_auth::Permission;
 use lp_canon::{Object, Sha256Digest, Value};
 use lp_evidence::audit::EntryInput;
-use lp_evidence::{ChangeRecord, Decision, DecisionKind, MAX_TYPED_BY_CHARS, Reviewer};
+use lp_evidence::{ChangeRecord, Decision, DecisionKind, Reviewer};
 use lp_workflow::{Actor, Attempt, Subject, Violation};
 
 use crate::analysis::{self, AnalysisError};
@@ -846,6 +846,11 @@ fn detail(
             new_blocking: a.new_blocking,
             vendor_compare_path: a.vendor_compare_path.clone(),
             vendor_compare_typed_by: a.vendor_compare_typed_by.clone(),
+            vendor_compare_typist: a
+                .vendor_compare_typed_by
+                .as_deref()
+                .filter(|id| inner.state.users.contains_key(*id))
+                .map(|id| person(inner, id)),
         },
         result,
         result_sha256: a.result_sha256.clone(),
@@ -1004,37 +1009,17 @@ async fn create_analysis(
     }
     let blank = |x: &Option<String>| x.clone().filter(|h| !h.trim().is_empty());
     let hints = blank(&req.hints_path);
-    let vendor_compare = match (
-        blank(&req.vendor_compare_path),
-        blank(&req.vendor_compare_typed_by),
-    ) {
-        (None, None) => None,
-        (Some(p), Some(by)) => {
-            let by = by.trim().to_owned();
-            if !text_ok(&by, MAX_TYPED_BY_CHARS) {
-                return Err(problem(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "input.vendor-compare-typed-by",
-                    "who typed the vendor-compare list: 1 to 200 characters without control characters",
-                ));
-            }
-            Some((p, by))
-        }
-        (Some(_), None) => {
-            return Err(problem(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "input.vendor-compare-typed-by",
-                "a vendor-compare list needs the name or id of the person who typed it",
-            ));
-        }
-        (None, Some(_)) => {
-            return Err(problem(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "input.vendor-compare-path",
-                "who typed the list was given, but no vendor-compare list",
-            ));
-        }
-    };
+    // The person who typed a vendor-compare list is the authenticated author (ADR-0027
+    // condition 3): the server binds the author's pseudonymous id and refuses a stated name,
+    // which only the CLI accepts ("stated, not authenticated").
+    if blank(&req.vendor_compare_typed_by).is_some() {
+        return Err(problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "input.vendor-compare-typed-by",
+            "the server records the signed-in author as the person who typed the vendor-compare list; do not send vendor_compare_typed_by",
+        ));
+    }
+    let vendor_compare = blank(&req.vendor_compare_path).map(|p| (p, author.actor_id.clone()));
     let paths_in = InputPaths {
         old: req.old_path.clone(),
         new: req.new_path.clone(),

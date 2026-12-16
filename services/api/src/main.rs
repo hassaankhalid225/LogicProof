@@ -13,7 +13,8 @@ USAGE:
 
 serve      Runs the server (loopback by default; see services/api/README.md).
 user-add   Adds a local account to the data folder; reads the password from the first line
-           of standard input. Run it while the server is stopped.
+           of standard input. Run it while the server is stopped. The creation is written to
+           the audit log (action user-create, actor lp-server.local-operator).
 
 The configuration is a JSON file: bind, data_dir, input_root, input_root_label, signing_key,
 web_dist, behind_tls. The server makes no outbound network connection and sends no telemetry.";
@@ -101,7 +102,14 @@ fn user_add(a: &Args, config: &lp_server::Config) -> Result<(), String> {
         .read_line(&mut line)
         .map_err(|e| format!("reading the password from standard input: {e}"))?;
     let pw = line.trim_end_matches(['\r', '\n']);
-    let id = lp_server::add_user(&config.data_dir, username, display, pw, a.admin)?;
+    let id = lp_server::add_user(
+        config,
+        &lp_server::SystemClock,
+        username,
+        display,
+        pw,
+        a.admin,
+    )?;
     out(&format!("added {username} as {id}"));
     Ok(())
 }
