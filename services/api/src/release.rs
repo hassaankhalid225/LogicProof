@@ -1424,10 +1424,7 @@ async fn create_release(
             ts = rfc3339(s.now());
             continue;
         }
-        let e = inner
-            .audit
-            .append(entry)
-            .map_err(|e| internal(e.to_string()))?;
+        let e = inner.audit.append(entry).map_err(internal)?;
         if e != predicted {
             return Err(internal(format!(
                 "release {}: the audit entry differs from the anchor in the pack",

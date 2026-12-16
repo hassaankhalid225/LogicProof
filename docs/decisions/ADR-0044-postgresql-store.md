@@ -182,10 +182,13 @@ Requirements for this step:
     - `just e2e-pg` runs the Playwright and axe journeys with the server on the throwaway
       cluster: 26 of 26 passed locally on 2026-12-16. The SSO spec starts its own server
       on the file store.
-    - **Tested only with PostgreSQL 16.15** (Ubuntu 16.15-0ubuntu0.24.04.1).
-      **PostgreSQL 17, 18 and 19 are UNVERIFIED.** ADR-0007's baseline is 18. The SQL uses
-      nothing newer than PostgreSQL 12 to our knowledge (UNVERIFIED), but this has not been
-      run.
+    - Tested by the agent with PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1). **Lead
+      re-run 2026-12-16 after the merge**: the same suite (`cargo test -p lp-server --lib
+      --tests` with `LP_TEST_PG_URL`) passed 83/83 on 16.15 (`just test-pg`) and on the
+      official `postgres` images 17.12, 18.7 and 19.0 (Debian pgdg builds, loopback, trust
+      auth, no TLS); with an unreachable URL the PostgreSQL tests fail (5 of 6 in
+      `tests/store.rs`), so they really use the database. Versions before 16 are not tested.
+      TLS to the database remains UNVERIFIED.
 
 ## Consequences
 
@@ -219,6 +222,22 @@ Requirements for this step:
 4. Which PostgreSQL versions to support. Only 16 is tested; ADR-0007 names 18 as baseline.
    CI has no database, so `just test-pg` is local only (as `just e2e` is).
 
+## Lead decisions on the open points (2026-12-16, founder's delegation, ADR-0021)
+
+1. **Migrations and imports outside the audit chain: accepted for now.** The file store stays
+   the default and the first pilot runs on it (ADR-0030), so no pilot audit log is affected.
+   Before a pilot on PostgreSQL, `store-import` and each migration must leave an audit entry
+   (new action codes, appended after the verbatim import so both stores stay comparable up
+   to that entry): follow-up F-6.
+2. **One lp-server process per data store is the supported setup.** Several processes stay
+   unsupported (documented as such) until F-3 moves sessions, lockout and job status into the
+   database; the per-process lockout would otherwise weaken brute-force protection.
+3. **Older dump plus newer checkpoint is refused: yes.** That is rollback protection
+   (FR-084, ADR-0010); the manual step (move the checkpoint aside, which is itself a
+   deliberate operator act) stays documented in `docs/user-guide/postgresql-store.md`.
+4. **Supported PostgreSQL versions: 16, 17, 18 (baseline, ADR-0007) and 19**, as tested
+   above. Older versions are not supported. CI has no database yet (F-5).
+
 ## Follow-ups
 
 - F-1: `object_store` with a customer S3-compatible endpoint (ADR-0007).
@@ -226,8 +245,10 @@ Requirements for this step:
   per-process spool, so several processes can share objects safely.
 - F-3: sessions, lockout and job status in the database, for several processes without
   sticky sessions.
-- F-4: run `just test-pg` against PostgreSQL 17, 18 and 19, and with TLS
-  (`sslmode=verify-full`), and record the results here.
+- F-4: run `just test-pg` with TLS to the database (`sslmode=verify-full`) and record the
+  result here (17, 18, 19 done by the lead on 2026-12-16).
+- F-6: audit entries for `store-import` and migrations (lead decision 1), before any
+  PostgreSQL pilot.
 - F-5: `just test-pg` and `just e2e-pg` in CI, once a runner with PostgreSQL is
   available.
 
