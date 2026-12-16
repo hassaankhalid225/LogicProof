@@ -276,11 +276,42 @@ fn live(s: &Session, now: u64) -> bool {
 
 // ---------------------------------------------------------------- lockout
 
+/// Longest user name the server looks at (bytes; the account rule allows 64). A longer name
+/// in a login is refused before any lookup, hashing or lockout bookkeeping (M8 review F-04).
+pub const MAX_USERNAME_BYTES: usize = 64;
+
+/// Most user names the lockout table tracks at once (M8 review F-04). When it is full,
+/// expired entries go first, then the oldest idle entry.
+pub const MAX_LOCKOUT_ENTRIES: usize = 10_000;
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Attempts {
+    /// Failed attempts in the current window.
+    failures: u32,
+    /// Time of the last failure (Unix seconds).
+    last: u64,
+    /// Attempts reserved and not yet settled (password check running).
+    in_flight: u32,
+}
+
+/// A reserved login or re-authentication attempt ([`Lockout::begin`]); settle it with
+/// [`Lockout::settle`] or give it back with [`Lockout::cancel`].
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "a reserved attempt must be settled or cancelled"]
+pub struct AttemptTicket {
+    key: String,
+}
+
 /// Failed-login counter per user name (ADR-0011: lockout and rate limits). The counter is
 /// kept for unknown user names too, so lockout does not reveal which names exist.
+///
+/// Check, password verification and recording are one step per name (M8 review F-02): an
+/// attempt is **reserved** before the (slow) password hash runs, and attempts still running
+/// count against the threshold, so parallel guesses cannot all pass the check before the
+/// first failure is recorded.
 #[derive(Debug, Default)]
 pub struct Lockout {
-    failures: BTreeMap<String, (u32, u64)>,
+    entries: BTreeMap<String, Attempts>,
 }
 
 impl Lockout {
@@ -289,31 +320,142 @@ impl Lockout {
         Self::default()
     }
 
-    /// `true` if the name is locked now.
-    pub fn locked(&self, username: &str, now: u64) -> bool {
-        self.failures
-            .get(&username.to_lowercase())
-            .is_some_and(|(n, last)| {
-                *n >= LOCKOUT_THRESHOLD && now.saturating_sub(*last) < LOCKOUT_SECS
-            })
+    fn live_failures(a: &Attempts, now: u64) -> u32 {
+        if now.saturating_sub(a.last) < LOCKOUT_SECS {
+            a.failures
+        } else {
+            0
+        }
     }
 
-    /// Records a failed attempt.
-    pub fn failed(&mut self, username: &str, now: u64) {
-        let e = self
-            .failures
-            .entry(username.to_lowercase())
-            .or_insert((0, now));
-        if now.saturating_sub(e.1) >= LOCKOUT_SECS {
-            *e = (0, now);
+    /// `true` if the name is locked now (failures in the window, plus attempts in flight, at
+    /// the threshold).
+    pub fn locked(&self, username: &str, now: u64) -> bool {
+        self.entries.get(&username.to_lowercase()).is_some_and(|a| {
+            Self::live_failures(a, now).saturating_add(a.in_flight) >= LOCKOUT_THRESHOLD
+        })
+    }
+
+    /// Makes room for one more entry: drops expired idle entries, then the oldest idle one.
+    /// `false` if every entry has an attempt in flight (then the new name is refused).
+    fn make_room(&mut self, now: u64) -> bool {
+        if self.entries.len() < MAX_LOCKOUT_ENTRIES {
+            return true;
         }
-        e.0 = e.0.saturating_add(1);
-        e.1 = now;
+        self.entries
+            .retain(|_, a| a.in_flight > 0 || now.saturating_sub(a.last) < LOCKOUT_SECS);
+        if self.entries.len() < MAX_LOCKOUT_ENTRIES {
+            return true;
+        }
+        let oldest = self
+            .entries
+            .iter()
+            .filter(|(_, a)| a.in_flight == 0)
+            .min_by_key(|(_, a)| a.last)
+            .map(|(k, _)| k.clone());
+        match oldest {
+            Some(k) => {
+                self.entries.remove(&k);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Reserves an attempt for `username` before its password is checked. `None` if the name
+    /// is locked (or too long, or the table is full of running attempts): refuse the request
+    /// without checking the password.
+    pub fn begin(&mut self, username: &str, now: u64) -> Option<AttemptTicket> {
+        if username.len() > MAX_USERNAME_BYTES {
+            return None;
+        }
+        let key = username.to_lowercase();
+        if !self.entries.contains_key(&key) && !self.make_room(now) {
+            return None;
+        }
+        let a = self.entries.entry(key.clone()).or_default();
+        if Self::live_failures(a, now) == 0 {
+            a.failures = 0;
+        }
+        if a.failures.saturating_add(a.in_flight) >= LOCKOUT_THRESHOLD {
+            return None;
+        }
+        a.in_flight = a.in_flight.saturating_add(1);
+        Some(AttemptTicket { key })
+    }
+
+    /// Settles a reserved attempt: a success clears the counter, a failure counts.
+    pub fn settle(&mut self, ticket: AttemptTicket, ok: bool, now: u64) {
+        let AttemptTicket { key } = ticket;
+        let Some(a) = self.entries.get_mut(&key) else {
+            return;
+        };
+        a.in_flight = a.in_flight.saturating_sub(1);
+        if ok {
+            a.failures = 0;
+            if a.in_flight == 0 {
+                self.entries.remove(&key);
+            }
+        } else {
+            if Self::live_failures(a, now) == 0 {
+                a.failures = 0;
+            }
+            a.failures = a.failures.saturating_add(1);
+            a.last = now;
+        }
+    }
+
+    /// Gives a reserved attempt back without counting it (the password was never checked,
+    /// e.g. the server was busy or the request was dropped).
+    pub fn cancel(&mut self, ticket: AttemptTicket) {
+        let AttemptTicket { key } = ticket;
+        if let Some(a) = self.entries.get_mut(&key) {
+            a.in_flight = a.in_flight.saturating_sub(1);
+            if a.in_flight == 0 && a.failures == 0 {
+                self.entries.remove(&key);
+            }
+        }
+    }
+
+    /// Records a failed attempt that was not reserved (kept for callers without a ticket).
+    pub fn failed(&mut self, username: &str, now: u64) {
+        if let Some(t) = self.begin_unchecked(username, now) {
+            self.settle(t, false, now);
+        }
+    }
+
+    fn begin_unchecked(&mut self, username: &str, now: u64) -> Option<AttemptTicket> {
+        if username.len() > MAX_USERNAME_BYTES {
+            return None;
+        }
+        let key = username.to_lowercase();
+        if !self.entries.contains_key(&key) && !self.make_room(now) {
+            return None;
+        }
+        let a = self.entries.entry(key.clone()).or_default();
+        a.in_flight = a.in_flight.saturating_add(1);
+        Some(AttemptTicket { key })
     }
 
     /// Clears the counter after a successful login.
     pub fn succeeded(&mut self, username: &str) {
-        self.failures.remove(&username.to_lowercase());
+        let key = username.to_lowercase();
+        if let Some(a) = self.entries.get_mut(&key) {
+            a.failures = 0;
+            if a.in_flight == 0 {
+                self.entries.remove(&key);
+            }
+        }
+    }
+
+    /// Names tracked (for tests and the bound).
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// `true` if no name is tracked.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 
@@ -514,6 +656,48 @@ mod tests {
         assert!(!l.locked("bob", 10 + LOCKOUT_SECS));
         l.succeeded("bob");
         assert!(!l.locked("bob", 11));
+    }
+
+    /// M8 review F-02: attempts reserved before the hash count against the threshold.
+    #[test]
+    fn parallel_attempts_are_reserved_before_the_check() {
+        let mut l = Lockout::new();
+        let tickets: Vec<AttemptTicket> = (0..LOCKOUT_THRESHOLD)
+            .map(|_| l.begin("bob", 10).unwrap())
+            .collect();
+        // The sixth parallel attempt is refused before its password is checked.
+        assert!(l.begin("Bob", 10).is_none());
+        assert!(l.locked("bob", 10));
+        for t in tickets {
+            l.settle(t, false, 11);
+        }
+        assert!(l.begin("bob", 12).is_none());
+        // After the window, attempts are allowed again; a success clears the counter.
+        let t = l.begin("bob", 11 + LOCKOUT_SECS).unwrap();
+        l.settle(t, true, 11 + LOCKOUT_SECS);
+        assert!(l.is_empty());
+        // A cancelled attempt does not count.
+        let t = l.begin("carol", 1).unwrap();
+        l.cancel(t);
+        assert!(l.is_empty());
+    }
+
+    /// M8 review F-04: names are capped, the table is bounded.
+    #[test]
+    fn lockout_table_is_bounded() {
+        let mut l = Lockout::new();
+        assert!(l.begin(&"x".repeat(MAX_USERNAME_BYTES + 1), 1).is_none());
+        assert!(l.is_empty());
+        for i in 0..MAX_LOCKOUT_ENTRIES + 50 {
+            let t = l.begin(&format!("u{i}"), 1).unwrap();
+            l.settle(t, false, 1);
+        }
+        assert_eq!(l.len(), MAX_LOCKOUT_ENTRIES);
+        // Expired entries go first.
+        let t = l.begin("late", 1 + LOCKOUT_SECS).unwrap();
+        l.settle(t, false, 1 + LOCKOUT_SECS);
+        assert!(l.len() <= MAX_LOCKOUT_ENTRIES);
+        assert!(!l.locked("late", 2 + LOCKOUT_SECS));
     }
 
     #[test]

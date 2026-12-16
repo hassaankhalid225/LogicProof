@@ -30,6 +30,17 @@ pub struct User {
     pub password_hash: String,
     /// Global admin.
     pub admin: bool,
+    /// Disabled accounts cannot log in and hold no session (M8 review F-11).
+    #[serde(default)]
+    pub disabled: bool,
+    /// Who created the account: an admin's person id, or `lp-server.local-operator` for the
+    /// offline `user-add` (M8 review F-05; absent in older state files).
+    #[serde(default)]
+    pub created_by: Option<String>,
+    /// Who set the current password: the creating or resetting admin (or the local
+    /// operator), or the person themselves after a password change (F-05, F-11).
+    #[serde(default)]
+    pub password_set_by: Option<String>,
 }
 
 /// A project.
@@ -41,6 +52,9 @@ pub struct Project {
     pub name: String,
     /// Roles per person id.
     pub members: BTreeMap<String, Vec<Role>>,
+    /// Who set each member's current roles (an admin's person id; M8 review F-05).
+    #[serde(default)]
+    pub granted_by: BTreeMap<String, String>,
 }
 
 /// One step of an analysis's history.

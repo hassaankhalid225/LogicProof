@@ -123,7 +123,10 @@ pub(crate) fn router(state: Shared) -> Router {
     Router::new()
         .route(
             &format!("{b}/session"),
-            get(session_get).post(login).delete(logout),
+            get(session_get)
+                .post(login)
+                .layer(axum::extract::DefaultBodyLimit::max(MAX_LOGIN_BODY))
+                .delete(logout),
         )
         .route(
             &format!("{b}/projects"),
@@ -256,44 +259,135 @@ fn user_info(inner: &Inner, actor_id: &str) -> Option<UserInfo> {
     })
 }
 
-async fn verify_password(s: &Shared, password: String, stored: String) -> bool {
+/// Password hashes waiting for a free hashing slot at most (M8 review F-03); more are refused
+/// at once with `503 server.busy`.
+const MAX_HASH_WAITERS: usize = 64;
+
+/// Longest wait for a hashing slot.
+const HASH_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+fn busy() -> ApiError {
+    problem(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "server.busy",
+        "too many password checks at once; try again in a moment",
+    )
+}
+
+/// Runs a password hash or verification off the async runtime, at most
+/// `AppState::hash_slots` at a time (each Argon2id call holds 19 MiB; M8 review F-03).
+async fn hashing<T: Send + 'static>(
+    s: &Shared,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> ApiResult<T> {
+    struct Waiting<'a>(&'a std::sync::atomic::AtomicUsize);
+    impl Drop for Waiting<'_> {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let before = s
+        .hash_waiting
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let waiting = Waiting(&s.hash_waiting);
+    if before >= MAX_HASH_WAITERS {
+        return Err(busy());
+    }
+    let permit = tokio::time::timeout(HASH_WAIT, Arc::clone(&s.hash_slots).acquire_owned())
+        .await
+        .map_err(|_| busy())?
+        .map_err(|e| internal(e.to_string()))?;
+    drop(waiting);
+    tokio::task::spawn_blocking(move || {
+        let _slot = permit;
+        f()
+    })
+    .await
+    .map_err(|e| internal(e.to_string()))
+}
+
+async fn verify_password(s: &Shared, password: String, stored: String) -> ApiResult<bool> {
     let hasher = Arc::clone(&s.hasher);
     let password = zeroize::Zeroizing::new(password);
-    tokio::task::spawn_blocking(move || hasher.verify(&password, &stored))
-        .await
-        .unwrap_or(false)
+    hashing(s, move || hasher.verify(&password, &stored)).await
 }
+
+/// A reserved password attempt (M8 review F-02): settled with the result, or given back
+/// uncounted if the request ends before the password was checked (busy, client gone).
+struct Reserved {
+    s: Shared,
+    ticket: Option<lp_auth::AttemptTicket>,
+}
+
+impl Reserved {
+    fn settle(mut self, ok: bool) {
+        if let Some(t) = self.ticket.take() {
+            let now = self.s.now();
+            self.s.lock().lockout.settle(t, ok, now);
+        }
+    }
+}
+
+impl Drop for Reserved {
+    fn drop(&mut self) {
+        if let Some(t) = self.ticket.take() {
+            self.s.lock().lockout.cancel(t);
+        }
+    }
+}
+
+fn locked_error(what: &str) -> ApiError {
+    problem(
+        StatusCode::TOO_MANY_REQUESTS,
+        "auth.locked",
+        format!("too many failed {what}; try again in a few minutes"),
+    )
+}
+
+fn invalid_login() -> ApiError {
+    problem(
+        StatusCode::UNAUTHORIZED,
+        "auth.invalid",
+        "user name or password is wrong",
+    )
+}
+
+/// Largest login request body (a user name of at most 64 bytes and a password of at most
+/// 1024; M8 review F-04).
+pub(crate) const MAX_LOGIN_BODY: usize = 16 * 1024;
 
 async fn login(State(s): State<Shared>, Json(req): Json<LoginRequest>) -> ApiResult<Response> {
     let now = s.now();
-    let found = {
-        let inner = s.lock();
-        if inner.lockout.locked(&req.username, now) {
-            return Err(problem(
-                StatusCode::TOO_MANY_REQUESTS,
-                "auth.locked",
-                "too many failed logins; try again in a few minutes",
-            ));
-        }
-        inner
+    // No account has a longer name: refused before any lookup, hash or lockout entry (F-04).
+    if req.username.is_empty() || req.username.len() > lp_auth::MAX_USERNAME_BYTES {
+        return Err(invalid_login());
+    }
+    // Check and reservation in one step under the lock (F-02).
+    let (ticket, found) = {
+        let mut inner = s.lock();
+        let Some(t) = inner.lockout.begin(&req.username, now) else {
+            return Err(locked_error("logins"));
+        };
+        let found = inner
             .state
             .user_by_name(&req.username)
-            .map(|u| (u.actor_id.clone(), u.password_hash.clone()))
+            .filter(|u| !u.disabled)
+            .map(|u| (u.actor_id.clone(), u.password_hash.clone()));
+        (t, found)
+    };
+    let attempt = Reserved {
+        s: Arc::clone(&s),
+        ticket: Some(ticket),
     };
     let stored = found
         .as_ref()
         .map_or_else(|| s.dummy_hash.clone(), |(_, h)| h.clone());
-    let ok = verify_password(&s, req.password, stored).await && found.is_some();
+    let ok = verify_password(&s, req.password, stored).await? && found.is_some();
+    attempt.settle(ok);
     let mut inner = s.lock();
     let Some((actor_id, _)) = found.filter(|_| ok) else {
-        inner.lockout.failed(&req.username, now);
-        return Err(problem(
-            StatusCode::UNAUTHORIZED,
-            "auth.invalid",
-            "user name or password is wrong",
-        ));
+        return Err(invalid_login());
     };
-    inner.lockout.succeeded(&req.username);
     let (token, session) = inner
         .sessions
         .create(&actor_id, now)
@@ -435,6 +529,7 @@ async fn create_project(
         id: id.clone(),
         name: req.name.trim().to_owned(),
         members: std::collections::BTreeMap::new(),
+        granted_by: std::collections::BTreeMap::new(),
     };
     // Logged before the state changes (API-09). The project name stays out of the chain like
     // every other free text that may name people; the hash covers the id only.
@@ -648,9 +743,8 @@ async fn create_user(
     }
     let hasher = Arc::clone(&s.hasher);
     let pw = password.clone();
-    let password_hash = tokio::task::spawn_blocking(move || hasher.hash(&pw))
-        .await
-        .map_err(|e| internal(e.to_string()))?
+    let password_hash = hashing(&s, move || hasher.hash(&pw))
+        .await?
         .map_err(|e| internal(e.to_string()))?;
     drop(password);
     let actor_id = lp_auth::new_actor_id().map_err(|e| internal(e.to_string()))?;
@@ -680,6 +774,9 @@ async fn create_user(
         display_name: dn,
         password_hash,
         admin,
+        disabled: false,
+        created_by: Some(c.actor_id.clone()),
+        password_set_by: Some(c.actor_id.clone()),
     };
     let body = user_info_of(&user);
     inner.state.users.insert(actor_id, user);
@@ -1321,7 +1418,7 @@ async fn decide(
     Json(req): Json<DecisionRequest>,
 ) -> ApiResult<Json<AnalysisDetail>> {
     // 1. Who may act at all (before any password check).
-    let (c, password_hash) = {
+    let (c, password_hash, ticket) = {
         let mut inner = s.lock();
         let c = caller(&s, &mut inner, &headers, true)?;
         let roles = read_roles(&inner, &c, &pid)?;
@@ -1343,34 +1440,38 @@ async fn decide(
         if !v.is_empty() {
             return Err(violations_error(&v));
         }
-        if req.action == Action::Approve && inner.lockout.locked(&c.username, s.now()) {
-            return Err(problem(
-                StatusCode::TOO_MANY_REQUESTS,
-                "auth.locked",
-                "too many failed password checks; try again in a few minutes",
-            ));
-        }
+        // The re-authentication attempt is reserved with the check (F-02), as for logins.
+        let ticket = if req.action == Action::Approve {
+            match inner.lockout.begin(&c.username, s.now()) {
+                Some(t) => Some(t),
+                None => return Err(locked_error("password checks")),
+            }
+        } else {
+            None
+        };
         let h = inner
             .state
             .users
             .get(&c.actor_id)
             .map(|u| u.password_hash.clone())
             .unwrap_or_default();
-        (c, h)
+        (c, h, ticket)
+    };
+    let attempt = Reserved {
+        s: Arc::clone(&s),
+        ticket,
     };
     // 2. Re-authentication for approval (password in this request, ADR-0011).
     let reauthenticated = match (&req.action, &req.password) {
         (Action::Approve, Some(pw)) if !pw.is_empty() => {
-            let ok = verify_password(&s, pw.clone(), password_hash).await;
-            let mut inner = s.lock();
-            if ok {
-                inner.lockout.succeeded(&c.username);
-            } else {
-                inner.lockout.failed(&c.username, s.now());
-            }
+            let ok = verify_password(&s, pw.clone(), password_hash).await?;
+            attempt.settle(ok);
             ok
         }
-        _ => false,
+        _ => {
+            drop(attempt);
+            false
+        }
     };
     // 3. For approval: re-run the analysis; the inputs must still give the record hash the
     //    reviewer saw (FR-054). The record is built from this run.

@@ -27,7 +27,7 @@ lp-spool = { workspace = true }
 lp-workflow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "signal", "fs", "sync"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "signal", "fs", "sync", "time"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]

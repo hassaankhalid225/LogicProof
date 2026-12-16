@@ -2007,3 +2007,69 @@ fn a_relative_config_path_gives_absolute_paths() {
     assert!(c.input_root.is_absolute());
     assert!(c.signing_key.is_absolute());
 }
+
+async fn raw_login(app: Router, body: Vec<u8>) -> (StatusCode, String) {
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/session")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    let status = res.status();
+    let b = res.into_body().collect().await.unwrap().to_bytes();
+    let code = serde_json::from_slice::<Value>(&b)
+        .ok()
+        .and_then(|v| v["code"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    (status, code)
+}
+
+/// M8 review F-02: parallel wrong passwords cannot get more than the threshold of guesses
+/// checked; F-04: over-long names are refused before any work and are not tracked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn parallel_logins_cannot_bypass_the_lockout() {
+    let h = harness("lockrace", false);
+    let mut set = tokio::task::JoinSet::new();
+    for _ in 0..40 {
+        let app = h.app.clone();
+        let body =
+            serde_json::to_vec(&json!({"username": "bob", "password": "wrong password!"})).unwrap();
+        set.spawn(raw_login(app, body));
+    }
+    let (mut checked, mut locked) = (0, 0);
+    while let Some(r) = set.join_next().await {
+        match r.unwrap() {
+            (StatusCode::UNAUTHORIZED, c) if c == "auth.invalid" => checked += 1,
+            (StatusCode::TOO_MANY_REQUESTS, c) if c == "auth.locked" => locked += 1,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    assert!(
+        checked <= lp_auth::LOCKOUT_THRESHOLD,
+        "{checked} guesses were checked"
+    );
+    assert_eq!(checked + locked, 40);
+    // The right password is refused too while locked.
+    let ok = serde_json::to_vec(&json!({"username": "bob", "password": PW})).unwrap();
+    assert_eq!(
+        raw_login(h.app.clone(), ok).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // Names longer than any account: refused at once, never counted (no lockout appears).
+    let long = "x".repeat(lp_auth::MAX_USERNAME_BYTES + 1);
+    for _ in 0..(lp_auth::LOCKOUT_THRESHOLD + 2) {
+        let b = serde_json::to_vec(&json!({"username": long, "password": "pw"})).unwrap();
+        assert_eq!(
+            raw_login(h.app.clone(), b).await,
+            (StatusCode::UNAUTHORIZED, "auth.invalid".to_owned())
+        );
+    }
+    // A huge body is refused by size before it is parsed.
+    let huge =
+        serde_json::to_vec(&json!({"username": "y".repeat(2_000_000), "password": "pw"})).unwrap();
+    assert_eq!(
+        raw_login(h.app.clone(), huge).await.0,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+}

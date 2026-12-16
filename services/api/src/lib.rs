@@ -111,6 +111,10 @@ pub struct AppState {
     pub(crate) analyzer: analyzer::Analyzer,
     /// Free analyzer slots (`analyzer.max_parallel`).
     pub(crate) slots: Arc<tokio::sync::Semaphore>,
+    /// Free password-hashing slots (M8 review F-03: each Argon2id call holds 19 MiB).
+    pub(crate) hash_slots: Arc<tokio::sync::Semaphore>,
+    /// Requests waiting for a hashing slot.
+    pub(crate) hash_waiting: std::sync::atomic::AtomicUsize,
     inner: Mutex<Inner>,
 }
 
@@ -154,6 +158,16 @@ pub fn prepare_data_dir(dir: &Path) -> Result<(), String> {
 #[allow(clippy::print_stderr, reason = "server log (stderr), as main.rs")]
 pub(crate) fn log_line(msg: &str) {
     eprintln!("lp-server: {msg}");
+}
+
+/// Password hashes run at the same time: the CPU count, between 1 and 4 (M8 review F-03:
+/// at most 4 × 19 MiB for Argon2id, whatever the number of login requests).
+pub const MAX_HASH_SLOTS: usize = 4;
+
+fn hash_slots() -> usize {
+    std::thread::available_parallelism()
+        .map_or(2, std::num::NonZeroUsize::get)
+        .clamp(1, MAX_HASH_SLOTS)
 }
 
 /// Reads the signing key. On Unix the file must not be accessible by group or others.
@@ -257,6 +271,8 @@ impl AppState {
             dummy_hash,
             analyzer,
             slots,
+            hash_slots: Arc::new(tokio::sync::Semaphore::new(hash_slots())),
+            hash_waiting: std::sync::atomic::AtomicUsize::new(0),
             inner: Mutex::new(Inner {
                 state,
                 sessions: SessionStore::new(),
@@ -427,6 +443,9 @@ pub fn add_user(
             display_name: dn,
             password_hash,
             admin,
+            disabled: false,
+            created_by: Some(LOCAL_OPERATOR.to_owned()),
+            password_set_by: Some(LOCAL_OPERATOR.to_owned()),
         },
     );
     state.save(data_dir)?;
