@@ -10,3 +10,14 @@ authors.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+lp-canon = { workspace = true }
+lp-catalog = { workspace = true }
+lp-graph = { workspace = true }
+lp-ir = { workspace = true }
+lp-model = { workspace = true }
+
+[dev-dependencies]
+lp-intake = { workspace = true }
+proptest = { workspace = true }

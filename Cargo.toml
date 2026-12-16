@@ -30,6 +30,8 @@ lp-catalog = { path = "crates/lp-catalog" }
 lp-simaticml = { path = "crates/lp-simaticml" }
 lp-intake = { path = "crates/lp-intake" }
 lp-safety = { path = "crates/lp-safety" }
+lp-graph = { path = "crates/lp-graph" }
+lp-slice = { path = "crates/lp-slice" }
 
 # Third-party (licences checked by cargo-deny against POLICIES §2.1; see deny.toml)
 axum = { version = "0.8.9", default-features = false }

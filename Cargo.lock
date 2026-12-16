@@ -385,6 +385,8 @@ name = "lp-cli"
 version = "0.1.0"
 dependencies = [
  "lp-canon",
+ "lp-catalog",
+ "lp-graph",
  "lp-intake",
  "lp-ir",
  "lp-lower",
@@ -392,6 +394,7 @@ dependencies = [
  "lp-safety",
  "lp-sd",
  "lp-simaticml",
+ "lp-slice",
  "lp-st",
 ]
 
@@ -406,6 +409,14 @@ version = "0.1.0"
 [[package]]
 name = "lp-graph"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-intake",
+ "lp-ir",
+ "lp-model",
+ "proptest",
+]
 
 [[package]]
 name = "lp-i18n"
@@ -490,6 +501,7 @@ dependencies = [
  "lp-intake",
  "lp-ir",
  "lp-model",
+ "lp-slice",
  "proptest",
  "serde",
  "serde_json",
@@ -538,6 +550,15 @@ dependencies = [
 [[package]]
 name = "lp-slice"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-graph",
+ "lp-intake",
+ "lp-ir",
+ "lp-model",
+ "proptest",
+]
 
 [[package]]
 name = "lp-st"

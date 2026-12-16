@@ -1,0 +1,181 @@
+# lp-graph design notes (M4, spike S-03)
+
+`lp-graph` builds the ScanDG of `docs/architecture/ANALYSIS_SPEC.md` §b from a linked
+`lp_model::ProjectModel`. This file records decisions (G-xx) with spec references, deviations
+from the spec, assumptions about vendor semantics that are `UNVERIFIED`, and open questions.
+Measurements are in `crates/lp-slice/SPIKE_S03.md`.
+
+## Shape
+
+- `frames.rs`: frames (analysed copies of unit bodies) for `ci` and `is` (§d.3), contexts
+  (task OBs, F-runtime groups, `$unscheduled`), the clone budget (AN-04).
+- `steps.rs`: per op, a list of *steps* (node, uses, defs, fixed in-edges). An op has one
+  primary `Op`/`Br` node plus `Param` (`Ai`/`Ao` per pin) and `Link` (`Ai`/`Ao` per implicit
+  global) nodes at call sites.
+- `build.rs`: REF/MOD, linkage, reaching definitions per frame, control dependence, entry
+  and exit values, next-scan, process image, restart, cross-task hubs, `Top` hubs, external
+  writers, invariants, canonical numbering.
+- `graph.rs`: node/edge/flag types, closed `W` list, interned flag sets, CSR adjacency.
+- `loc.rs`: location table (global storage or frame-local), classification (I/O, persistent,
+  external writability), overlaps (prefix and instance-root overlaps).
+- `bitset.rs`: own fixed-size bitset (no new dependency; POLICIES_DRAFT §2.1).
+
+## Decisions
+
+**G-01 Folded graph, one pass per frame (§b.3, §d.2).** Reaching definitions run per frame
+over the frame's segments (networks, CFG blocks of SCL/ST, partial graph networks). The graph
+is folded: `Post(l) → Pre(l)` (`NS`) closes the scan loop, so plain reachability equals the
+unbounded unrolled closure (§d.2 claim). No iteration over scans.
+
+**G-02 Nodes are numbered by a canonical key, not by insertion order (§j, D-01).** After
+construction, nodes are sorted by their `NodeKind` key (frame, network ordinal, op index, pin,
+location id, context) and edges by `(src, dst, kind, flags, rule)`. Frame and location ids are
+themselves assigned in canonical model order (SIK-sorted units, sorted locations). *Deviation:*
+§d.1 says "node indices are assigned in NID order (IR-27)". The key order is a total order
+derived from the same canonical inputs, so results are deterministic and file-order
+independent (tested: `lp-slice` `o35_*`, property `deterministic`), but indices are not NID
+ranks. `ScanDg::digest()` hashes the canonical dump.
+
+**G-03 Edges are never dropped for missing information (§b.2, FR-014).** Opaque ops, unknown
+or unverified catalogue entries, unresolved callees/symbols, direction-unknown pins, pointer
+targets (`Top`), variable indices (`AnyElem`), undefined temps and unknown callers all *add*
+edges with a `W(reason)` from the closed list (`WReason::ALL`, b.11-3). Widened nodes carry
+their reasons.
+
+**G-04 Must-definitions (§b.4).** A definition kills only if: the op's guard is constant TRUE,
+the target is a concrete leaf (no `AnyElem`/`Whole`/`Top`), the op is ordered with respect to
+the other definitions of its segment (IR-23: unordered ops in one graph network get `DO`
+edges and never kill), and `GraphOptions::kills` is on. `kills = false` gives a superset
+graph (property test "more edges never shrink").
+
+**G-05 Per-context `Pre`/`Post` (§b.1, §b.7, §b.8).** *Deviation:* §b.1 has `Pre(l)`/`Post(l)`
+without a context. Here they are `Pre(l, κ)`/`Post(l, κ)` per activation context (task or
+F-runtime group). Reason: with global `Pre/Post`, a value written in task T1 reached a read in
+T2 through `Post(l) → NS → Pre(l)`, so witnesses showed "next scan" for what is a cross-task
+flow (`X`). With per-context nodes, `NS` connects only `Post(l, κ) → Pre(l, κ)`, cross-task
+flow goes only through hubs (`X`), `In(l) → Pre(l, κ)` and `Init(l) → Pre(l, κ)` exist per
+context, and startup exits (`R`) go to `Pre(l, κ)` of every context. Reachability is
+unchanged in what it covers (every cross-task pair is still connected by AN-01 hubs); the
+explanation is more accurate (oracles O-12, O-23 check one `X` hop).
+
+**G-06 Cross-task hubs (§b.7, AN-01).** Only when the device has at least two contexts, only
+for global (non-frame-local) locations, and only for ops' own steps (linkage steps are
+excluded: they are copies of the callee's accesses, which have their own steps in the callee
+frame's contexts). Hubs: def → `Hub(l, κ1, out)` → `Hub(l, κ2, in)` → read, for κ1 ≠ κ2,
+ignoring kills (A-01). Overlapping locations connect through the overlap table.
+
+**G-07 REF/MOD and linkage (§b.6).** REF/MOD per frame are the global locations accessed by
+name, closed over callees by Tarjan SCCs (callees first; recursion handled as one SCC). At
+each call site: `Link Ai(c, g)` for `g ∈ REF ∪ MOD` (inserted at the call's `link_at`
+position), `Link Ao(c, g)` for `g ∈ MOD`; `P` edges `Link Ai → Fi`, `Fo → Link Ao`,
+`Param Ai → Fi(formal)`, `Fo(formal) → Param Ao`. The call op controls its parameter and
+linkage nodes (`C`, rule `b.5 call-en`). In `ci`, `P` edges of a callee with more than one
+call site carry `M(shared-call-sites)`.
+
+**G-08 FB parameters are instance storage.** A `Param Ai` of an FB call defines
+`inst_base(callee).p`: `InstT(F).p` in `ci`, the concrete instance member in `is`. Reads of
+instance outputs after the call read that storage (IR §6.7). Parameter passing per vendor and
+type is `UNVERIFIED` (IR-19, IQ-6): every binding is copy-in/copy-out plus a may-alias between
+formal and actual (G-09), which only adds dependences.
+
+**G-09 IR-19 aliasing (formal ↔ actual).** A pre-pass records, per frame and formal, the
+global actuals bound at each call site (`IN_OUT` of FBs and FCs; FC `VAR_INPUT`/`VAR_OUTPUT`
+bound to a location). A use/def of the formal also uses/defines each such actual (plus the
+formal's path suffix); with several call sites those uses/defs carry `M(shared-formal)`.
+*Decision (S-03):* such alias-only globals are linked (`Link Ai/Ao`) **only at the call sites
+that bind them** (copy-out `Link Ao` only where the bound formal is one the callee writes). At other sites they are merge artefacts with no real flow, and linking them
+at every site made linkage quadratic in call sites (574k nodes at 200 POUs in the first scale
+run). A binding caller accesses the actual by name, so the global still enters REF/MOD of
+every frame above it. Oracle O-22 checks that the other site stays out of the precise tier;
+cross-task hub edges of alias accesses carry `M(shared-formal)`.
+
+**G-10 Merged instances in `ci` (§d.3).** For an FB type `F` with more than one instance (or
+an array of instances), every instance member is resolved to the merged storage `InstT(F)`
+in `ci`: `"Door1".ok` read in a caller and `#ok` inside `F` are the same location
+(`Builder::canonical`, applied repeatedly for nested multi-instances). Rules on that storage:
+- accesses from a frame that is not a frame of `F` (callers, other FBs) are *weak updates*:
+  a definition kills and also uses the old value, and every data edge on it carries
+  `M(merged-instances)` (except between the steps of one call);
+- cross-task hub edges on it and `NS` edges on it carry `M(merged-instances)`;
+- in `is` nothing is canonicalised: each clone has its concrete instance storage.
+
+*History (S-03 scale runs):* (1) call-step definitions of `InstT(F)` were first "never a kill",
+which made def→use edges quadratic in the call sites of `F` per frame; (2) concrete instance
+members were first kept and overlapped `InstT(F)`, which made entry-value edges
+`Pre("Inst_j".x) → Link Ai(InstT(F).x)` quadratic in (instances × call sites): 12.7M edges at
+159k ops. (3) A property test (`ci` precise ops ⊆ `is` ops) then found hub edges on merged
+storage and on IR-19 alias accesses without `M` flags, i.e. a "precise" `ci` path that `is`
+does not have; fixed by flagging them. The current form is linear and passes 1,500 random
+programs per property.
+
+**G-11 Control dependence (§b.5).** Post-dominators over each segment's CFG (SCL/ST),
+in-segment branches, zones (`Br` → every op in the zone), and the call op over its parameter
+and linkage nodes. Branch nodes read their condition with `D` edges and control dependent ops
+with `C` edges (oracle O-14 negative case: no control flow back from a branch body).
+
+**G-12 Entry values (§b.4, §b.9).** Entry definitions exist for every location of the frame's
+universe and are materialized lazily as nodes only when used: `Pre(l, κ)` for root-like frames
+(task roots, F-runtime group main blocks, external-unknown callers) and globals; `Fi(u, l)` for
+callees; `Undef(κ)` for upward-exposed temp reads unless `temps_initialized` (Siemens temp
+initialisation is `UNVERIFIED`, §b.9); frames with unknown callers get `W(unknown-caller)`.
+Exit values go to `Post(l, κ)` (task roots) or `Fo(u, l)` (callees).
+
+**G-13 Process image, restart, clock, external writers (§b.8, §b.9).** `In(l) → Pre(l, κ)`,
+`Post(l, κ) → Out(l)` (`IO`); immediate access (`:P`) at the op; `Init(l) → Pre(l, κ)` (`R`);
+startup-task exit values → `Pre(l, κ)` of all contexts (`R`); `Clock → Op` for timed
+catalogue entries; `Ext(l) → read` (`E`) for every read of a global whose external
+writability is writable or unknown. *Limitation:* no HMI/communication facts are imported yet,
+so every global DB member and tag is "writability unknown" (A-07). This keeps soundness and
+costs nothing in precision tiers (`E` is not a precision flag), but every slice lists many
+`Ext` sources.
+
+**G-14 `Top` (§d.5).** A single pair of hubs: every write to `Top` → `TopIn` → every use step;
+every def step plus `Pre`/`In`/`Ext` → `TopOut` → every read of `Top`; all such edges carry
+`W(pointer-target)` (plus the op's own reason, e.g. `W(unresolved-symbol)`). This is exactly
+the specified semantics and it is coarse by design: one unresolved call that reads and writes
+`Top` connects every slice to almost every op at the widened tier. Measured impact in
+`SPIKE_S03.md` ("missing blocks").
+
+**G-15 Invariants (§b.11), fail-closed.** b.11-1 (op nodes have a source reference), b.11-2
+(every read of a persistent location has an incoming data edge from a definition or an entry
+node), b.11-3 (`W` reasons from the closed list) are checked; any violation returns
+`GraphError::Invariant` with sorted messages and no graph. b.11-4 (no dependence on unordered
+iteration) holds by construction: only `BTreeMap`/`BTreeSet`/sorted vectors, no hashing, no
+clock (workspace clippy bans).
+
+**G-16 Instance strategy (S-03 exit criterion).** Both strategies exist: `ci` (per-FB-type
+summaries, `InstT`) and `is` (full instance/call-path expansion with clone budget). The chosen
+strategy is the hybrid `ci+refine` of ADR-0021 D-08, implemented in `lp-slice`: slice in `ci`;
+if any op is reached only through `M` edges, slice in `is` and check AN-03. The scale run shows
+`is` is affordable at 2,000 POUs (graph sizes in `SPIKE_S03.md`). Recording this in
+ANALYSIS_SPEC.md is for the lead (docs/ is outside this task).
+
+## Deviations from ANALYSIS_SPEC (summary)
+
+| Spec | Here | Why |
+|---|---|---|
+| §b.1 `Pre(l)`, `Post(l)` | per context `Pre(l, κ)`, `Post(l, κ)` | G-05: cross-task flow explained as `X`, not `NS` |
+| §b.1 leaf locations after expansion | access paths with prefix/instance-root overlaps | avoids materialising every leaf of large structs/arrays; overlaps give the same def/use pairs; `collapsed-array` not needed yet |
+| §c.2 `Obs(l)` node | done at slice time in `lp-slice` (seeds = every def of an overlapping location, `Post`, `Out`) | no graph node needed; same node set |
+| §d.1 NID order | canonical `NodeKind` order | G-02 |
+| §b.7 hubs for all locations | only globals, only ops' own steps | linkage steps duplicate callee accesses (G-06) |
+| §k "all criteria in one pass with k-bit vectors" | one BFS per criterion and tier | simpler; the dominant slice cost at scale (SPIKE_S03.md) and the first optimisation to make |
+
+## UNVERIFIED vendor semantics relied on
+
+- Siemens temp initialisation (`Undef` edges; `temps_initialized` option) — §b.9.
+- Parameter passing by value vs by reference (IR-19, IQ-6): modelled as copy plus may-alias.
+- Task preemption between any two ops (A-01) — conservative.
+- F-I/O status reads (`FIOStatus(m)`, §b.8) are **not modelled** yet: the IR has no F-I/O
+  channel facts. Open question below.
+
+## Open questions
+
+1. F-I/O channel identification and passivation status (A-03): needs agent/user facts; until
+   then no `FIOStatus` uses exist.
+2. HMI/communication writability facts (A-07): no import yet; all globals are "unknown".
+3. Canonicalising instance members in `ci` (G-10) costs `ci` precision for direct instance
+   reads (`"Door1".ok` now merges `"Door2".ok` in `ci`); `ci+refine` recovers it per criterion.
+   Confirm at the M4 gate that this trade is acceptable.
+4. SCL FC return values (`#FcName := ...`) lower to an unresolved symbol (lp-lower), i.e. a
+   `Top` write. Tests use `VAR_OUTPUT`. To be resolved in lp-lower.

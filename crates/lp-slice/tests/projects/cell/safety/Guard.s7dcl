@@ -1,0 +1,15 @@
+{ S7_Optimized := "TRUE"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "Guard"
+    VAR_INPUT
+        ack : Bool;
+    END_VAR
+    VAR
+        ok : Bool;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        #ok := "estop" AND "guard_closed" AND NOT "mode_tag";
+        "safe_q" := #ok AND #ack;
+    END_NETWORK
+END_FUNCTION_BLOCK
