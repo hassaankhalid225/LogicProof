@@ -7,7 +7,7 @@
 //!   only if they contain the matching block keyword (`DATA_BLOCK` / `TYPE`; TIA's use of these
 //!   extensions for DB and UDT sources is UNVERIFIED); `.st` → IEC ST.
 //! - ZIP archives (by magic number or extension) are recognised and not read
-//!   (`DESIGN_NOTES.md` LM-15).
+//!   (`lp-model/DESIGN_NOTES.md` LM-15).
 
 use lp_ir::{ArtefactFormat, Severity};
 

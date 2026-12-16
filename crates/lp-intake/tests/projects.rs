@@ -380,7 +380,10 @@ fn same_block_name_in_two_namespaces_in_two_files_stays_apart() {
     assert!(p.linked.units.contains_key(&a) && p.linked.units.contains_key(&b));
     let callees = |u: &Sik| p.model.calls.callees.get(u).cloned().unwrap_or_default();
     let user = Sik::siemens_unit(&dev, "Plant.B", "User");
-    assert_eq!(callees(&user).into_iter().collect::<Vec<_>>(), std::slice::from_ref(&b));
+    assert_eq!(
+        callees(&user).into_iter().collect::<Vec<_>>(),
+        std::slice::from_ref(&b)
+    );
     assert_eq!(callees(&unit("Root")).into_iter().collect::<Vec<_>>(), [a]);
     // The instance DB inside Plant.B is an instance of Plant.B's Valve, not Plant.A's.
     let db = p
