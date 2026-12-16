@@ -125,6 +125,49 @@ impl Frontends<'_> {
     }
 }
 
+/// Links `entries` in the order given (callers sort by path, D-06): every entry with a
+/// lowering format is lowered by its frontend with the merged scope of the previous pass;
+/// `.s7dcl` files get the texts of the `.s7res` file with the same name from `resources`.
+/// Entries without bytes or with another format are ignored.
+pub fn link_entries(
+    entries: &[&Entry],
+    resources: &BTreeMap<String, ResFile>,
+    options: &IngestOptions,
+) -> Linked {
+    let lowered: Vec<(&Entry, ArtefactFormat)> = entries
+        .iter()
+        .filter(|e| e.bytes().is_some())
+        .filter_map(|e| e.format.filter(|f| lowers(*f)).map(|f| (*e, f)))
+        .collect();
+    let files: Vec<SourceFile> = lowered
+        .iter()
+        .map(|(e, f)| SourceFile {
+            path: e.path.clone(),
+            sha256: e
+                .sha256
+                .unwrap_or_else(|| lp_canon::sha256(e.bytes().unwrap_or_default())),
+            format: *f,
+        })
+        .collect();
+    let mut simatic = ReadOptions::default();
+    DEFAULT_DEVICE.clone_into(&mut simatic.device);
+    simatic.try_nearest_version = options.nearest;
+    let mut sd = SdOptions::default();
+    DEFAULT_DEVICE.clone_into(&mut sd.device);
+    let fe = Frontends {
+        catalog: LpCatalog::builtin(),
+        simatic,
+        sd,
+        resources,
+    };
+    lp_model::link(&files, &options.link, |i, scope| {
+        lowered
+            .get(i)
+            .map(|(e, f)| fe.lower(e, *f, scope))
+            .unwrap_or_default()
+    })
+}
+
 /// Walks `source` and builds the linked project.
 pub fn ingest(source: &dyn Source, options: &IngestOptions) -> Ingested {
     ingest_inventory(walk(source, options.limits), options)
@@ -170,33 +213,11 @@ pub fn ingest_inventory(inventory: Inventory, options: &IngestOptions) -> Ingest
             source: None,
         });
     }
-    let files: Vec<SourceFile> = lowered
-        .iter()
-        .map(|(e, f)| SourceFile {
-            path: e.path.clone(),
-            sha256: e.sha256.unwrap_or_else(|| lp_canon::sha256(&[])),
-            format: *f,
-        })
-        .collect();
-    let mut simatic = ReadOptions::default();
-    DEFAULT_DEVICE.clone_into(&mut simatic.device);
-    simatic.try_nearest_version = options.nearest;
-    let mut sd = SdOptions::default();
-    DEFAULT_DEVICE.clone_into(&mut sd.device);
-    let fe = Frontends {
-        catalog: LpCatalog::builtin(),
-        simatic,
-        sd,
-        resources: &resources,
-    };
-    let linked = lp_model::link(&files, &options.link, |i, scope| {
-        lowered
-            .get(i)
-            .map(|(e, f)| fe.lower(e, *f, scope))
-            .unwrap_or_default()
-    });
+    let entries: Vec<&Entry> = lowered.iter().map(|(e, _)| *e).collect();
+    let linked = link_entries(&entries, &resources, options);
     let model = ProjectModel::build(&linked, &options.hints);
-    let tool_versions = ToolVersions::current(fe.catalog.version(), ATTR_TABLE_VERSION);
+    let tool_versions =
+        ToolVersions::current(LpCatalog::builtin().version(), ATTR_TABLE_VERSION);
     Ingested {
         inventory,
         linked,

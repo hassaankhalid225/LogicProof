@@ -1,0 +1,6 @@
+// Synthetic fixture authored for lp-intake tests (not a vendor export).
+DATA_BLOCK "SafetyMain_DB"
+VERSION : 0.1
+"SafetyMain"
+BEGIN
+END_DATA_BLOCK

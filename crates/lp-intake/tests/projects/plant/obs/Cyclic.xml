@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof test fixture (lp-intake). Not a TIA Portal export; names invented. -->
+<Document>
+  <Engineering version="V19" />
+  <SW.Blocks.OB ID="0">
+    <AttributeList>
+      <Interface>
+        <Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+          <Section Name="Input" />
+          <Section Name="Temp" />
+          <Section Name="Constant" />
+        </Sections>
+      </Interface>
+      <IsKnowHowProtected>false</IsKnowHowProtected>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>Cyclic</Name>
+      <Number>30</Number>
+      <ProgrammingLanguage>LAD</ProgrammingLanguage>
+      <SecondaryType>CyclicInterrupt</SecondaryType>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID="1" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="Cell" /><Component Name="rec" /><Component Name="speed" /></Symbol></Access><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="Cell" /><Component Name="scaled" /></Symbol></Access><Call UId="30"><CallInfo Name="Scale" BlockType="FC"><Parameter Name="x" Section="Input" Type="Int" /><Parameter Name="y" Section="Output" Type="Int" /></CallInfo></Call></Parts><Wires><Wire UId="40"><Powerrail /><NameCon UId="30" Name="en" /></Wire><Wire UId="41"><IdentCon UId="21" /><NameCon UId="30" Name="x" /></Wire><Wire UId="42"><NameCon UId="30" Name="y" /><IdentCon UId="22" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="2" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="estop_ch" /></Symbol></Access><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="lamp" /></Symbol></Access><Call UId="30"><CallInfo Name="SafetyMain" BlockType="FB"><Instance Scope="GlobalVariable" UId="31"><Component Name="SafetyMain_DB" /></Instance><Parameter Name="Ack" Section="Input" Type="Bool" /><Parameter Name="Enable" Section="Output" Type="Bool" /></CallInfo></Call></Parts><Wires><Wire UId="40"><Powerrail /><NameCon UId="30" Name="en" /></Wire><Wire UId="41"><IdentCon UId="21" /><NameCon UId="30" Name="Ack" /></Wire><Wire UId="42"><NameCon UId="30" Name="Enable" /><IdentCon UId="22" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.OB>
+</Document>

@@ -1,0 +1,17 @@
+// Synthetic fixture authored for lp-intake tests (not a vendor export).
+// Two multi-instances of "Motor"; standard code writes the safety DB "SafeData".
+FUNCTION_BLOCK "Line"
+VERSION : 0.1
+   VAR_IN_OUT
+      rec : "Recipe";
+   END_VAR
+   VAR
+      m1 : "Motor";
+      m2 : "Motor";
+   END_VAR
+BEGIN
+	#m1(start := #rec.enable, speed := #rec.speed);
+	#m2(start := #m1.on, speed := "MAX_SPEED");
+	"Cell".running := #m2.on;
+	"SafeData".release := #m2.on;
+END_FUNCTION_BLOCK

@@ -21,7 +21,7 @@ pub mod source;
 pub mod walk;
 
 pub use detect::{Detection, Status, detect};
-pub use ingest::{IngestOptions, Ingested, ingest, ingest_inventory};
+pub use ingest::{IngestOptions, Ingested, ingest, ingest_inventory, link_entries};
 pub use limits::IntakeLimits;
 pub use source::{FsSource, MemNode, MemSource, Source};
 pub use walk::{Entry, Inventory, walk};

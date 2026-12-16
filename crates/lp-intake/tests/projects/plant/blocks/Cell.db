@@ -1,0 +1,10 @@
+// Synthetic fixture authored for lp-intake tests (not a vendor export).
+DATA_BLOCK "Cell"
+VERSION : 0.1
+   VAR
+      rec : "Recipe";
+      running : Bool;
+      scaled : Int;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

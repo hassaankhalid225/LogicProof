@@ -6,8 +6,8 @@ use std::fmt::Write as _;
 
 use lp_canon::{Int, Object, Value};
 use lp_ir::{
-    Body, Diagnostic, Fact, Form, Location, Project, PseudoKind, Root, Sel, Severity, Sik,
-    ToCanonical, Unit, Vendor,
+    Body, Diagnostic, Fact, Form, Location, Project, PseudoKind, Root, SafetyClass, Sel, Severity,
+    Sik, ToCanonical, Unit, Vendor,
 };
 
 use crate::access::op_access;
@@ -160,6 +160,7 @@ impl ProjectModel {
         instances.assign_contexts(&tasks.pou_contexts, &tasks.unknown_contexts);
         let aliases = AliasModel::build(units, &linked.scope, &types);
         let globals = global_access(units, &aliases);
+        diagnostics.extend(safety_storage_writers(units, &globals));
 
         let mut dev = lp_ir::Device::new(DEFAULT_DEVICE);
         dev.units.clone_from(units);
@@ -585,6 +586,45 @@ impl ProjectModel {
 }
 
 /// Global roots written and read by each code unit (through the alias model, CI).
+/// Flags code that is not F-code but may write a DB flagged as safety (an F-DB): such writes
+/// cross from the standard into the safety domain (warning; the alias model is
+/// context-insensitive, so a write can be over-approximated).
+fn safety_storage_writers(
+    units: &BTreeMap<Sik, Unit>,
+    globals: &BTreeMap<String, GlobalAccess>,
+) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for (db, db_unit) in units {
+        if db_unit.safety.class != SafetyClass::Safety || is_code(db_unit.kind) {
+            continue;
+        }
+        let db = db.as_str();
+        let Some(access) = globals.get(&format!("db:{db}")) else {
+            continue;
+        };
+        let writers: Vec<String> = access
+            .writers
+            .iter()
+            .filter_map(|w| units.get(w).map(|u| (w, u)))
+            .filter(|(_, u)| u.safety.class != SafetyClass::Safety)
+            .map(|(w, u)| format!("{} ({})", w.as_str(), u.safety.class.as_str()))
+            .collect();
+        if !writers.is_empty() {
+            out.push(Diagnostic {
+                code: "model.standard-writes-safety-data".to_owned(),
+                severity: Severity::Warning,
+                message: format!(
+                    "{db} is flagged as safety data and may be written by code that is not \
+                     flagged as safety code: {}",
+                    writers.join(", ")
+                ),
+                source: None,
+            });
+        }
+    }
+    out
+}
+
 fn global_access(
     units: &BTreeMap<Sik, Unit>,
     aliases: &AliasModel,

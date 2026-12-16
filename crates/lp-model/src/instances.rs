@@ -460,7 +460,8 @@ impl InstanceTree {
     }
 
     /// Fills [`InstanceNode::contexts`]: a root executes in the contexts of the units that call
-    /// it; a child in its parent's contexts intersected with those of its callers; a node of a
+    /// it; a child in its parent's contexts intersected with those of its callers (all of its
+    /// parent's contexts when it has no matched call site); a node of a
     /// type that is also called through a parameter instance, or any node when a context may
     /// call unknown code, additionally in those contexts.
     pub fn assign_contexts(
@@ -489,7 +490,11 @@ impl InstanceTree {
                 callers.extend(ctx_of(&s.unit));
             }
             let parent = node.path.split_last().map(|(_, p)| p.to_vec());
+            // A nested instance runs where its container runs and is called. One with no
+            // matched call site (only data access, or a call inside an opaque or provisional
+            // network) conservatively gets every context of its container.
             let mut ctx = match parent.as_ref().and_then(|p| done.get(p)) {
+                Some(pc) if node.call_sites.is_empty() => pc.clone(),
                 Some(pc) => pc.intersection(&callers).cloned().collect(),
                 None => callers,
             };

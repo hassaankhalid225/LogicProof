@@ -1,0 +1,5 @@
+MultiLingualTexts:
+  - id: MLC_t1
+    en-US: Synthetic safety main block
+  - id: MLC_n1
+    en-US: Emergency stop

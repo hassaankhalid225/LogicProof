@@ -1,0 +1,18 @@
+// Synthetic fixture authored for lp-intake tests (not a vendor export).
+FUNCTION_BLOCK "Motor"
+VERSION : 0.1
+   VAR_INPUT
+      start : Bool;
+      speed : Int;
+   END_VAR
+   VAR_OUTPUT
+      on : Bool;
+   END_VAR
+   VAR
+      t : TON;
+      sp : Int;
+   END_VAR
+BEGIN
+	#t(IN := #start, PT := T#1s, Q => #on);
+	"Scale"(x := #speed, y => #sp);
+END_FUNCTION_BLOCK
