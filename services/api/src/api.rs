@@ -714,7 +714,10 @@ async fn run_analysis(r: Resolved) -> ApiResult<analysis::Output> {
     })
 }
 
-#[allow(clippy::too_many_lines, reason = "checks, analysis, logging and state in order")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "checks, analysis, logging and state in order"
+)]
 async fn create_analysis(
     State(s): State<Shared>,
     headers: HeaderMap,
