@@ -429,16 +429,22 @@ Practical notes:
 - `vex/logicproof.openvex.json`: OpenVEX v0.2.0. It is built offline at bundle time from
   `cargo deny check advisories` against the locally cached RustSec database, and it names
   that database's commit and date. It lists every advisory that affects a shipped Rust
-  crate, plus every advisory the project chose to ignore in `deny.toml`, as
-  `under_investigation`. A maintainer must then set `not_affected` (with a justification),
-  `affected` (with an action) or `fixed` after analysis. An empty statement list means no
-  matching advisory in that database snapshot, not that no vulnerability exists.
+  crate, every advisory the project chose to ignore in `deny.toml`, and every advisory in
+  the recorded npm audit `docs/security/npm-audit.json` (as `pkg:npm` subcomponents), as
+  `under_investigation`. A maintainer records the analysis in
+  `docs/security/vex-assessments.json`: `not_affected` (with an OpenVEX justification and an
+  impact statement), `affected` (with an action) or `fixed`, each with who and when. The
+  script refuses an assessment that claims `not_affected` or `affected` without its reason.
+  The tooling note names the npm audit's date and lockfile hash and says STALE if
+  `pnpm-lock.yaml` changed since. An empty statement list means no matching advisory in that
+  database snapshot and that recorded audit, not that no vulnerability exists.
 
-Process (supplier side): refresh the advisory database (`cargo deny fetch`) on a connected
-machine, rebuild the bundle, review new statements, and publish the reviewed VEX with the
-release. Not covered yet: npm advisories for the web app (no offline database in the
-build), and vulnerabilities in the operating system, which are the host owner's
-responsibility.
+Process (supplier side), on a connected development machine: refresh the advisory database
+(`cargo deny fetch`), re-record the npm audit (`python3 -I deploy/bundle/npm-audit-record.py`,
+which runs `pnpm audit --prod` and `pnpm audit`; the build itself stays offline), commit the
+record, rebuild the bundle, review new statements, and publish the reviewed VEX with the
+release. Audit results by date: `docs/security/DEPENDENCY_AUDIT.md`. Not covered:
+vulnerabilities in the operating system, which are the host owner's responsibility.
 
 ## Building a bundle
 
