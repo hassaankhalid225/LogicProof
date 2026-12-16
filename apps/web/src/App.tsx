@@ -13,9 +13,9 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
-import { TracePage } from "./pages/TracePage";
 import { ReleasesPage } from "./pages/ReleasesPage";
 import { SerialTimelinePage } from "./pages/SerialTimelinePage";
+import { TracePage } from "./pages/TracePage";
 import { href, type Route, useRoute } from "./router";
 
 export type Theme = "light" | "dark";
