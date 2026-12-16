@@ -444,6 +444,10 @@ mod linux {
                 0,
             )?])?])
         };
+        #[cfg_attr(
+            not(target_arch = "x86_64"),
+            allow(unused_mut, reason = "only x86-64 adds its legacy system calls below")
+        )]
         let mut v = vec![
             // Reading the job and writing out.tmp/ (Landlock decides which files).
             (libc::SYS_read, any()),
@@ -660,6 +664,10 @@ mod tests {
         let run = |nr: i64, args: [u64; 6]| run_bpf(&prog, AUDIT_ARCH, nr, args);
         let none = [0_u64; 6];
         // Refused outright (any arguments).
+        #[cfg_attr(
+            not(target_arch = "x86_64"),
+            allow(unused_mut, reason = "only x86-64 adds its legacy system calls below")
+        )]
         let mut refused = vec![
             libc::SYS_fchmod,
             libc::SYS_fchmodat,
