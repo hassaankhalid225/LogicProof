@@ -101,8 +101,10 @@
 
 - 2026-12-16: Second independent hold-out (`holdout2`) merged: new evaluator, 5 new SYNTHETIC machines (PAL, MIX Siemens; GLX, PRT L5X; DUO two F-runtime groups), 652 mutations, frozen corpus, `crates/lp-eval/RESULTS_HOLDOUT2.md`. Lead re-ran: identical `pairs.tsv`. Q-06 recall 99.8 % (546/547); Q-07 9.7 % overall but **Rockwell 26.9 %** (fails ≤20 %); noise failures 8/59; unexpected unknown 6.5 % (fails ≤5 %); PRT base vs copy unknown. **One safety-relevant miss (F-3), reproduced by the lead:** a change to a safety TIMER preset in L5X tag data (500→2000) is not in the semantic model ("No semantic changes"). Findings F-1..F-9 went to a fix agent; after the fixes, `holdout2` is no longer blind.
 
+- 2026-12-16: M8 independent security review merged (`docs/security/M8_SECURITY_REVIEW.md`): **0 Critical, 1 High, 6 Medium, 7 Low, 5 Info**. Lead reproduced the High (F-01): with every sandbox layer enforced, analyzer code could still chmod a 0600 file outside the sandbox to 0644 and lower the server's resource limits (parent then crashed). Mediums: login lockout race (F-02), unbounded parallel Argon2 (F-03), unbounded lockout table (F-04), one admin can produce a four-eyes approval with two accounts (F-05, SR-044 missing), input-root symlink TOCTOU (F-06), audit-log truncation undetected (F-07, SR-040 missing). M8 gate waits for the fixes and a re-check.
+
 ## In progress (parallel agents)
-- M8: independent security review (read-only; report + findings) for the M8 gate
+- M8: fixes for security review findings (F-01 High and F-02..F-07 Medium first), then re-check by the reviewer before the M8 gate
 - Fixes for holdout2 findings F-1..F-9 (F-3 TIMER preset miss first; F-2 verdicts unchanged because the GuardLogix claim is UNVERIFIED)
 
 ## Next steps
