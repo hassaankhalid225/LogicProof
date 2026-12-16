@@ -14,6 +14,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -25,6 +26,14 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, request as playwrightRequest, test } from "@playwright/test";
 import { freePort, PASSWORD, ROOT, run, waitForHealth } from "./global-setup";
+
+/** Optional screenshots for people (`LP_E2E_SHOTS=<dir> just e2e`). */
+async function shot(page: Page, name: string): Promise<void> {
+  const dir = process.env.LP_E2E_SHOTS;
+  if (dir === undefined) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
+}
 
 test.describe.configure({ mode: "serial" });
 // The mock provider's certificate comes from a throwaway CA that the browser does not know.
@@ -224,6 +233,7 @@ test("an unknown identity waits for an administrator", async ({ page }) => {
   // Local accounts stay available next to single sign-on (ADR-0011 option A).
   await expect(page.getByLabel("Password")).toBeVisible();
   await expectAccessible(page, "sign-in with SSO");
+  await shot(page, "sso-01-login");
   await sso.click();
   await providerSignIn(page, "rosa-idp");
   await expect(
@@ -297,6 +307,7 @@ test("the person signs in with the provider and approves after a fresh sign-in",
   await expect(page.getByText("Confirmed at Mock IdP. Approve within 5 minutes.")).toBeVisible({
     timeout: 15_000,
   });
+  await shot(page, "sso-02-reauth-confirmed");
   await page.getByRole("button", { name: "Approve impact analysis" }).click();
   await expect(page.getByText("Approved. The signed change record was created.")).toBeVisible({
     timeout: 60_000,
