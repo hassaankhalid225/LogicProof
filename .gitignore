@@ -5,6 +5,10 @@ fuzz/artifacts/
 fuzz/corpus/
 fuzz/coverage/
 
+# Python
+__pycache__/
+*.pyc
+
 # Node / web
 node_modules/
 apps/web/dist/

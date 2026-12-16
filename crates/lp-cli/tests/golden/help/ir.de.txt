@@ -1,0 +1,42 @@
+AUFRUF:
+    logicproof ir [--dialect scl|st] [--body] [--dump | --hashes] [--pres] <Datei>
+    logicproof ir [--res <datei.s7res>] [--dump | --hashes] [--pres] <datei.s7dcl>
+    logicproof ir [--dump | --hashes] <datei.s7res>
+    logicproof ir [--nearest] [--dump | --hashes] [--pres] <datei.xml>
+    logicproof ir [--nearest] [--dump | --hashes] [--pres] <Ordner>
+
+Übersetzt eine ST/SCL-Quelldatei, einen SimaticML-Export (TIA Portal Openness XML) oder eine
+SIMATIC-SD-Datei (.s7dcl) in LogicProof-IR und gibt kanonisches JSON mit dem semantischen
+Hash (unit.sem) jeder Einheit aus. SimaticML wird an der Endung .xml oder am Wurzelelement
+(Document oder SW.*) erkannt. SD-KOP/FUP-Netzwerke im dokumentierten Umfang (Kontakte,
+Spulen, A/O/NOT, Verzweigungen, TON) werden wie SimaticML gefaltet; jedes andere
+SD-KOP/FUP-Netzwerk ist vorläufig: sein Graph wird erfasst, seine Wirkungen werden als eine
+undurchsichtige Operation markiert. Für eine .s7res-Datei werden ihre Texte ausgegeben.
+
+Bei einem Ordner wird jede Datei aufgelistet (symbolische Links werden nie verfolgt),
+gehasht und am Inhalt erkannt; alle SimaticML-, SD-, SCL- und ST-Dateien werden zu einem
+Projekt verknüpft (zusammengeführte globale Symbole, Aufrufgraph, Instanzbaum, Tasks,
+F-Ablaufgruppen), und das JSON enthält die Snapshot-ID über alle gelesenen Dateien,
+`project.sem` und jedes `unit.sem`. Jede .s7res-Datei liefert die Texte der
+gleichnamigen .s7dcl-Datei. ZIP-Archive und L5X-Dateien werden aufgelistet, nicht gelesen.
+
+OPTIONEN:
+    --dialect scl|st   Quelldialekt (Standard: nach der Endung; .st = IEC ST, sonst SCL)
+    --body             Die Datei ist eine reine Anweisungsliste (übersetzt als Rumpf der
+                       Einheit BODY)
+    --res <Datei>      Nur SD: Titel und Kommentare aus dieser .s7res-Datei übernehmen (nie
+                       stillschweigend gelesen)
+    --nearest          Nur SimaticML: eine nicht unterstützte Namensraumversion mit der
+                       nächsten unterstützten lesen (vorläufig, erweitert), statt Einheiten
+                       undurchsichtig zu machen
+    --dump             Lesbare Auflistung statt JSON
+    --hashes           Nur Zeilen `<unit.sem>  <SIK der Einheit>` (Ordner: zuerst Snapshot
+                       und project.sem)
+    --pres             Die Darstellungsform jeder Einheit in das JSON aufnehmen
+
+EXIT-CODES:
+    0  ohne blockierende Diagnosen übersetzt
+    1  übersetzt, aber Text wurde undurchsichtig gemacht oder nicht geparst, oder (Ordner)
+       eine Datei wurde übersprungen oder ein Symbol ist doppelt definiert (blockierende
+       Diagnosen)
+    2  Aufruf- oder E/A-Fehler

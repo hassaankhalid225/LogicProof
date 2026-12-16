@@ -9,30 +9,10 @@ use lp_canon::Value;
 use lp_render::{View, render_network, render_network_diff};
 
 use crate::report::{changed_networks, hints_of, ingest, lang_of, network, write_new};
-use crate::{Io, Outcome};
-
-/// Usage text of `render`.
-pub(crate) const USAGE: &str = "\
-USAGE:
-    logicproof render [OPTIONS] --unit <name> --network <n> <folder>
-    logicproof render [OPTIONS] --unit <name> --network <n> <old-folder> <new-folder>
-    logicproof render [OPTIONS] <old-folder> <new-folder>
-
-Draws a LAD/FBD network of a folder of exports as SVG (SCL/ST networks as text), or the old
-and new version of a network side by side with changed, added and removed elements marked by
-shape and text label. Without --unit and --network, lists the networks the change set names.
-The drawing is a presentation of the exports for review; it is not the vendor editor's view.
-
-OPTIONS:
-    --unit <name>       Block name (or its identity key, as `logicproof diff --json` shows it)
-    --network <n>       Network number (1-based)
-    --lang <l>          en (default) or de
-    --hints <file>      Model hints (both versions)
-    --table             Write the text alternative (one line per element) instead of SVG
-    --out <file>        File to write (must not exist); default: standard output";
+use crate::{Io, Outcome, i18n};
 
 fn usage(msg: &str) -> Outcome {
-    Outcome::Usage(format!("logicproof render: {msg}\n\n{USAGE}"))
+    i18n::usage_error("render", msg)
 }
 
 #[derive(Default)]
@@ -60,7 +40,7 @@ fn parse(args: &[String]) -> Result<Args, Outcome> {
                 a.table = true;
                 continue;
             }
-            s if s.starts_with('-') => return Err(usage(&format!("unknown option: {s}"))),
+            s if s.starts_with('-') => return Err(usage(&tr!("cli-unknown-option", option = s))),
             s => {
                 a.folders.push(s.to_owned());
                 continue;
@@ -69,13 +49,13 @@ fn parse(args: &[String]) -> Result<Args, Outcome> {
         let v = it
             .next()
             .cloned()
-            .ok_or_else(|| usage(&format!("{arg} needs a value")))?;
+            .ok_or_else(|| usage(&tr!("cli-needs-value", option = arg.as_str())))?;
         if slot.replace(v).is_some() {
-            return Err(usage(&format!("{arg} given twice")));
+            return Err(usage(&tr!("cli-given-twice", option = arg.as_str())));
         }
     }
     if a.folders.is_empty() || a.folders.len() > 2 {
-        return Err(usage("expected one folder, or an old and a new folder"));
+        return Err(usage(&tr!("cli-render-folders")));
     }
     Ok(a)
 }
@@ -96,10 +76,11 @@ fn resolve(
     match hits.as_slice() {
         [] => Ok(None),
         [one] => Ok(Some((*one).to_owned())),
-        many => Err(format!(
-            "--unit {name:?} names {} blocks; give the identity key: {}",
-            many.len(),
-            many.join(", ")
+        many => Err(tr!(
+            "cli-render-unit-ambiguous",
+            unit = name,
+            count = many.len(),
+            keys = many.join(", ")
         )),
     }
 }
@@ -127,13 +108,17 @@ fn table(v: &View) -> String {
 /// `logicproof render …`.
 pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-render"));
     }
     match draw(args, io) {
         Ok(o) | Err(o) => o,
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one step after the other; the messages made the steps longer (ADR-0048)"
+)]
 fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
     let a = parse(args)?;
     let lang = lang_of(a.lang.as_deref()).map_err(|e| usage(&e))?;
@@ -144,19 +129,31 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
             s.parse::<u32>()
                 .ok()
                 .filter(|n| *n > 0)
-                .ok_or_else(|| usage(&format!("--network {s:?}: expected a number from 1")))?,
+                .ok_or_else(|| usage(&tr!("cli-render-network-invalid", value = s.as_str())))?,
         ),
     };
     let view = if let [folder] = a.folders.as_slice() {
         let (Some(unit), Some(n)) = (&a.unit, net_no) else {
-            return Err(usage("one folder needs --unit and --network"));
+            return Err(usage(&tr!("cli-render-one-folder")));
         };
         let ing = ingest(io, folder, &hints).map_err(|e| usage(&e))?;
         let sik = resolve(&ing.linked.units, unit)
             .map_err(|e| usage(&e))?
-            .ok_or_else(|| usage(&format!("{folder}: no block {unit:?}")))?;
-        let (u, net) = network(&ing.linked.units, &sik, n)
-            .ok_or_else(|| usage(&format!("{folder}: {unit:?} has no network {n}")))?;
+            .ok_or_else(|| {
+                usage(&tr!(
+                    "cli-render-no-block",
+                    folder = folder.as_str(),
+                    unit = unit.as_str()
+                ))
+            })?;
+        let (u, net) = network(&ing.linked.units, &sik, n).ok_or_else(|| {
+            usage(&tr!(
+                "cli-render-no-network",
+                folder = folder.as_str(),
+                unit = unit.as_str(),
+                network = n
+            ))
+        })?;
         render_network(net, &u.name, lang, "net").map_err(|e| usage(&e.0))?
     } else {
         let (old, new) = (&a.folders[0], &a.folders[1]);
@@ -164,10 +161,14 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
             ingest(io, old, &hints).map_err(|e| usage(&e))?,
             ingest(io, new, &hints).map_err(|e| usage(&e))?,
         )
-        .map_err(|e| usage(&format!("internal error: {e}")))?;
+        .map_err(|e| i18n::internal("render", &e))?;
         let (Some(unit), Some(n)) = (&a.unit, net_no) else {
             if a.unit.is_some() || net_no.is_some() {
-                return Err(usage("--unit and --network go together"));
+                return Err(usage(&tr!(
+                    "cli-go-together",
+                    first = "--unit",
+                    second = "--network"
+                )));
             }
             let changes = match pair.changes.to_value() {
                 Value::Object(o) => match o.get("changes") {
@@ -176,7 +177,8 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
                 },
                 _ => Vec::new(),
             };
-            let mut s = String::from("Networks named by the change set (unit, network):\n");
+            let mut s = tr!("cli-render-list-heading");
+            s.push('\n');
             let nets = changed_networks(&changes);
             for (sik, n) in &nets {
                 let name = network(&pair.new.linked.units, sik, *n)
@@ -185,7 +187,7 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
                 let _ = writeln!(s, "  --unit {name} --network {n}    ({sik})");
             }
             if nets.is_empty() {
-                s.push_str("  none\n");
+                let _ = writeln!(s, "  {}", tr!("cli-render-list-none"));
             }
             s.pop();
             return Ok(Outcome::Stdout(s));
@@ -195,8 +197,10 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
         let o = so.and_then(|s| network(&pair.old.linked.units, &s, n));
         let nw = sn.and_then(|s| network(&pair.new.linked.units, &s, n));
         if o.is_none() && nw.is_none() {
-            return Err(usage(&format!(
-                "no network {n} of {unit:?} in either version"
+            return Err(usage(&tr!(
+                "cli-render-no-network-either",
+                unit = unit.as_str(),
+                network = n
             )));
         }
         let name = o.or(nw).map_or(unit.as_str(), |(u, _)| u.name.as_str());
@@ -206,7 +210,11 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
     let text = if a.table { table(&view) } else { view.svg };
     if let Some(p) = &a.out {
         write_new(p, text.as_bytes()).map_err(|e| usage(&e))?;
-        Ok(Outcome::Stdout(format!("wrote {p}: {}", view.title)))
+        Ok(Outcome::Stdout(tr!(
+            "cli-render-done",
+            out = p.as_str(),
+            title = view.title.as_str()
+        )))
     } else {
         let mut t = text;
         if t.ends_with('\n') {

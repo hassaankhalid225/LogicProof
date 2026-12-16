@@ -1,0 +1,32 @@
+USAGE:
+    logicproof cache stats  [--cache <dir>]
+    logicproof cache verify [--cache <dir>] [--fix]
+    logicproof cache clear  [--cache <dir>]
+
+`logicproof diff` and `logicproof impact` can keep their results in a local cache, so that a
+run on the same input files with the same options and the same LogicProof build answers at
+once. The cache is off unless you give `--cache <dir>` or set LOGICPROOF_CACHE (`on` for the
+user's cache folder, or an absolute folder path).
+A cached answer is byte-for-byte the answer the analysis computes; any change to an input
+file, the register, the hints, an option or the LogicProof build is a new analysis. Every
+entry is checked (SHA-256) when it is read; a damaged entry is ignored and computed again.
+`record` and `verify` never use the cache.
+
+The cache holds analysis results derived from your project files. It stays on this computer.
+
+stats   number and size of the cached results
+verify  reads and checks every entry; --fix removes damaged entries
+clear   removes every cached result
+
+OPTIONS (also on `diff` and `impact`):
+    --cache <dir>         cache folder (`diff`/`impact`: turns the cache on; `cache ...`:
+                          default LOGICPROOF_CACHE's folder, else the user's cache folder,
+                          e.g. $XDG_CACHE_HOME/logicproof or ~/.cache/logicproof on Linux,
+                          %LOCALAPPDATA%\LogicProof\cache on Windows)
+    --no-cache            `diff`/`impact`: neither read nor write the cache
+    --cache-max-mib <n>   `diff`/`impact`: size limit after a write (default 1024 MiB)
+
+EXIT CODES:
+    0  done
+    1  `verify` found damaged entries
+    2  usage error, or the cache folder cannot be read

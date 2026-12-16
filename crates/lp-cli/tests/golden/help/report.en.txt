@@ -1,0 +1,29 @@
+USAGE:
+    logicproof report [OPTIONS] --out <file> <result-or-impact>
+
+Writes the change impact record of an analysis: identification, changes, impact verdicts with
+evidence paths, suggested revalidation scope, coverage and limits, decision and approvals, the
+regulation mapping (verbatim quotes only) and the hashes needed to reproduce it. The input is
+the result document of `logicproof impact --json` (with --revalidation for section D) or the
+impact report a change record binds (`record --report-out`). LogicProof flags and suggests;
+the record is evidence for a decision by a qualified person, not an acceptance.
+
+OPTIONS:
+    --format <f>        html (default; one self-contained file, print-friendly), json
+                        (canonical, language-free, schema logicproof.report/1), sarif
+                        (SARIF 2.1.0) or pdf (not available in this version, ADR-0035)
+    --lang <l>          en (default) or de: language of the HTML report and of the messages;
+                        changes the presentation only, never a hash. Only this option sets
+                        the report language (LOGICPROOF_LANG and the locale do not)
+    --out <file>        File to write (must not exist)
+    --record <file>     Signed change record (`logicproof record`); it must bind exactly
+                        this impact report
+    --approval <file>   Approval statement of that record (server); may be repeated
+    --pubkey <file>     Trusted public key: check the record and approval signatures and
+                        refuse on failure (without it they are read and marked "not checked")
+    --old <folder>      Old version, for diagrams of the changed LAD/FBD networks
+    --new <folder>      New version (with --old); both must be the analysed versions
+    --hints <file>      Model hints used for the analysis (with --old/--new)
+
+EXIT STATUS:
+    0  report written   2  usage, input or consistency error (nothing written)

@@ -1,0 +1,45 @@
+AUFRUF:
+    logicproof record [OPTIONEN] --register <Datei> --reviewer <ID> --decision <Entscheidung>
+                      --reason <Text> --at <Zeit> --key <Datei> --out <Datei>
+                      <alter-Ordner> <neuer-Ordner>
+
+Führt die Auswirkungsanalyse der beiden Ordner aus (wie `logicproof impact`) und schreibt
+einen signierten Änderungsnachweis: einen DSSE-Umschlag über eine in-toto-Aussage, die per
+SHA-256 jede Eingabedatei beider Versionen, die Register- und Hinweisdateien, die Werkzeug-
+und Analyseversionen, die Optionen, die Änderungsliste und den Auswirkungsbericht bindet,
+zusammen mit der Entscheidung des Prüfers. Der Nachweis dient der Prüfung; die Entscheidung
+gibt der Aufrufer an, und dieses Werkzeug authentifiziert sie nicht. Dieselben Eingaben,
+dieselbe Entscheidung und derselbe Schlüssel ergeben einen byte-identischen Nachweis.
+
+OPTIONEN:
+    --register <Datei>   Register der Sicherheitsfunktionen (JSON); nur bestätigte
+                         Funktionen werden verwendet
+    --hints <Datei>      Modellhinweise, für beide Versionen
+    --mode <Modus>       ci, is oder ci+refine (Standard ci+refine)
+    --no-kills           Analyseoption analysis.kills = off
+    --reviewer <ID>      Wer geprüft hat (eine pseudonyme Personen-ID wird empfohlen)
+    --decision <E>       approved, rejected oder needs-analysis
+    --reason <Text>      Warum (Pflicht, nicht leer)
+    --at <Zeit>          Wann entschieden wurde, RFC 3339 (z. B. 2026-12-16T09:30:00Z)
+    --key <Datei>        Privater Schlüssel aus `logicproof keygen`
+    --out <Datei>        Zu schreibende Nachweisdatei (darf nicht existieren)
+    --report-out <Datei> Zusätzlich den Auswirkungsbericht (kanonisches JSON) schreiben, den
+                         der Nachweis bindet
+    --vendor-compare <Datei>
+                         Zusätzlich mit einer abgetippten Liste aus dem Herstellervergleich
+                         abgleichen (wie `logicproof impact --vendor-compare`) und die Liste
+                         in den Nachweis binden: ihr SHA-256, ihren Inhalts-Hash und wer sie
+                         abgetippt hat (Bindungsschema 2)
+    --vendor-compare-typed-by <ID>
+                         Wer die Liste aus dem Herstellervergleich abgetippt hat (Pflicht mit
+                         --vendor-compare; eine pseudonyme Personen-ID wird empfohlen;
+                         angegeben, nicht authentifiziert)
+    --rules              Zusätzlich die Sicherheitsregelprüfungen ausführen (wie
+                         `logicproof impact --rules`) und den Regelsatz und die IDs seiner
+                         Befunde in den Nachweis binden (Bindungsschema 3); Regelbefunde
+                         markieren zur Prüfung und ändern kein Ergebnis
+
+EXIT-CODES:
+    0  Nachweis geschrieben
+    2  Aufruf- oder E/A-Fehler, ungültige Eingaben oder ungültiger Schlüssel oder ein
+       interner Fehler

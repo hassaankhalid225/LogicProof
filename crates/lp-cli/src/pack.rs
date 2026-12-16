@@ -23,71 +23,19 @@ use lp_pack::{
 };
 
 use crate::report::{hints_of, ingest};
-use crate::{Io, Outcome};
+use crate::{Io, Outcome, i18n};
 
 /// `schema` of a release specification file.
 pub(crate) const SPEC_SCHEMA: &str = "logicproof.release-spec/1";
 
-/// Usage text of `pack`.
-pub(crate) const PACK_USAGE: &str = "\
-USAGE:
-    logicproof pack --release <spec.json> --key <private-key> --program <final-folder>
-                    --out <folder | file.tar> [--hints <file>]
-    logicproof pack --check --release <spec.json> --key <private-key>
-
-Builds the release evidence pack (PRD J5): elements EP-01 to EP-15 and EP-17, each file
-listed with its SHA-256 in manifest.json, and manifest.dsse.json, a statement signed with
---key over the manifest and every file. The release specification (schema
-logicproof.release-spec/1, see docs/user-guide/release-pack.md) names the release data, the
-register, the serial assignments and, per change since the previous release, the signed
-change record, the approval (if any), the analysis result and the recorded tests. Paths in it
-are relative to the specification file.
-
-Before anything is written the release preconditions are checked: every change has an
-approved, verifiable record whose result belongs to it, every suggested test has a recorded
-result (none failed), the changes form one chain from the previous release to the final
-version, the vendor signatures were confirmed and the identification manifest is not empty.
-If one is not met, nothing is written and every missing item is listed. --check only runs
-these checks.
-
---program is the export folder of the final version. Its files must be exactly the new
-version of the last change record. The programming-logic archive (EP-17) gets its SCL/ST
-text files, a drawing of every LAD/FBD network and the other export files as they are.
-
---out writes a new folder (the pack) or, if it ends in .tar, a deterministic tar archive. The
-same inputs and key give byte-identical output. PDF is not produced (ADR-0035): every page is
-HTML and can be printed.
-
-EXIT CODES:
-    0  pack written (or --check: every precondition met)
-    1  a release precondition is not met: the missing items are listed, nothing is written
-    2  usage or I/O error";
-
-/// Usage text of `verify-pack`.
-pub(crate) const VERIFY_USAGE: &str = "\
-USAGE:
-    logicproof verify-pack --pubkey <file> <pack-folder | pack.tar>
-
-Checks a release evidence pack offline: the signature of manifest.dsse.json against the
-trusted public key, the signed subjects against manifest.json, every file against the
-manifest (SHA-256 and size), files not listed, and the signed change records and approval
-statements inside the pack. Every check names the element (EP-xx) and file it covers. Use a
-public key obtained separately from the manufacturer; compare its key id with the one printed.
-
-EXIT CODES:
-    0  every check passed
-    1  a check FAILED: the pack is not as generated
-    2  usage or I/O error";
-
-fn usage(cmd: &str, text: &str, msg: &str) -> Outcome {
-    Outcome::Usage(format!("logicproof {cmd}: {msg}\n\n{text}"))
+fn usage(cmd: &str, msg: &str) -> Outcome {
+    i18n::usage_error(cmd, msg)
 }
 
 type Parsed<'a> = (Vec<(&'a str, &'a str)>, Vec<&'a str>, Vec<&'a str>);
 
 fn opts<'a>(
     cmd: &str,
-    text: &str,
     args: &'a [String],
     with_value: &[&str],
     flags: &[&str],
@@ -97,16 +45,16 @@ fn opts<'a>(
     while let Some(a) = it.next() {
         if with_value.contains(&a.as_str()) {
             let Some(v) = it.next() else {
-                return Err(usage(cmd, text, &format!("{a} needs a value")));
+                return Err(usage(cmd, &tr!("cli-needs-value", option = a.as_str())));
             };
             if values.iter().any(|(k, _)| k == a) {
-                return Err(usage(cmd, text, &format!("{a} given twice")));
+                return Err(usage(cmd, &tr!("cli-given-twice", option = a.as_str())));
             }
             values.push((a.as_str(), v.as_str()));
         } else if flags.contains(&a.as_str()) {
             set.push(a.as_str());
         } else if a.starts_with('-') {
-            return Err(usage(cmd, text, &format!("unknown option: {a}")));
+            return Err(usage(cmd, &tr!("cli-unknown-option", option = a.as_str())));
         } else {
             positional.push(a.as_str());
         }
@@ -123,23 +71,27 @@ fn read_key(io: &Io<'_>, path: &str) -> Result<FileSigner, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        if let Ok(m) = std::fs::metadata(path)
-            && m.permissions().mode() & 0o077 != 0
-        {
-            return Err(format!(
-                "{path}: private key file is accessible by other users; run `chmod 600 {path}`"
-            ));
+        if let Ok(m) = std::fs::metadata(path) {
+            let mode = m.permissions().mode() & 0o777;
+            if mode & 0o077 != 0 {
+                return Err(tr!(
+                    "cli-key-permissions",
+                    path = path,
+                    mode = format!("{mode:o}")
+                ));
+            }
         }
     }
-    let b = zeroize::Zeroizing::new((io.read)(path).map_err(|e| format!("{path}: {e}"))?);
-    let t = std::str::from_utf8(&b).map_err(|_| format!("{path}: not UTF-8"))?;
-    FileSigner::from_pem(t).map_err(|e| format!("{path}: {e}"))
+    let b = zeroize::Zeroizing::new((io.read)(path).map_err(|e| i18n::io_error(path, &e))?);
+    let t = std::str::from_utf8(&b).map_err(|_| tr!("cli-not-utf8", path = path))?;
+    FileSigner::from_pem(t).map_err(|e| tr!("cli-key-invalid", path = path, error = e.to_string()))
 }
 
 fn read_pubkey(io: &Io<'_>, path: &str) -> Result<PublicKey, String> {
-    let b = (io.read)(path).map_err(|e| format!("{path}: {e}"))?;
-    let t = std::str::from_utf8(&b).map_err(|_| format!("{path}: not UTF-8"))?;
-    PublicKey::from_pem(t).map_err(|e| format!("{path}: {e}"))
+    let b = (io.read)(path).map_err(|e| i18n::io_error(path, &e))?;
+    let t = std::str::from_utf8(&b).map_err(|_| tr!("cli-not-utf8", path = path))?;
+    PublicKey::from_pem(t)
+        .map_err(|e| tr!("cli-pubkey-invalid", path = path, error = e.to_string()))
 }
 
 // ---------------------------------------------------------------- pack folders and archives
@@ -223,25 +175,25 @@ fn read_pack(path: &str) -> Result<BTreeMap<String, Vec<u8>>, String> {
 
 /// `logicproof verify-pack …`.
 pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("verify-pack", VERIFY_USAGE);
+    let cmd = "verify-pack";
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(VERIFY_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-verify-pack"));
     }
-    let (values, _, positional) = match opts(cmd, text, args, &["--pubkey"], &[]) {
+    let (values, _, positional) = match opts(cmd, args, &["--pubkey"], &[]) {
         Ok(x) => x,
         Err(e) => return e,
     };
     let pack = match positional.as_slice() {
         [p] => *p,
-        [] => return usage(cmd, text, "the pack folder or archive is required"),
-        _ => return usage(cmd, text, "exactly one pack folder or archive"),
+        [] => return usage(cmd, &tr!("cli-pack-required")),
+        _ => return usage(cmd, &tr!("cli-pack-one")),
     };
     let Some(pub_path) = get(&values, "--pubkey") else {
-        return usage(cmd, text, "--pubkey is required");
+        return usage(cmd, &tr!("cli-required", option = "--pubkey <file>"));
     };
     let trusted = match read_pubkey(io, pub_path) {
         Ok(k) => k,
-        Err(e) => return usage(cmd, text, &e),
+        Err(e) => return usage(cmd, &e),
     };
     let files = match read_pack(pack) {
         Ok(f) => f,
@@ -304,23 +256,31 @@ fn str_field(v: &serde_json::Value, k: &str, ctx: &str) -> Result<String, String
     v.get(k)
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
-        .ok_or_else(|| format!("{ctx}: {k} must be a string"))
+        .ok_or_else(|| tr!("cli-pack-spec-string", context = ctx, field = k))
 }
 
 fn opt_str(v: &serde_json::Value, k: &str, ctx: &str) -> Result<Option<String>, String> {
     match v.get(k) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::String(s)) => Ok(Some(s.clone())),
-        Some(_) => Err(format!("{ctx}: {k} must be a string or null")),
+        Some(_) => Err(tr!(
+            "cli-pack-spec-string-or-null",
+            context = ctx,
+            field = k
+        )),
     }
 }
 
 fn only_keys(v: &serde_json::Value, keys: &[&str], ctx: &str) -> Result<(), String> {
     let o = v
         .as_object()
-        .ok_or_else(|| format!("{ctx}: must be an object"))?;
+        .ok_or_else(|| tr!("cli-pack-spec-object", context = ctx))?;
     if let Some(k) = o.keys().find(|k| !keys.contains(&k.as_str())) {
-        return Err(format!("{ctx}: unknown field {k:?}"));
+        return Err(tr!(
+            "cli-pack-spec-unknown-field",
+            context = ctx,
+            field = k.as_str()
+        ));
     }
     Ok(())
 }
@@ -350,9 +310,9 @@ fn read_spec(io: &Io<'_>, path: &str, tool: &str) -> Result<Spec, String> {
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let bytes = (io.read)(path).map_err(|e| format!("{path}: {e}"))?;
-    let v: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|e| format!("{path}: not JSON: {e}"))?;
+    let bytes = (io.read)(path).map_err(|e| i18n::io_error(path, &e))?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes)
+        .map_err(|e| tr!("cli-not-json", path = path, error = e.to_string()))?;
     only_keys(
         &v,
         &[
@@ -367,19 +327,30 @@ fn read_spec(io: &Io<'_>, path: &str, tool: &str) -> Result<Spec, String> {
         path,
     )?;
     if v.get("schema").and_then(serde_json::Value::as_str) != Some(SPEC_SCHEMA) {
-        return Err(format!("{path}: schema must be {SPEC_SCHEMA:?}"));
+        return Err(tr!(
+            "cli-pack-spec-schema",
+            path = path,
+            schema = SPEC_SCHEMA
+        ));
     }
     let release: ReleaseDef = serde_json::from_value(v.get("release").cloned().unwrap_or_default())
-        .map_err(|e| format!("{path}: release: {e}"))?;
+        .map_err(|e| {
+            tr!(
+                "cli-pack-spec-invalid",
+                context = path,
+                field = "release",
+                error = e.to_string()
+            )
+        })?;
     let read = |p: &str| -> Result<Vec<u8>, String> {
         let full = rel(&base, p);
-        (io.read)(&full).map_err(|e| format!("{full}: {e}"))
+        (io.read)(&full).map_err(|e| i18n::io_error(&full, &e))
     };
     let mut changes = Vec::new();
     for (i, c) in v
         .get("changes")
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| format!("{path}: changes must be a list"))?
+        .ok_or_else(|| tr!("cli-pack-spec-list", context = path, field = "changes"))?
         .iter()
         .enumerate()
     {
@@ -400,8 +371,14 @@ fn read_spec(io: &Io<'_>, path: &str, tool: &str) -> Result<Spec, String> {
         let tests = match &sc.tests {
             None => None,
             Some(t) => Some(
-                serde_json::from_slice::<TestRecord>(&read(t)?)
-                    .map_err(|e| format!("{ctx}: tests {t}: {e}"))?,
+                serde_json::from_slice::<TestRecord>(&read(t)?).map_err(|e| {
+                    tr!(
+                        "cli-pack-spec-invalid",
+                        context = ctx.as_str(),
+                        field = format!("tests {t}"),
+                        error = e.to_string()
+                    )
+                })?,
             ),
         };
         changes.push(ChangeInput {
@@ -421,7 +398,7 @@ fn read_spec(io: &Io<'_>, path: &str, tool: &str) -> Result<Spec, String> {
     if let Some(list) = v.get("serials") {
         for (i, s) in list
             .as_array()
-            .ok_or_else(|| format!("{path}: serials must be a list"))?
+            .ok_or_else(|| tr!("cli-pack-spec-list", context = path, field = "serials"))?
             .iter()
             .enumerate()
         {
@@ -432,10 +409,23 @@ fn read_spec(io: &Io<'_>, path: &str, tool: &str) -> Result<Spec, String> {
                 &ctx,
             )?;
             let spec = str_field(s, "spec", &ctx)?;
-            let serials =
-                lp_pack::serials::parse_serials(&spec).map_err(|e| format!("{ctx}: {e}"))?;
+            let serials = lp_pack::serials::parse_serials(&spec).map_err(|e| {
+                tr!(
+                    "cli-pack-spec-invalid",
+                    context = ctx.as_str(),
+                    field = "spec",
+                    error = e.clone()
+                )
+            })?;
             let by: Person = serde_json::from_value(s.get("by").cloned().unwrap_or_default())
-                .map_err(|e| format!("{ctx}: by: {e}"))?;
+                .map_err(|e| {
+                    tr!(
+                        "cli-pack-spec-invalid",
+                        context = ctx.as_str(),
+                        field = "by",
+                        error = e.to_string()
+                    )
+                })?;
             serial_events.push(SerialEvent {
                 seq: i as u64 + 1,
                 serials,
@@ -453,11 +443,11 @@ fn read_spec(io: &Io<'_>, path: &str, tool: &str) -> Result<Spec, String> {
     if let Some(list) = v.get("record_keys") {
         for k in list
             .as_array()
-            .ok_or_else(|| format!("{path}: record_keys must be a list"))?
+            .ok_or_else(|| tr!("cli-pack-spec-list", context = path, field = "record_keys"))?
         {
             let p = k
                 .as_str()
-                .ok_or_else(|| format!("{path}: record_keys must list file names"))?;
+                .ok_or_else(|| tr!("cli-pack-spec-record-keys", context = path))?;
             record_keys.push(read_pubkey(io, &rel(&base, p))?);
         }
     }
@@ -503,9 +493,10 @@ fn logic_of(
         if let Some(mut want) = want {
             want.sort();
             if want != have {
-                return Err(format!(
-                    "{folder}: this folder is not the final version of the release (its files differ from the new version of change {})",
-                    last.id
+                return Err(tr!(
+                    "cli-pack-not-final",
+                    folder = folder,
+                    change = last.id.as_str()
                 ));
             }
         }
@@ -519,9 +510,9 @@ fn logic_of(
             .join(&e.path)
             .to_string_lossy()
             .into_owned();
-        let bytes = (io.read)(&full).map_err(|err| format!("{full}: {err}"))?;
+        let bytes = (io.read)(&full).map_err(|err| i18n::io_error(&full, &err))?;
         if sha256(&bytes) != want {
-            return Err(format!("{full}: changed while the pack was being built"));
+            return Err(tr!("cli-pack-changed-while-building", path = full));
         }
         let kind = match format {
             lp_ir::ArtefactFormat::SclSource | lp_ir::ArtefactFormat::StSource => LogicKind::Source,
@@ -542,7 +533,14 @@ fn logic_of(
                 continue;
             }
             let view = lp_render::render_network(n, &u.name, lang, &format!("n{}", n.ordinal))
-                .map_err(|e| format!("{}: network {}: {}", u.name, n.ordinal, e.0))?;
+                .map_err(|e| {
+                    tr!(
+                        "cli-pack-render-failed",
+                        unit = u.name.as_str(),
+                        network = n.ordinal,
+                        error = e.0
+                    )
+                })?;
             out.push(LogicFile {
                 origin: format!("{} network {}", u.name, n.ordinal),
                 kind: LogicKind::Svg,
@@ -562,11 +560,12 @@ fn write_pack(out: &str, pack: &lp_pack::Pack) -> Result<(), String> {
         let tar = pack.to_tar()?;
         return crate::report::write_new(out, &tar);
     }
-    std::fs::create_dir(out).map_err(|e| format!("{out}: {e}"))?;
+    std::fs::create_dir(out).map_err(|e| i18n::io_error(out, &e))?;
     for (path, bytes) in &pack.files {
         let full = Path::new(out).join(path);
         if let Some(parent) = full.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+            std::fs::create_dir_all(parent)
+                .map_err(|e| i18n::io_error(&parent.to_string_lossy(), &e))?;
         }
         crate::report::write_new(&full.to_string_lossy(), bytes)?;
     }
@@ -576,13 +575,12 @@ fn write_pack(out: &str, pack: &lp_pack::Pack) -> Result<(), String> {
 /// `logicproof pack …`.
 #[allow(clippy::too_many_lines, reason = "one block per step, in order")]
 pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("pack", PACK_USAGE);
+    let cmd = "pack";
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(PACK_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-pack"));
     }
     let (values, flags, positional) = match opts(
         cmd,
-        text,
         args,
         &["--release", "--key", "--program", "--out", "--hints"],
         &["--check"],
@@ -593,32 +591,45 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     if !positional.is_empty() {
         return usage(
             cmd,
-            text,
-            &format!("unexpected argument: {}", positional[0]),
+            &tr!("cli-unexpected-argument", argument = positional[0]),
         );
     }
     let check = flags.contains(&"--check");
     let (Some(spec_path), Some(key_path)) = (get(&values, "--release"), get(&values, "--key"))
     else {
-        return usage(cmd, text, "--release and --key are required");
+        return usage(cmd, &tr!("cli-pack-release-key-required"));
     };
     let signer = match read_key(io, key_path) {
         Ok(s) => s,
-        Err(e) => return usage(cmd, text, &e),
+        Err(e) => return usage(cmd, &e),
     };
     let tool = env!("CARGO_PKG_VERSION");
     let mut spec = match read_spec(io, spec_path, tool) {
         Ok(s) => s,
-        Err(e) => return usage(cmd, text, &e),
+        Err(e) => return usage(cmd, &e),
     };
     if let Some(prev) = &spec.previous_pack {
         let files = match read_pack(prev) {
             Ok(f) => f,
-            Err(e) => return usage(cmd, text, &format!("previous_pack: {e}")),
+            Err(e) => {
+                return usage(
+                    cmd,
+                    &tr!("cli-pack-previous-invalid", path = prev.as_str(), error = e),
+                );
+            }
         };
         match lp_pack::previous_of(&files, &signer.public_key()) {
             Ok(p) => spec.input.release.previous = Some(p),
-            Err(e) => return usage(cmd, text, &format!("previous_pack {prev}: {e}")),
+            Err(e) => {
+                return usage(
+                    cmd,
+                    &tr!(
+                        "cli-pack-previous-invalid",
+                        path = prev.as_str(),
+                        error = e.clone()
+                    ),
+                );
+            }
         }
     }
     let lang = Lang::parse(&spec.input.release.language).unwrap_or(Lang::En);
@@ -631,52 +642,50 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
         }];
         let missing = lp_pack::preconditions(&spec.input, &signer.public_key());
         if missing.is_empty() {
-            return Outcome::Stdout(format!(
-                "release {}: every release precondition is met.",
-                spec.input.release.release_id
+            return Outcome::Stdout(tr!(
+                "cli-pack-check-ok",
+                release = spec.input.release.release_id.as_str()
             ));
         }
         return Outcome::Findings(refusal(&spec.input.release.release_id, &missing));
     }
     let (Some(program), Some(out)) = (get(&values, "--program"), get(&values, "--out")) else {
-        return usage(
-            cmd,
-            text,
-            "--program and --out are required (or use --check)",
-        );
+        return usage(cmd, &tr!("cli-pack-program-out-required"));
     };
     if std::fs::symlink_metadata(out).is_ok() {
-        return usage(cmd, text, &format!("{out}: exists already"));
+        return usage(cmd, &tr!("cli-exists-already", path = out));
     }
     spec.input.logic = match logic_of(io, program, get(&values, "--hints"), &spec.input, lang) {
         Ok(l) => l,
-        Err(e) => return usage(cmd, text, &e),
+        Err(e) => return usage(cmd, &e),
     };
     let pack = match lp_pack::build_pack(&spec.input, &signer) {
         Ok(p) => p,
         Err(PackError::Preconditions(m)) => {
             return Outcome::Findings(refusal(&spec.input.release.release_id, &m));
         }
-        Err(e) => return usage(cmd, text, &e.to_string()),
+        Err(e) => return i18n::error(cmd, &e.to_string()),
     };
     if let Err(e) = write_pack(out, &pack) {
-        return usage(cmd, text, &e);
+        return i18n::error(cmd, &e);
     }
     let files = pack.files.len() - 2;
-    Outcome::Stdout(format!(
-        "pack     {}\nrelease  {}\nfiles    {files} (+ {MANIFEST_JSON}, {MANIFEST_DSSE})\nmanifest SHA-256 {}\nkey id   {}\nwritten  {out}\n\nCheck it with: logicproof verify-pack --pubkey <public key> {out}",
-        pack.pack_id,
-        pack.release_id,
-        pack.manifest_sha256(),
-        signer.public_key().key_id()
+    Outcome::Stdout(tr!(
+        "cli-pack-done",
+        pack = pack.pack_id.as_str(),
+        release = pack.release_id.as_str(),
+        files = files,
+        manifest = MANIFEST_JSON,
+        statement = MANIFEST_DSSE,
+        manifest_sha256 = pack.manifest_sha256().to_string(),
+        key_id = signer.public_key().key_id().clone(),
+        out = out
     ))
 }
 
 fn refusal(release: &str, missing: &[String]) -> String {
-    let mut s = format!(
-        "release {release}: the release pack was NOT generated. Missing ({}):\n",
-        missing.len()
-    );
+    let mut s = tr!("cli-pack-refused", release = release, count = missing.len());
+    s.push('\n');
     for m in missing {
         let _ = writeln!(s, "  - {m}");
     }

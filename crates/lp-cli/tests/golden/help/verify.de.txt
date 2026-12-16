@@ -1,0 +1,37 @@
+AUFRUF:
+    logicproof verify [OPTIONEN] --pubkey <Datei> <Nachweis>
+
+Prüft einen Änderungsnachweis offline und listet jede Prüfung als ok, FAILED (mit dem Grund)
+oder skipped (mit dem Grund, warum sie nicht laufen konnte): die Form des Umschlags, die
+Ed25519-Signatur gegen den vertrauenswürdigen öffentlichen Schlüssel, den Nachweis-Hash und
+jeden Hash, der sich aus den angegebenen Dateien neu berechnen lässt. Mit --old, --new und
+--register (und --hints, wenn der Nachweis Hinweise verwendet hat) wiederholt es die Analyse
+mit den aufgezeichneten Optionen und vergleicht project.sem, den Hash der Änderungsliste und
+den Hash des Auswirkungsberichts (auch mit --vendor-compare, wenn der Nachweis eine Liste aus
+dem Herstellervergleich verwendet hat; mit den Sicherheitsregelprüfungen, wenn der Nachweis
+sie ausgeführt hat, was denselben Regelsatz braucht).
+Mit --approval prüft es außerdem eine Freigabeerklärung (approval/v3, /v2 oder /v1, von
+lp-server) gegen den Nachweis: Signatur, die genannte Nachweisdatei, den Nachweis-Hash und
+die Entscheidung; bei approval/v3 mit wiederholter Analyse auch, dass jeder Befund der
+wiederholten Analyse die Bewertung hat, die die Freigabe bindet (ADR-0034).
+Eine gültige Signatur zeigt, dass der Nachweis seit dem Signieren unverändert ist und wer
+ihn signiert hat; sie zeigt nicht, dass die Analyse richtig ist.
+
+OPTIONEN:
+    --pubkey <Datei>     Vertrauenswürdiger öffentlicher Schlüssel (PEM)
+    --old <Ordner>       Alte Version: jede Datei mit dem Nachweis vergleichen
+    --new <Ordner>       Neue Version: jede Datei mit dem Nachweis vergleichen
+    --register <Datei>   Zu vergleichende Registerdatei
+    --hints <Datei>      Zu vergleichende Hinweisdatei
+    --report <Datei>     Zu vergleichende Datei des Auswirkungsberichts (aus
+                         `record --report-out`)
+    --vendor-compare <Datei>
+                         Zu vergleichende Liste aus dem Herstellervergleich (bei Nachweisen,
+                         die eine gebunden haben)
+    --approval <Datei>   Gegen den Nachweis zu prüfende Freigabeerklärung (mit demselben
+                         Schlüssel signiert)
+
+EXIT-CODES:
+    0  jede Prüfung, die laufen konnte, wurde bestanden
+    1  eine Prüfung ist FAILED: verlassen Sie sich nicht auf den Nachweis
+    2  Aufruf- oder E/A-Fehler

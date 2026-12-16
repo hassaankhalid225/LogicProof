@@ -113,7 +113,7 @@ KEYTMP=""
 cleanup() { rm -rf "$STAGE"; [ -z "$KEYTMP" ] || rm -rf "$KEYTMP"; }
 trap cleanup EXIT
 B="$STAGE/$NAME"
-mkdir -p "$B"/{bin,web,locales,config,systemd,sbom,vex}
+mkdir -p "$B"/{bin,web,locales,config,systemd,sbom,vex,backup}
 
 install -m 0755 "$REL/logicproof" "$REL/lp-server" "$REL/lp-analyzer" "$B/bin/"
 cp -R apps/web/dist/. "$B/web/"
@@ -123,6 +123,10 @@ install -m 0644 deploy/bundle/logicproof.service "$B/systemd/logicproof.service"
 install -m 0755 deploy/bundle/install.sh deploy/bundle/uninstall.sh "$B/"
 install -m 0644 deploy/README.md "$B/README.md"
 install -m 0644 LICENSE "$B/LICENSE"
+# Backup and restore tools (deploy/backup/README.md; FR-084): scripts and the timer example.
+install -m 0755 deploy/backup/lp-backup.sh deploy/backup/lp-restore.sh "$B/backup/"
+install -m 0644 deploy/backup/backup-check.py deploy/backup/README.md \
+    deploy/backup/logicproof-backup.service deploy/backup/logicproof-backup.timer "$B/backup/"
 printf 'product=LogicProof\nversion=%s\ntarget=%s\nsource_commit=%s\nsource_date_epoch=%s\n' \
     "$VERSION" "$TARGET" "$COMMIT" "$SOURCE_DATE_EPOCH" > "$B/VERSION"
 [ -z "$GLIBC_MIN" ] || printf 'glibc_min=%s\n' "$GLIBC_MIN" >> "$B/VERSION"
@@ -179,6 +183,6 @@ mv "$TAR.tmp" "$TAR"
 (cd "$OUT" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
 
 log "contents:"
-(cd "$B" && du -sh bin/* web locales sbom vex config systemd 2>/dev/null | sed 's/^/bundle:   /')
+(cd "$B" && du -sh bin/* web locales sbom vex config systemd backup 2>/dev/null | sed 's/^/bundle:   /')
 log "unpacked $(du -sh "$B" | cut -f1), archive $(du -h "$TAR" | cut -f1): $TAR"
 log "sha256 $(cut -d' ' -f1 "$TAR.sha256")"

@@ -22,134 +22,10 @@ use lp_pipeline::Analysis;
 use lp_safety::{Hints, Register};
 use lp_slice::SliceMode;
 
-use crate::{Io, Outcome};
+use crate::{Io, Outcome, i18n};
 
-/// Usage text of `keygen`.
-pub(crate) const KEYGEN_USAGE: &str = "\
-USAGE:
-    logicproof keygen --out <prefix>
-
-Generates an Ed25519 key pair for signing evidence: <prefix>.key (private key, PKCS#8 PEM,
-file mode 0600 on Unix) and <prefix>.pub (public key, PEM). Existing files are never
-overwritten. Prints the key id (SHA-256 of the public key). Keep the private key secret: never
-commit it, mail it or paste it anywhere. Give the public key to whoever verifies records.
-
-EXIT CODES:
-    0  key pair written
-    2  usage or I/O error (for example a file already exists)";
-
-/// Usage text of `record`.
-pub(crate) const RECORD_USAGE: &str = "\
-USAGE:
-    logicproof record [OPTIONS] --register <file> --reviewer <id> --decision <decision>
-                      --reason <text> --at <time> --key <file> --out <file>
-                      <old-folder> <new-folder>
-
-Runs the impact analysis of the two folders (as `logicproof impact`) and writes a signed
-change record: a DSSE envelope over an in-toto statement that binds, by SHA-256, every input
-file of both versions, the register and hints files, the tool and analysis versions, the
-options, the change set and the impact report, together with the reviewer's decision. The
-record is evidence for review; the decision is stated by the caller and not authenticated by
-this tool. The same inputs, decision and key give a byte-identical record.
-
-OPTIONS:
-    --register <file>    Safety-function register (JSON); only confirmed functions are used
-    --hints <file>       Model hints, both versions
-    --mode <mode>        ci, is or ci+refine (default ci+refine)
-    --no-kills           Analysis option analysis.kills = off
-    --reviewer <id>      Who reviewed (a pseudonymous person id is recommended)
-    --decision <d>       approved, rejected or needs-analysis
-    --reason <text>      Why (required, not empty)
-    --at <time>          When the decision was taken, RFC 3339 (e.g. 2026-12-16T09:30:00Z)
-    --key <file>         Private key from `logicproof keygen`
-    --out <file>         Record file to write (must not exist)
-    --report-out <file>  Also write the impact report (canonical JSON) that the record binds
-    --vendor-compare <file>
-                         Also reconcile with a typed vendor-compare list (as `logicproof
-                         impact --vendor-compare`) and bind the list into the record: its
-                         SHA-256, its content hash and who typed it (binding schema 2)
-    --vendor-compare-typed-by <id>
-                         Who typed the vendor-compare list (required with --vendor-compare;
-                         a pseudonymous person id is recommended; stated, not authenticated)
-    --rules              Also run the safety rule checks (as `logicproof impact --rules`) and
-                         bind the rule set and its finding ids into the record (binding
-                         schema 3); rule findings flag for review and change no verdict
-
-EXIT CODES:
-    0  record written
-    2  usage or I/O error, invalid inputs or key, or an internal error";
-
-/// Usage text of `verify`.
-pub(crate) const VERIFY_USAGE: &str = "\
-USAGE:
-    logicproof verify [OPTIONS] --pubkey <file> <record>
-
-Checks a change record offline and lists each check as ok, FAILED (with the reason) or
-skipped (with why it could not be run): the envelope form, the Ed25519 signature against the
-trusted public key, the record hash, and every hash that can be recomputed from the files
-given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
-analysis with the recorded options and compares project.sem, the change-set hash and the
-impact-report hash (with --vendor-compare too if the record used a vendor-compare list; with
-the safety rule checks if the record ran them, which needs the same rule set).
-With --approval it also checks an approval statement (approval/v3, /v2 or /v1, from
-lp-server) against the record: signature, the record file it names, the record hash and the
-decision; for approval/v3 with a re-run, also that every finding of the re-run analysis has
-the disposition the approval binds (ADR-0034).
-A valid signature shows that the record is unchanged since signing and who signed it;
-it does not show that the analysis is correct.
-
-OPTIONS:
-    --pubkey <file>      Trusted public key (PEM)
-    --old <folder>       Old version: compare every file with the record
-    --new <folder>       New version: compare every file with the record
-    --register <file>    Register file to compare
-    --hints <file>       Hints file to compare
-    --report <file>      Impact report file (from `record --report-out`) to compare
-    --vendor-compare <file>
-                         Vendor-compare list to compare (records that bound one)
-    --approval <file>    Approval statement to check against the record (signed by the same key)
-
-EXIT CODES:
-    0  every check that could be run passed
-    1  a check FAILED: do not rely on the record
-    2  usage or I/O error";
-
-/// Usage text of `audit`.
-pub(crate) const AUDIT_USAGE: &str = "\
-USAGE:
-    logicproof audit init <log> --pubkey <file> --actor <id> --at <time>
-    logicproof audit append <log> --actor <id> --action <code> --object-type <type>
-                     --object-id <id> --object-hash <sha256-hex> --at <time>
-                     [--details <json-file>]
-    logicproof audit verify <log> [--checkpoint <file>] [--anchor-from <approval>]
-                     [--pubkey <file>] [--expect-head <seq>:<entry_hash>]
-    logicproof audit checkpoint <log> --key <file> --at <time> --out <file>
-
-A hash-chained, append-only audit log file: one canonical JSON entry per line, each with the
-previous entry's hash. `init` writes the genesis entry naming the signing key; `append`
-checks the whole chain first and refuses to extend a broken log; `verify` names the first
-broken entry and, with a signed checkpoint (lp-server writes `audit.checkpoint` next to the
-log) or an approval statement that carries the log head (`--anchor-from`, lp-server
-approvals), also detects entries cut off the end or a rewritten log; both need --pubkey;
-`checkpoint` signs the current head. `--expect-head` checks that the log still holds the
-entry with that sequence number and entry hash: take it from a place the server's account
-cannot rewrite, such as lp-server's `audit checkpoint: head seq ...` lines in the system
-journal, to detect a whole data folder put back to an older, consistent copy (M8 re-check
-N-05). Actors should be pseudonymous ids, not names. Times are RFC 3339 and supplied by the
-caller.
-
-Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
-release, export, reconciliation, role-change, checkpoint, restore, project-create,
-user-create, user-update, product-defect, comment, invalidation, sso.login, sso.link,
-sso.unlink, sso.reauth, sso.refused, sso.request, sso.request-dismiss.
-
-EXIT CODES:
-    0  done; for verify: every check that could be run passed
-    1  verify: a check FAILED; append/checkpoint: the existing log is broken
-    2  usage or I/O error";
-
-fn usage(cmd: &str, text: &str, msg: &str) -> Outcome {
-    Outcome::Usage(format!("logicproof {cmd}: {msg}\n\n{text}"))
+fn usage(cmd: &str, msg: &str) -> Outcome {
+    i18n::usage_error(cmd, msg)
 }
 
 /// Parsed `--name value` options and positional arguments.
@@ -162,7 +38,6 @@ struct Opts {
 impl Opts {
     fn parse(
         cmd: &str,
-        text: &str,
         args: &[String],
         with_value: &[&str],
         flags: &[&str],
@@ -176,16 +51,16 @@ impl Opts {
         while let Some(a) = it.next() {
             if with_value.contains(&a.as_str()) {
                 let Some(v) = it.next() else {
-                    return Err(usage(cmd, text, &format!("{a} needs a value")));
+                    return Err(usage(cmd, &tr!("cli-needs-value", option = a)));
                 };
                 if o.values.iter().any(|(k, _)| k == a) {
-                    return Err(usage(cmd, text, &format!("{a} given twice")));
+                    return Err(usage(cmd, &tr!("cli-given-twice", option = a)));
                 }
                 o.values.push((a.clone(), v.clone()));
             } else if flags.contains(&a.as_str()) {
                 o.flags.push(a.clone());
             } else if a.starts_with('-') {
-                return Err(usage(cmd, text, &format!("unknown option: {a}")));
+                return Err(usage(cmd, &tr!("cli-unknown-option", option = a)));
             } else {
                 o.positional.push(a.clone());
             }
@@ -200,9 +75,9 @@ impl Opts {
             .map(|(_, v)| v.as_str())
     }
 
-    fn need(&self, cmd: &str, text: &str, name: &str) -> Result<&str, Outcome> {
+    fn need(&self, cmd: &str, name: &str) -> Result<&str, Outcome> {
         self.get(name)
-            .ok_or_else(|| usage(cmd, text, &format!("{name} is required")))
+            .ok_or_else(|| usage(cmd, &tr!("cli-required", option = name)))
     }
 
     fn flag(&self, name: &str) -> bool {
@@ -210,13 +85,13 @@ impl Opts {
     }
 }
 
-fn read(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<Vec<u8>, Outcome> {
-    (io.read)(path).map_err(|e| usage(cmd, text, &format!("{path}: {e}")))
+fn read(io: &Io<'_>, cmd: &str, path: &str) -> Result<Vec<u8>, Outcome> {
+    (io.read)(path).map_err(|e| usage(cmd, &i18n::io_error(path, &e)))
 }
 
-fn read_text(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<String, Outcome> {
-    String::from_utf8(read(io, cmd, text, path)?)
-        .map_err(|_| usage(cmd, text, &format!("{path}: not UTF-8")))
+fn read_text(io: &Io<'_>, cmd: &str, path: &str) -> Result<String, Outcome> {
+    String::from_utf8(read(io, cmd, path)?)
+        .map_err(|_| usage(cmd, &tr!("cli-not-utf8", path = path)))
 }
 
 /// Writes a new file; refuses to overwrite. `private` sets mode 0600 on Unix.
@@ -232,14 +107,14 @@ fn write_new(path: &str, bytes: &[u8], private: bool) -> Result<(), String> {
     }
     #[cfg(not(unix))]
     let _ = private;
-    let mut f = o.open(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut f = o.open(path).map_err(|e| i18n::io_error(path, &e))?;
     f.write_all(bytes)
         .and_then(|()| f.sync_all())
-        .map_err(|e| format!("{path}: {e}"))
+        .map_err(|e| i18n::io_error(path, &e))
 }
 
 /// Reads a private key file. On Unix the file must not be accessible by group or others.
-fn read_key(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<FileSigner, Outcome> {
+fn read_key(io: &Io<'_>, cmd: &str, path: &str) -> Result<FileSigner, Outcome> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -248,60 +123,85 @@ fn read_key(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<FileSigner
             if mode & 0o077 != 0 {
                 return Err(usage(
                     cmd,
-                    text,
-                    &format!(
-                        "{path}: private key file is accessible by other users (mode {mode:o}); run `chmod 600 {path}`"
+                    &tr!(
+                        "cli-key-permissions",
+                        path = path,
+                        mode = format!("{mode:o}")
                     ),
                 ));
             }
         }
     }
-    let t = zeroize::Zeroizing::new(read_text(io, cmd, text, path)?);
-    FileSigner::from_pem(&t).map_err(|e| usage(cmd, text, &format!("{path}: {e}")))
+    let t = zeroize::Zeroizing::new(read_text(io, cmd, path)?);
+    FileSigner::from_pem(&t).map_err(|e| {
+        usage(
+            cmd,
+            &tr!("cli-key-invalid", path = path, error = e.to_string()),
+        )
+    })
 }
 
-fn read_pubkey(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<PublicKey, Outcome> {
-    PublicKey::from_pem(&read_text(io, cmd, text, path)?)
-        .map_err(|e| usage(cmd, text, &format!("{path}: {e}")))
+fn read_pubkey(io: &Io<'_>, cmd: &str, path: &str) -> Result<PublicKey, Outcome> {
+    PublicKey::from_pem(&read_text(io, cmd, path)?).map_err(|e| {
+        usage(
+            cmd,
+            &tr!("cli-pubkey-invalid", path = path, error = e.to_string()),
+        )
+    })
 }
 
 // ---------------------------------------------------------------- keygen
 
 /// `logicproof keygen …`.
 pub(crate) fn keygen(args: &[String]) -> Outcome {
-    let (cmd, text) = ("keygen", KEYGEN_USAGE);
+    let cmd = "keygen";
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(KEYGEN_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-keygen"));
     }
-    let o = match Opts::parse(cmd, text, args, &["--out"], &[]) {
+    let o = match Opts::parse(cmd, args, &["--out"], &[]) {
         Ok(o) => o,
         Err(e) => return e,
     };
     if !o.positional.is_empty() {
-        return usage(cmd, text, "unexpected argument");
+        return usage(
+            cmd,
+            &tr!(
+                "cli-unexpected-argument",
+                argument = o.positional[0].as_str()
+            ),
+        );
     }
-    let prefix = match o.need(cmd, text, "--out") {
+    let prefix = match o.need(cmd, "--out") {
         Ok(p) => p.to_owned(),
         Err(e) => return e,
     };
     let (key_path, pub_path) = (format!("{prefix}.key"), format!("{prefix}.pub"));
     if std::fs::symlink_metadata(&pub_path).is_ok() {
-        return usage(cmd, text, &format!("{pub_path}: already exists"));
+        return usage(
+            cmd,
+            &tr!(
+                "cli-io-error",
+                path = pub_path.as_str(),
+                reason = tr!("cli-io-already-exists")
+            ),
+        );
     }
     let signer = match FileSigner::generate() {
         Ok(s) => s,
-        Err(e) => return usage(cmd, text, &e.to_string()),
+        Err(e) => return i18n::error(cmd, &tr!("cli-keygen-failed", error = e.to_string())),
     };
     if let Err(e) = write_new(&key_path, signer.to_pem().as_bytes(), true) {
-        return usage(cmd, text, &e);
+        return i18n::error(cmd, &e);
     }
     let public = signer.public_key();
     if let Err(e) = write_new(&pub_path, public.to_pem().as_bytes(), false) {
-        return usage(cmd, text, &e);
+        return i18n::error(cmd, &e);
     }
-    Outcome::Stdout(format!(
-        "key id       {}\nprivate key  {key_path} (keep secret; never commit or send it)\npublic key   {pub_path} (give this to whoever verifies records)",
-        public.key_id()
+    Outcome::Stdout(tr!(
+        "cli-keygen-done",
+        key_id = public.key_id().clone(),
+        private = key_path,
+        public = pub_path
     ))
 }
 
@@ -319,31 +219,24 @@ struct AnalysisFiles<'a> {
 /// One run of the analysis through `lp-pipeline`, as `logicproof impact` runs it.
 fn analyse(
     cmd: &str,
-    text: &str,
     io: &Io<'_>,
     folders: [&str; 2],
     files: &AnalysisFiles<'_>,
     options: lp_pipeline::Options,
 ) -> Result<Analysis, Outcome> {
-    let internal = |e: String| Outcome::Usage(format!("logicproof {cmd}: internal error: {e}"));
-    let register = Register::parse(files.register).map_err(|e| {
-        usage(
-            cmd,
-            text,
-            &format!("register is not valid: {}", e.join("; ")),
-        )
-    })?;
+    let internal = |e: String| i18n::internal(cmd, &e);
+    let register = Register::parse(files.register)
+        .map_err(|e| usage(cmd, &tr!("cli-register-invalid", errors = e.join("; "))))?;
     let hints = match files.hints {
         Some(t) => Hints::parse(t)
-            .map_err(|e| usage(cmd, text, &format!("hints are not valid: {}", e.join("; "))))?,
+            .map_err(|e| usage(cmd, &tr!("cli-hints-invalid", errors = e.join("; "))))?,
         None => Hints::none(),
     };
     let vendor = match files.vendor_compare {
         Some(t) => Some(VendorCompare::parse(t).map_err(|e| {
             usage(
                 cmd,
-                text,
-                &format!("vendor-compare list is not valid: {}", e.join("; ")),
+                &tr!("cli-vendor-compare-invalid", errors = e.join("; ")),
             )
         })?),
         None => None,
@@ -352,13 +245,15 @@ fn analyse(
     for path in folders {
         let source = match (io.folder)(path) {
             Some(Ok(s)) => s,
-            Some(Err(e)) => return Err(usage(cmd, text, &format!("{path}: {e}"))),
-            None => return Err(usage(cmd, text, &format!("{path}: not a folder"))),
+            Some(Err(e)) => {
+                return Err(usage(cmd, &tr!("cli-folder-error", path = path, error = e)));
+            }
+            None => return Err(usage(cmd, &tr!("cli-not-folder", path = path))),
         };
         out.push(lp_pipeline::ingest(source.as_ref(), &hints));
     }
     let (Some(new), Some(old)) = (out.pop(), out.pop()) else {
-        return Err(usage(cmd, text, "expected an old and a new folder"));
+        return Err(usage(cmd, &tr!("cli-expected-old-new")));
     };
     let pair = lp_pipeline::Pair::new(old, new).map_err(|e| internal(e.0))?;
     lp_pipeline::analyse_with_rules(
@@ -372,8 +267,7 @@ fn analyse(
 }
 
 fn hex(s: &str) -> Result<Sha256Digest, String> {
-    s.parse()
-        .map_err(|_| format!("not a SHA-256 hex digest: {s:?}"))
+    s.parse().map_err(|_| tr!("cli-not-sha256", value = s))
 }
 
 // ---------------------------------------------------------------- record
@@ -384,13 +278,12 @@ fn hex(s: &str) -> Result<Sha256Digest, String> {
     reason = "argument checks, analysis, record and output in order"
 )]
 pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("record", RECORD_USAGE);
+    let cmd = "record";
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(RECORD_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-record"));
     }
     let o = match Opts::parse(
         cmd,
-        text,
         args,
         &[
             "--register",
@@ -412,7 +305,7 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
         Err(e) => return e,
     };
     let [old_dir, new_dir] = o.positional.as_slice() else {
-        return usage(cmd, text, "expected an old and a new folder");
+        return usage(cmd, &tr!("cli-expected-old-new"));
     };
     let mut req = Vec::new();
     for name in [
@@ -424,26 +317,22 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
         "--key",
         "--out",
     ] {
-        match o.need(cmd, text, name) {
+        match o.need(cmd, name) {
             Ok(v) => req.push(v),
             Err(e) => return e,
         }
     }
     let [reg_path, reviewer, decision, reason, at, key_path, out_path] = req.as_slice() else {
-        return usage(cmd, text, "internal argument error");
+        return i18n::internal(cmd, &"argument list");
     };
     let Some(decision) = DecisionKind::parse(decision) else {
-        return usage(
-            cmd,
-            text,
-            &format!("--decision {decision:?}: expected approved, rejected or needs-analysis"),
-        );
+        return usage(cmd, &tr!("cli-record-decision-invalid", value = *decision));
     };
     let mode = match o.get("--mode") {
         None => SliceMode::CiRefine,
         Some(m) => match SliceMode::parse(m) {
             Some(m) => m,
-            None => return usage(cmd, text, &format!("unknown mode: {m}")),
+            None => return usage(cmd, &tr!("cli-unknown-mode", mode = m)),
         },
     };
     let kills = !o.flag("--no-kills");
@@ -454,33 +343,32 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
         at: (*at).to_owned(),
     };
     if let Err(e) = decision.check() {
-        return usage(cmd, text, &e.join("; "));
+        return usage(
+            cmd,
+            &tr!("cli-record-decision-fields", errors = e.join("; ")),
+        );
     }
     for p in [Some(*out_path), o.get("--report-out")]
         .into_iter()
         .flatten()
     {
         if std::fs::symlink_metadata(p).is_ok() {
-            return usage(
-                cmd,
-                text,
-                &format!("{p}: already exists (records are never overwritten)"),
-            );
+            return usage(cmd, &tr!("cli-record-exists", path = p));
         }
     }
-    let signer = match read_key(io, cmd, text, key_path) {
+    let signer = match read_key(io, cmd, key_path) {
         Ok(s) => s,
         Err(e) => return e,
     };
-    let reg_bytes = match read(io, cmd, text, reg_path) {
+    let reg_bytes = match read(io, cmd, reg_path) {
         Ok(b) => b,
         Err(e) => return e,
     };
     let Ok(reg_text) = std::str::from_utf8(&reg_bytes) else {
-        return usage(cmd, text, &format!("{reg_path}: not UTF-8"));
+        return usage(cmd, &tr!("cli-not-utf8", path = *reg_path));
     };
     let hints = match o.get("--hints") {
-        Some(p) => match read(io, cmd, text, p) {
+        Some(p) => match read(io, cmd, p) {
             Ok(b) => Some(b),
             Err(e) => return e,
         },
@@ -488,7 +376,12 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
     };
     let hints_text = match hints.as_deref().map(std::str::from_utf8) {
         Some(Ok(t)) => Some(t),
-        Some(Err(_)) => return usage(cmd, text, "hints file: not UTF-8"),
+        Some(Err(_)) => {
+            return usage(
+                cmd,
+                &tr!("cli-not-utf8", path = o.get("--hints").unwrap_or_default()),
+            );
+        }
         None => None,
     };
     // ADR-0026 condition 1: a vendor-compare list used for the analysis is bound into the
@@ -498,26 +391,36 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
         o.get("--vendor-compare-typed-by"),
     ) {
         (None, None) => None,
-        (Some(p), Some(by)) => match read(io, cmd, text, p) {
+        (Some(p), Some(by)) => match read(io, cmd, p) {
             Ok(b) => Some((b, by)),
             Err(e) => return e,
         },
         _ => {
             return usage(
                 cmd,
-                text,
-                "--vendor-compare and --vendor-compare-typed-by go together",
+                &tr!(
+                    "cli-go-together",
+                    first = "--vendor-compare",
+                    second = "--vendor-compare-typed-by"
+                ),
             );
         }
     };
     let vendor_text = match vendor.as_ref().map(|(b, _)| std::str::from_utf8(b)) {
         Some(Ok(t)) => Some(t),
-        Some(Err(_)) => return usage(cmd, text, "vendor-compare file: not UTF-8"),
+        Some(Err(_)) => {
+            return usage(
+                cmd,
+                &tr!(
+                    "cli-not-utf8",
+                    path = o.get("--vendor-compare").unwrap_or_default()
+                ),
+            );
+        }
         None => None,
     };
     let run = match analyse(
         cmd,
-        text,
         io,
         [old_dir, new_dir],
         &AnalysisFiles {
@@ -537,61 +440,71 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
         vendor_compare: vendor.as_ref().map(|(b, by)| (b.as_slice(), *by)),
     }) {
         Ok(b) => b,
-        Err(e) => return Outcome::Usage(format!("logicproof {cmd}: {e}")),
+        Err(e) => return i18n::error(cmd, &e.to_string()),
     };
     let rbytes = run.report_bytes();
     let rec = ChangeRecord { binding, decision };
     let envelope = match rec.sign(&signer) {
         Ok(b) => b,
-        Err(e) => return usage(cmd, text, &e.to_string()),
+        Err(e) => return i18n::error(cmd, &tr!("cli-sign-failed", error = e.to_string())),
     };
     if let Some(p) = o.get("--report-out")
         && let Err(e) = write_new(p, &rbytes, false)
     {
-        return usage(cmd, text, &e);
+        return i18n::error(cmd, &e);
     }
     if let Err(e) = write_new(out_path, &envelope, false) {
-        return usage(cmd, text, &e);
+        return i18n::error(cmd, &e);
     }
-    let mut s = format!(
-        "record      {out_path}\nrecord hash {}\nkey id      {}\nanalysis    {} (impact hash {})\ndecision    {} by {:?} at {}\n",
-        rec.binding.record_hash(),
-        signer.public_key().key_id(),
-        rec.binding.tool_versions.analysis,
-        rec.binding.impact_hash,
-        rec.decision.decision.as_str(),
-        rec.decision.reviewer,
-        rec.decision.at
+    let mut s = tr!(
+        "cli-record-done",
+        out = *out_path,
+        record_hash = rec.binding.record_hash().to_string(),
+        key_id = signer.public_key().key_id().clone(),
+        analysis = rec.binding.tool_versions.analysis.as_str(),
+        impact_hash = rec.binding.impact_hash.to_string(),
+        decision = rec.decision.decision.as_str(),
+        reviewer = format!("{:?}", rec.decision.reviewer),
+        at = rec.decision.at.as_str()
     );
+    s.push('\n');
     for f in &rec.binding.functions {
         let _ = writeln!(s, "  {}: {}", f.id, f.verdict);
     }
     if let Some(vc) = &rec.binding.vendor_compare {
         let _ = writeln!(
             s,
-            "vendor list {} (typed by {:?}; bound into the record, schema {})",
-            vc.sha256,
-            vc.typed_by,
-            rec.binding.schema()
+            "{}",
+            tr!(
+                "cli-record-vendor-compare",
+                sha256 = vc.sha256.to_string(),
+                typed_by = format!("{:?}", vc.typed_by),
+                schema = rec.binding.schema()
+            )
         );
     }
     if let Some(r) = &rec.binding.rules {
         let blocking = r.findings.iter().filter(|f| f.blocking).count();
         let _ = writeln!(
             s,
-            "rules       {} {}: {} findings, {blocking} blocking, {} rules not fully checked (bound into the record, schema {}; see `logicproof impact --rules`)",
-            r.set_id,
-            r.set_version,
-            r.findings.len(),
-            r.not_fully_checked,
-            rec.binding.schema()
+            "{}",
+            tr!(
+                "cli-record-rules",
+                set = r.set_id.as_str(),
+                version = r.set_version.as_str(),
+                findings = r.findings.len(),
+                blocking = blocking,
+                not_checked = r.not_fully_checked,
+                schema = rec.binding.schema()
+            )
         );
     }
     if rec.binding.old.blocking || rec.binding.new.blocking || rec.binding.unresolved_calls > 0 {
-        s.push_str("note: the analysis reported blocking diagnostics or calls of unknown code; see `logicproof impact`\n");
+        s.push_str(&tr!("cli-record-note-incomplete"));
+        s.push('\n');
     }
     s.push('\n');
-    s.push_str(lp_evidence::NOTICE);
+    s.push_str(&tr!("cli-record-notice"));
     Outcome::Stdout(s)
 }
 
@@ -614,13 +527,12 @@ fn walk_files(io: &Io<'_>, path: &str) -> Result<Vec<(String, Sha256Digest)>, St
 /// `logicproof verify …`.
 #[allow(clippy::too_many_lines, reason = "one block per check, in order")]
 pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("verify", VERIFY_USAGE);
+    let cmd = "verify";
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(VERIFY_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-verify"));
     }
     let opts = match Opts::parse(
         cmd,
-        text,
         args,
         &[
             "--pubkey",
@@ -638,21 +550,21 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
         Err(e) => return e,
     };
     let [record_path] = opts.positional.as_slice() else {
-        return usage(cmd, text, "expected one record file");
+        return usage(cmd, &tr!("cli-verify-one-record"));
     };
     let key = match opts
-        .need(cmd, text, "--pubkey")
-        .and_then(|p| read_pubkey(io, cmd, text, p))
+        .need(cmd, "--pubkey")
+        .and_then(|p| read_pubkey(io, cmd, p))
     {
         Ok(k) => k,
         Err(e) => return e,
     };
-    let bytes = match read(io, cmd, text, record_path) {
+    let bytes = match read(io, cmd, record_path) {
         Ok(b) => b,
         Err(e) => return e,
     };
     let approval = match opts.get("--approval") {
-        Some(p) => match read(io, cmd, text, p) {
+        Some(p) => match read(io, cmd, p) {
             Ok(b) => Some(b),
             Err(e) => return e,
         },
@@ -878,7 +790,6 @@ fn rerun(
     };
     let run = match analyse(
         "verify",
-        VERIFY_USAGE,
         io,
         [old, new],
         files,
@@ -947,53 +858,60 @@ fn rerun(
 
 /// `logicproof audit …`.
 pub(crate) fn audit(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("audit", AUDIT_USAGE);
+    let cmd = "audit";
     match args.first().map(String::as_str) {
-        Some("--help" | "-h") | None => Outcome::Stdout(AUDIT_USAGE.to_owned()),
+        Some("--help" | "-h") | None => Outcome::Stdout(tr!("cli-help-audit")),
         Some("init") => audit_init(args.get(1..).unwrap_or_default(), io),
         Some("append") => audit_append(args.get(1..).unwrap_or_default(), io),
         Some("verify") => audit_verify(args.get(1..).unwrap_or_default(), io),
         Some("checkpoint") => audit_checkpoint(args.get(1..).unwrap_or_default(), io),
-        Some(other) => usage(cmd, text, &format!("unknown subcommand: {other}")),
+        Some(other) => usage(
+            cmd,
+            &tr!(
+                "cli-unknown-subcommand",
+                name = other,
+                expected = "init, append, verify, checkpoint"
+            ),
+        ),
     }
 }
 
 fn one_log(cmd: &str, o: &Opts) -> Result<String, Outcome> {
     match o.positional.as_slice() {
         [p] => Ok(p.clone()),
-        _ => Err(usage(cmd, AUDIT_USAGE, "expected one log file")),
+        _ => Err(usage(cmd, &tr!("cli-audit-one-log"))),
     }
 }
 
 fn audit_init(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("audit init", AUDIT_USAGE);
+    let cmd = "audit init";
     let r = (|| {
-        let o = Opts::parse(cmd, text, args, &["--pubkey", "--actor", "--at"], &[])?;
+        let o = Opts::parse(cmd, args, &["--pubkey", "--actor", "--at"], &[])?;
         let log = one_log(cmd, &o)?;
-        let key = read_pubkey(io, cmd, text, o.need(cmd, text, "--pubkey")?)?;
+        let key = read_pubkey(io, cmd, o.need(cmd, "--pubkey")?)?;
         let g = AuditEntry::genesis(
             &key,
             env!("CARGO_PKG_VERSION"),
-            o.need(cmd, text, "--actor")?,
-            o.need(cmd, text, "--at")?,
+            o.need(cmd, "--actor")?,
+            o.need(cmd, "--at")?,
         )
-        .map_err(|e| usage(cmd, text, &e.to_string()))?;
-        write_new(&log, &g.line(), false).map_err(|e| usage(cmd, text, &e))?;
-        Ok(Outcome::Stdout(format!(
-            "audit log {log} created; genesis entry {} names key {}",
-            g.entry_hash,
-            key.key_id()
+        .map_err(|e| usage(cmd, &e.to_string()))?;
+        write_new(&log, &g.line(), false).map_err(|e| i18n::error(cmd, &e))?;
+        Ok(Outcome::Stdout(tr!(
+            "cli-audit-init-done",
+            log = log.as_str(),
+            entry_hash = g.entry_hash.to_string(),
+            key_id = key.key_id().clone()
         )))
     })();
     r.unwrap_or_else(|e| e)
 }
 
 fn audit_append(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("audit append", AUDIT_USAGE);
+    let cmd = "audit append";
     let r = (|| {
         let o = Opts::parse(
             cmd,
-            text,
             args,
             &[
                 "--actor",
@@ -1010,58 +928,65 @@ fn audit_append(args: &[String], io: &Io<'_>) -> Outcome {
         let details = match o.get("--details") {
             None => Object::new(),
             Some(p) => {
-                let t = read_text(io, cmd, text, p)?;
-                let json: serde_json::Value =
-                    serde_json::from_str(&t).map_err(|e| usage(cmd, text, &format!("{p}: {e}")))?;
+                let t = read_text(io, cmd, p)?;
+                let json: serde_json::Value = serde_json::from_str(&t).map_err(|e| {
+                    usage(cmd, &tr!("cli-not-json", path = p, error = e.to_string()))
+                })?;
                 match Value::from_json(&json) {
                     Ok(Value::Object(obj)) => obj,
-                    Ok(_) => return Err(usage(cmd, text, &format!("{p}: expected a JSON object"))),
-                    Err(e) => return Err(usage(cmd, text, &format!("{p}: {e}"))),
+                    Ok(_) => return Err(usage(cmd, &tr!("cli-audit-details-object", path = p))),
+                    Err(e) => {
+                        return Err(usage(
+                            cmd,
+                            &tr!("cli-not-json", path = p, error = e.to_string()),
+                        ));
+                    }
                 }
             }
         };
         let input = EntryInput {
-            ts: o.need(cmd, text, "--at")?.to_owned(),
-            actor_id: o.need(cmd, text, "--actor")?.to_owned(),
-            action: o.need(cmd, text, "--action")?.to_owned(),
-            object_type: o.need(cmd, text, "--object-type")?.to_owned(),
-            object_id: o.need(cmd, text, "--object-id")?.to_owned(),
-            object_hash: hex(o.need(cmd, text, "--object-hash")?)
-                .map_err(|e| usage(cmd, text, &format!("--object-hash: {e}")))?,
+            ts: o.need(cmd, "--at")?.to_owned(),
+            actor_id: o.need(cmd, "--actor")?.to_owned(),
+            action: o.need(cmd, "--action")?.to_owned(),
+            object_type: o.need(cmd, "--object-type")?.to_owned(),
+            object_id: o.need(cmd, "--object-id")?.to_owned(),
+            object_hash: hex(o.need(cmd, "--object-hash")?)
+                .map_err(|e| usage(cmd, &format!("--object-hash: {e}")))?,
             details,
         };
-        let bytes = read(io, cmd, text, &log)?;
+        let bytes = read(io, cmd, &log)?;
         let entries = match audit::verify_chain(&bytes) {
             Ok(e) => e,
             Err(e) => {
                 return Ok(Outcome::Findings(format!(
-                    "audit log {log} is broken; nothing appended.\n{e}"
+                    "{}\n{e}",
+                    tr!("cli-audit-broken-nothing-appended", log = log.as_str())
                 )));
             }
         };
-        let e =
-            AuditEntry::new(entries.last(), input).map_err(|e| usage(cmd, text, &e.to_string()))?;
+        let e = AuditEntry::new(entries.last(), input).map_err(|e| usage(cmd, &e.to_string()))?;
         let mut f = std::fs::OpenOptions::new()
             .append(true)
             .open(&log)
-            .map_err(|e| usage(cmd, text, &format!("{log}: {e}")))?;
+            .map_err(|e| i18n::error(cmd, &i18n::io_error(&log, &e)))?;
         f.write_all(&e.line())
             .and_then(|()| f.sync_all())
-            .map_err(|e| usage(cmd, text, &format!("{log}: {e}")))?;
-        Ok(Outcome::Stdout(format!(
-            "appended seq {} ({}) entry_hash {}",
-            e.seq, e.input.action, e.entry_hash
+            .map_err(|e| i18n::error(cmd, &i18n::io_error(&log, &e)))?;
+        Ok(Outcome::Stdout(tr!(
+            "cli-audit-append-done",
+            seq = e.seq,
+            action = e.input.action.as_str(),
+            entry_hash = e.entry_hash.to_string()
         )))
     })();
     r.unwrap_or_else(|e| e)
 }
 
 fn audit_verify(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("audit verify", AUDIT_USAGE);
+    let cmd = "audit verify";
     let r = (|| {
         let o = Opts::parse(
             cmd,
-            text,
             args,
             &["--checkpoint", "--anchor-from", "--pubkey", "--expect-head"],
             &[],
@@ -1072,37 +997,27 @@ fn audit_verify(args: &[String], io: &Io<'_>) -> Outcome {
             Some(x) => Some(
                 x.split_once(':')
                     .and_then(|(seq, h)| Some((seq.parse::<u64>().ok()?, hex(h).ok()?)))
-                    .ok_or_else(|| {
-                        usage(
-                            cmd,
-                            text,
-                            "--expect-head: expected <seq>:<entry_hash> (decimal, 64 hex digits)",
-                        )
-                    })?,
+                    .ok_or_else(|| usage(cmd, &tr!("cli-audit-expect-head-invalid")))?,
             ),
         };
-        let bytes = read(io, cmd, text, &log)?;
+        let bytes = read(io, cmd, &log)?;
         let key = match (
             o.get("--checkpoint").or(o.get("--anchor-from")),
             o.get("--pubkey"),
         ) {
             (None, None) => None,
-            (Some(_), Some(k)) => Some(read_pubkey(io, cmd, text, k)?),
+            (Some(_), Some(k)) => Some(read_pubkey(io, cmd, k)?),
             _ => {
-                return Err(usage(
-                    cmd,
-                    text,
-                    "--checkpoint and --anchor-from need --pubkey (and --pubkey needs one of them)",
-                ));
+                return Err(usage(cmd, &tr!("cli-audit-pubkey-pairing")));
             }
         };
         let cp = match (o.get("--checkpoint"), &key) {
-            (Some(c), Some(k)) => Some((read(io, cmd, text, c)?, k)),
+            (Some(c), Some(k)) => Some((read(io, cmd, c)?, k)),
             _ => None,
         };
         let mut v = audit::verify_log(&bytes, cp.as_ref().map(|(c, k)| (c.as_slice(), *k)));
         if let (Some(a), Some(k)) = (o.get("--anchor-from"), &key) {
-            let approval = read(io, cmd, text, a)?;
+            let approval = read(io, cmd, a)?;
             audit::verify_anchor_from_approval(&bytes, &approval, k, &mut v);
         }
         if let Some((seq, hash)) = expect {
@@ -1152,27 +1067,36 @@ fn expected_head(log: &[u8], seq: u64, hash: Sha256Digest, v: &mut Verification)
 }
 
 fn audit_checkpoint(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("audit checkpoint", AUDIT_USAGE);
+    let cmd = "audit checkpoint";
     let r = (|| {
-        let o = Opts::parse(cmd, text, args, &["--key", "--at", "--out"], &[])?;
+        let o = Opts::parse(cmd, args, &["--key", "--at", "--out"], &[])?;
         let log = one_log(cmd, &o)?;
-        let out = o.need(cmd, text, "--out")?;
+        let out = o.need(cmd, "--out")?;
         if std::fs::symlink_metadata(out).is_ok() {
-            return Err(usage(cmd, text, &format!("{out}: already exists")));
+            return Err(usage(
+                cmd,
+                &tr!(
+                    "cli-io-error",
+                    path = out,
+                    reason = tr!("cli-io-already-exists")
+                ),
+            ));
         }
-        let signer = read_key(io, cmd, text, o.need(cmd, text, "--key")?)?;
-        let bytes = read(io, cmd, text, &log)?;
+        let signer = read_key(io, cmd, o.need(cmd, "--key")?)?;
+        let bytes = read(io, cmd, &log)?;
         if let Err(e) = audit::verify_chain(&bytes) {
             return Ok(Outcome::Findings(format!(
-                "audit log {log} is broken; no checkpoint written.\n{e}"
+                "{}\n{e}",
+                tr!("cli-audit-broken-no-checkpoint", log = log.as_str())
             )));
         }
-        let cp = audit::sign_checkpoint(&bytes, o.need(cmd, text, "--at")?, &signer)
-            .map_err(|e| usage(cmd, text, &e.to_string()))?;
-        write_new(out, &cp, false).map_err(|e| usage(cmd, text, &e))?;
-        Ok(Outcome::Stdout(format!(
-            "checkpoint {out} signed by key {}; keep a copy outside this machine (anchor)",
-            signer.public_key().key_id()
+        let cp = audit::sign_checkpoint(&bytes, o.need(cmd, "--at")?, &signer)
+            .map_err(|e| usage(cmd, &e.to_string()))?;
+        write_new(out, &cp, false).map_err(|e| i18n::error(cmd, &e))?;
+        Ok(Outcome::Stdout(tr!(
+            "cli-audit-checkpoint-done",
+            out = out,
+            key_id = signer.public_key().key_id().clone()
         )))
     })();
     r.unwrap_or_else(|e| e)
@@ -1202,23 +1126,23 @@ pub(crate) mod tests {
     #[test]
     fn usage_texts_use_decision_support_wording() {
         for u in [
-            KEYGEN_USAGE,
-            RECORD_USAGE,
-            VERIFY_USAGE,
-            AUDIT_USAGE,
-            lp_evidence::NOTICE,
-            crate::bundle::SIGN_USAGE,
-            crate::bundle::VERIFY_USAGE,
-            lp_evidence::bundle::BUNDLE_NOTICE,
+            tr!("cli-help-keygen"),
+            tr!("cli-help-record"),
+            tr!("cli-help-verify"),
+            tr!("cli-help-audit"),
+            lp_evidence::NOTICE.to_owned(),
+            tr!("cli-help-sign-bundle"),
+            tr!("cli-help-verify-bundle"),
+            lp_evidence::bundle::BUNDLE_NOTICE.to_owned(),
         ] {
-            assert_eq!(banned_words(u), Vec::<String>::new(), "{u}");
+            assert_eq!(banned_words(&u), Vec::<String>::new(), "{u}");
         }
         assert_eq!(
             banned_words("It proves and ensures, certified."),
             ["proves", "ensures", "certified"]
         );
-        assert!(RECORD_USAGE.contains("evidence"));
-        assert!(VERIFY_USAGE.contains("does not show that the analysis is correct"));
+        assert!(tr!("cli-help-record").contains("evidence"));
+        assert!(tr!("cli-help-verify").contains("does not show that the analysis is correct"));
         assert!(lp_evidence::NOTICE.contains("does not show that the analysis is correct"));
     }
 

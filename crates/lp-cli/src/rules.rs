@@ -9,54 +9,27 @@ use lp_canon::{Object, Value, to_canonical_string};
 use lp_rules::{RuleReport, RuleSet};
 use lp_safety::{Hints, Register};
 
-use crate::{Io, Outcome};
-
-/// Usage text of `rules`.
-pub(crate) const USAGE: &str = "\
-USAGE:
-    logicproof rules list [--json]
-    logicproof rules check [--hints <file>] [--json] --register <file> <folder>
-    logicproof rules check [--hints <file>] [--json] --register <file> <old-folder> <new-folder>
-
-list   Prints the rule set (id, version, content hash) and every rule with its version,
-       severity, whether a finding needs a disposition (blocking) and what it needs. The
-       specification of each rule is crates/lp-rules/RULES.md.
-check  Runs the rules on a folder of exports linked into one project (the new version).
-       With two folders it also diffs them, so RC-04 (timer preset change on a safety path)
-       can be checked; this is the rule section of `logicproof impact --rules`. Each finding
-       names the rule, its version and severity, the safety function, the location, the op
-       and source reference, and an explanation path. A rule that lacks a fact it needs
-       says \"not checked\" and why; it never guesses. Writability for RC-01 comes from the
-       export or from external_access in the hints file (crates/lp-safety/REGISTER_FORMAT.md).
-
-Rules flag patterns for review by a qualified person; they never change a verdict.
-
-OPTIONS:
-    --register <file>   Safety-function register (JSON); only confirmed functions are used
-    --hints <file>      Model hints, with optional external_access (HMI writability)
-    --json              Canonical JSON instead of text
-
-EXIT CODES:
-    0  done (list); check: every rule was checked and nothing was flagged
-    1  check: a rule flagged something, a rule was not fully checked, or a version has
-       blocking project diagnostics
-    2  usage or I/O error, an invalid hints or register file, or an internal error";
+use crate::{Io, Outcome, i18n};
 
 fn usage(msg: &str) -> Outcome {
-    Outcome::Usage(format!("logicproof rules: {msg}\n\n{USAGE}"))
+    i18n::usage_error("rules", msg)
 }
 
 fn internal(e: impl std::fmt::Display) -> Outcome {
-    Outcome::Usage(format!("logicproof rules: internal error: {e}"))
+    i18n::internal("rules", &e)
 }
 
 /// `logicproof rules …`.
 pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     match args.first().map(String::as_str) {
-        None | Some("--help" | "-h") => Outcome::Stdout(USAGE.to_owned()),
+        None | Some("--help" | "-h") => Outcome::Stdout(tr!("cli-help-rules")),
         Some("list") => list(args.get(1..).unwrap_or_default()),
         Some("check") => check(args.get(1..).unwrap_or_default(), io),
-        Some(other) => usage(&format!("unknown subcommand: {other}")),
+        Some(other) => usage(&tr!(
+            "cli-unknown-subcommand",
+            name = other,
+            expected = "list, check"
+        )),
     }
 }
 
@@ -65,8 +38,8 @@ fn list(args: &[String]) -> Outcome {
     for a in args {
         match a.as_str() {
             "--json" => json = true,
-            "--help" | "-h" => return Outcome::Stdout(USAGE.to_owned()),
-            s => return usage(&format!("unknown argument: {s}")),
+            "--help" | "-h" => return Outcome::Stdout(tr!("cli-help-rules")),
+            s => return usage(&tr!("cli-unknown-argument", argument = s)),
         }
     }
     let set = match RuleSet::builtin() {
@@ -98,7 +71,7 @@ fn parse(args: &[String]) -> Result<Args, Outcome> {
         match arg.as_str() {
             "--register" | "--hints" => {
                 let Some(v) = it.next() else {
-                    return Err(usage(&format!("{arg} needs a file")));
+                    return Err(usage(&tr!("cli-needs-file", option = arg.as_str())));
                 };
                 let slot = if arg == "--register" {
                     &mut a.register
@@ -106,34 +79,34 @@ fn parse(args: &[String]) -> Result<Args, Outcome> {
                     &mut a.hints
                 };
                 if slot.replace(v.clone()).is_some() {
-                    return Err(usage(&format!("{arg} given twice")));
+                    return Err(usage(&tr!("cli-given-twice", option = arg.as_str())));
                 }
             }
             "--json" => a.json = true,
-            "--help" | "-h" => return Err(Outcome::Stdout(USAGE.to_owned())),
-            s if s.starts_with('-') => return Err(usage(&format!("unknown option: {s}"))),
+            "--help" | "-h" => return Err(Outcome::Stdout(tr!("cli-help-rules"))),
+            s if s.starts_with('-') => return Err(usage(&tr!("cli-unknown-option", option = s))),
             s => a.folders.push(s.to_owned()),
         }
     }
     if a.register.is_none() {
-        return Err(usage("--register <file> is required"));
+        return Err(usage(&tr!("cli-required", option = "--register <file>")));
     }
     if !(1..=2).contains(&a.folders.len()) {
-        return Err(usage("expected one folder, or an old and a new folder"));
+        return Err(usage(&tr!("cli-one-or-two-folders")));
     }
     Ok(a)
 }
 
 fn read_text(io: &Io<'_>, path: &str) -> Result<String, Outcome> {
-    let bytes = (io.read)(path).map_err(|e| usage(&format!("{path}: {e}")))?;
-    String::from_utf8(bytes).map_err(|_| usage(&format!("{path}: not UTF-8")))
+    let bytes = (io.read)(path).map_err(|e| usage(&i18n::io_error(path, &e)))?;
+    String::from_utf8(bytes).map_err(|_| usage(&tr!("cli-not-utf8", path = path)))
 }
 
 fn ingest(io: &Io<'_>, path: &str, hints: &Hints) -> Result<lp_intake::Ingested, Outcome> {
     let source = match (io.folder)(path) {
         Some(Ok(s)) => s,
-        Some(Err(e)) => return Err(usage(&format!("{path}: {e}"))),
-        None => return Err(usage(&format!("{path}: not a folder"))),
+        Some(Err(e)) => return Err(usage(&tr!("cli-folder-error", path = path, error = e))),
+        None => return Err(usage(&tr!("cli-not-folder", path = path))),
     };
     Ok(lp_pipeline::ingest(source.as_ref(), hints))
 }
@@ -145,11 +118,21 @@ fn check(args: &[String], io: &Io<'_>) -> Outcome {
     };
     let loaded = (|| {
         let reg_path = opts.register.as_deref().unwrap_or_default();
-        let register = Register::parse(&read_text(io, reg_path)?)
-            .map_err(|e| usage(&format!("{reg_path} is not valid: {}", e.join("; "))))?;
+        let register = Register::parse(&read_text(io, reg_path)?).map_err(|e| {
+            usage(&tr!(
+                "cli-invalid-file",
+                path = reg_path,
+                errors = e.join("; ")
+            ))
+        })?;
         let hints = match &opts.hints {
-            Some(p) => Hints::parse(&read_text(io, p)?)
-                .map_err(|e| usage(&format!("{p} is not valid: {}", e.join("; "))))?,
+            Some(p) => Hints::parse(&read_text(io, p)?).map_err(|e| {
+                usage(&tr!(
+                    "cli-invalid-file",
+                    path = p.as_str(),
+                    errors = e.join("; ")
+                ))
+            })?,
             None => Hints::none(),
         };
         Ok::<_, Outcome>((register, hints))
@@ -186,12 +169,12 @@ fn check(args: &[String], io: &Io<'_>) -> Outcome {
             Err(e) => return internal(e),
         };
         let Some(report) = run.report.rules else {
-            return internal("the rule checks did not run");
+            return internal(tr!("cli-rules-did-not-run"));
         };
         (report, blocking, sems)
     } else {
         let Some(path) = opts.folders.first() else {
-            return usage("expected a folder");
+            return usage(&tr!("cli-no-folder"));
         };
         let ing = match ingest(io, path, &hints) {
             Ok(i) => i,
@@ -427,7 +410,7 @@ mod tests {
 
     #[test]
     fn usage_text_uses_decision_support_wording() {
-        assert!(crate::evidence::tests::banned_words(USAGE).is_empty());
+        assert!(crate::evidence::tests::banned_words(&tr!("cli-help-rules")).is_empty());
         let o = run_args(&["rules", "check", "--register", "reg.json", "new"], OLD);
         assert!(
             crate::evidence::tests::banned_words(text(&o)).is_empty(),

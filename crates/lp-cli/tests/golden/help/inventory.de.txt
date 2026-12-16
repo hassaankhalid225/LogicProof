@@ -1,0 +1,17 @@
+AUFRUF:
+    logicproof inventory [--json] <Ordner>
+
+Listet jeden Eintrag eines Ordners auf, ohne symbolischen Links zu folgen: jede Datei mit
+ihrem Status (read, not-supported, unrecognised, skipped), dem erkannten Format und SHA-256
+sowie einem Grund für jede Datei, die nicht gelesen wird. Am Ende stehen die Anzahlen und die
+Snapshot-ID über alle gelesenen Dateien.
+
+OPTIONEN:
+    --json   Kanonisches JSON statt Text
+
+EXIT-CODES:
+    0  jeder Eintrag wurde aufgelistet, und keine Datei wurde aus einem blockierenden Grund
+       übersprungen
+    1  ein Eintrag ist blockierend (symbolischer Link, unzulässiger oder kollidierender Name,
+       Grenze, Lesefehler)
+    2  Aufruf- oder E/A-Fehler

@@ -1,0 +1,37 @@
+USAGE:
+    logicproof ir [--dialect scl|st] [--body] [--dump | --hashes] [--pres] <file>
+    logicproof ir [--res <file.s7res>] [--dump | --hashes] [--pres] <file.s7dcl>
+    logicproof ir [--dump | --hashes] <file.s7res>
+    logicproof ir [--nearest] [--dump | --hashes] [--pres] <file.xml>
+    logicproof ir [--nearest] [--dump | --hashes] [--pres] <folder>
+
+Lowers an ST/SCL source file, a SimaticML (TIA Portal Openness XML) export or a SIMATIC SD
+file (.s7dcl) into LogicProof IR and prints canonical JSON with the semantic hash (unit.sem)
+of every unit. SimaticML is detected by the .xml extension or by its root element (Document
+or SW.*). SD LAD/FBD networks in the documented subset (contacts, coils, A/O/NOT, branches,
+TON) are folded like SimaticML; any other SD LAD/FBD network is provisional: its graph is
+recorded, its effects are flagged as one opaque op. For an .s7res file, prints its texts.
+
+For a folder, every file is listed (symbolic links are never followed), hashed and detected
+by content; all SimaticML, SD, SCL and ST files are linked into one project (merged global
+symbols, call graph, instance tree, tasks, F-runtime groups) and the JSON carries the snapshot
+id over all files read, `project.sem` and every `unit.sem`. Each .s7res file supplies the
+texts of the .s7dcl file with the same name. ZIP archives and L5X files are listed, not read.
+
+OPTIONS:
+    --dialect scl|st   Source dialect (default: from the extension; .st = IEC ST, else SCL)
+    --body             The file is a bare statement list (lowered as the body of unit BODY)
+    --res <file>       SD only: take titles and comments from this .s7res file (never read
+                       implicitly)
+    --nearest          SimaticML only: read an unsupported namespace version with the nearest
+                       supported one (provisional, widened) instead of making units opaque
+    --dump             Human-readable listing instead of JSON
+    --hashes           Only `<unit.sem>  <unit SIK>` lines (folders: snapshot and
+                       project.sem first)
+    --pres             Include the presentation form of every unit in the JSON
+
+EXIT CODES:
+    0  lowered without blocking diagnostics
+    1  lowered, but some text was made opaque or left unparsed, or (folders) a file was
+       skipped or a symbol is defined twice (blocking diagnostics)
+    2  usage or I/O error

@@ -745,7 +745,7 @@ fn sbom_validates_against_cyclonedx_1_6() {
         .args(["-I", "-c", "import jsonschema, referencing"])
         .output();
     if !probe.is_ok_and(|o| o.status.success()) {
-        eprintln!("skipped: python3 with jsonschema is not installed");
+        jsonschema_missing();
         return;
     }
     let mut i = input();
@@ -860,9 +860,25 @@ for label, (schema_file, doc) in sorted(docs.items()):
 sys.exit(1 if bad else 0)
 "#;
 
+/// Without Python `jsonschema` the schema tests skip locally; CI sets
+/// `LP_REQUIRE_JSONSCHEMA=1` (ADR-0037) so that a missing package fails instead of passing
+/// silently.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test-only switch set by CI; the crate itself reads no environment (ADR-0002)"
+)]
+fn jsonschema_missing() {
+    assert!(
+        std::env::var_os("LP_REQUIRE_JSONSCHEMA").is_none_or(|v| v != "1"),
+        "LP_REQUIRE_JSONSCHEMA=1 but python3 cannot import jsonschema and referencing \
+         (pip install -r tools/ci/requirements-jsonschema.txt)"
+    );
+    eprintln!("skipped: python3 with jsonschema is not installed");
+}
+
 fn python_jsonschema() -> bool {
     std::process::Command::new("python3")
-        .args(["-I", "-c", "import jsonschema"])
+        .args(["-I", "-c", "import jsonschema, referencing"])
         .output()
         .is_ok_and(|o| o.status.success())
 }
@@ -938,7 +954,7 @@ fn element_files_validate_against_published_schemas() {
     }
     assert_eq!(docs.len(), 3 * index.len(), "{:?}", docs.keys());
     if !python_jsonschema() {
-        eprintln!("skipped: python3 with jsonschema is not installed");
+        jsonschema_missing();
         return;
     }
     check_elements(&serde_json::Value::Object(docs.clone())).unwrap();

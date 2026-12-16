@@ -6,48 +6,7 @@ use lp_canon::{Value, sha256, to_canonical_string};
 use lp_intake::IngestOptions;
 use lp_safety::{Boundary, Hints, Register, Resolver};
 
-use crate::{Io, Outcome};
-
-/// Usage text of `safety`.
-pub(crate) const USAGE: &str = "\
-USAGE:
-    logicproof safety boundary [--hints <file>] [--json] <folder>
-    logicproof safety suggest [--hints <file>] [--register <file>] <folder>
-    logicproof safety check [--hints <file>] [--json] --register <file> <folder>
-
-boundary  Lists the safety boundary of a folder of exports linked into one project: F-blocks,
-          F-DBs, F-I/O (confirmed or candidate), F-runtime groups (confirmed or inferred), the
-          standard data read by the safety program (compare with the safety summary list of
-          standard tags) and standard data written by safety code, each with the ops that
-          give the evidence. With safety/standard tag classes (Rockwell GuardLogix-style
-          `Class`), it also lists alias tags resolved to their base and flags accesses across
-          the class boundary (rules CL-01..CL-09: e.g. standard code writing a safety tag or a
-          safety module's :SI/:SO tag; CL-03 is one summary per project naming the units that
-          may write any location, all of them in --json). These are flags for review; the
-          vendor behaviour they refer to is UNVERIFIED, and they never change slices or
-          verdicts.
-suggest   Prints a register (JSON) with draft safety functions suggested by fixed rules, each
-          with rule id, confidence and rationale. Drafts are never used for analysis until a
-          person sets status to confirmed. With --register, the existing functions are kept
-          and only safety outputs that no function lists get suggestions.
-check     Checks a register against the project: unknown references, references naming an
-          alias tag (CL-10: analysed as the alias's base; blocking if the alias does not
-          resolve), safety outputs in no confirmed function, functions without
-          outputs or tests, unconfirmed F-runtime groups, and the class-isolation flags of
-          boundary (CL-01..CL-09, with unit, rung or line, classes and alias chain). Prints
-          the register hash and the slicing criteria of confirmed functions.
-
-OPTIONS:
-    --hints <file>      Model hints (OB kinds, F-runtime groups, F-I/O channels); see
-                        crates/lp-safety/REGISTER_FORMAT.md
-    --register <file>   Safety-function register (JSON)
-    --json              Canonical JSON instead of text
-
-EXIT CODES:
-    0  done; nothing needs review (check: no warning or blocking finding)
-    1  done, with findings to review (check: any warning or blocking finding; all: blocking
-       project diagnostics)
-    2  usage or I/O error, or an invalid hints or register file";
+use crate::{Io, Outcome, i18n};
 
 #[derive(Debug, Default)]
 struct Args {
@@ -58,7 +17,7 @@ struct Args {
 }
 
 fn usage(cmd: &str, msg: &str) -> Outcome {
-    Outcome::Usage(format!("logicproof safety {cmd}: {msg}\n\n{USAGE}"))
+    i18n::usage_error(&format!("safety {cmd}"), msg)
 }
 
 fn parse_args(cmd: &str, args: &[String]) -> Result<Args, Outcome> {
@@ -68,7 +27,7 @@ fn parse_args(cmd: &str, args: &[String]) -> Result<Args, Outcome> {
         match arg.as_str() {
             "--hints" | "--register" => {
                 let Some(v) = it.next() else {
-                    return Err(usage(cmd, &format!("{arg} needs a file")));
+                    return Err(usage(cmd, &tr!("cli-needs-file", option = arg.as_str())));
                 };
                 let slot = if arg == "--hints" {
                     &mut a.hints
@@ -76,15 +35,17 @@ fn parse_args(cmd: &str, args: &[String]) -> Result<Args, Outcome> {
                     &mut a.register
                 };
                 if slot.replace(v.clone()).is_some() {
-                    return Err(usage(cmd, &format!("{arg} given twice")));
+                    return Err(usage(cmd, &tr!("cli-given-twice", option = arg.as_str())));
                 }
             }
             "--json" => a.json = true,
-            "--help" | "-h" => return Err(Outcome::Stdout(USAGE.to_owned())),
-            s if s.starts_with('-') => return Err(usage(cmd, &format!("unknown option: {s}"))),
+            "--help" | "-h" => return Err(Outcome::Stdout(tr!("cli-help-safety"))),
+            s if s.starts_with('-') => {
+                return Err(usage(cmd, &tr!("cli-unknown-option", option = s)));
+            }
             s => {
                 if a.folder.replace(s.to_owned()).is_some() {
-                    return Err(usage(cmd, "only one folder can be given"));
+                    return Err(usage(cmd, &tr!("cli-one-folder")));
                 }
             }
         }
@@ -93,27 +54,46 @@ fn parse_args(cmd: &str, args: &[String]) -> Result<Args, Outcome> {
 }
 
 fn read_text(io: &Io<'_>, cmd: &str, path: &str) -> Result<(String, String), Outcome> {
-    let bytes = (io.read)(path).map_err(|e| usage(cmd, &format!("{path}: {e}")))?;
+    let bytes = (io.read)(path).map_err(|e| usage(cmd, &i18n::io_error(path, &e)))?;
     let hash = sha256(&bytes).to_hex();
     String::from_utf8(bytes)
         .map(|t| (t, hash))
-        .map_err(|_| usage(cmd, &format!("{path}: not UTF-8")))
+        .map_err(|_| usage(cmd, &tr!("cli-not-utf8", path = path)))
 }
 
 fn invalid(cmd: &str, path: &str, errors: &[String]) -> Outcome {
-    Outcome::Usage(format!(
-        "logicproof safety {cmd}: {path} is not valid; nothing was loaded:\n  {}",
-        errors.join("\n  ")
-    ))
+    i18n::error(
+        &format!("safety {cmd}"),
+        &format!(
+            "{}\n  {}",
+            tr!("cli-invalid-nothing-loaded", path = path),
+            errors.join("\n  ")
+        ),
+    )
 }
 
 fn conflicting(cmd: &str, args: &Args) -> Option<Outcome> {
     match cmd {
-        "suggest" if args.json => Some(usage(cmd, "--json is not an option of suggest")),
-        "boundary" if args.register.is_some() => {
-            Some(usage(cmd, "--register is not an option of boundary"))
-        }
-        "check" if args.register.is_none() => Some(usage(cmd, "--register <file> is required")),
+        "suggest" if args.json => Some(usage(
+            cmd,
+            &tr!(
+                "cli-option-not-for",
+                option = "--json",
+                command = "safety suggest"
+            ),
+        )),
+        "boundary" if args.register.is_some() => Some(usage(
+            cmd,
+            &tr!(
+                "cli-option-not-for",
+                option = "--register",
+                command = "safety boundary"
+            ),
+        )),
+        "check" if args.register.is_none() => Some(usage(
+            cmd,
+            &tr!("cli-required", option = "--register <file>"),
+        )),
         _ => None,
     }
 }
@@ -141,17 +121,29 @@ fn load(cmd: &str, args: &Args, io: &Io<'_>) -> Result<Loaded, Outcome> {
 }
 
 /// `logicproof safety …`.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one step after the other; the messages made the steps longer (ADR-0048)"
+)]
 pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     let Some(cmd) = args.first().map(String::as_str) else {
-        return Outcome::Usage(format!("logicproof safety: no subcommand given\n\n{USAGE}"));
+        return i18n::usage_error(
+            "safety",
+            &tr!("cli-no-subcommand", expected = "boundary, suggest, check"),
+        );
     };
     if matches!(cmd, "--help" | "-h") {
-        return Outcome::Stdout(USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-safety"));
     }
     if !matches!(cmd, "boundary" | "suggest" | "check") {
-        return Outcome::Usage(format!(
-            "logicproof safety: unknown subcommand: {cmd}\n\n{USAGE}"
-        ));
+        return i18n::usage_error(
+            "safety",
+            &tr!(
+                "cli-unknown-subcommand",
+                name = cmd,
+                expected = "boundary, suggest, check"
+            ),
+        );
     }
     let args = match parse_args(cmd, args.get(1..).unwrap_or_default()) {
         Ok(parsed) => parsed,
@@ -165,12 +157,17 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
         Err(o) => return o,
     };
     let Some(path) = args.folder.clone() else {
-        return usage(cmd, "no folder given");
+        return usage(cmd, &tr!("cli-no-folder"));
     };
     let source = match (io.folder)(&path) {
         Some(Ok(s)) => s,
-        Some(Err(e)) => return usage(cmd, &format!("{path}: {e}")),
-        None => return usage(cmd, &format!("{path}: not a folder")),
+        Some(Err(e)) => {
+            return usage(
+                cmd,
+                &tr!("cli-folder-error", path = path.as_str(), error = e),
+            );
+        }
+        None => return usage(cmd, &tr!("cli-not-folder", path = path.as_str())),
     };
     let options = IngestOptions {
         hints: hints.model_hints(),
@@ -179,7 +176,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     let p = lp_intake::ingest(source.as_ref(), &options);
     let project_sem = match p.project_sem() {
         Ok(h) => h.to_hex(),
-        Err(e) => return Outcome::Usage(format!("logicproof safety: internal error: {e}")),
+        Err(e) => return i18n::internal("safety", &e),
     };
     let blocking = p.has_blocking();
     let boundary = Boundary::compute(&p.model, &hints);
@@ -225,12 +222,12 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
             let reg = lp_safety::suggest(&boundary, &resolver, register.as_ref());
             match reg.to_pretty_json() {
                 Ok(t) => outcome(blocking, t),
-                Err(e) => Outcome::Usage(format!("logicproof safety: internal error: {e}")),
+                Err(e) => i18n::internal("safety", &e),
             }
         }
         _ => {
             let Some(reg) = register else {
-                return usage(cmd, "--register <file> is required");
+                return usage(cmd, &tr!("cli-required", option = "--register <file>"));
             };
             let report = lp_safety::check(&reg, &boundary, &resolver);
             let findings = blocking || report.needs_review();
@@ -378,7 +375,7 @@ mod tests {
 
     #[test]
     fn usage_uses_decision_support_wording() {
-        let lower = USAGE.to_lowercase();
+        let lower = tr!("cli-help-safety").to_lowercase();
         for banned in ["certif", "guarantee", "ensures", "proves"] {
             assert!(!lower.contains(banned), "banned word {banned}");
         }

@@ -1,0 +1,22 @@
+USAGE:
+    logicproof render [OPTIONS] --unit <name> --network <n> <folder>
+    logicproof render [OPTIONS] --unit <name> --network <n> <old-folder> <new-folder>
+    logicproof render [OPTIONS] <old-folder> <new-folder>
+
+Draws a LAD/FBD network of a folder of exports as SVG (SCL/ST networks as text), or the old
+and new version of a network side by side with changed, added and removed elements marked by
+shape and text label. Without --unit and --network, lists the networks the change set names.
+The drawing is a presentation of the exports for review; it is not the vendor editor's view.
+
+OPTIONS:
+    --unit <name>       Block name (or its identity key, as `logicproof diff --json` shows it)
+    --network <n>       Network number (1-based)
+    --lang <l>          en (default) or de: language of the drawing and of the messages.
+                        Only this option sets the drawing language
+    --hints <file>      Model hints (both versions)
+    --table             Write the text alternative (one line per element) instead of SVG
+    --out <file>        File to write (must not exist); default: standard output
+
+EXIT CODES:
+    0  drawn (or, without --unit and --network, the networks listed)
+    2  usage or I/O error, or no such block or network

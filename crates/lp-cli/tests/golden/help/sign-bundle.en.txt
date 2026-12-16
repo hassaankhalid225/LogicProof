@@ -1,0 +1,14 @@
+USAGE:
+    logicproof sign-bundle --key <file> --target <triple> --source-date-epoch <seconds>
+                           [--source-commit <id>] <bundle-folder>
+
+Release step: hashes every file of the bundle folder, writes SHA256SUMS and the signed
+manifest MANIFEST.dsse.json (a DSSE envelope over an in-toto statement listing every file
+with its SHA-256, size and executable bit, and the product version, target, source commit
+and SOURCE_DATE_EPOCH). The same files and key give byte-identical output. The folder may
+hold only regular files and folders. Use the release key handed over for this build; never
+a key stored in the repository.
+
+EXIT CODES:
+    0  manifest written
+    2  usage or I/O error (for example a manifest exists already, or a link in the folder)

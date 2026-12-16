@@ -13,6 +13,8 @@
 //! `record`, `verify` and `audit` (M6-lite) exist.
 #![forbid(unsafe_code)]
 
+#[macro_use]
+mod i18n;
 mod bundle;
 mod cache;
 mod change;
@@ -28,67 +30,10 @@ mod slice;
 
 use std::process::ExitCode;
 
-const HELP: &str = "\
-logicproof: flags which safety functions a PLC code change may affect and produces
-evidence for review by a qualified person.
-
-USAGE:
-    logicproof [--version | --help]
-    logicproof ir [OPTIONS] <file>     lower an ST/SCL, SimaticML, SIMATIC SD or L5X file to IR
-                                       (see `logicproof ir --help`)
-    logicproof ir [OPTIONS] <folder>   link a folder of exports into one project
-    logicproof inventory [--json] <folder>
-                                       list, hash and classify every file of a folder
-    logicproof safety boundary|suggest|check [OPTIONS] <folder>
-                                       safety boundary, draft safety-function suggestions,
-                                       register check (see `logicproof safety --help`)
-    logicproof slice [OPTIONS] <folder>
-                                       slices of criteria, witness paths and the
-                                       standard-to-safety feeder trace (see
-                                       `logicproof slice --help`)
-    logicproof diff [OPTIONS] <old-folder> <new-folder>
-                                       semantic changes between two versions (see
-                                       `logicproof diff --help`)
-    logicproof impact [OPTIONS] --register <file> <old-folder> <new-folder>
-                                       flags which confirmed safety functions the changes
-                                       may affect, with evidence (see
-                                       `logicproof impact --help`)
-    logicproof cache stats|verify|clear [--cache <dir>]
-                                       the local result cache of `diff` and `impact` (see
-                                       `logicproof cache --help`)
-    logicproof rules list|check [OPTIONS] ...
-                                       safety rule checks that flag patterns for review (see
-                                       `logicproof rules --help`)
-    logicproof keygen --out <prefix>   Ed25519 key pair for signing evidence
-    logicproof record [OPTIONS] <old-folder> <new-folder>
-                                       runs the impact analysis and writes a signed change
-                                       record with the reviewer's decision (see
-                                       `logicproof record --help`)
-    logicproof verify [OPTIONS] --pubkey <file> <record>
-                                       checks a change record offline (see
-                                       `logicproof verify --help`)
-    logicproof report [OPTIONS] --out <file> <result>
-                                       change impact record as HTML, JSON or SARIF, EN or DE
-                                       (see `logicproof report --help`)
-    logicproof render [OPTIONS] <folder> | <old-folder> <new-folder>
-                                       SVG of a LAD/FBD network or of its old and new version
-                                       side by side (see `logicproof render --help`)
-    logicproof audit init|append|verify|checkpoint ...
-                                       hash-chained audit log (see `logicproof audit --help`)
-    logicproof pack --release <spec> --key <file> --program <folder> --out <path>
-                                       release evidence pack with signed manifest (see
-                                       `logicproof pack --help`)
-    logicproof verify-pack --pubkey <file> <pack-folder | pack.tar>
-                                       checks a release evidence pack offline (see
-                                       `logicproof verify-pack --help`)
-    logicproof verify-bundle --pubkey <file> <bundle-folder>
-                                       checks an offline release bundle before installation
-                                       (see `logicproof verify-bundle --help`)
-    logicproof sign-bundle [OPTIONS] <bundle-folder>
-                                       release step: signs a bundle manifest (see
-                                       `logicproof sign-bundle --help`)
-
-Status: early. Analysis commands arrive with milestones M1-M6.";
+/// The top-level help text (`logicproof --help`), in the language of this run.
+fn help() -> String {
+    tr!("cli-help")
+}
 
 /// Outcome of running the CLI with the given arguments: exit code and text for stdout or stderr.
 #[derive(Debug, PartialEq, Eq)]
@@ -121,9 +66,25 @@ struct Io<'a> {
 /// Runs the CLI; commands that stream (`slice`) write to `out` and return
 /// [`Outcome::Written`], the others return their text.
 fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome {
+    // The language comes first, so that every later message is in it (ADR-0048).
+    let (args, explicit) = match i18n::take_lang(args) {
+        Ok(x) => x,
+        Err(o) => return o,
+    };
+    let args = args.as_slice();
+    // `report` and `render` write documents: only `--lang` on the command line sets their
+    // language, so a document depends on its inputs and command line alone.
+    let with_doc_lang = |rest: &[String]| -> Vec<String> {
+        let mut v = rest.to_vec();
+        if let Some(l) = explicit {
+            v.push("--lang".to_owned());
+            v.push(l.as_str().to_owned());
+        }
+        v
+    };
     match args.first().map(String::as_str) {
         Some("ir") => match args.get(1).map(String::as_str) {
-            Some("--help" | "-h") => Outcome::Stdout(ir::USAGE.to_owned()),
+            Some("--help" | "-h") => Outcome::Stdout(tr!("cli-help-ir")),
             _ => ir::run(args.get(1..).unwrap_or_default(), io),
         },
         Some("inventory") => project::inventory(args.get(1..).unwrap_or_default(), io),
@@ -136,8 +97,8 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("keygen") => evidence::keygen(args.get(1..).unwrap_or_default()),
         Some("record") => evidence::record(args.get(1..).unwrap_or_default(), io),
         Some("verify") => evidence::verify(args.get(1..).unwrap_or_default(), io),
-        Some("report") => report::run(args.get(1..).unwrap_or_default(), io),
-        Some("render") => render::run(args.get(1..).unwrap_or_default(), io),
+        Some("report") => report::run(&with_doc_lang(args.get(1..).unwrap_or_default()), io),
+        Some("render") => render::run(&with_doc_lang(args.get(1..).unwrap_or_default()), io),
         Some("audit") => evidence::audit(args.get(1..).unwrap_or_default(), io),
         Some("sign-bundle") => bundle::sign(args.get(1..).unwrap_or_default()),
         Some("verify-bundle") => bundle::verify(args.get(1..).unwrap_or_default()),
@@ -146,8 +107,8 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }
-        None | Some("--help" | "-h") => Outcome::Stdout(HELP.to_owned()),
-        Some(other) => Outcome::Usage(format!("logicproof: unknown argument: {other}\n\n{HELP}")),
+        None | Some("--help" | "-h") => Outcome::Stdout(help()),
+        Some(other) => i18n::usage_error_top(&tr!("cli-unknown-command", command = other)),
     }
 }
 
@@ -188,6 +149,9 @@ fn fs_folder(path: &str) -> Option<FolderResult> {
 )]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    i18n::set_env(i18n::EnvLang::from_env(&|name| {
+        std::env::var_os(name).map(|v| v.to_string_lossy().into_owned())
+    }));
     cache::set_defaults(cache::defaults_from(
         std::env::var_os("LOGICPROOF_CACHE").as_deref(),
         cache::user_cache_root(),

@@ -1,0 +1,11 @@
+USAGE:
+    logicproof keygen --out <prefix>
+
+Generates an Ed25519 key pair for signing evidence: <prefix>.key (private key, PKCS#8 PEM,
+file mode 0600 on Unix) and <prefix>.pub (public key, PEM). Existing files are never
+overwritten. Prints the key id (SHA-256 of the public key). Keep the private key secret: never
+commit it, mail it or paste it anywhere. Give the public key to whoever verifies records.
+
+EXIT CODES:
+    0  key pair written
+    2  usage or I/O error (for example a file already exists)

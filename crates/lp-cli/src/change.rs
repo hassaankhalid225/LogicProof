@@ -11,95 +11,7 @@ use lp_pipeline::{Analysis, Pair};
 use lp_safety::{Hints, Register};
 use lp_slice::SliceMode;
 
-use crate::{Io, Outcome};
-
-/// Usage text of `diff`.
-pub(crate) const DIFF_USAGE: &str = "\
-USAGE:
-    logicproof diff [OPTIONS] <old-folder> <new-folder>
-
-Links each folder of exports into one project and lists the semantic changes between them:
-units, networks and ops are matched by identity, then signature, then similarity; comments,
-layout, UId renumbering and wire order are not changes. Each change names its categories
-(logic, parameter, timer-preset, wiring, io-address, interface, call-target, control-flow,
-order, attribute, hmi-access, added, removed, renamed, moved), restart-only and timing tags,
-and the old and new source references. The result is evidence for review by a qualified
-person.
-
-OPTIONS:
-    --hints <file>      Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
-    --json              Canonical JSON instead of text
-    --cache <dir>       Result cache folder (default: the user's cache folder; see
-                        `logicproof cache --help`)
-    --no-cache          Neither read nor write the result cache
-    --cache-max-mib <n> Size limit of the result cache (default 1024)
-
-EXIT CODES:
-    0  done (with or without changes)
-    1  done, with findings to review: blocking project diagnostics in either version
-    2  usage or I/O error, invalid hints, or an internal error";
-
-/// Usage text of `impact`.
-pub(crate) const IMPACT_USAGE: &str = "\
-USAGE:
-    logicproof impact [OPTIONS] --register <file> <old-folder> <new-folder>
-
-Diffs the two folders (see `logicproof diff --help`) and flags, for each confirmed safety
-function of the register, whether the changes may affect it: affected, not affected or
-unknown. Unknown is never reported as not affected. Each verdict comes with the rule that
-decided it, the changes on the path and a shortest explanation path; qualifiers say when
-the effect is restart-only, timing-only, context-merged or coarse. The report also lists
-unchanged units on a path from a change to a function, F-units reached by a change but by
-no mapped output, inputs that start or stop reaching a function, and, once, the calls of
-unknown code that limit verdicts to unknown. The result suggests where to look; a qualified
-person decides.
-
-With --revalidation, LogicProof also suggests which validation tests of the register to
-re-run, with the rule and reason for every test (also for tests it does not suggest), plus
-wiring, response-time and restart checks, and flags functions that need revalidation but
-have no test. A qualified person decides the final scope.
-
-With --vendor-compare, LogicProof reconciles its changes with a list of changed blocks that a
-person typed from the vendor compare (format logicproof.vendor-compare/1; a LogicProof file,
-not a vendor format). Every difference is a blocking finding that needs a disposition. A
-know-how-protected block within the compare scope that the list does not name counts as
-unchanged for rule V4, and the report names this source. This output is not bound as
-evidence: to bind the list (its SHA-256, its content hash and who typed it) into a signed
-record, use `logicproof record --vendor-compare <file> --vendor-compare-typed-by <id>`.
-
-With --rules, LogicProof also runs the safety rule checks of rule set
-logicproof.safety-rules on the new version (see `logicproof rules list`): RC-01 HMI- or
-communication-writable location on a safety path (writability from the export or from
-external_access in the hints file), RC-02 bypass, muting or override signal written in
-standard code on a safety path, RC-03 safety data written by standard code, RC-04 timer
-preset change on a safety path. Rules flag patterns for review; they never change a verdict.
-A rule that lacks a fact it needs says \"not checked\" and why.
-
-OPTIONS:
-    --register <file>         Safety-function register (JSON); only confirmed functions are used
-    --hints <file>            Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
-    --mode <mode>             ci, is or ci+refine (default ci+refine)
-    --no-kills                Analysis option analysis.kills = off (A-08)
-    --revalidation            Also suggest the revalidation scope (tests of the register)
-    --vendor-compare <file>   Also reconcile with a typed vendor-compare list (JSON)
-    --rules                   Also run the safety rule checks (rule set logicproof.safety-rules)
-    --json                    Canonical JSON instead of text
-    --cache <dir>             Result cache folder (default: the user's cache folder; see
-                              `logicproof cache --help`). A cached result is the same output
-                              for the same input files, options and LogicProof build
-    --no-cache                Neither read nor write the result cache
-    --cache-max-mib <n>       Size limit of the result cache (default 1024)
-
-EXIT CODES:
-    0  done: every confirmed function is not affected (and, with the options above, nothing
-       is suggested or flagged, the reconciliation has no finding and every rule was
-       checked without a finding)
-    1  done, with findings to review: a function is affected or unknown, the project is
-       incomplete (calls of unknown code), a version has blocking diagnostics, a test or
-       check is suggested or a function flagged, the reconciliation has a finding, or a
-       rule has a finding or was not fully checked
-    2  usage or I/O error, invalid hints, register or vendor-compare list, or an internal
-       graph error";
+use crate::{Io, Outcome, i18n};
 
 /// Said after the reconciliation in the text output (ADR-0026 RC-07 condition).
 const VENDOR_NOT_BOUND: &str = "\nThis reconciliation is not bound as evidence. To bind the vendor-compare list (its SHA-256, its content hash and who typed it) into a signed change record, use `logicproof record --vendor-compare <file> --vendor-compare-typed-by <id>`.\n";
@@ -122,28 +34,28 @@ struct Args {
     folders: Vec<String>,
 }
 
-fn usage(cmd: &str, text: &str, msg: &str) -> Outcome {
-    Outcome::Usage(format!("logicproof {cmd}: {msg}\n\n{text}"))
+fn usage(cmd: &str, msg: &str) -> Outcome {
+    i18n::usage_error(cmd, msg)
 }
 
-fn parse_args(cmd: &str, text: &str, args: &[String]) -> Result<Args, Outcome> {
+fn parse_args(cmd: &str, args: &[String]) -> Result<Args, Outcome> {
     let mut a = Args::default();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut flag_value = |name: &str| {
             it.next()
                 .cloned()
-                .ok_or_else(|| format!("{name} needs a value"))
+                .ok_or_else(|| tr!("cli-needs-value", option = name))
         };
         match a.cache.take(arg, &mut flag_value) {
             Ok(true) => continue,
             Ok(false) => {}
-            Err(m) => return Err(usage(cmd, text, &m)),
+            Err(m) => return Err(usage(cmd, &m)),
         }
         let mut value = |name: &str| {
             it.next()
                 .cloned()
-                .ok_or_else(|| usage(cmd, text, &format!("{name} needs a value")))
+                .ok_or_else(|| usage(cmd, &tr!("cli-needs-value", option = name)))
         };
         match arg.as_str() {
             "--register" if cmd == "impact" => a.register = Some(value("--register")?),
@@ -157,41 +69,43 @@ fn parse_args(cmd: &str, text: &str, args: &[String]) -> Result<Args, Outcome> {
             "--hints" => a.hints = Some(value("--hints")?),
             "--json" => a.json = true,
             s if s.starts_with('-') => {
-                return Err(usage(cmd, text, &format!("unknown option: {s}")));
+                return Err(usage(
+                    cmd,
+                    &tr!("cli-option-not-for", option = s, command = cmd),
+                ));
             }
             s => a.folders.push(s.to_owned()),
         }
     }
     if a.folders.len() != 2 {
-        return Err(usage(cmd, text, "expected an old and a new folder"));
+        return Err(usage(cmd, &tr!("cli-expected-old-new")));
     }
     if let Some(m) = a.cache.conflict() {
-        return Err(usage(cmd, text, m));
+        return Err(usage(cmd, &m));
     }
     Ok(a)
 }
 
-fn read_text(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<String, Outcome> {
-    let bytes = (io.read)(path).map_err(|e| usage(cmd, text, &format!("{path}: {e}")))?;
-    String::from_utf8(bytes).map_err(|_| usage(cmd, text, &format!("{path}: not UTF-8")))
+fn read_text(io: &Io<'_>, cmd: &str, path: &str) -> Result<String, Outcome> {
+    let bytes = (io.read)(path).map_err(|e| usage(cmd, &i18n::io_error(path, &e)))?;
+    String::from_utf8(bytes).map_err(|_| usage(cmd, &tr!("cli-not-utf8", path = path)))
 }
 
 fn internal(cmd: &str, e: impl std::fmt::Display) -> Outcome {
-    Outcome::Usage(format!("logicproof {cmd}: internal error: {e}"))
+    i18n::internal(cmd, &e)
 }
 
 /// Reads the hints of `--hints` (or none), with the file's bytes.
-fn read_hints(
-    cmd: &str,
-    text: &str,
-    a: &Args,
-    io: &Io<'_>,
-) -> Result<(Hints, Option<Vec<u8>>), Outcome> {
+fn read_hints(cmd: &str, a: &Args, io: &Io<'_>) -> Result<(Hints, Option<Vec<u8>>), Outcome> {
     match &a.hints {
         Some(p) => {
-            let t = read_text(io, cmd, text, p)?;
-            let h = Hints::parse(&t)
-                .map_err(|e| usage(cmd, text, &format!("{p} is not valid: {}", e.join("; "))))?;
+            let t = read_text(io, cmd, p)?;
+            let h = Hints::parse(&t).map_err(|e| {
+                usage(
+                    cmd,
+                    &tr!("cli-invalid-file", path = p.as_str(), errors = e.join("; ")),
+                )
+            })?;
             Ok((h, Some(t.into_bytes())))
         }
         None => Ok((Hints::none(), None)),
@@ -206,19 +120,24 @@ struct Walked {
     new: Inventory,
 }
 
-fn walk(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Walked, Outcome> {
-    let (hints, hints_bytes) = read_hints(cmd, text, a, io)?;
+fn walk(cmd: &str, a: &Args, io: &Io<'_>) -> Result<Walked, Outcome> {
+    let (hints, hints_bytes) = read_hints(cmd, a, io)?;
     let mut out = Vec::new();
     for path in &a.folders {
         let source = match (io.folder)(path) {
             Some(Ok(s)) => s,
-            Some(Err(e)) => return Err(usage(cmd, text, &format!("{path}: {e}"))),
-            None => return Err(usage(cmd, text, &format!("{path}: not a folder"))),
+            Some(Err(e)) => {
+                return Err(usage(
+                    cmd,
+                    &tr!("cli-folder-error", path = path.as_str(), error = e),
+                ));
+            }
+            None => return Err(usage(cmd, &tr!("cli-not-folder", path = path.as_str()))),
         };
         out.push(lp_pipeline::walk(source.as_ref()));
     }
     let (Some(new), Some(old)) = (out.pop(), out.pop()) else {
-        return Err(usage(cmd, text, "expected an old and a new folder"));
+        return Err(usage(cmd, &tr!("cli-expected-old-new")));
     };
     Ok(Walked {
         hints,
@@ -244,13 +163,13 @@ fn project_sems(p: &Pair, cmd: &str) -> Result<(String, String), Outcome> {
 /// `logicproof diff …`.
 pub(crate) fn diff(args: &[String], io: &Io<'_>) -> Outcome {
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(DIFF_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-diff"));
     }
-    let a = match parse_args("diff", DIFF_USAGE, args) {
+    let a = match parse_args("diff", args) {
         Ok(a) => a,
         Err(o) => return o,
     };
-    let w = match walk("diff", DIFF_USAGE, &a, io) {
+    let w = match walk("diff", &a, io) {
         Ok(w) => w,
         Err(o) => return o,
     };
@@ -315,13 +234,16 @@ struct Inputs {
 
 /// The register and the optional vendor-compare list of `impact`.
 fn read_inputs(a: &Args, io: &Io<'_>) -> Result<Inputs, Outcome> {
-    let (cmd, text) = ("impact", IMPACT_USAGE);
+    let cmd = "impact";
     let Some(reg_path) = &a.register else {
-        return Err(usage(cmd, text, "no register given (--register)"));
+        return Err(usage(
+            cmd,
+            &tr!("cli-required", option = "--register <file>"),
+        ));
     };
     let mut register_bytes = Vec::new();
     let mut vendor_bytes = None;
-    let register = match read_text(io, cmd, text, reg_path).map(|t| {
+    let register = match read_text(io, cmd, reg_path).map(|t| {
         let r = Register::parse(&t);
         register_bytes = t.into_bytes();
         r
@@ -330,15 +252,18 @@ fn read_inputs(a: &Args, io: &Io<'_>) -> Result<Inputs, Outcome> {
         Ok(Err(e)) => {
             return Err(usage(
                 cmd,
-                text,
-                &format!("{reg_path} is not valid: {}", e.join("; ")),
+                &tr!(
+                    "cli-invalid-file",
+                    path = reg_path.as_str(),
+                    errors = e.join("; ")
+                ),
             ));
         }
         Err(o) => return Err(o),
     };
     let vendor = match &a.vendor_compare {
         None => None,
-        Some(path) => match read_text(io, cmd, text, path).map(|t| {
+        Some(path) => match read_text(io, cmd, path).map(|t| {
             let v = VendorCompare::parse(&t);
             vendor_bytes = Some(t.into_bytes());
             v
@@ -347,8 +272,11 @@ fn read_inputs(a: &Args, io: &Io<'_>) -> Result<Inputs, Outcome> {
             Ok(Err(e)) => {
                 return Err(usage(
                     cmd,
-                    text,
-                    &format!("{path} is not valid: {}", e.join("; ")),
+                    &tr!(
+                        "cli-invalid-file",
+                        path = path.as_str(),
+                        errors = e.join("; ")
+                    ),
                 ));
             }
             Err(o) => return Err(o),
@@ -396,11 +324,11 @@ fn render_impact(
 
 /// `logicproof impact …`.
 pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
-    let (cmd, text) = ("impact", IMPACT_USAGE);
+    let cmd = "impact";
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(IMPACT_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-impact"));
     }
-    let a = match parse_args(cmd, text, args) {
+    let a = match parse_args(cmd, args) {
         Ok(a) => a,
         Err(o) => return o,
     };
@@ -408,14 +336,14 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
         None => SliceMode::CiRefine,
         Some(m) => match SliceMode::parse(m) {
             Some(m) => m,
-            None => return usage(cmd, text, &format!("unknown mode: {m}")),
+            None => return usage(cmd, &tr!("cli-unknown-mode", mode = m)),
         },
     };
     let inputs = match read_inputs(&a, io) {
         Ok(x) => x,
         Err(o) => return o,
     };
-    let w = match walk(cmd, text, &a, io) {
+    let w = match walk(cmd, &a, io) {
         Ok(w) => w,
         Err(o) => return o,
     };
@@ -760,15 +688,16 @@ mod tests {
 
     #[test]
     fn usage_uses_decision_support_wording() {
-        for usage in [DIFF_USAGE, IMPACT_USAGE] {
+        let (diff_usage, impact_usage) = (tr!("cli-help-diff"), tr!("cli-help-impact"));
+        for usage in [&diff_usage, &impact_usage] {
             let lower = usage.to_lowercase();
             for banned in ["certif", "guarantee", "ensure", "prove"] {
                 assert!(!lower.contains(banned), "banned word {banned}");
             }
         }
-        assert!(IMPACT_USAGE.contains("flags"));
-        assert!(DIFF_USAGE.contains("evidence"));
-        assert!(IMPACT_USAGE.contains("suggests"));
+        assert!(impact_usage.contains("flags"));
+        assert!(diff_usage.contains("evidence"));
+        assert!(impact_usage.contains("suggests"));
         let new = OLD.replace("\"a\" AND \"b\"", "\"a\" OR \"b\"");
         let o = run_args(&["impact", "--register", "reg.json", "old", "new"], &new);
         let lower = text(&o).to_lowercase();
