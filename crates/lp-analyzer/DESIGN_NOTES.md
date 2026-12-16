@@ -20,7 +20,8 @@ else or a signal is reported by the server as `analysis.crashed`.
 The crate opens no socket and links no network crate (`cargo tree -p lp-analyzer`: parsers,
 `lp-pipeline`, `lp-evidence` with `ed25519-dalek`, `serde_json`, `sha2`; no `tokio`, `hyper`
 or similar). It reads no key, no environment variable and no clock, and touches no file
-outside the job folder. It links `lp-evidence` for the binding types only; it never signs.
+outside the job folder, apart from its project's result cache when the server passes `--cache`
+(AZ-11). It links `lp-evidence` for the binding types only; it never signs.
 
 ## AZ-02 Job folder format (lp-spool)
 
@@ -284,6 +285,43 @@ identity (AZ-03) now holds against `logicproof impact --json --revalidation --ru
 [--vendor-compare]` and `logicproof record --rules` (`tests/spool.rs` `direct()` and the
 server tests). `ANALYSIS_VERSION` is unchanged: the rule section is an option of the same
 analysis version, and the binding schema states whether it ran.
+
+## AZ-11 Per-project result cache (ADR-0042)
+
+`lp-analyzer run <job> --cache <dir> [--cache-max-mib <n>]` (lp-server passes
+`<data_dir>/cache/<project id>` and `analyzer.cache_mib`, default 2048) memoises the job's
+output with `lp-incr` (query `analyzer.job/1`). Key: every version of
+`lp_pipeline::incr::key` (including the SHA-256 of this executable) plus the inventory hashes
+of both captured folders and the SHA-256 of the register, hints and vendor-compare list and
+the vendor-compare typed-by. Cached parts: `result.json`, `binding.json`, the verdict counts
+and the flagged list. The job hash and the sandbox report are never cached; `summary.json`
+is rebuilt for each job and gains `"cache": "miss" | "hit" | "corrupt"` (absent without a
+cache). Result and binding bytes are identical with and without the cache
+(`tests/spool.rs`).
+
+Order in `run_job`:
+
+1. Before the sandbox, `JobCache::prepare` creates the folders (`0700`), evicts the oldest
+   entries down to the limit (by write time) and hashes the executable. If any step fails,
+   the job runs without a cache and stderr says `result cache not used: <reason>`.
+2. The sandbox adds one Landlock rule: `ReadFile | WriteFile | MakeReg | RemoveFile` beneath
+   `<cache>/lp-incr-1/objects` only (the `fs_detail` text says so). No `ReadDir`, `MakeDir`
+   or `Refer`; nothing on the cache root. Seccomp is unchanged, so `mkdir`, `unlink`,
+   `getdents` and `utimensat` stay refused: inside the sandbox the worker can open, create,
+   read, write and rename files in that one folder, nothing else. The server's check of job
+   sandbox reports compares layer names and states only, so the changed detail text does not
+   matter there.
+3. Entries are at most `min(1 GiB, --max-output-mib)`, so a cache write never reaches
+   `RLIMIT_FSIZE` (which would end the process with `SIGXFSZ`).
+
+`tests/sandbox_escape.rs` checks the rule from inside the confined child: write, rename and
+read in the objects folder succeed; `mkdir` and `unlink` give `EPERM`; listing the folder,
+reading or writing the cache root and renaming a file out of the folder give `EACCES`.
+
+Trust: an entry is only as trustworthy as the processes that can write the folder: the
+service account and this project's earlier jobs. lp-server's approval re-run (FR-054) passes
+no `--cache`, so a signed record never comes from the cache; ADR-0042 "Security" lists the
+residual risk.
 
 ## Tests
 

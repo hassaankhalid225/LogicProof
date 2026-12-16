@@ -164,7 +164,7 @@ pub fn analyse(
 }
 
 /// The project's result cache, opened before the sandbox is applied (ADR-0042;
-/// `DESIGN_NOTES.md` AZ-12).
+/// `DESIGN_NOTES.md` AZ-11).
 #[derive(Debug)]
 pub struct JobCache {
     store: lp_incr::Store,
@@ -219,7 +219,7 @@ struct Cached {
     flagged: Vec<Flagged>,
 }
 
-/// Query name and record layout of a cached job (`DESIGN_NOTES.md` AZ-12).
+/// Query name and record layout of a cached job (`DESIGN_NOTES.md` AZ-11).
 const JOB_QUERY: &str = "analyzer.job/1";
 
 fn encode_cached(c: &Cached) -> Result<lp_incr::Record, String> {
