@@ -135,6 +135,15 @@ jobs:
       # No release key in CI: build-bundle.sh signs with a throwaway test key in a temp folder.
       - name: just bundle (test key)
         run: just bundle
+      # Informational only (never fails the job): what the runner kernel enforces, so the first
+      # run shows whether GitHub-hosted runners have Landlock (exit 3 = a layer is missing).
+      - name: analyzer sandbox status on the runner (informational)
+        continue-on-error: true
+        run: |
+          uname -r
+          cat /sys/kernel/security/lsm 2>/dev/null && echo || echo "(no /sys/kernel/security/lsm)"
+          target/bundle/"$(rustc -vV | sed -n 's/^host: //p')"/release/lp-analyzer sandbox-status \
+            || echo "lp-analyzer sandbox-status exit $? (3 = not every layer enforced)"
       # Root for `unshare --net` (Ubuntu may restrict unprivileged user namespaces). The
       # analyzer sandbox is required: if the runner kernel lacks Landlock this step fails
       # (UNVERIFIED on GitHub-hosted runners until the first run).

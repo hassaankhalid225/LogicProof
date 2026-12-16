@@ -74,8 +74,17 @@ if [ "$PURGE" -eq 1 ]; then
     rm -rf "$ETC" "$VAR" "$SRV"
     say "purged $ETC, $VAR and $SRV"
     if [ -z "$PREFIX" ] && [ "$(id -u)" -eq 0 ] && id logicproof >/dev/null 2>&1; then
-        userdel logicproof || true
-        say "removed the logicproof user"
+        # A `sudo -u logicproof` or `runuser` call (first administrator, audit verify) can
+        # leave the account's systemd user manager (user@<uid>.service) running for a while
+        # (seen on Rocky Linux 9); userdel refuses while it runs.
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl stop "user@$(id -u logicproof).service" 2>/dev/null || true
+        fi
+        if userdel logicproof; then
+            say "removed the logicproof user"
+        else
+            say "WARNING: the logicproof user was not removed (see the userdel message above); remove it later with: userdel logicproof"
+        fi
     fi
 else
     say "kept $ETC (configuration, signing key), $VAR (records, audit log) and $SRV (inputs)"

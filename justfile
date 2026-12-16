@@ -137,10 +137,31 @@ e2e-check:
 
 # Needs cargo-cyclonedx and cargo-deny; makes no network connection of its own. key: release
 # private key (PEM) passed in at build time; empty = throwaway TEST key (dist/TEST-KEY.pub).
+# image: build the Rust binaries in that container image (glibc baseline; see
+# `bundle-build-image`); empty = on this host, so the bundle needs this host's glibc or later.
 # Offline single-host bundle in dist/ (deploy/README.md).
 [unix]
-bundle key="":
-    deploy/bundle/build-bundle.sh {{ if key == "" { "" } else { "--key " + quote(key) } }}
+bundle key="" image="":
+    deploy/bundle/build-bundle.sh {{ if key == "" { "" } else { "--key " + quote(key) } }} {{ if image == "" { "" } else { "--build-image " + quote(image) + " --max-glibc 2.34" } }}
+
+# Needs Docker and network once (Rocky Linux 9 image + gcc); then `just bundle image=logicproof-build:el9`.
+# Build image for glibc-2.34 binaries (RHEL 9, Debian 12, Ubuntu 22.04/24.04).
+[unix]
+bundle-build-image:
+    docker build -t logicproof-build:el9 -f deploy/bundle/build-image.Dockerfile deploy/bundle
+
+# The kit holds clean-vm-check.sh, smoke.py and the SYNTHETIC press fixture; not part of the bundle.
+# Clean-VM check kit in dist/ for deploy/CLEAN_VM_RUNBOOK.md.
+[unix]
+clean-vm-kit:
+    deploy/bundle/clean-vm-kit.sh
+
+# Needs Docker (privileged containers) and network for the stock image; local only, not in CI.
+# distro: debian12, ubuntu2404 or rocky9. Run `just bundle` and `just clean-vm-kit` first.
+# Install test of the newest dist/ bundle on a stock distribution with systemd as PID 1.
+[unix]
+container-install-test distro:
+    deploy/bundle/container-install-test.sh {{ quote(distro) }}
 
 # Unpacks, verifies, installs (twice), starts, runs a smoke journey, verifies the record and
 # uninstalls in a temp root, empty environment and network namespace; prints the wall time.

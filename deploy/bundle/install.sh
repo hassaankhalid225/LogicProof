@@ -109,6 +109,18 @@ else
     say "signature not checked here: run 'logicproof verify-bundle --pubkey <release key> $BUNDLE' with a trusted logicproof binary (deploy/README.md)"
 fi
 
+# glibc: the binaries need the version the bundle was built against or later (VERSION,
+# glibc_min; written by build-bundle.sh). Refused here, before anything is installed, instead
+# of a server that cannot start.
+GLIBC_MIN=$(sed -n 's/^glibc_min=//p' VERSION)
+if [ -n "$GLIBC_MIN" ]; then
+    HOST_GLIBC=$(getconf GNU_LIBC_VERSION 2>/dev/null | sed -n 's/^glibc //p')
+    [ -n "$HOST_GLIBC" ] || die "this bundle needs glibc $GLIBC_MIN or later; this host's C library is not glibc (getconf GNU_LIBC_VERSION)"
+    newest=$(printf '%s\n%s\n' "$HOST_GLIBC" "$GLIBC_MIN" | sort -V | tail -n 1)
+    [ "$newest" = "$HOST_GLIBC" ] || die "this bundle needs glibc $GLIBC_MIN or later; this host has $HOST_GLIBC. Ask for a bundle built for an older glibc baseline (deploy/README.md, 'Building a bundle')"
+    say "glibc ok: host $HOST_GLIBC, bundle needs $GLIBC_MIN or later"
+fi
+
 # 2. Service account.
 IS_ROOT=0
 [ "$(id -u)" -eq 0 ] && IS_ROOT=1
@@ -260,7 +272,9 @@ else
     [ ! -e "$ETC/keys/server.pub" ] || die "$ETC/keys/server.pub exists without server.key; move it away first"
     # Generated in a folder only root can enter, owner and mode set there, then moved in.
     KG=$(mktemp -d "$ETC/.keygen.XXXXXX")
-    (umask 077 && "$OPT/current/bin/logicproof" keygen --out "$KG/server") | sed 's/^/install:   /'
+    # keygen names the temporary folder; show the final paths instead.
+    (umask 077 && "$OPT/current/bin/logicproof" keygen --out "$KG/server") \
+        | sed -e "s|$KG/|$ETC/keys/|g" -e 's/^/install:   /'
     chmod 0600 "$KG/server.key"
     chmod 0644 "$KG/server.pub"
     own "$SERVICE_USER:$SERVICE_GROUP" "$KG/server.key" "$KG/server.pub"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke journey against an installed lp-server (used by fresh-install-test.sh).
+"""Smoke journey against an installed lp-server (fresh-install-test.sh, clean-vm-check.sh).
 
 Standard library only, loopback only. Steps: health, admin login, project, member roles,
 analysis job on the press fixture (polled), submit by the author, approval by a second user
@@ -63,9 +63,15 @@ def step(name, t0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
-    ap.add_argument("--password", required=True)
+    ap.add_argument("--password", required=True, help='or "-": read it from standard input')
     ap.add_argument("--out", required=True)
+    ap.add_argument("--admin", default="admin")
+    ap.add_argument("--author", default="alice")
+    ap.add_argument("--approver", default="bob")
+    ap.add_argument("--input", default="press", help="folder below the input share")
     a = ap.parse_args()
+    if a.password == "-":  # first line of standard input (keeps it out of the process list)
+        a.password = sys.stdin.readline().rstrip("\n")
     out = pathlib.Path(a.out)
 
     t = time.monotonic()
@@ -84,27 +90,27 @@ def main():
 
     t = time.monotonic()
     admin = Client(a.base)
-    admin.login("admin", a.password)
+    admin.login(a.admin, a.password)
     st, p = admin.call("POST", "/api/v1/projects", {"name": "Press line (smoke test)"})
     expect(st == 201, f"create project: {st} {p}")
     pid = p["id"]
-    for user, roles in [("alice", ["author"]), ("bob", ["safety-approver"])]:
+    for user, roles in [(a.author, ["author"]), (a.approver, ["safety-approver"])]:
         st, b = admin.call("PUT", f"/api/v1/projects/{pid}/members/{user}", {"roles": roles})
         expect(st == 204, f"roles {user}: {st} {b}")
     step("admin: project and roles", t)
 
     t = time.monotonic()
     alice = Client(a.base)
-    alice.login("alice", a.password)
+    alice.login(a.author, a.password)
     st, job = alice.call(
         "POST",
         f"/api/v1/projects/{pid}/analyses",
         {
             "title": "Release logic edit (smoke test)",
-            "old_path": "press/old",
-            "new_path": "press/new",
-            "register_path": "press/register.json",
-            "hints_path": "press/hints.json",
+            "old_path": f"{a.input}/old",
+            "new_path": f"{a.input}/new",
+            "register_path": f"{a.input}/register.json",
+            "hints_path": f"{a.input}/hints.json",
         },
     )
     expect(st == 202, f"start analysis: {st} {job}")
@@ -124,7 +130,7 @@ def main():
     st, b = alice.call("POST", f"/api/v1/projects/{pid}/analyses/{aid}/decisions", {"action": "submit"})
     expect(st == 200, f"submit: {st} {b}")
     bob = Client(a.base)
-    bob.login("bob", a.password)
+    bob.login(a.approver, a.password)
     st, b = bob.call(
         "POST",
         f"/api/v1/projects/{pid}/analyses/{aid}/decisions",

@@ -21,7 +21,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-TAR="${1:-$(ls -t "$ROOT"/dist/logicproof-*.tar.gz 2>/dev/null | head -n 1)}"
+TAR="${1:-$(ls -t "$ROOT"/dist/logicproof-[0-9]*.tar.gz 2>/dev/null | head -n 1)}"
 PUB="${2:-$ROOT/dist/TEST-KEY.pub}"
 [ -f "$TAR" ] || { echo "fresh-install-test: no bundle (run 'just bundle' first)" >&2; exit 2; }
 [ -f "$PUB" ] || { echo "fresh-install-test: public key $PUB missing" >&2; exit 2; }
@@ -33,16 +33,8 @@ trap cleanup EXIT
 
 # Test inputs prepared outside the timed part (an operator copies exports onto the share).
 FIX="$WORK/fixture/press"
-mkdir -p "$FIX"
-cp -R "$ROOT/crates/lp-safety/tests/projects/press" "$FIX/old"
-cp -R "$ROOT/crates/lp-safety/tests/projects/press" "$FIX/new"
-sed -i 's/"SafeData".out := #Enable AND "SafeData".release;/"SafeData".out := #Enable OR "SafeData".release;/' \
-    "$FIX/new/safety/SafetyMain.s7dcl"
-if cmp -s "$FIX/old/safety/SafetyMain.s7dcl" "$FIX/new/safety/SafetyMain.s7dcl"; then
-    echo "fresh-install-test: the fixture edit did not apply" >&2; exit 1
-fi
-cp "$ROOT/crates/lp-safety/tests/data/press-register.json" "$FIX/register.json"
-cp "$ROOT/crates/lp-safety/tests/data/press-hints.json" "$FIX/hints.json"
+mkdir -p "$WORK/fixture"
+"$ROOT/deploy/bundle/make-fixture.sh" "$FIX"
 cp "$TAR" "$PUB" "$ROOT/deploy/bundle/smoke.py" "$WORK/"
 mkdir -p "$WORK/home"
 

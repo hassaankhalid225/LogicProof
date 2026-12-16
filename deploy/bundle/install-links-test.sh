@@ -116,4 +116,19 @@ rm "$VAR"; mv "$VAR.real" "$VAR"
 (cd "$B" && ./uninstall.sh --prefix "$P" --purge --yes-delete-records-and-keys) > "$W/un.txt"
 [ ! -e "$VAR" ] && [ ! -e "$ETC" ] && [ -f "$V/file" ]
 echo "ok: uninstall refused a link, then purged"
+
+# 9. glibc baseline (VERSION glibc_min): a host older than the bundle needs is refused before
+#    anything is installed; a host that meets it installs.
+sums() { (cd "$B" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | sort | xargs sha256sum > SHA256SUMS); }
+if getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+    printf 'version=0.0.0-test\nglibc_min=999.0\n' > "$B/VERSION"; sums
+    if install_; then echo "FAIL: install.sh accepted a bundle that needs glibc 999.0"; exit 1; fi
+    grep -q "needs glibc 999.0 or later" "$W/out.txt" || { echo "FAIL: glibc: unexpected message"; cat "$W/out.txt"; exit 1; }
+    [ ! -e "$P/opt/logicproof" ] || { echo "FAIL: glibc: installed something before refusing"; exit 1; }
+    printf 'version=0.0.0-test\nglibc_min=2.17\n' > "$B/VERSION"; sums
+    install_ || { cat "$W/out.txt"; exit 1; }
+    grep -q "glibc ok" "$W/out.txt"
+    (cd "$B" && ./uninstall.sh --prefix "$P" --purge --yes-delete-records-and-keys) > "$W/un.txt"
+    echo "ok: glibc baseline enforced (999.0 refused, 2.17 installed)"
+fi
 echo "install-links-test: PASSED (service user $SVC, uid $(id -u))"
