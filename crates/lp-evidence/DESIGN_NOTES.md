@@ -334,6 +334,29 @@ unique. Records without rule checks keep schema 1 or 2, byte for byte; verifiers
 `schema_3_cannot_be_mixed_with_1_or_2_even_when_validly_signed`). `verify` prints a
 `rules` line (set, version, hash, counts; "flags for review, never a verdict").
 
+**EV-25 Release evidence pack: manifest, signed statement, offline verification (`pack.rs`;
+ADR-0040; PRD FR-061, FR-063).** A pack is a set of files with `/`-separated relative paths
+(ASCII letters, digits, `.`, `_`, `-`; no empty or dot-leading component). `manifest.json`
+(`logicproof.pack-manifest/1`, canonical JSON) lists every other file with its element id
+(`EP-01` … `EP-15`, `EP-17`, or `pack` for the reading aids), kind (one of 12), media type,
+change id (records and approvals), size and plain SHA-256. `manifest.dsse.json` is a DSSE
+envelope over an in-toto Statement v1 whose subjects are `manifest.json` and every listed
+file, with predicate type `<base>/release-pack/v1` naming the pack, the release and the
+manifest's SHA-256. `verify_pack(files, trusted)` reads no file itself and needs no network.
+Checks, each named after what it covers: `pack.signature` (DSSE, Ed25519 `verify_strict`,
+key id), `pack.statement` (type, predicate), `pack.manifest manifest.json` (SHA-256 against
+the statement), `pack.manifest-form` (strict parse; re-serialisation equals the bytes),
+`pack.subjects` (statement subjects equal manifest entries), one check `<element> <path>` per
+listed file (present, size, SHA-256), `pack.extra` (no file outside the manifest),
+`pack.elements` (all 16 elements present), and for each signed change record and approval
+statement in the pack a check `<element> <path> (signed record|signed approval)` that runs
+`verify_record` / `verify_approval` with the keys the pack carries under `keys/` (EP-15), so
+the server key that signed a record is shown next to the pack key. A changed, missing,
+renamed or added byte anywhere fails a check that names its element and path. Limits: 20 000
+files, 64 MiB per file. Audit `ACTIONS` gain `test-record`, `serial-assign` and `retention`
+(22 codes; ADR-0034's "19 codes" predates them). Tests: `pack.rs` unit tests; the tamper and
+golden tests live in `lp-pack` (PK-11, PK-12).
+
 ## Verification checks
 
 | Check | Recomputes | Needs |

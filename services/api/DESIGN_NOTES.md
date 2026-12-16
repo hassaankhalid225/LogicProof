@@ -370,6 +370,71 @@ re-serialise byte-identically (the seal stays valid). Analyses already In review
 dispositions before approval; approved ones are untouched. Not kept in sync: an OpenAPI
 document (`schemas/openapi` holds only `.gitkeep`; API-03).
 
+## API-20 Releases, recorded tests, serial numbers, retention (ADR-0040)
+
+`src/release.rs`; routes merged into the router with one line in `api.rs`. Permissions
+(lp-auth): `RecordTests` = Safety reviewer or Safety approver; `Release` = Release manager.
+Reading needs any role on the project. Every state change writes an audit entry; the action
+codes are `test-record`, `release`, `serial-assign`, `retention` and `export`.
+
+- `PUT /api/v1/projects/{pid}/analyses/{aid}/tests` `{acceptance_confirmed, tests: [{test_id,
+  outcome: passed|failed|not-run, reference, note}]}` → the recorded tests. Only for an
+  analysis that is approved and not invalidated (`409 tests.not-approved`) and not yet part of
+  a release (`409 tests.released`). The record (`logicproof.test-record/1`) is bound to the
+  approval's record hash. Every suggested test (from the stored result's revalidation scope)
+  needs an entry, and `not-run` needs a note (`422 tests.invalid` with `violations`). Audit
+  `test-record` (object `analysis`, hash of the test record; details: record hash, role,
+  acceptance, `id=outcome` list). Recording again replaces the record and writes a new entry.
+- `GET …/releases` → `{releases (newest first), candidates (approved, oldest first, with
+  suggested and recorded tests and released_in), can_release, can_record_tests,
+  default_retention_years}`. `GET …/releases/{rid}` → one release.
+- `POST …/releases` `{label, manufacturer, machine_type, language, export_method,
+  engineering_tool?, signatures: [{name, value, source}], printout_sha256?, identification,
+  components?, analyses: [ids, oldest first], retention_years?}`. Refused with
+  `409 release.preconditions` and every missing item in `violations` (FR-062): an analysis
+  listed twice, not approved or already released; no recorded tests; field rules
+  (`ReleaseDef::problems`); then the register file and every file of the final version are
+  read from the input root (project folder applied) and must have the SHA-256 the last record
+  names; then `lp_pack::preconditions` (chain from the previous release of the project, tests,
+  approvals, signatures, identification). The vendor signatures are stored as confirmed by the
+  caller at that time. On success: the register and logic files go into the object store, the
+  audit entry `release` is written (object `release`, hash of the release definition) and its
+  head becomes the pack's anchor (EP-15); the pack is built, signed with the server key and
+  stored; `201` with the release.
+- `GET …/releases/{rid}/pack` → the pack as a deterministic `.tar`
+  (`application/x-tar`, `Content-Disposition` attachment, header `x-logicproof-pack-id`). The
+  pack is rebuilt from the stored inputs on every download, so it includes serial
+  assignments made since the release; two downloads with no change in between are
+  byte-identical. Audit `export` (pack id and manifest hash).
+- `POST …/releases/{rid}/serials` `{serials, date, reason?}` (Release). Serials are a list or a
+  range (lp-pack PK-15); the date is `YYYY-MM-DD`. If any serial is currently assigned to
+  another release, `409 serial.reason-required` lists `serial: release` in `violations`; with a
+  reason (10 to 2000 characters, `422 serial.reason` otherwise) the move is done. Audit
+  `serial-assign` (object `release`, hash of the serial list; details: spec, date, count,
+  `moved_from`, reason). The stored event's `seq` is that entry's sequence number. Refused
+  for archived releases (`409 release.archived`).
+- `GET …/serials` → the assignment in force per serial; `GET …/serials/{serial}` → the
+  timeline (J6): every assignment, oldest first, with `current` and `moved_from`
+  (`404 serial.not-found`, `400 serial.invalid`).
+- `DELETE …/releases/{rid}` is always refused (FR-066): `409 retention.active` before
+  `retention_until` (release date + retention years), `409 retention.procedure` after it. The
+  attempt itself is logged (`retention`, details `operation: delete`, `outcome: refused`).
+- `POST …/releases/{rid}/archive` `{reason}`: administrators only (`403 rbac.admin-only`),
+  reason 10 to 2000 characters. Writes the release-time pack to
+  `<data>/archive/<rid>/<pack_id>.tar`, marks the release archived, audit `retention`
+  (`operation: archive`, `outcome: done`, reason). The archive move is the logged admin
+  procedure FR-066 asks for; nothing is deleted.
+
+Retention is per release (`retention_years`, minimum 5, default 10), not a server setting, so
+`Config` did not change. State: `releases`, `next_release`, `serials` (per project),
+`tests` (per analysis); all omitted when empty, so older state files re-serialise
+byte-identically (the seal stays valid). The pack is built while the state lock is held
+(simple and consistent, but a large logic archive blocks other requests for that time).
+Tests: `tests/release.rs` (full journey: refusal list, tests and their roles, release, pack
+verified with `verify_pack`, byte-identical downloads, tamper named, second release chained in
+EP-03, serial move needing a reason, timeline, delete refused within and after retention,
+archive by admin only, audit actions) and unit tests for the retention date.
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie
