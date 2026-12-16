@@ -25,17 +25,18 @@ use lp_canon::{Object, Value};
 use lp_ir::{
     Body, Callee, ContentStatus, Declaration, Device, Diagnostic, Fact, FactSource, Form,
     IoDirection, LocalKey, Location, Nid, OpKind, PinIn, PinOut, PseudoKind, Root, SafetyClass,
-    Severity, Sik, ToCanonical, Unit, UnitKind,
+    Severity, Sik, ToCanonical, Unit, UnitKind, VendorKey,
 };
 use lp_model::ProjectModel;
 use lp_model::access::{expr_reads, op_access};
 use lp_model::calls::{CallVia, Target, is_code};
 
+use crate::class::{AliasBase, AliasInfo, AliasTable, ClassRule, alias_uses, is_module_tag};
 use crate::hints::Hints;
 use crate::refs::Resolver;
 
-/// The `schema` value of the boundary JSON.
-pub const BOUNDARY_SCHEMA: &str = "logicproof.safety-boundary/1";
+/// The `schema` value of the boundary JSON (`/2`: adds `class_isolation`, SB-13).
+pub const BOUNDARY_SCHEMA: &str = "logicproof.safety-boundary/2";
 
 /// How an access was found.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -254,6 +255,146 @@ pub struct StdRead {
     pub read_by: BTreeSet<Access>,
 }
 
+/// One class-isolation finding (`class` rules `CL-01`..`CL-09`, SB-13) with its evidence.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ClassFinding {
+    /// The rule.
+    pub rule: ClassRule,
+    /// The tag concerned (the base for aliases resolved by the reader; the alias declaration
+    /// for alias rules), if any.
+    pub tag: Option<Location>,
+    /// A name for findings without a tag location (alias, Add-On Instruction).
+    pub name: Option<String>,
+    /// The op that gives the evidence, if any.
+    pub at: Option<Access>,
+    /// The unit, for findings at network or unit level.
+    pub unit: Option<Sik>,
+    /// 1-based network ordinal, for findings at network level.
+    pub network: Option<u32>,
+    /// The rung (`rung <Number>`) or ST line (`line <Number>`) when known.
+    pub statement: Option<String>,
+    /// Safety class of the unit whose code accesses the tag.
+    pub unit_class: Option<SafetyClass>,
+    /// Safety class of the tag (by its base, for aliases).
+    pub tag_class: Option<SafetyClass>,
+    /// The alias chain as written, when an alias names the tag.
+    pub alias_chain: Vec<String>,
+    /// Further detail (classes of an alias and its base, why a base is unresolved).
+    pub detail: Option<String>,
+}
+
+impl ClassFinding {
+    fn new(rule: ClassRule) -> Self {
+        Self {
+            rule,
+            tag: None,
+            name: None,
+            at: None,
+            unit: None,
+            network: None,
+            statement: None,
+            unit_class: None,
+            tag_class: None,
+            alias_chain: Vec::new(),
+            detail: None,
+        }
+    }
+
+    /// The tag, alias, Add-On Instruction or unit the finding is about.
+    pub fn subject(&self, resolver: &Resolver<'_>) -> String {
+        if let Some(t) = &self.tag {
+            return resolver.display_or_fmt(t);
+        }
+        if let Some(n) = &self.name {
+            return n.clone();
+        }
+        self.unit
+            .as_ref()
+            .map_or_else(String::new, |u| u.as_str().to_owned())
+    }
+
+    /// Where: the op (with how it was found), the network, or the unit.
+    pub fn position(&self) -> Option<String> {
+        if let Some(a) = &self.at {
+            return Some(a.text());
+        }
+        let u = self.unit.as_ref()?;
+        Some(match self.network {
+            Some(n) => format!("{}/n{n}", u.as_str()),
+            None => u.as_str().to_owned(),
+        })
+    }
+
+    /// The evidence as one line: position, statement, classes, alias chain, detail.
+    pub fn evidence(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(p) = self.position() {
+            parts.push(format!("at {p}"));
+        }
+        if let Some(s) = &self.statement {
+            parts.push(s.clone());
+        }
+        if let Some(c) = self.unit_class {
+            parts.push(format!("unit class {}", c.as_str()));
+        }
+        if let Some(c) = self.tag_class {
+            parts.push(format!("tag class {}", c.as_str()));
+        }
+        if !self.alias_chain.is_empty() {
+            parts.push(format!("alias chain {}", self.alias_chain.join(" -> ")));
+        }
+        if let Some(d) = &self.detail {
+            parts.push(d.clone());
+        }
+        parts.join("; ")
+    }
+
+    fn value(&self, resolver: &Resolver<'_>) -> Value {
+        let mut o = Object::new();
+        o.insert("rule", self.rule.id());
+        o.insert("code", self.rule.code());
+        o.insert("severity", self.rule.severity().as_str());
+        o.insert("subject", self.subject(resolver));
+        if let Some(t) = &self.tag {
+            o.insert("location", t.to_canonical(Form::Semantic));
+        }
+        if let Some(n) = &self.name {
+            o.insert("name", n.as_str());
+        }
+        if let Some(a) = &self.at {
+            o.insert("at", a.value());
+        }
+        if let Some(u) = &self.unit {
+            o.insert("unit", u.as_str());
+        }
+        if let Some(n) = self.network {
+            o.insert("network", n);
+        }
+        if let Some(s) = &self.statement {
+            o.insert("statement", s.as_str());
+        }
+        if let Some(c) = self.unit_class {
+            o.insert("unit_class", c.as_str());
+        }
+        if let Some(c) = self.tag_class {
+            o.insert("tag_class", c.as_str());
+        }
+        o.insert(
+            "alias_chain",
+            Value::Array(
+                self.alias_chain
+                    .iter()
+                    .map(|c| Value::from(c.as_str()))
+                    .collect(),
+            ),
+        );
+        if let Some(d) = &self.detail {
+            o.insert("detail", d.as_str());
+        }
+        Value::Object(o)
+    }
+}
+
 /// The safety boundary.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Boundary {
@@ -273,6 +414,11 @@ pub struct Boundary {
     pub safety_writes_to_standard: BTreeMap<Location, BTreeSet<Access>>,
     /// Non-F units that may write anything (`Top`), so possibly safety data.
     pub standard_top_writers: BTreeSet<Sik>,
+    /// Alias tags with their ultimate base (L5X `AliasFor`, SB-14).
+    pub aliases: BTreeMap<Sik, AliasInfo>,
+    /// Class-isolation findings (`CL-01`..`CL-09`, SB-13). Flags only: never an input to
+    /// slicing or verdicts (AL-11).
+    pub class_findings: BTreeSet<ClassFinding>,
     /// Diagnostics (flags for review).
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -338,6 +484,7 @@ struct Builder<'a> {
     model: &'a ProjectModel,
     dev: &'a Device,
     standard_io: BTreeSet<Sik>,
+    aliases: AliasTable,
     b: Boundary,
 }
 
@@ -358,6 +505,7 @@ impl Boundary {
             model,
             dev,
             standard_io: BTreeSet::new(),
+            aliases: AliasTable::new(dev),
             b: Self::default(),
         };
         x.groups();
@@ -367,7 +515,11 @@ impl Boundary {
         x.scan_f_units();
         x.standard_call_sites();
         x.scan_standard_units();
+        x.class_rules();
         x.finish();
+        let class = x.class_diagnostics();
+        x.b.diagnostics.extend(class);
+        x.b.aliases = std::mem::take(&mut x.aliases.aliases);
         x.b
     }
 
@@ -486,12 +638,51 @@ impl Boundary {
                     .collect(),
             ),
         );
+        o.insert("class_isolation", self.class_value(resolver));
         o.insert(
             "diagnostics",
             Value::Array(
                 self.diagnostics
                     .iter()
                     .map(|d| d.to_canonical(Form::Semantic))
+                    .collect(),
+            ),
+        );
+        Value::Object(o)
+    }
+
+    fn class_value(&self, resolver: &Resolver<'_>) -> Value {
+        let mut o = Object::new();
+        o.insert(
+            "aliases",
+            Value::Array(
+                self.aliases
+                    .iter()
+                    .map(|(s, a)| {
+                        let mut o = Object::new();
+                        o.insert("tag", s.as_str());
+                        o.insert("name", a.name.as_str());
+                        o.insert(
+                            "chain",
+                            Value::Array(a.chain.iter().map(|c| Value::from(c.as_str())).collect()),
+                        );
+                        o.insert("status", a.base.status());
+                        if let AliasBase::Resolved { sik, .. } = &a.base {
+                            o.insert("base", sik.as_str());
+                        }
+                        o.insert("declared_class", a.declared_class.as_str());
+                        o.insert("class", a.class().as_str());
+                        Value::Object(o)
+                    })
+                    .collect(),
+            ),
+        );
+        o.insert(
+            "findings",
+            Value::Array(
+                self.class_findings
+                    .iter()
+                    .map(|f| f.value(resolver))
                     .collect(),
             ),
         );
@@ -726,11 +917,47 @@ impl Boundary {
         for u in &self.standard_top_writers {
             let _ = writeln!(s, "standard-top-writer {}", u.as_str());
         }
+        s.push_str(
+            "# class isolation (safety/standard tag classes; flags only, vendor behaviour \
+             UNVERIFIED)\n",
+        );
+        for a in self.aliases.values() {
+            let _ = writeln!(
+                s,
+                "alias {} {} class={} declared={}",
+                a.chain_text(),
+                a.base.status(),
+                a.class().as_str(),
+                a.declared_class.as_str()
+            );
+        }
+        for f in &self.class_findings {
+            let _ = writeln!(
+                s,
+                "{} {} {} {}",
+                f.rule.id(),
+                f.rule.severity().as_str(),
+                f.subject(resolver),
+                f.evidence()
+            );
+        }
         s.push_str("# diagnostics\n");
         for d in &self.diagnostics {
             let _ = writeln!(s, "{} {} {}", d.severity.as_str(), d.code, d.message);
         }
         s
+    }
+}
+
+fn unresolved_detail(base: &AliasBase) -> String {
+    match base {
+        AliasBase::Cycle => "the chain returns to an alias already visited".to_owned(),
+        AliasBase::TooLong => format!(
+            "the chain is longer than {} steps",
+            crate::class::MAX_ALIAS_DEPTH
+        ),
+        AliasBase::NotFound(n) => format!("\"{n}\" is not declared in scope"),
+        AliasBase::Resolved { .. } => "resolved".to_owned(),
     }
 }
 
@@ -1025,6 +1252,15 @@ impl Builder<'_> {
                     .tags
                     .get(sik)
                     .map_or(SafetyClass::Unknown, |d| d.safety.class);
+                // Only reads by F-unit ops; actuals passed by standard code to an F-block are
+                // the caller's (CL-06 for a safety AOI).
+                if frame.is_none()
+                    && class == SafetyClass::Standard
+                    && !self.aliases.aliases.contains_key(sik)
+                {
+                    let f = self.op_finding(ClassRule::SafetyReadsStandardTag, &a, loc, class);
+                    self.b.class_findings.insert(f);
+                }
                 if class == SafetyClass::Safety {
                     return;
                 }
@@ -1078,12 +1314,16 @@ impl Builder<'_> {
             }
             Root::Local { .. } | Root::Pseudo { .. } | Root::Inst { .. } | Root::InstT { .. } => {}
             Root::Decl { sik } => {
-                if self
+                let class = self
                     .dev
                     .tags
                     .get(sik)
-                    .is_some_and(|d| d.safety.class == SafetyClass::Safety)
-                {
+                    .map_or(SafetyClass::Unknown, |d| d.safety.class);
+                if class == SafetyClass::Standard && !self.aliases.aliases.contains_key(sik) {
+                    let f = self.op_finding(ClassRule::SafetyWritesStandardTag, &a, loc, class);
+                    self.b.class_findings.insert(f);
+                }
+                if class == SafetyClass::Safety {
                     return;
                 }
                 if let Some(f) = self.b.f_io.get_mut(sik)
@@ -1119,6 +1359,246 @@ impl Builder<'_> {
                     .insert(a);
             }
         }
+    }
+
+    /// The rung (`rung <Number>`) or ST line (`line <Number>`) of an op, from its provenance
+    /// or its network's; for a whole network (`index` `None`) only a rung.
+    fn statement(&self, unit: &Sik, network: u32, index: Option<u32>) -> Option<String> {
+        let u = self.dev.units.get(unit)?;
+        let net = crate::class::networks(u)
+            .iter()
+            .find(|n| n.ordinal == network)?;
+        let op = index
+            .and_then(|i| usize::try_from(i).ok())
+            .and_then(|i| net.ops.ops.get(i));
+        op.map(|o| o.provenance.as_slice())
+            .unwrap_or_default()
+            .iter()
+            .chain(&net.provenance)
+            .find_map(|r| match r.vendor_key {
+                VendorKey::Rung(Some(n)) => Some(format!("rung {n}")),
+                VendorKey::Line(n) if op.is_some() => Some(format!("line {n}")),
+                _ => None,
+            })
+    }
+
+    /// A class finding about an op's access of `loc`, with the alias chain that names it.
+    fn op_finding(
+        &self,
+        rule: ClassRule,
+        a: &Access,
+        loc: &Location,
+        tag_class: SafetyClass,
+    ) -> ClassFinding {
+        let mut f = ClassFinding::new(rule);
+        f.statement = (a.network != 0)
+            .then(|| self.statement(&a.unit, a.network, Some(a.index)))
+            .flatten();
+        f.unit_class = self.dev.units.get(&a.unit).map(|u| u.safety.class);
+        f.tag = Some(loc.clone());
+        f.tag_class = Some(tag_class);
+        f.alias_chain = self.chain_of(a, loc);
+        f.at = Some(a.clone());
+        f
+    }
+
+    /// The alias chain that names `loc` in the op's network (or the chain of `loc` itself when
+    /// it is an alias the reader could not replace).
+    fn chain_of(&self, a: &Access, loc: &Location) -> Vec<String> {
+        if let Root::Decl { sik } = &loc.root
+            && let Some(i) = self.aliases.aliases.get(sik)
+        {
+            return i.chain.clone();
+        }
+        self.dev
+            .units
+            .get(&a.unit)
+            .and_then(|u| self.aliases.chain_for(u, a.network, loc))
+            .map(|i| i.chain.clone())
+            .unwrap_or_default()
+    }
+
+    /// `CL-01`/`CL-02`/`CL-09`: a write by code that is not safety code, classified by the
+    /// tag's ultimate base.
+    fn class_standard_write(&mut self, loc: &Location, a: &Access) {
+        let Root::Decl { sik } = &loc.root else {
+            return;
+        };
+        let Some(d) = self.dev.tags.get(sik) else {
+            return;
+        };
+        let base = match self.aliases.aliases.get(sik).map(|i| &i.base) {
+            Some(AliasBase::Resolved { sik: b, .. }) => self.dev.tags.get(b),
+            Some(other) => {
+                let mut f =
+                    self.op_finding(ClassRule::AliasUnresolved, a, loc, SafetyClass::Unknown);
+                f.detail = Some(unresolved_detail(other));
+                self.b.class_findings.insert(f);
+                return;
+            }
+            None => Some(d),
+        };
+        let Some(base) = base else {
+            return;
+        };
+        if base.safety.class != SafetyClass::Safety {
+            return;
+        }
+        let rule = if is_module_tag(base) {
+            ClassRule::StandardWritesSafetyIo
+        } else {
+            ClassRule::StandardWritesSafetyTag
+        };
+        let f = self.op_finding(rule, a, loc, SafetyClass::Safety);
+        self.b.class_findings.insert(f);
+    }
+
+    /// `CL-06`: code that is not safety code calls a safety Add-On Instruction.
+    fn safety_aoi_call(&mut self, callee: &Sik, instance: Option<&Location>, a: &Access) {
+        let Some(aoi) = self
+            .dev
+            .units
+            .get(callee)
+            .filter(|u| u.kind == UnitKind::Aoi)
+        else {
+            return;
+        };
+        let mut f = ClassFinding::new(ClassRule::SafetyAoiInStandardCode);
+        f.name = Some(aoi.name.clone());
+        f.statement = self.statement(&a.unit, a.network, Some(a.index));
+        f.unit_class = self.dev.units.get(&a.unit).map(|u| u.safety.class);
+        f.at = Some(a.clone());
+        if let Some(inst) = instance {
+            if let Root::Decl { sik } = &inst.root {
+                f.tag_class = self.dev.tags.get(sik).map(|d| d.safety.class);
+            }
+            f.detail = Some(format!(
+                "instance {}",
+                Resolver::new(self.model).display_or_fmt(inst)
+            ));
+        }
+        self.b.class_findings.insert(f);
+    }
+
+    /// `CL-03`, `CL-07`, `CL-08` and `CL-09` (declarations); run after the scans.
+    fn class_rules(&mut self) {
+        let mut out = self.may_write_safety_tags();
+        out.extend(self.alias_use_findings());
+        out.extend(self.alias_declaration_findings());
+        self.b.class_findings.extend(out);
+    }
+
+    /// `CL-03`: standard units that may write anything, when safety-class tags exist.
+    fn may_write_safety_tags(&self) -> Vec<ClassFinding> {
+        let dev = self.dev;
+        let safety_tags = dev
+            .tags
+            .iter()
+            .any(|(s, d)| self.aliases.class_of(s, d) == SafetyClass::Safety);
+        if !safety_tags {
+            return Vec::new();
+        }
+        self.b
+            .standard_top_writers
+            .iter()
+            .map(|u| {
+                let mut f = ClassFinding::new(ClassRule::StandardMayWriteSafetyTag);
+                if let Some(x) = dev.units.get(u) {
+                    f.name = Some(x.name.clone());
+                    f.unit_class = Some(x.safety.class);
+                }
+                f.unit = Some(u.clone());
+                f
+            })
+            .collect()
+    }
+
+    /// `CL-07` and network-level `CL-09`: aliases named by standard code (lp-l5x L5-21).
+    fn alias_use_findings(&self) -> Vec<ClassFinding> {
+        let mut out = Vec::new();
+        let cited: BTreeSet<(&Sik, u32, &Vec<String>)> = self
+            .b
+            .class_findings
+            .iter()
+            .filter(|f| {
+                matches!(
+                    f.rule,
+                    ClassRule::StandardWritesSafetyTag
+                        | ClassRule::StandardWritesSafetyIo
+                        | ClassRule::AliasUnresolved
+                )
+            })
+            .filter_map(|f| f.at.as_ref().map(|a| (&a.unit, a.network, &f.alias_chain)))
+            .collect();
+        for (usik, u) in &self.dev.units {
+            if !is_code(u.kind) || self.b.f_units.contains_key(usik) {
+                continue;
+            }
+            for (n, name) in alias_uses(u) {
+                let Some((asik, info)) = self.aliases.alias_in(u, &name) else {
+                    continue;
+                };
+                // A safety base: CL-07. An unresolved base: CL-09 at the network, because the
+                // reader may have read the access as something else (lp-l5x L5-21).
+                let rule = match &info.base {
+                    AliasBase::Resolved { .. } if info.class() == SafetyClass::Safety => {
+                        ClassRule::StandardUsesSafetyAlias
+                    }
+                    AliasBase::Resolved { .. } => continue,
+                    _ => ClassRule::AliasUnresolved,
+                };
+                if cited.contains(&(usik, n, &info.chain)) {
+                    continue;
+                }
+                let mut f = ClassFinding::new(rule);
+                if rule == ClassRule::AliasUnresolved {
+                    f.detail = Some(unresolved_detail(&info.base));
+                }
+                f.tag = Some(Location::decl(asik.clone(), &[]));
+                f.unit = Some(usik.clone());
+                f.network = Some(n);
+                f.statement = self.statement(usik, n, None);
+                f.unit_class = Some(u.safety.class);
+                f.tag_class = Some(info.class());
+                f.alias_chain.clone_from(&info.chain);
+                out.push(f);
+            }
+        }
+        out
+    }
+
+    /// `CL-08` and declaration-level `CL-09`.
+    fn alias_declaration_findings(&self) -> Vec<ClassFinding> {
+        let mut out = Vec::new();
+        for (sik, info) in &self.aliases.aliases {
+            let mut f = match &info.base {
+                AliasBase::Resolved { .. } => {
+                    if info.declared_class == SafetyClass::Unknown
+                        || info.base_class == SafetyClass::Unknown
+                        || info.declared_class == info.base_class
+                    {
+                        continue;
+                    }
+                    let mut f = ClassFinding::new(ClassRule::AliasClassMismatch);
+                    f.detail = Some(format!(
+                        "declared class {}, base class {}",
+                        info.declared_class.as_str(),
+                        info.base_class.as_str()
+                    ));
+                    f
+                }
+                other => {
+                    let mut f = ClassFinding::new(ClassRule::AliasUnresolved);
+                    f.detail = Some(unresolved_detail(other));
+                    f
+                }
+            };
+            f.tag = Some(Location::decl(sik.clone(), &[]));
+            f.tag_class = Some(info.class());
+            f.alias_chain.clone_from(&info.chain);
+            out.push(f);
+        }
+        out
     }
 
     fn scan_f_units(&mut self) {
@@ -1301,6 +1781,9 @@ impl Builder<'_> {
     }
 
     fn standard_access(&mut self, loc: &Location, write: bool, a: &Access) {
+        if write {
+            self.class_standard_write(loc, a);
+        }
         match &loc.root {
             Root::Db { sik } => {
                 if let Some(d) = self.b.f_dbs.get_mut(sik) {
@@ -1339,24 +1822,27 @@ impl Builder<'_> {
                     for net in nets {
                         for (i, op) in net.ops.ops.iter().enumerate() {
                             let mut acc = op_access(&net.ops, op);
-                            // Calling an F-block passes data through its instance; the
-                            // parameters are handled in `standard_call_sites`.
-                            if let OpKind::Call {
-                                callee: Callee::Unit(c),
-                                instance: Some(inst),
-                                ..
-                            } = &op.kind
-                                && self.b.f_units.contains_key(c)
-                            {
-                                acc.reads.remove(inst);
-                                acc.writes.remove(inst);
-                            }
                             let a = Access {
                                 unit: sik.clone(),
                                 network: net.ordinal,
                                 index: idx(i),
                                 via: Via::Op(op.kind.name()),
                             };
+                            // Calling an F-block passes data through its instance; the
+                            // parameters are handled in `standard_call_sites`.
+                            if let OpKind::Call {
+                                callee: Callee::Unit(c),
+                                instance,
+                                ..
+                            } = &op.kind
+                                && self.b.f_units.contains_key(c)
+                            {
+                                if let Some(inst) = instance {
+                                    acc.reads.remove(inst);
+                                    acc.writes.remove(inst);
+                                }
+                                self.safety_aoi_call(c, instance.as_ref(), &a);
+                            }
                             for r in &acc.reads {
                                 self.standard_access(r, false, &a);
                             }
@@ -1388,6 +1874,41 @@ impl Builder<'_> {
                 }
             }
         }
+    }
+
+    /// One diagnostic per class rule and subject, with every position.
+    fn class_diagnostics(&self) -> Vec<Diagnostic> {
+        let mut d = Vec::new();
+        let resolver = Resolver::new(self.model);
+        let mut grouped: BTreeMap<(ClassRule, String), Vec<String>> = BTreeMap::new();
+        for f in &self.b.class_findings {
+            grouped
+                .entry((f.rule, f.subject(&resolver)))
+                .or_default()
+                .extend(f.position());
+        }
+        for ((rule, subject), at) in grouped {
+            let at: Vec<String> = at
+                .into_iter()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            d.push(diag(
+                rule.code(),
+                rule.severity(),
+                format!(
+                    "{} {subject}: {}{}",
+                    rule.id(),
+                    rule.message(),
+                    if at.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" (at {})", at.join(", "))
+                    }
+                ),
+            ));
+        }
+        d
     }
 
     fn finish(&mut self) {

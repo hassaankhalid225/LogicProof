@@ -213,6 +213,8 @@ Mnemonics observed in L5X safety programs [08 §3]: `ESTOP`, `RIN`, `DCS`, `LC`,
 |---|---|---|---|
 | `ESTOP`, `RIN`, `DCS`, `LC`, `ROUT`, `CROUT` | Stateful, all-to-all. State = the instruction's backing tag if one of the operands is a tag of a structured type, otherwise a fresh pseudo-location per occurrence; `timed` (conservative). Enumerated configuration arguments (e.g. `Equivalent - Active High`) are constants: a change is category `parameter` | E-OBS / S-UNV | Semantics and operand order `UNVERIFIED`: check the GuardLogix safety instruction reference (manual review, research/09 blocked list) |
 
+**Class isolation (not an instruction semantic).** Whether a GuardLogix controller rejects standard code that writes safety-class tags, safety code that writes standard tags, or safety Add-On Instructions in standard code is `UNVERIFIED` (L-45). No instruction entry assumes it: dependences across the class boundary are kept (ANALYSIS_SPEC AL-11). lp-safety flags such accesses as rules `CL-01`..`CL-10` (`crates/lp-safety/DESIGN_NOTES.md` SB-13).
+
 ### 3.11 SCL/ST operators and statements
 
 | Construct | Semantics | Dep | Enc / Sem | Equiv | Notes |

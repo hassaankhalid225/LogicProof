@@ -1,0 +1,17 @@
+{
+  "schema": "logicproof.sf-register/1",
+  "project": "SYNTHETIC class-isolation fixture (crates/lp-l5x/tests/fixtures/isolation)",
+  "safety_functions": [
+    {
+      "id": "SF-1",
+      "name": "Door interlock enables the safe output",
+      "inputs": [ { "ref": "\"Door_Closed\"" } ],
+      "outputs": [ { "ref": "\"SafeIO:SO\".Pt00Data" } ],
+      "tests": [ { "id": "VT-1", "text": "Open the door; the safe output switches off." } ],
+      "owner": "SYNTHETIC",
+      "status": "confirmed",
+      "confirmed_by": "SYNTHETIC",
+      "confirmed_at": "2026-12-16"
+    }
+  ]
+}

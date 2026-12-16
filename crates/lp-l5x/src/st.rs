@@ -36,6 +36,8 @@ fn is_ident(c: char) -> bool {
 pub(crate) struct Adapted {
     pub text: String,
     pub module_roots: BTreeSet<String>,
+    /// Alias tags named in the text, as written (L5-21).
+    pub aliases: BTreeSet<String>,
 }
 
 /// Quotes the module-tag root of an operand text (`Local:1:I.Data` → `"Local:1:I".Data`).
@@ -96,6 +98,7 @@ pub(crate) fn adapt(text: &str, names: &Names<'_>, routines: &BTreeSet<String>) 
     let c: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len() + 16);
     let mut roots = BTreeSet::new();
+    let mut aliases = BTreeSet::new();
     let mut i = 0;
     let n = c.len();
     let at = |k: usize| c.get(k).copied();
@@ -184,6 +187,7 @@ pub(crate) fn adapt(text: &str, names: &Names<'_>, routines: &BTreeSet<String>) 
                     root: word.clone(),
                     segs: Vec::new(),
                 });
+                aliases.insert(word.clone());
                 let t = if resolved.root == word {
                     target.clone()
                 } else {
@@ -239,6 +243,7 @@ pub(crate) fn adapt(text: &str, names: &Names<'_>, routines: &BTreeSet<String>) 
     Adapted {
         text: out,
         module_roots: roots,
+        aliases,
     }
 }
 

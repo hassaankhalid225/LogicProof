@@ -71,6 +71,11 @@ The first name must match exactly one PLC tag or one data block (case-sensitive)
 data block has the name, or a tag and a data block share it, the check reports it; the
 reference is never guessed. Members are checked against the declared type when it is known.
 
+L5X alias tags: logic is read with aliases replaced by their base, so name the base, e.g.
+`"SafeIO:SI".Pt00Data` rather than the alias `"Door_Closed"`. A reference to an alias tag is
+reported by `check` as `register.ref-is-alias` (rule CL-10; blocking for a confirmed function),
+with the alias chain.
+
 ## Model-hints file (`logicproof.model-hints/1`)
 
 The hints file states facts that the export does not contain. Pass it with `--hints <file>`.

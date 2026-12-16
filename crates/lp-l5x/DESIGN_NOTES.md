@@ -257,6 +257,23 @@ SHA-256 of its text with ASCII whitespace removed is recorded as presentation at
 `l5x.encoded-sha256` (never decoded, ground rule 6; not in `unit.sem`); lp-impact uses it with an
 equal `SignatureID` (IM-19).
 
+## L5-21 Alias uses as evidence (class isolation, ADR-0028 condition 2)
+
+Logic is read with aliases rewritten to their base (L5-13), so the ops do not say whether a
+rung named an alias. For lp-safety's class-isolation evidence (lp-safety SB-13/SB-14), each
+program routine records the alias tags its operands name as the **presentation** attribute
+`l5x.alias-uses`: space-separated `<network ordinal>:<alias as written>` pairs, sorted (RLL:
+one network per rung; ST: network 1). Index operands inside `[...]` are not recorded. The
+attribute is not part of `unit.sem` (test `alias_uses_are_recorded_as_presentation`), so
+hashes, slices and verdicts do not change. Alias declarations keep `l5x.AliasFor` and
+`l5x.TagType` (semantic) and their own `Class`; lp-safety resolves the chain itself.
+
+Known gap found with it: in a controller export, an alias whose base is not declared is
+rewritten to the bare base name, which L5-14 then reads as an enumeration constant (a write to
+it is lost rather than widened). lp-safety flags every network that names such an alias
+(CL-09); changing the reader to widen instead would change lowering (`ANALYSIS_VERSION`), left
+to the lead.
+
 ## UNVERIFIED vendor facts relied on
 
 Instruction semantics (all `S-UNV`), rung and leg scan order, OSR/ONS/OSF storage behaviour,
@@ -270,8 +287,13 @@ insensitivity, the program class default, and `MCR` zone behaviour.
   diagnostics. Should one file win by `Use="Target"`?
 - `BST`/`NXB`/`BND` branch syntax: is it a Logix export form, or only the parser tests'? No cited
   source.
-- GuardLogix isolation (standard code cannot write safety tags) is not modelled. Should a
-  standard write to a safety tag be flagged by lp-safety?
+- GuardLogix isolation (standard code cannot write safety tags) is not modelled as a barrier.
+  Answered for flagging (2026-12-16): lp-safety flags it (CL-01..CL-09, lp-safety SB-13); the
+  vendor behaviour stays UNVERIFIED and is never used to drop dependences (ANALYSIS_SPEC AL-11).
+- An alias with an undeclared base becomes an enumeration constant in controller exports
+  (L5-21): should the reader widen it instead?
 - Safety instruction operand directions (`ESTOP`, `DCS`, `ROUT`) come from the catalogue's
   `direction-unknown` pins (InOut); they need 1756-RM003 or the safety reference manual.
 - `alias_of` is recorded but not yet used by lp-safety for SF anchoring through aliases.
+  lp-safety now classifies aliases by their base and flags register references to aliases
+  (CL-10, lp-safety SB-15); rewriting them in the resolver is open.

@@ -19,14 +19,20 @@ boundary  Lists the safety boundary of a folder of exports linked into one proje
           F-DBs, F-I/O (confirmed or candidate), F-runtime groups (confirmed or inferred), the
           standard data read by the safety program (compare with the safety summary list of
           standard tags) and standard data written by safety code, each with the ops that
-          give the evidence.
+          give the evidence. With safety/standard tag classes (Rockwell GuardLogix-style
+          `Class`), it also lists alias tags resolved to their base and flags accesses across
+          the class boundary (rules CL-01..CL-09: e.g. standard code writing a safety tag or a
+          safety module's :SI/:SO tag). These are flags for review; the vendor behaviour they
+          refer to is UNVERIFIED, and they never change slices or verdicts.
 suggest   Prints a register (JSON) with draft safety functions suggested by fixed rules, each
           with rule id, confidence and rationale. Drafts are never used for analysis until a
           person sets status to confirmed. With --register, the existing functions are kept
           and only safety outputs that no function lists get suggestions.
-check     Checks a register against the project: unknown references, safety outputs in no
-          confirmed function, functions without outputs or tests, unconfirmed F-runtime
-          groups. Prints the register hash and the slicing criteria of confirmed functions.
+check     Checks a register against the project: unknown references, references naming an
+          alias tag (CL-10), safety outputs in no confirmed function, functions without
+          outputs or tests, unconfirmed F-runtime groups, and the class-isolation flags of
+          boundary (CL-01..CL-09, with unit, rung or line, classes and alias chain). Prints
+          the register hash and the slicing criteria of confirmed functions.
 
 OPTIONS:
     --hints <file>      Model hints (OB kinds, F-runtime groups, F-I/O channels); see

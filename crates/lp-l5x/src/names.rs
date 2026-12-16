@@ -56,6 +56,11 @@ pub(crate) enum Resolved {
 }
 
 impl Names<'_> {
+    /// `true` if `root` names an alias tag in this scope (not shadowed by a local).
+    pub fn is_alias(&self, root: &str) -> bool {
+        self.aliases.contains_key(&fold_key(root))
+    }
+
     /// Rewrites alias roots to their targets.
     pub fn dealias(&self, p: &TagPath) -> TagPath {
         let mut cur = p.clone();

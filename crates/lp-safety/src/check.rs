@@ -12,12 +12,14 @@ use lp_canon::{Object, Sha256Digest, Value};
 use lp_ir::{Diagnostic, Form, IoDirection, Location, Root, Severity, ToCanonical};
 
 use crate::boundary::Boundary;
+use crate::class::ClassRule;
 use crate::criteria::{self, Criterion};
 use crate::refs::{Resolver, overlaps};
 use crate::register::{Register, SafetyFunction, Status};
 
 /// The `schema` value of the check JSON.
-pub const CHECK_SCHEMA: &str = "logicproof.sf-check/1";
+/// (`/2`: findings may carry `rule`, class-isolation findings `CL-nn`, SB-13).
+pub const CHECK_SCHEMA: &str = "logicproof.sf-check/2";
 
 /// One finding.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,6 +34,8 @@ pub struct Finding {
     pub reference: Option<String>,
     /// Message.
     pub message: String,
+    /// Rule id, for rule findings (`CL-nn`).
+    pub rule: Option<String>,
 }
 
 /// The result of a check.
@@ -74,6 +78,9 @@ impl CheckReport {
                             o.insert("ref", r.as_str());
                         }
                         o.insert("message", f.message.as_str());
+                        if let Some(r) = &f.rule {
+                            o.insert("rule", r.as_str());
+                        }
                         Value::Object(o)
                     })
                     .collect(),
@@ -127,6 +134,7 @@ fn finding(
         severity,
         reference: reference.map(str::to_owned),
         message,
+        rule: None,
     }
 }
 
@@ -194,6 +202,32 @@ fn check_signal(
         ));
     }
     let loc = res.location;
+    if let Root::Decl { sik } = &loc.root
+        && let Some(alias) = boundary.aliases.get(sik)
+    {
+        let rule = ClassRule::RegisterRefIsAlias;
+        let severity = if sf.status == Status::Confirmed {
+            Severity::Blocking
+        } else {
+            rule.severity()
+        };
+        let mut f = finding(
+            Some(sf),
+            rule.code(),
+            severity,
+            Some(r),
+            format!(
+                "{} {} | alias chain {} ({}, class {})",
+                rule.id(),
+                rule.message(),
+                alias.chain_text(),
+                alias.base.status(),
+                alias.class().as_str()
+            ),
+        );
+        f.rule = Some(rule.id().to_owned());
+        out.push(f);
+    }
     let f_io = match &loc.root {
         Root::Decl { sik } => boundary.f_io.get(sik),
         _ => None,
@@ -316,6 +350,16 @@ pub fn check(register: &Register, boundary: &Boundary, resolver: &Resolver<'_>) 
             out.push(diag_finding(d));
         }
     }
+    for f in &boundary.class_findings {
+        out.push(Finding {
+            sf: None,
+            code: f.rule.code().to_owned(),
+            severity: f.rule.severity(),
+            reference: Some(f.subject(resolver)),
+            message: format!("{} {} | {}", f.rule.id(), f.rule.message(), f.evidence()),
+            rule: Some(f.rule.id().to_owned()),
+        });
+    }
     let (criteria, diags) = criteria::from_register(register, resolver);
     out.extend(diags.iter().map(diag_finding));
     out.sort();
@@ -334,6 +378,7 @@ fn diag_finding(d: &Diagnostic) -> Finding {
         severity: d.severity,
         reference: None,
         message: d.message.clone(),
+        rule: None,
     }
 }
 

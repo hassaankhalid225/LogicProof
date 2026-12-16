@@ -31,5 +31,6 @@ read db-member "Cell".running class=unknown
 # standard data written by safety code
 write "lamp"
   at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Enable)
+# class isolation (safety/standard tag classes; flags only, vendor behaviour UNVERIFIED)
 # diagnostics
 warning boundary.standard-writes-safety-data F-DB "SafeData" may be written by code not flagged as safety code (RC-03): dev:cpu0/unit:::Line/n1/o2

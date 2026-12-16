@@ -113,6 +113,9 @@ struct Rd<'a, 'o> {
     module_tags: BTreeMap<String, ModuleTag>,
     controller_export: bool,
     safety_controller: bool,
+    /// Alias tags named in the routine last read by `routine_body`: (network ordinal, name as
+    /// written). Recorded as presentation attribute `l5x.alias-uses` (L5-21).
+    alias_uses: BTreeSet<(u32, String)>,
     stats: Stats,
     software_revision: Option<String>,
     target_type: Option<String>,
@@ -198,6 +201,7 @@ pub(crate) fn read(
         module_tags: BTreeMap::new(),
         controller_export: false,
         safety_controller: false,
+        alias_uses: BTreeSet::new(),
         stats: Stats::default(),
         software_revision: None,
         target_type: None,
@@ -1065,6 +1069,7 @@ impl Rd<'_, '_> {
         routines: &BTreeSet<String>,
         diags: &mut Vec<Diagnostic>,
     ) -> (Fact<Language>, Body) {
+        self.alias_uses.clear();
         if r.name == "EncodedData" {
             diags.push(diag(
                 "l5x.source-protected",
@@ -1143,6 +1148,8 @@ impl Rd<'_, '_> {
                         self.stats.rungs_opaque += 1;
                     }
                     self.stats.enums.extend(out.enums);
+                    self.alias_uses
+                        .extend(out.aliases.into_iter().map(|a| (ordinal, a)));
                     let mut n = out.network;
                     if let Some(c) = rg.child("Comment") {
                         let t = c.text();
@@ -1175,6 +1182,9 @@ impl Rd<'_, '_> {
                     .collect::<Vec<_>>()
                     .join("\n");
                 let adapted = crate::st::adapt(&text, names, routines);
+                // An ST routine is one network (ordinal 1).
+                self.alias_uses
+                    .extend(adapted.aliases.iter().map(|a| (1, a.clone())));
                 let input = crate::st::StIn {
                     lines: &lines,
                     path: &self.src.path,
@@ -1449,6 +1459,16 @@ impl Rd<'_, '_> {
         for (mut u, r) in runits {
             let mut diags = Vec::new();
             let (lang, body) = self.routine_body(r, &u, &names, &routines, &mut diags);
+            if !self.alias_uses.is_empty() {
+                // Evidence for lp-safety (class isolation); presentation, not in `unit.sem`.
+                let uses: Vec<String> = self
+                    .alias_uses
+                    .iter()
+                    .map(|(n, a)| format!("{n}:{a}"))
+                    .collect();
+                u.attributes
+                    .insert("l5x.alias-uses", uses.join(" "), AttrClass::Presentation);
+            }
             u.language = lang;
             u.body = Some(body);
             u.diagnostics.extend(diags);

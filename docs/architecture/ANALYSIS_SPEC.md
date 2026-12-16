@@ -331,7 +331,7 @@ For each `b ∈ B` (§c.3):
 3. **Rule checks** (F-037, v1 set; each has its own specification and tests, FR-041):
    - `RC-01` external write path (writable) into any `Slice(SF)`;
    - `RC-02` location named or commented as bypass/muting/override (pattern list, deterministic) written in a standard unit and inside any `Slice(SF)`;
-   - `RC-03` safety location written outside the safety domain;
+   - `RC-03` safety location written outside the safety domain. For Rockwell this includes standard code writing a `Class="Safety"` tag or a safety module's connection tag (`:SI`/`:SO`), with aliases classified by their ultimate base; lp-safety implements it, with related class-isolation flags, as rules `CL-01`..`CL-10` (`crates/lp-safety/DESIGN_NOTES.md` SB-13..SB-15). The vendor behaviour (GuardLogix rejecting such writes) is `UNVERIFIED` (L-45) and is never a verdict input (AL-11);
    - `RC-04` timer preset inside any `Slice(SF)` coming from a non-constant source;
    - `RC-05` edge memory shared by two edge ops;
    - `RC-06` undefined temp read inside any `Slice(SF)`.
@@ -588,7 +588,7 @@ Let `S` = input size, `n` = number of ops, `L` = persistent leaf locations, `T` 
 | AL-8 | Undefined temp model `UNVERIFIED` | extra widened edges | catalogue flag after verification |
 | AL-9 | No timing, no cross-CPU | §l.1 items 4 and 6 | stated in every record |
 | AL-10 | Explanation path of an order change (holdout2 F-9) | the path of a reordered pair starts at the reader whose input changed and may be drawn in the old version (same-scan `D` hop); the next-scan dependence is named only in the `moved`/order record's edit text | read the change record next to the path; drawing the new-version `NS` hop would require seeding the unchanged writer (F-8 noise) |
-| AL-11 | GuardLogix standard code and safety tags (holdout2 F-2) | a safety function whose backward slice reaches opaque or protected **standard** code stays unknown, although the controller may prevent standard code from writing safety-class tags (`UNVERIFIED`, ADR-0028, L-45) | the V3/V4 reason names the opaque unit (kind, program, class); see future work below |
+| AL-11 | GuardLogix standard code and safety tags (holdout2 F-2) | a safety function whose backward slice reaches opaque or protected **standard** code stays unknown, although the controller may prevent standard code from writing safety-class tags (`UNVERIFIED`, ADR-0028, L-45) | the V3/V4 reason names the opaque unit (kind, program, class); lp-safety flags standard code that writes, or may write, safety-class tags (`CL-01`..`CL-03`, RC-03) for the reviewer, without changing the verdict; see future work below |
 
 **Future work (design note, holdout2 F-2).** A register or hints option `class_write_barrier: confirmed` per controller could let the user attest that standard-class code cannot write safety-class tags (with the source the user relies on). With it, edges from a standard-class opaque unit into safety-class locations would be dropped instead of widened, and the attestation would be listed in the evidence like any other user attestation. Not implemented: no vendor source has been read (L-45), and the option must never be on by default.
 

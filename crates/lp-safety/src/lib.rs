@@ -9,6 +9,8 @@
 //! - [`hints`]: the model-hints file (OB facts, F-runtime groups, F-I/O channels);
 //! - [`suggest`]: rule-based mapping suggestions, written as **draft** functions;
 //! - [`check`]: the register checked against the project (orphans, unknown references ...);
+//! - [`class`]: class isolation (GuardLogix-style safety/standard tag classes, aliases
+//!   classified by their base; flags only, rules `CL-01`..`CL-09`);
 //! - [`criteria`]: slicing criteria, from **confirmed** functions only (FR-022).
 //!
 //! LogicProof flags and suggests; it never decides that a function is safe. Everything is
@@ -18,6 +20,7 @@
 
 pub mod boundary;
 pub mod check;
+pub mod class;
 pub mod cone;
 pub mod criteria;
 pub mod hints;

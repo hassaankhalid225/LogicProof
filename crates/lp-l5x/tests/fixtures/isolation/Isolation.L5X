@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SYNTHETIC: authored by hand for LogicProof tests (class isolation, ADR-0028 condition 2).
+     Not exported by Studio 5000. Element and attribute names follow the SYNTHETIC fixture
+     crates/lp-l5x/tests/fixtures/cell/Cell.L5X (itself modelled on MIT-licensed public samples).
+     It deliberately contains accesses that Studio 5000 is expected to reject (standard code
+     writing safety tags, a safety AOI in standard code, alias cycles): the file exists to test
+     that LogicProof flags them. Nothing here is a vendor-verified structure or behaviour. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="33.01" TargetName="Iso" TargetType="Controller" ContainsContext="false" ExportDate="Wed Dec 16 10:00:00 2026" ExportOptions="NoRawData L5KData DecoratedData ForceProtectedEncoding AllProjDocTrans">
+<Controller Use="Target" Name="Iso" ProcessorType="1756-L83ES" MajorRev="33" MinorRev="11">
+<Description><![CDATA[SYNTHETIC class-isolation test controller]]></Description>
+<SafetyInfo SafetyLocked="false" SignatureRunModeProtect="false" ConfigureSafetyIOAlways="false" SafetyLevel="SIL3/PLe"/>
+<DataTypes>
+<DataType Name="Cmd" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Run" DataType="BOOL" Dimension="0" Radix="Decimal" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="Stop" DataType="BOOL" Dimension="0" Radix="Decimal" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+</DataTypes>
+<Modules>
+<Module Name="Local" CatalogNumber="1756-L83ES" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false">
+<Ports><Port Id="1" Address="0" Type="ICP" Upstream="false"/></Ports>
+</Module>
+<Module Name="SafeIO" CatalogNumber="1734-IB8S/B" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false" SafetyEnabled="true">
+<Ports><Port Id="2" Address="192.168.1.20" Type="Ethernet" Upstream="true"/></Ports>
+<Communications><Connections>
+<Connection Name="SafetyInput" RPI="10000" Type="Input" InputTagSuffix="SI">
+<InputTag Class="Safety" ExternalAccess="Read/Write"/>
+</Connection>
+<Connection Name="SafetyOutput" RPI="20000" Type="Output" OutputTagSuffix="SO">
+<OutputTag Class="Safety" ExternalAccess="Read/Write"/>
+</Connection>
+</Connections></Communications>
+</Module>
+</Modules>
+<AddOnInstructionDefinitions>
+<AddOnInstructionDefinition Name="TwoOfTwo" Class="Safety" Revision="1.0" ExecutePrescan="false" ExecutePostscan="false" ExecuteEnableInFalse="false" CreatedDate="2026-12-16T10:00:00.000Z" CreatedBy="SYNTHETIC" EditedDate="2026-12-16T10:00:00.000Z" EditedBy="SYNTHETIC" SoftwareRevision="v33.01">
+<Parameters>
+<Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="false" Visible="false" ExternalAccess="Read Only"/>
+<Parameter Name="EnableOut" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="false" Visible="false" ExternalAccess="Read Only"/>
+<Parameter Name="In1" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read/Write"/>
+<Parameter Name="In2" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read/Write"/>
+<Parameter Name="Out" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read Only"/>
+</Parameters>
+<Routines>
+<Routine Name="Logic" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Text><![CDATA[XIC(In1)XIC(In2)OTE(Out);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</AddOnInstructionDefinition>
+</AddOnInstructionDefinitions>
+<Tags>
+<Tag Name="SF_Enable" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Safe_Cmd" TagType="Base" DataType="Cmd" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Door_Closed" TagType="Alias" AliasFor="SafeIO:SI.Pt00Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Door_Ch2" TagType="Alias" AliasFor="Door_Closed" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Safe_Run" TagType="Alias" AliasFor="Safe_Cmd.Run" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Std_View" TagType="Alias" AliasFor="SafeIO:SI.Pt01Data" Class="Standard" ExternalAccess="Read Only"/>
+<Tag Name="Loop_A" TagType="Alias" AliasFor="Loop_B" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Loop_B" TagType="Alias" AliasFor="Loop_A" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Ghost" TagType="Alias" AliasFor="Missing_Tag" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="TwoOfTwo_S" TagType="Base" DataType="TwoOfTwo" Class="Safety" ExternalAccess="Read/Write"/>
+<Tag Name="TwoOfTwo_X" TagType="Base" DataType="TwoOfTwo" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Lamp" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Mode" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Std_Out" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+</Tags>
+<Programs>
+<Program Name="SafetyProgram" TestEdits="false" MainRoutineName="Main" Disabled="false" Class="Safety" UseAsFolder="false">
+<Tags>
+<Tag Name="Ok_Local" TagType="Base" DataType="BOOL" Radix="Decimal" ExternalAccess="Read/Write"/>
+</Tags>
+<Routines>
+<Routine Name="Main" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Text><![CDATA[TwoOfTwo(TwoOfTwo_S,Door_Closed,SafeIO:SI.Pt01Data,Ok_Local);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[Safety reads a standard tag directly (CL-05)]]></Comment><Text><![CDATA[XIC(Ok_Local)XIC(Mode)OTE(SF_Enable);]]></Text></Rung>
+<Rung Number="2" Type="N"><Text><![CDATA[XIC(SF_Enable)OTE(SafeIO:SO.Pt00Data);]]></Text></Rung>
+<Rung Number="3" Type="N"><Comment><![CDATA[Safety writes a standard tag (CL-04)]]></Comment><Text><![CDATA[XIC(SF_Enable)OTE(Std_Out);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+<Program Name="MainProgram" TestEdits="false" MainRoutineName="MainRoutine" Disabled="false" UseAsFolder="false">
+<Tags>
+<Tag Name="P_Stop" TagType="Alias" AliasFor="Safe_Cmd.Stop" ExternalAccess="Read/Write"/>
+</Tags>
+<Routines>
+<Routine Name="MainRoutine" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[CL-01 direct]]></Comment><Text><![CDATA[XIC(Lamp)OTE(SF_Enable);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[CL-01 through a member alias]]></Comment><Text><![CDATA[XIC(Lamp)OTL(Safe_Run);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[CL-02 through an alias chain to a safety module tag]]></Comment><Text><![CDATA[XIC(Lamp)OTE(Door_Ch2);]]></Text></Rung>
+<Rung Number="3" Type="N"><Comment><![CDATA[CL-02 direct]]></Comment><Text><![CDATA[XIC(Mode)OTE(SafeIO:SO.Pt01Data);]]></Text></Rung>
+<Rung Number="4" Type="N"><Comment><![CDATA[Reads only: CL-07 for the alias]]></Comment><Text><![CDATA[XIC(Door_Closed)XIC(SF_Enable)OTE(Lamp);]]></Text></Rung>
+<Rung Number="5" Type="N"><Comment><![CDATA[CL-06 safety AOI in standard code]]></Comment><Text><![CDATA[TwoOfTwo(TwoOfTwo_X,Lamp,Mode,Std_Out);]]></Text></Rung>
+<Rung Number="6" Type="N"><Comment><![CDATA[CL-09 alias cycle written]]></Comment><Text><![CDATA[XIC(Mode)OTE(Loop_A);]]></Text></Rung>
+<Rung Number="7" Type="N"><Comment><![CDATA[CL-01 through a program-scope alias]]></Comment><Text><![CDATA[XIC(Mode)OTU(P_Stop);]]></Text></Rung>
+<Rung Number="8" Type="N"><Text><![CDATA[JSR(Calc,0);]]></Text></Rung>
+<Rung Number="9" Type="N"><Comment><![CDATA[CL-03: alias to an undeclared base, so the write is unresolved]]></Comment><Text><![CDATA[XIC(Mode)OTE(Ghost);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<Routine Name="Calc" Type="ST">
+<STContent>
+<Line Number="0"><![CDATA[// SYNTHETIC structured text]]></Line>
+<Line Number="1"><![CDATA[IF Mode THEN]]></Line>
+<Line Number="2"><![CDATA[    SF_Enable := Lamp;]]></Line>
+<Line Number="3"><![CDATA[END_IF;]]></Line>
+<Line Number="4"><![CDATA[Lamp := Std_View;]]></Line>
+</STContent>
+</Routine>
+</Routines>
+</Program>
+</Programs>
+<Tasks>
+<Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+<ScheduledPrograms><ScheduledProgram Name="MainProgram"/></ScheduledPrograms>
+</Task>
+<Task Name="SafetyTask" Type="PERIODIC" Rate="20" Priority="1" Watchdog="20" DisableUpdateOutputs="false" InhibitTask="false" Class="Safety">
+<ScheduledPrograms><ScheduledProgram Name="SafetyProgram"/></ScheduledPrograms>
+</Task>
+</Tasks>
+</Controller>
+</RSLogix5000Content>

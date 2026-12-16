@@ -375,3 +375,63 @@ fn l5k_is_recognised_not_read() {
     assert!(lp_l5x::looks_like_l5k(b"IE_VER := 2.25;\n\nCONTROLLER C"));
     assert!(lp_l5x::looks_like_l5x(&fixture()));
 }
+
+/// The SYNTHETIC class-isolation fixture (`tests/fixtures/isolation/Isolation.L5X`).
+fn isolation() -> L5xFile {
+    let bytes = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/isolation/Isolation.L5X"),
+    )
+    .unwrap();
+    read_default(&bytes, "Isolation.L5X")
+}
+
+#[test]
+fn alias_uses_are_recorded_as_presentation() {
+    let f = isolation();
+    let unit = |s: &str| {
+        f.lowered
+            .units
+            .iter()
+            .find(|u| u.sik.as_str() == s)
+            .unwrap_or_else(|| panic!("no unit {s}"))
+    };
+    let main = unit("dev:cpu0/prog:mainprogram/routine:mainroutine");
+    let a = main.attributes.get("l5x.alias-uses").unwrap();
+    // (rung ordinal, alias as written): rung Number 1 is network 2 ...
+    assert_eq!(
+        a.value,
+        "2:Safe_Run 3:Door_Ch2 5:Door_Closed 7:Loop_A 8:P_Stop 10:Ghost"
+    );
+    assert_eq!(a.class, lp_ir::AttrClass::Presentation);
+    // ST: one network.
+    let calc = unit("dev:cpu0/prog:mainprogram/routine:calc");
+    assert_eq!(
+        calc.attributes.get("l5x.alias-uses").unwrap().value,
+        "1:Std_View"
+    );
+    // Presentation only: not part of `unit.sem`.
+    let mut without = main.clone();
+    without.attributes.0.remove("l5x.alias-uses");
+    assert_eq!(main.sem_hash().unwrap(), without.sem_hash().unwrap());
+    // Ops still access the base (alias rewritten, L5-13).
+    let o = ops(&f, "dev:cpu0/prog:mainprogram/routine:mainroutine");
+    assert!(
+        o.iter()
+            .any(|l| l.contains("safe_cmd") && l.contains("Run")),
+        "{o:#?}"
+    );
+    // Safety routines record their alias uses too; units naming no alias carry none.
+    assert!(
+        unit("dev:cpu0/prog:safetyprogram/routine:main")
+            .attributes
+            .get("l5x.alias-uses")
+            .is_some(),
+        "the safety routine names Door_Closed"
+    );
+    assert!(
+        unit("dev:cpu0/aoi:twooftwo")
+            .attributes
+            .get("l5x.alias-uses")
+            .is_none()
+    );
+}
