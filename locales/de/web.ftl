@@ -457,6 +457,7 @@ history-audit = Audit-Eintrag { $seq }
 error-generic = Die Anfrage ist fehlgeschlagen (Code { $code }).
 error-network-unreachable = Der Server ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.
 error-server-internal = Der Server konnte die Anfrage nicht ausführen. Details stehen im Serverprotokoll.
+error-store-unavailable = Der Server erreicht seine Datenbank gerade nicht. Versuchen Sie es in einer Minute erneut; wenn das Problem bleibt, wenden Sie sich an die Administration.
 error-analysis-internal = Die Analyse konnte nicht abgeschlossen werden. Details stehen im Serverprotokoll.
 error-api-not-found = Diese Funktion ist auf dem Server nicht verfügbar.
 error-auth-required = Bitte melden Sie sich an.
