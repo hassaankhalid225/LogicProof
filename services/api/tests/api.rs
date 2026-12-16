@@ -3818,26 +3818,6 @@ async fn comments_mentions_and_notifications() {
     // Plain text, stored verbatim; markup is not interpreted (the web app renders text).
     let text = "@Rita please check the release path. <b>not bold</b> [link](javascript:x) cc @vera, @olga and @nobody.";
     let r = h.post(&path, &alice, json!({ "text": text })).await;
-/// ADR-0035: the change impact report of an analysis, for anyone who may read it; approved
-/// analyses carry the verified record and approval; downloads are audited as exports.
-#[tokio::test]
-#[allow(
-    clippy::many_single_char_names,
-    reason = "h, j, v, r, s as in the other tests"
-)]
-async fn report_download_in_every_format_and_language() {
-    let h = harness("report", false);
-    let pid = h.setup_project().await;
-    let (alice, bob, vera, olga) = (
-        h.login("alice").await,
-        h.login("bob").await,
-        h.login("vera").await,
-        h.login("olga").await,
-    );
-    let aid = submitted(&h, &pid, &alice).await;
-    let base = format!("/api/v1/projects/{pid}/analyses/{aid}/report");
-    // Before approval: a report without a record.
-    let r = h.get(&format!("{base}?format=json"), &vera).await;
     assert_eq!(
         r.status,
         StatusCode::OK,
@@ -3978,6 +3958,34 @@ async fn report_download_in_every_format_and_language() {
             .unwrap()
             .len(),
         2
+    );
+}
+
+/// ADR-0035: the change impact report of an analysis, for anyone who may read it; approved
+/// analyses carry the verified record and approval; downloads are audited as exports.
+#[tokio::test]
+#[allow(
+    clippy::many_single_char_names,
+    reason = "h, j, v, r, s as in the other tests"
+)]
+async fn report_download_in_every_format_and_language() {
+    let h = harness("report", false);
+    let pid = h.setup_project().await;
+    let (alice, bob, vera, olga) = (
+        h.login("alice").await,
+        h.login("bob").await,
+        h.login("vera").await,
+        h.login("olga").await,
+    );
+    let aid = submitted(&h, &pid, &alice).await;
+    let base = format!("/api/v1/projects/{pid}/analyses/{aid}/report");
+    // Before approval: a report without a record.
+    let r = h.get(&format!("{base}?format=json"), &vera).await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
     );
     assert!(r.json().get("record").is_none());
     let r = h

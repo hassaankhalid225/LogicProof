@@ -18,9 +18,9 @@ mod change;
 mod evidence;
 mod ir;
 mod project;
-mod rules;
 mod render;
 mod report;
+mod rules;
 mod safety;
 mod slice;
 
