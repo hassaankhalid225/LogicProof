@@ -200,6 +200,18 @@ the option there is no `rules` member, so the JSON and hash of existing reports 
 unchanged; with it the impact hash covers the rule report. The text adds the rule section at
 the end. A rule set that fails to load is an internal error (`ImpactError::Rules`).
 
+**IM-22 V3 explanations name where the information is missing (2026-12-16).** The
+`why widened` text block of a V3 verdict (IM-17) now gives every contributor's source
+reference (`@path:line:col`) next to unit, network, op, reason and location, and lists at most
+20 contributors per block ("... and N more"; the JSON lists all). Unresolved calls stay
+counted in the headline and named once under "incomplete project" (IM-14). The JSON
+`incompleteness` member, the `reason` text and every hash are unchanged, so there is no
+`ANALYSIS_VERSION` bump. The V3 `reason` deliberately keeps its fixed sentence per sub-rule:
+the specifics are in `incompleteness` (hashed, shown by the web app), and repeating them in
+`reason` would change every V3 hash without adding information. lp-eval adds the
+per-version counts to each deviation line ("why widened: new: top, variable-index 2") so
+unexpected unknowns can be read from the report.
+
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 
 **RV-01 The plan comes from the register.** `ValidationPlan::from_register` collects every

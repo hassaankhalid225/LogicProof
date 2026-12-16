@@ -61,6 +61,33 @@ struct Fv {
     rule: String,
     qualifiers: Vec<String>,
     hops: Vec<String>,
+    /// V3: the missing information on the paths, from the JSON `incompleteness` member
+    /// (lp-impact IM-17), e.g. `new: top, variable-index 2`; empty otherwise.
+    why: String,
+}
+
+/// A short form of a V3 verdict's `incompleteness` member: per version, `top` and the
+/// counts per kind.
+fn why_unknown(inc: &Value) -> String {
+    let Some(sides) = inc.as_object() else {
+        return String::new();
+    };
+    sides
+        .iter()
+        .map(|(side, x)| {
+            let mut parts = Vec::new();
+            if x["top"].as_bool() == Some(true) {
+                parts.push("top".to_owned());
+            }
+            if let Some(c) = x["counts"].as_object() {
+                for (k, n) in c {
+                    parts.push(format!("{k} {}", n.as_u64().unwrap_or(0)));
+                }
+            }
+            format!("{side}: {}", parts.join(", "))
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 #[derive(Clone, Debug, Default)]
@@ -173,6 +200,7 @@ fn parse(stdout: &[u8]) -> Result<(String, Option<u64>, u64, u64, BTreeMap<Strin
                 rule: f["rule"].as_str().unwrap_or_default().to_owned(),
                 qualifiers: strs(&f["qualifiers"]),
                 hops: strs(&f["path"]["hops"]),
+                why: why_unknown(&f["incompleteness"]),
             },
         );
     }
@@ -668,7 +696,7 @@ fn evaluate(
         }
         let got_s = got.map_or("(none)", V::tool);
         let line = format!(
-            "- `{key}` [{} {}] {}: expected **{}**, got **{got_s}** (rule {}{}). Why expected: {}\n",
+            "- `{key}` [{} {}] {}: expected **{}**, got **{got_s}** (rule {}{}{}). Why expected: {}\n",
             m.op,
             m.placement.as_str(),
             m.desc,
@@ -678,6 +706,11 @@ fn evaluate(
                 String::new()
             } else {
                 format!(", qualifiers {}", fv.qualifiers.join("/"))
+            },
+            if fv.why.is_empty() {
+                String::new()
+            } else {
+                format!("; why widened: {}", fv.why)
             },
             e.rationale
         );

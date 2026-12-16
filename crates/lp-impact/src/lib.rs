@@ -1609,8 +1609,13 @@ pub fn is_top(kind: &NodeKind) -> bool {
     matches!(kind, NodeKind::TopIn | NodeKind::TopOut)
 }
 
+/// At most this many contributor lines per "why widened" block; the JSON lists every one.
+const MAX_WHY_LINES: usize = 20;
+
 /// IM-17 text: the missing information per version; one block when both versions agree.
-/// Unresolved calls are only counted here: they are named once, under "incomplete project".
+/// Each contributor names its op, reason, location and source reference (IM-22). Unresolved
+/// calls are only counted here: they are named once, under "incomplete project" (IM-14).
+/// Text only: the JSON `incompleteness` member is unchanged.
 fn render_incompleteness(s: &mut String, inc: &BTreeMap<Side, Incompleteness>) {
     let both = match (inc.get(&Side::Old), inc.get(&Side::New)) {
         (Some(a), Some(b)) if a == b => Some(a),
@@ -1625,13 +1630,15 @@ fn render_incompleteness(s: &mut String, inc: &BTreeMap<Side, Incompleteness>) {
     };
     for (label, i) in blocks {
         let _ = writeln!(s, "  why widened ({label}): {}", i.headline());
-        for c in &i.contributors {
-            if c.kind == ContributorKind::UnresolvedCall {
-                continue;
-            }
+        let listed: Vec<_> = i
+            .contributors
+            .iter()
+            .filter(|c| c.kind != ContributorKind::UnresolvedCall)
+            .collect();
+        for c in listed.iter().take(MAX_WHY_LINES) {
             let _ = writeln!(
                 s,
-                "    [{}] {} n{}/op{} {}{}{}",
+                "    [{}] {} n{}/op{} {}{}{}{}",
                 c.kind.as_str(),
                 c.unit_name,
                 c.op.net,
@@ -1643,6 +1650,18 @@ fn render_incompleteness(s: &mut String, inc: &BTreeMap<Side, Incompleteness>) {
                     format!(" {}", c.location)
                 },
                 if c.writes_top { " (writes Top)" } else { "" },
+                if c.source.is_empty() {
+                    String::new()
+                } else {
+                    format!(" @{}", c.source.join(";"))
+                },
+            );
+        }
+        if listed.len() > MAX_WHY_LINES {
+            let _ = writeln!(
+                s,
+                "    ... and {} more (JSON member incompleteness lists every one)",
+                listed.len() - MAX_WHY_LINES
             );
         }
     }
