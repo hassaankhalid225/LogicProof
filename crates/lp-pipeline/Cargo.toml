@@ -16,6 +16,8 @@ lp-evidence = { workspace = true }
 lp-graph = { workspace = true }
 lp-impact = { workspace = true }
 lp-intake = { workspace = true }
+lp-ir = { workspace = true }
+lp-rules = { workspace = true }
 lp-safety = { workspace = true }
 lp-slice = { workspace = true }
 

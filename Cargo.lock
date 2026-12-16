@@ -562,6 +562,7 @@ dependencies = [
  "lp-lower",
  "lp-model",
  "lp-pipeline",
+ "lp-rules",
  "lp-safety",
  "lp-sd",
  "lp-simaticml",
@@ -632,6 +633,7 @@ dependencies = [
  "lp-intake",
  "lp-ir",
  "lp-model",
+ "lp-rules",
  "lp-safety",
  "lp-slice",
  "proptest",
@@ -717,6 +719,8 @@ dependencies = [
  "lp-graph",
  "lp-impact",
  "lp-intake",
+ "lp-ir",
+ "lp-rules",
  "lp-safety",
  "lp-slice",
 ]
@@ -732,6 +736,19 @@ version = "0.1.0"
 [[package]]
 name = "lp-rules"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-graph",
+ "lp-intake",
+ "lp-ir",
+ "lp-model",
+ "lp-safety",
+ "lp-slice",
+ "proptest",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "lp-safety"

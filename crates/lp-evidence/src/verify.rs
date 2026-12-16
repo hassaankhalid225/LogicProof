@@ -217,7 +217,13 @@ pub fn verify_record(bytes: &[u8], trusted: &PublicKey) -> (Verification, Option
             ),
         );
     }
-    if let Some(vc) = &record.binding.vendor_compare {
+    stated_inputs(&mut v, &record.binding);
+    (v, Some(record))
+}
+
+/// Informational lines for inputs a binding states (vendor-compare list, rule checks).
+fn stated_inputs(v: &mut Verification, binding: &crate::Binding) {
+    if let Some(vc) = &binding.vendor_compare {
         v.ok(
             "vendor-compare",
             format!(
@@ -226,7 +232,21 @@ pub fn verify_record(bytes: &[u8], trusted: &PublicKey) -> (Verification, Option
             ),
         );
     }
-    (v, Some(record))
+    if let Some(r) = &binding.rules {
+        let blocking = r.findings.iter().filter(|f| f.blocking).count();
+        v.ok(
+            "rules",
+            format!(
+                "safety rule checks {} {} (content hash {}) ran: {} findings, {blocking} \
+                 blocking, {} rules not fully checked (flags for review, never a verdict)",
+                r.set_id,
+                r.set_version,
+                r.content_hash,
+                r.findings.len(),
+                r.not_fully_checked
+            ),
+        );
+    }
 }
 
 /// Compares the files of one version as recorded with the files found now (path, plain

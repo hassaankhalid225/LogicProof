@@ -188,6 +188,30 @@ V3 content-not-visible and V4 reasons name the opaque unit with kind, program an
 (`unit_label`), so a reviewer sees e.g. that a safety function depends on a protected standard
 routine (F-2; verdicts unchanged, L-45).
 
+**IM-21 Safety rule checks next to the verdicts (ADR-0036, lp-rules `RULES.md`).** With
+`ImpactOptions.rules = Some(RuleOptions { hints })` the report gets `rules`: the rule set
+`logicproof.safety-rules` run on the **new** version, with the `ci` graph the verdicts used
+(an over-approximation of the refined slices, AN-03), the outputs as resolved for the verdicts
+(renames mapped, §g.1), the safety boundary computed with the analysis hints, and the
+timer-preset change records with their seed nodes (RC-04). The checks run after the verdicts
+and read nothing the verdicts produce; no verdict, path, list or summary changes
+(`tests/rules.rs` `rule_checks_change_no_verdict_and_are_absent_unless_requested`). Without
+the option there is no `rules` member, so the JSON and hash of existing reports are
+unchanged; with it the impact hash covers the rule report. The text adds the rule section at
+the end. A rule set that fails to load is an internal error (`ImpactError::Rules`).
+
+**IM-22 V3 explanations name where the information is missing (2026-12-16).** The
+`why widened` text block of a V3 verdict (IM-17) now gives every contributor's source
+reference (`@path:line:col`) next to unit, network, op, reason and location, and lists at most
+20 contributors per block ("... and N more"; the JSON lists all). Unresolved calls stay
+counted in the headline and named once under "incomplete project" (IM-14). The JSON
+`incompleteness` member, the `reason` text and every hash are unchanged, so there is no
+`ANALYSIS_VERSION` bump. The V3 `reason` deliberately keeps its fixed sentence per sub-rule:
+the specifics are in `incompleteness` (hashed, shown by the web app), and repeating them in
+`reason` would change every V3 hash without adding information. lp-eval adds the
+per-version counts to each deviation line ("why widened: new: top, variable-index 2") so
+unexpected unknowns can be read from the report.
+
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 
 **RV-01 The plan comes from the register.** `ValidationPlan::from_register` collects every

@@ -321,6 +321,19 @@ record is unchanged. Audit `ACTIONS` gain `product-defect`, `comment`, `invalida
 codes). Tests: `findings.rs` unit tests; `tests/tamper.rs` runs the binding, every-leaf
 tamper and version-swap tests for v1, v2 and v3.
 
+**EV-24 Binding schema 3: safety rule checks (ADR-0036).** When the analysis ran the safety
+rule checks (`lp-rules`), the binding is `logicproof.record-binding/3`: schema 1 plus
+`rules {set_id, set_version, content_hash, not_fully_checked, blocking, findings: [{id, rule,
+blocking}]}`, and `vendor_compare` when a list was used (optional in schema 3). The full rule
+report is inside the bound impact report (`impact.rules`, so `impact_sha256` and the
+`analysis` hash cover it); the binding names the rule set and lists the finding ids so that
+an approval visibly binds them and the review workflow can require a disposition per
+blocking finding. `blocking` must equal the count of blocking findings; finding ids are
+unique. Records without rule checks keep schema 1 or 2, byte for byte; verifiers accept 1,
+2 and 3 and refuse a schema relabelled to another (`tamper.rs`
+`schema_3_cannot_be_mixed_with_1_or_2_even_when_validly_signed`). `verify` prints a
+`rules` line (set, version, hash, counts; "flags for review, never a verdict").
+
 ## Verification checks
 
 | Check | Recomputes | Needs |
@@ -331,6 +344,7 @@ tamper and version-swap tests for v1, v2 and v3.
 | `record.hash` | `H(record, binding)` | record |
 | `inputs.*.snapshot` | snapshot ids from the subject list | record |
 | `record.binding`, `decision` | sorted files, ranges; decision fields | record |
+| `vendor-compare`, `rules` | informational: the list and the rule checks the binding states | record |
 | `inputs.*.files`, `inputs.*.snapshot-recomputed` | SHA-256 of every file; snapshot id | `--old`, `--new` |
 | `register.file`, `register.content` | file SHA-256; `sf.register` hash | `--register` |
 | `hints` | file SHA-256 | `--hints` |

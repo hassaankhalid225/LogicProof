@@ -15,13 +15,19 @@
 //! the options every caller must use the same way.
 #![forbid(unsafe_code)]
 
+pub mod snapshot;
+
+pub use snapshot::{Reuse, SNAPSHOT_META_SCHEMA, SnapshotMeta};
+
 use lp_canon::{HashKind, Object, Sha256Digest, Value, semantic_hash, sha256, to_canonical_bytes};
 use lp_catalog::Catalogue;
 use lp_diff::{ChangeSet, DiffOptions};
-use lp_evidence::{Binding, FunctionVerdict, InputVersion, VendorCompareBinding};
+use lp_evidence::{
+    Binding, FunctionVerdict, InputVersion, RuleFindingBinding, RulesBinding, VendorCompareBinding,
+};
 use lp_impact::reconcile::{Reconciliation, VendorCompare};
 use lp_impact::scope::{RevalidationScope, ValidationPlan};
-use lp_impact::{ImpactOptions, ImpactReport, Verdict};
+use lp_impact::{ImpactOptions, ImpactReport, RuleOptions, Verdict};
 use lp_intake::{IngestOptions, Ingested, Source};
 use lp_safety::{Hints, Register};
 use lp_slice::SliceMode;
@@ -170,7 +176,8 @@ pub struct BoundFiles<'a> {
     pub vendor_compare: Option<(&'a [u8], &'a str)>,
 }
 
-/// Runs reconciliation (if a list is given) and the impact analysis on a diffed pair.
+/// Runs reconciliation (if a list is given) and the impact analysis on a diffed pair, without
+/// the safety rule checks (outputs and records as before the checks existed).
 ///
 /// # Errors
 /// A graph cannot be built (an internal error).
@@ -179,6 +186,23 @@ pub fn analyse(
     register: Register,
     vendor_compare: Option<VendorCompare>,
     options: Options,
+) -> Result<Analysis, PipelineError> {
+    analyse_with_rules(pair, register, vendor_compare, options, None)
+}
+
+/// [`analyse`], and with `rules = Some(hints)` the safety rule checks (`lp-rules`, ADR-0036)
+/// on the new version, with the hints file the versions were ingested with. The rule report
+/// is part of the impact report (`impact.rules`) and of the record binding (schema 3); it
+/// changes no verdict.
+///
+/// # Errors
+/// A graph cannot be built, or the built-in rule set does not load (internal errors).
+pub fn analyse_with_rules(
+    pair: Pair,
+    register: Register,
+    vendor_compare: Option<VendorCompare>,
+    options: Options,
+    rules: Option<&Hints>,
 ) -> Result<Analysis, PipelineError> {
     let catalog = catalogue()?;
     // §i before §g: a protected block the vendor list does not name, within the compare
@@ -202,6 +226,9 @@ pub fn analyse(
             .as_ref()
             .map(Reconciliation::established_unchanged)
             .unwrap_or_default(),
+        rules: rules.map(|hints| RuleOptions {
+            hints: hints.clone(),
+        }),
         ..ImpactOptions::default()
     };
     let report = lp_impact::impact(
@@ -299,11 +326,26 @@ impl Analysis {
         Ok(to_canonical_bytes(&self.result_value(scope)?))
     }
 
+    /// The safety rule findings (empty when the checks did not run), in report order. Each
+    /// has a content-derived id, `source: "rule"` and a blocking flag, for the review
+    /// workflow's dispositions.
+    pub fn rule_findings(&self) -> &[lp_rules::Finding] {
+        self.report
+            .rules
+            .as_ref()
+            .map_or(&[], |r| r.findings.as_slice())
+    }
+
     /// Findings to review (`logicproof impact` exit code 1): blocking diagnostics, calls of
-    /// unknown code, any verdict other than not affected, a reconciliation finding, or a
-    /// suggested test or check or flagged function.
+    /// unknown code, any verdict other than not affected, a reconciliation finding, a
+    /// suggested test or check or flagged function, or (when the rule checks ran) a rule
+    /// finding or a rule that was not fully checked.
     pub fn has_findings(&self, scope: Option<&RevalidationScope>) -> bool {
-        self.pair.has_blocking()
+        self.report
+            .rules
+            .as_ref()
+            .is_some_and(lp_rules::RuleReport::needs_review)
+            || self.pair.has_blocking()
             || self.report.unresolved_calls() > 0
             || self
                 .report
@@ -333,8 +375,9 @@ impl Analysis {
         }
     }
 
-    /// The record binding (`lp-evidence` EV-02, EV-17): what `logicproof record` and the
-    /// server's approval sign. Schema 1 without a vendor-compare list, schema 2 with one.
+    /// The record binding (`lp-evidence` EV-02, EV-17, EV-23): what `logicproof record` and
+    /// the server's approval sign. Schema 3 when the rule checks ran, else schema 2 with a
+    /// vendor-compare list, else schema 1.
     ///
     /// # Errors
     /// The versions were read with different tool versions, a folder has no snapshot id, the
@@ -360,6 +403,30 @@ impl Analysis {
                         .to_owned(),
                 ));
             }
+        };
+        let rules = match &self.report.rules {
+            None => None,
+            Some(r) => Some(RulesBinding {
+                set_id: r.set_id.clone(),
+                set_version: r.set_version.clone(),
+                content_hash: digest(&r.set_hash)?,
+                not_fully_checked: u64::try_from(
+                    r.rules
+                        .iter()
+                        .filter(|x| x.status != lp_rules::Status::Checked)
+                        .count(),
+                )
+                .unwrap_or(u64::MAX),
+                findings: r
+                    .findings
+                    .iter()
+                    .map(|f| RuleFindingBinding {
+                        id: f.id.clone(),
+                        rule: f.rule.clone(),
+                        blocking: f.blocking,
+                    })
+                    .collect(),
+            }),
         };
         let rbytes = self.report_bytes();
         let binding = Binding {
@@ -389,6 +456,7 @@ impl Analysis {
                 .collect(),
             unresolved_calls: u64::try_from(self.report.unresolved_calls()).unwrap_or(u64::MAX),
             vendor_compare,
+            rules,
         };
         binding
             .check()

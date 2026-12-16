@@ -35,6 +35,7 @@ lp-graph = { path = "crates/lp-graph" }
 lp-slice = { path = "crates/lp-slice" }
 lp-diff = { path = "crates/lp-diff" }
 lp-impact = { path = "crates/lp-impact" }
+lp-rules = { path = "crates/lp-rules" }
 lp-evidence = { path = "crates/lp-evidence" }
 lp-pipeline = { path = "crates/lp-pipeline" }
 lp-spool = { path = "crates/lp-spool" }

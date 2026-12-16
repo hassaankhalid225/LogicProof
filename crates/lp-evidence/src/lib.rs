@@ -54,11 +54,11 @@ pub use findings::{
 };
 pub use keys::{FileSigner, PublicKey, Signer};
 pub use record::{
-    BINDING_SCHEMA, BINDING_SCHEMA_V2, BINDING_TRANSFER_SCHEMA, Binding, ChangeRecord, Decision,
-    DecisionKind, FunctionVerdict, InputVersion, MAX_REASON_CHARS, MAX_REVIEWER_CHARS,
-    MAX_TYPED_BY_CHARS, NOTICE, RECORD_SCHEMA, SUBJECT_HINTS, SUBJECT_REGISTER, SUBJECT_REPORT,
-    SUBJECT_VENDOR_COMPARE, VENDOR_COMPARE_SCHEMA, VendorCompareBinding, change_record_type,
-    snapshot_of,
+    BINDING_SCHEMA, BINDING_SCHEMA_V2, BINDING_SCHEMA_V3, BINDING_TRANSFER_SCHEMA, Binding,
+    ChangeRecord, Decision, DecisionKind, FunctionVerdict, InputVersion, MAX_REASON_CHARS,
+    MAX_REVIEWER_CHARS, MAX_TYPED_BY_CHARS, NOTICE, RECORD_SCHEMA, RuleFindingBinding,
+    RulesBinding, SUBJECT_HINTS, SUBJECT_REGISTER, SUBJECT_REPORT, SUBJECT_VENDOR_COMPARE,
+    VENDOR_COMPARE_SCHEMA, VendorCompareBinding, change_record_type, snapshot_of,
 };
 pub use statement::{PREDICATE_BASE, STATEMENT_TYPE, Statement, Subject};
 pub use time::check_rfc3339;

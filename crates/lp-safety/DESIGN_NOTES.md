@@ -202,6 +202,34 @@ and does not map such an output from the other version (lp-cli test
 criteria, slices and verdicts for registers that name aliases, hence `lp-analysis/4`
 (lp-ir D-21). Registers that name base tags are unchanged.
 
+**SB-16 Safety-class tags read or written by safety code (2026-12-16).** Reads and writes
+of safety-class tags (L5X `Class="Safety"`, safety module connection tags) by F-unit ops,
+including the actuals of an F-block or safety AOI call, were dropped before they were
+recorded (they are not standard data, so not in `B`). `check` therefore flagged every such
+register input as `register.input-not-read-by-safety` (seen first for an input read only as
+an AOI-call actual) and every such output as `register.output-outside-safety-domain`. They are
+now recorded: a confirmed F-I/O channel lists them under `read_by`/`written_by`, any other
+safety-class tag under `safety_class_reads`/`safety_class_writes` (JSON members present only
+when non-empty, so Siemens outputs are unchanged; text sections "safety-class tags read by /
+written by the safety program"). `check` counts them. `B`, criteria, slices and verdicts do
+not use these maps, so the analysis output is unchanged (no `ANALYSIS_VERSION` bump). Tests:
+`tests/safety_class_reads.rs` on the SYNTHETIC fixture `lp-l5x/tests/fixtures/aoi-actuals`
+(positive: AOI actual read and written; negative: a tag never read, a tag read only by
+standard code); the isolation golden lost its false `"Door_Closed"` flag.
+
+**SB-17 External-access hints (2026-12-16, ADR-0036).** The hints file gains an optional
+`external_access {writable[], complete, note}`: which locations an HMI, SCADA or
+communication partner can write, as stated by a person. The IR holds writability only where
+an export states it (`Declaration.hmi`; L5X `ExternalAccess`, semantics UNVERIFIED); TIA
+Portal exports mostly do not, so the safety rule `RC-01` (`lp-rules`) needs a user-supplied
+fact and says "not checked" without one. The member is not a model hint
+(`Hints::model_hints` ignores it), so intake, the model, `B`, slices and verdicts are
+unchanged and A-07 still adds an external writer for every location of unknown writability.
+A hints file with the member still changes `hints_sha256` in a record (the file is bound as
+bytes). Validation: names checked like other hint names, no duplicates, note text checked;
+unknown members rejected. Tests: `hints.rs` (`external_access_is_optional_and_not_a_model_hint`,
+four `strict_schema` cases).
+
 ## Vendor facts
 
 | Fact | Status |

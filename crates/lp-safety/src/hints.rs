@@ -17,7 +17,7 @@ use lp_model::ModelHints;
 use lp_model::tasks::{RuntimeGroupHint, TaskHint};
 use serde::{Deserialize, Serialize};
 
-use crate::text::{check_name, ensure_size};
+use crate::text::{check_name, check_text, ensure_size};
 
 /// The `schema` value of a hints file.
 pub const HINTS_SCHEMA: &str = "logicproof.model-hints/1";
@@ -141,6 +141,27 @@ pub struct FIoHint {
     pub channel: Option<String>,
 }
 
+/// HMI / communication writability stated by a person (`REGISTER_FORMAT.md`, SB-17). Input of
+/// the safety rule `RC-01` (`lp-rules`) only: it never changes the model, slices or verdicts
+/// (the analysis keeps an external-writer source for every location of unknown writability,
+/// `ANALYSIS_SPEC` A-07).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalAccessHint {
+    /// References (register syntax, `"Tag"`, `"Db".member`) that an HMI, SCADA or
+    /// communication partner can write.
+    #[serde(default)]
+    pub writable: Vec<String>,
+    /// `true`: the list names **every** externally writable location, so every other location
+    /// counts as not externally writable for `RC-01`. `false` (default): locations not listed
+    /// keep the export's writability, or are "not checked" when the export states none.
+    #[serde(default)]
+    pub complete: bool,
+    /// Where the list comes from (e.g. the HMI tag list and its date), as entered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 /// The hints file.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -162,6 +183,9 @@ pub struct Hints {
     /// Tags that are standard (non-safety) I/O, so not F-I/O candidates.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub standard_io: Vec<String>,
+    /// HMI / communication writability (rule `RC-01` input only, SB-17).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_access: Option<ExternalAccessHint>,
 }
 
 impl Hints {
@@ -240,6 +264,18 @@ impl Hints {
                 errors.push(format!("standard_io[{i}]: {t} is also listed as F-I/O"));
             }
         }
+        if let Some(x) = &h.external_access {
+            let mut seen = BTreeSet::new();
+            for (i, r) in x.writable.iter().enumerate() {
+                check_name(&mut errors, &format!("external_access.writable[{i}]"), r);
+                if !seen.insert(r.as_str()) {
+                    errors.push(format!("external_access.writable[{i}]: {r} listed twice"));
+                }
+            }
+            if let Some(n) = &x.note {
+                check_text(&mut errors, "external_access.note", n);
+            }
+        }
         if errors.is_empty() {
             Ok(h)
         } else {
@@ -314,6 +350,20 @@ mod tests {
     }
 
     #[test]
+    fn external_access_is_optional_and_not_a_model_hint() {
+        let h = Hints::parse(
+            r#"{"schema":"logicproof.model-hints/1",
+                "external_access":{"writable":["\"HMI\".bypass","speed_sp"],"complete":true,
+                                   "note":"HMI tag list 2026-12-01"}}"#,
+        )
+        .unwrap();
+        let x = h.external_access.as_ref().unwrap();
+        assert!(x.complete);
+        assert_eq!(x.writable.len(), 2);
+        assert_eq!(h.model_hints(), Hints::none().model_hints());
+    }
+
+    #[test]
     fn strict_schema() {
         let cases = [
             r#"{"schema":"logicproof.model-hints/1","extra":1}"#,
@@ -331,6 +381,10 @@ mod tests {
             r#"{"schema":"logicproof.model-hints/1","standard_io":["x","x"]}"#,
             r#"{"schema":"logicproof.model-hints/1","f_io":[{"tag":"a\u0001"}]}"#,
             r#"{"schema":"logicproof.model-hints/1","source":"robot"}"#,
+            r#"{"schema":"logicproof.model-hints/1","external_access":{"writable":["a","a"]}}"#,
+            r#"{"schema":"logicproof.model-hints/1","external_access":{"writable":[""]}}"#,
+            r#"{"schema":"logicproof.model-hints/1","external_access":{"readable":["a"]}}"#,
+            r#"{"schema":"logicproof.model-hints/1","external_access":{"complete":"yes"}}"#,
             "[]",
         ];
         for c in cases {

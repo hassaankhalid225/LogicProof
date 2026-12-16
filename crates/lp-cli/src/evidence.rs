@@ -71,6 +71,9 @@ OPTIONS:
     --vendor-compare-typed-by <id>
                          Who typed the vendor-compare list (required with --vendor-compare;
                          a pseudonymous person id is recommended; stated, not authenticated)
+    --rules              Also run the safety rule checks (as `logicproof impact --rules`) and
+                         bind the rule set and its finding ids into the record (binding
+                         schema 3); rule findings flag for review and change no verdict
 
 EXIT CODES:
     0  record written
@@ -86,7 +89,8 @@ skipped (with why it could not be run): the envelope form, the Ed25519 signature
 trusted public key, the record hash, and every hash that can be recomputed from the files
 given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
 analysis with the recorded options and compares project.sem, the change-set hash and the
-impact-report hash (with --vendor-compare too if the record used a vendor-compare list).
+impact-report hash (with --vendor-compare too if the record used a vendor-compare list; with
+the safety rule checks if the record ran them, which needs the same rule set).
 With --approval it also checks an approval statement (approval/v3, /v2 or /v1, from
 lp-server) against the record: signature, the record file it names, the record hash and the
 decision; for approval/v3 with a re-run, also that every finding of the re-run analysis has
@@ -307,6 +311,8 @@ struct AnalysisFiles<'a> {
     register: &'a str,
     hints: Option<&'a str>,
     vendor_compare: Option<&'a str>,
+    /// Run the safety rule checks (`--rules`; binding schema 3).
+    rules: bool,
 }
 
 /// One run of the analysis through `lp-pipeline`, as `logicproof impact` runs it.
@@ -354,7 +360,14 @@ fn analyse(
         return Err(usage(cmd, text, "expected an old and a new folder"));
     };
     let pair = lp_pipeline::Pair::new(old, new).map_err(|e| internal(e.0))?;
-    lp_pipeline::analyse(pair, register, vendor, options).map_err(|e| internal(e.0))
+    lp_pipeline::analyse_with_rules(
+        pair,
+        register,
+        vendor,
+        options,
+        files.rules.then_some(&hints),
+    )
+    .map_err(|e| internal(e.0))
 }
 
 fn hex(s: &str) -> Result<Sha256Digest, String> {
@@ -392,7 +405,7 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
             "--vendor-compare",
             "--vendor-compare-typed-by",
         ],
-        &["--no-kills"],
+        &["--no-kills", "--rules"],
     ) {
         Ok(o) => o,
         Err(e) => return e,
@@ -510,6 +523,7 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
             register: reg_text,
             hints: hints_text,
             vendor_compare: vendor_text,
+            rules: o.flag("--rules"),
         },
         lp_pipeline::Options { mode, kills },
     ) {
@@ -557,6 +571,18 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
             "vendor list {} (typed by {:?}; bound into the record, schema {})",
             vc.sha256,
             vc.typed_by,
+            rec.binding.schema()
+        );
+    }
+    if let Some(r) = &rec.binding.rules {
+        let blocking = r.findings.iter().filter(|f| f.blocking).count();
+        let _ = writeln!(
+            s,
+            "rules       {} {}: {} findings, {blocking} blocking, {} rules not fully checked (bound into the record, schema {}; see `logicproof impact --rules`)",
+            r.set_id,
+            r.set_version,
+            r.findings.len(),
+            r.not_fully_checked,
             rec.binding.schema()
         );
     }
@@ -746,6 +772,7 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
             register: reg_text.as_deref().unwrap_or_default(),
             hints: hints_text.as_deref(),
             vendor_compare: vendor_text.as_deref(),
+            rules: bind.rules.is_some(),
         },
         reg_text.is_some(),
     );
@@ -779,6 +806,21 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
     }
 }
 
+/// A record with rule checks can only be re-run with the same rule set.
+fn rule_set_comparable(b: &lp_evidence::Binding) -> Result<(), String> {
+    let Some(r) = &b.rules else { return Ok(()) };
+    let here = lp_rules::RuleSet::builtin().ok();
+    if here.is_some_and(|s| s.content_hash == r.content_hash) {
+        return Ok(());
+    }
+    Err(format!(
+        "recorded with rule set {} {}; this tool has {}: results are not comparable, verify with the recorded tool version",
+        r.set_id,
+        r.set_version,
+        here.map_or_else(|| "none".to_owned(), |s| format!("{} {}", s.id, s.version))
+    ))
+}
+
 /// Re-runs the analysis and compares it with the record; answers the re-run's result document
 /// (as `logicproof impact --json`, without the revalidation scope) when it ran and matched the
 /// recorded impact hash, for the approval's disposition check.
@@ -806,6 +848,10 @@ fn rerun(
             name,
             "the record used a vendor-compare list; needs --vendor-compare",
         );
+        return None;
+    }
+    if let Err(e) = rule_set_comparable(b) {
+        v.skipped(name, e);
         return None;
     }
     let catalogue = lp_catalog::Catalogue::builtin().ok();
@@ -1132,7 +1178,7 @@ fn audit_checkpoint(args: &[String], io: &Io<'_>) -> Outcome {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Words that claim more than decision support (FR-070). `approved` is a decision value,
