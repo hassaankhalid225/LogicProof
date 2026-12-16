@@ -25,8 +25,10 @@ USAGE:
     logicproof cache verify [--cache <dir>] [--fix]
     logicproof cache clear  [--cache <dir>]
 
-`logicproof diff` and `logicproof impact` keep their results in a local cache, so that a run
-on the same input files with the same options and the same LogicProof build answers at once.
+`logicproof diff` and `logicproof impact` can keep their results in a local cache, so that a
+run on the same input files with the same options and the same LogicProof build answers at
+once. The cache is off unless you give `--cache <dir>` or set LOGICPROOF_CACHE (`on` for the
+user's cache folder, or an absolute folder path).
 A cached answer is byte-for-byte the answer the analysis computes; any change to an input
 file, the register, the hints, an option or the LogicProof build is a new analysis. Every
 entry is checked (SHA-256) when it is read; a damaged entry is ignored and computed again.
@@ -39,8 +41,9 @@ verify  reads and checks every entry; --fix removes damaged entries
 clear   removes every cached result
 
 OPTIONS (also on `diff` and `impact`):
-    --cache <dir>         cache folder (default: the user's cache folder, e.g.
-                          $XDG_CACHE_HOME/logicproof or ~/.cache/logicproof on Linux,
+    --cache <dir>         cache folder (`diff`/`impact`: turns the cache on; `cache ...`:
+                          default LOGICPROOF_CACHE's folder, else the user's cache folder,
+                          e.g. $XDG_CACHE_HOME/logicproof or ~/.cache/logicproof on Linux,
                           %LOCALAPPDATA%\\LogicProof\\cache on Windows)
     --no-cache            `diff`/`impact`: neither read nor write the cache
     --cache-max-mib <n>   `diff`/`impact`: size limit after a write (default 1024 MiB)
@@ -51,15 +54,69 @@ EXIT CODES:
     2  usage error, or the cache folder cannot be read";
 
 static DEFAULT_ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
+static DEFAULT_ON: OnceLock<bool> = OnceLock::new();
 
-/// Sets the default cache folder (called once by `main`; tests leave it unset, so that only
-/// an explicit `--cache` enables the cache there).
-pub(crate) fn set_default_root(root: Option<PathBuf>) {
-    let _ = DEFAULT_ROOT.set(root);
+/// Sets the default cache folder and whether `diff`/`impact` use it without `--cache`
+/// (called once by `main`; tests leave both unset, so that only an explicit `--cache`
+/// enables the cache there).
+pub(crate) fn set_defaults(d: Defaults) {
+    let _ = DEFAULT_ROOT.set(d.root);
+    let _ = DEFAULT_ON.set(d.analysis_on);
 }
 
+/// The folder `cache stats|verify|clear` use without `--cache`.
 fn default_root() -> Option<PathBuf> {
     DEFAULT_ROOT.get().cloned().flatten()
+}
+
+/// The folder `diff`/`impact` use without `--cache`: none unless the user opted in.
+fn analysis_default_root() -> Option<PathBuf> {
+    DEFAULT_ON
+        .get()
+        .copied()
+        .unwrap_or(false)
+        .then(default_root)
+        .flatten()
+}
+
+/// Cache defaults of the command line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Defaults {
+    /// Default folder (maintenance commands; analysis commands when `analysis_on`).
+    pub(crate) root: Option<PathBuf>,
+    /// `diff`/`impact` use the cache without `--cache`.
+    pub(crate) analysis_on: bool,
+}
+
+/// The defaults from `LOGICPROOF_CACHE` (lead decision Q-IN-1, ADR-0042): the cache holds
+/// results derived from customer code, so `diff`/`impact` keep no copy outside the folders the
+/// user names unless they opt in. Unset, empty, `0` or `off`: off (maintenance commands still
+/// default to the user cache folder, so an older cache can be inspected and cleared). `1` or
+/// `on`: the user cache folder. An absolute path: that folder. Anything else: off.
+pub(crate) fn defaults_from(env: Option<&std::ffi::OsStr>, user: Option<PathBuf>) -> Defaults {
+    let off = Defaults {
+        root: user.clone(),
+        analysis_on: false,
+    };
+    let Some(v) = env else { return off };
+    match v.to_str() {
+        Some("1" | "on") => Defaults {
+            root: user,
+            analysis_on: true,
+        },
+        Some("" | "0" | "off") => off,
+        _ => {
+            let p = PathBuf::from(v);
+            if p.is_absolute() {
+                Defaults {
+                    root: Some(p),
+                    analysis_on: true,
+                }
+            } else {
+                off
+            }
+        }
+    }
 }
 
 /// The user's cache folder for LogicProof, from the environment of `main`.
@@ -135,7 +192,7 @@ pub(crate) fn open(flags: &Flags) -> Option<Cache> {
         .dir
         .as_ref()
         .map(PathBuf::from)
-        .or_else(default_root)?;
+        .or_else(analysis_default_root)?;
     let build = lp_incr::executable_id().ok()?;
     let store = Store::create(&root, lp_incr::Options::default()).ok()?;
     Some(Cache {
@@ -355,6 +412,37 @@ mod tests {
         assert!(f.conflict().is_some());
         let mut bad = |_: &str| Ok("0".to_owned());
         assert!(Flags::default().take("--cache-max-mib", &mut bad).is_err());
+    }
+
+    #[test]
+    fn cache_is_opt_in() {
+        let user = Some(PathBuf::from("/home/u/.cache/logicproof"));
+        let os = |v: &str| std::ffi::OsString::from(v);
+        let off = Defaults {
+            root: user.clone(),
+            analysis_on: false,
+        };
+        assert_eq!(defaults_from(None, user.clone()), off);
+        for v in ["", "0", "off", "relative/dir", "yes"] {
+            assert_eq!(defaults_from(Some(&os(v)), user.clone()), off, "{v:?}");
+        }
+        for v in ["1", "on"] {
+            assert_eq!(
+                defaults_from(Some(&os(v)), user.clone()),
+                Defaults {
+                    root: user.clone(),
+                    analysis_on: true
+                }
+            );
+        }
+        let abs = if cfg!(windows) { "C:\\c" } else { "/srv/c" };
+        assert_eq!(
+            defaults_from(Some(&os(abs)), user),
+            Defaults {
+                root: Some(PathBuf::from(abs)),
+                analysis_on: true
+            }
+        );
     }
 
     #[test]

@@ -188,7 +188,10 @@ fn fs_folder(path: &str) -> Option<FolderResult> {
 )]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    cache::set_default_root(cache::user_cache_root());
+    cache::set_defaults(cache::defaults_from(
+        std::env::var_os("LOGICPROOF_CACHE").as_deref(),
+        cache::user_cache_root(),
+    ));
     let io = Io {
         read: &|p| std::fs::read(p),
         folder: &fs_folder,

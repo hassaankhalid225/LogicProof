@@ -24,7 +24,18 @@ Background: ADR-0042 (`docs/decisions/ADR-0042-incremental-analysis-cache.md`) a
 
 ## Command line
 
-By default the cache is in your user cache folder:
+The command-line cache is **off by default**: the cache holds results derived from your
+project files, and LogicProof keeps no copy of them outside the folders you name unless you
+ask for it. Turn it on with `--cache <dir>` on a command, or for every command with the
+environment variable `LOGICPROOF_CACHE`:
+
+| `LOGICPROOF_CACHE` | Effect |
+|---|---|
+| unset, empty, `0`, `off` | no cache (default) |
+| `1` or `on` | the user cache folder below |
+| an absolute folder path | that folder |
+
+The user cache folder is:
 
 | System | Folder |
 |---|---|
@@ -36,7 +47,7 @@ Options on `diff` and `impact`:
 
 | Option | Meaning |
 |---|---|
-| `--cache <dir>` | use this cache folder |
+| `--cache <dir>` | use (and turn on) this cache folder |
 | `--no-cache` | neither read nor write a cache |
 | `--cache-max-mib <n>` | size limit; the oldest-used entries are removed after a write (default 1024) |
 

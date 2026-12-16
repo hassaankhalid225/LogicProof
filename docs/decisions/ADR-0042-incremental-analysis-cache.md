@@ -101,3 +101,19 @@ ADR-0019 chose salsa plus a persistent memo keyed by input hashes, with fine-gra
 - Linux `rename(2)` atomicity within one file system, Landlock `LANDLOCK_ACCESS_FS_REFER`
   semantics: as used and tested in `crates/lp-analyzer` (AZ-09); behaviour checked by the
   sandbox tests on this kernel (Linux 6.18, Landlock ABI 7).
+
+## Lead decisions on the open points (2026-12-16, founder's delegation, ADR-0021)
+
+- **Q-IN-1 (CLI cache default): off.** The cache holds results derived from customer code
+  (ground rule 4). `diff`/`impact` use a cache only with `--cache <dir>` or `LOGICPROOF_CACHE`
+  (`on` = user cache folder, or an absolute path). `cache stats|verify|clear` still default to
+  the user cache folder so an existing cache can be inspected and removed. Supersedes point 2
+  of the decision above for the CLI; the server cache (`analyzer.cache_mib`, inside the data
+  directory the operator manages) stays on by default.
+- **Q-IN-2 (admin endpoint to clear a project cache): not now.** The documented
+  `logicproof cache clear --cache <data_dir>/cache/<pid>` is enough for a single-site pilot;
+  revisit with the admin UI.
+- **Trace size at scale** (agent finding: ~99 % of a 248 MB result at 600 modules, > 11 GB at
+  2,000 POUs): scheduled as its own work item (trace performance, ADR-0045), since it misses
+  NFR-001/NFR-003 independently of caching.
+- **One-file incremental analysis (NFR-002)** remains open; IN-11 is the plan.
