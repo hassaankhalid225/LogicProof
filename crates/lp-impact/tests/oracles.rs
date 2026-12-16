@@ -827,3 +827,59 @@ fn o36_multi_scan_chain() {
         "{path:?}"
     );
 }
+
+const O09: &str = r#"
+FUNCTION_BLOCK "FB_T"
+VAR_OUTPUT q : Bool; END_VAR
+VAR t1 : TON; END_VAR
+BEGIN
+  #t1(IN := "x", PT := T#2s); // NW1, Q not wired
+  "Q_SF1" := #t1.Q; // NW2
+END_FUNCTION_BLOCK
+DATA_BLOCK "T_DB"
+"FB_T"
+BEGIN
+END_DATA_BLOCK
+ORGANIZATION_BLOCK "Main"
+BEGIN
+  "T_DB"();
+END_ORGANIZATION_BLOCK
+"#;
+
+#[test]
+fn o09_timer_output_read_later_via_the_instance() {
+    let new = edit(O09, "IN := \"x\"", "IN := \"x2\"");
+    let r = run_scl(O09, &new, IO, REFINE);
+    assert_eq!(cats(&r), ["wiring"]);
+    expect(&r, "SF-1", Verdict::Affected, &[]);
+}
+
+const O11: &str = r#"
+FUNCTION_BLOCK "FB_E"
+VAR e1 : R_TRIG; e2 : R_TRIG; END_VAR
+BEGIN
+  #e1(CLK := "a");
+  #e2(CLK := "c");
+  "Q_SF1" := #e1.Q;
+END_FUNCTION_BLOCK
+DATA_BLOCK "E_DB"
+"FB_E"
+BEGIN
+END_DATA_BLOCK
+ORGANIZATION_BLOCK "Main"
+BEGIN
+  "E_DB"();
+END_ORGANIZATION_BLOCK
+"#;
+
+#[test]
+fn o11_system_instruction_instances_are_never_merged() {
+    let new = edit(O11, "CLK := \"c\"", "CLK := \"x\"");
+    for mode in [SliceMode::Ci, SliceMode::Is, REFINE] {
+        let r = run_scl(O11, &new, IO, mode);
+        expect(&r, "SF-1", Verdict::NotAffected, &[]);
+    }
+    let new = edit(O11, "CLK := \"a\"", "CLK := \"x\"");
+    let r = run_scl(O11, &new, IO, SliceMode::Ci);
+    expect(&r, "SF-1", Verdict::Affected, &[]);
+}
