@@ -689,6 +689,7 @@ fn verify_checks_an_approval_statement_against_the_record() {
         reason: rec.decision.reason.clone(),
         at: rec.decision.at.clone(),
         audit_anchor: None,
+        dispositions: None,
     };
     let approval = |rec_file: &[u8]| approval_v(rec_file, false);
     let ap = approval(&rec_bytes).sign(&signer).unwrap();
@@ -776,4 +777,61 @@ fn verify_checks_an_approval_statement_against_the_record() {
     // A missing approval file is a usage/I-O error.
     let v = verify("r.dsse.json", "missing.json");
     assert_eq!(v.status.code(), Some(2), "{}", stdout(&v));
+}
+
+#[test]
+fn record_with_rules_binds_schema_3_and_verify_re_runs_the_rules() {
+    let d = Dir::project("rules");
+    // Without --rules: schema 1, byte-identical to a record made before rules existed.
+    let o = d.record("plain.dsse.json", &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(!stdout(&o).contains("rules "), "{}", stdout(&o));
+    let o = d.record(
+        "r.dsse.json",
+        &["--rules", "--report-out", &d.p("impact.json")],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let out = stdout(&o);
+    assert!(out.contains("logicproof.record-binding/3"), "{out}");
+    assert!(
+        out.contains("rules       logicproof.safety-rules 2026.1:"),
+        "{out}"
+    );
+    // The bound report carries the rule section; the verdicts are those of the plain record.
+    let report = std::fs::read_to_string(d.p("impact.json")).unwrap();
+    assert!(report.contains("\"rules\":{"), "{report}");
+    let plain = std::fs::read_to_string(d.p("plain.dsse.json")).unwrap();
+    let with = std::fs::read_to_string(d.p("r.dsse.json")).unwrap();
+    let verdicts = |rec: &str| {
+        let env = lp_evidence::Envelope::parse(rec.as_bytes()).unwrap();
+        let p = String::from_utf8(env.payload).unwrap();
+        let i = p.find("\"functions\":").unwrap();
+        p[i..i + p[i..].find(']').unwrap()].to_owned()
+    };
+    assert_eq!(verdicts(&plain), verdicts(&with));
+    // Full verification re-runs the analysis with the rules: every check passes.
+    let v = d.verify_full("r.dsse.json", "k.pub");
+    assert_eq!(v.status.code(), Some(0), "{}", stdout(&v));
+    let text = stdout(&v);
+    for name in [
+        "rules",
+        "analysis.rerun",
+        "analysis.impact-hash",
+        "report.file",
+    ] {
+        assert!(check_line(&text, name).starts_with("ok"), "{name}:\n{text}");
+    }
+    assert!(
+        check_line(&text, "rules").contains("never a verdict"),
+        "{text}"
+    );
+    // The binding names the rule set: relabelling the schema breaks the signature.
+    let mut env = lp_evidence::Envelope::parse(with.as_bytes()).unwrap();
+    let payload = String::from_utf8(env.payload.clone()).unwrap();
+    env.payload = payload
+        .replace("record-binding/3", "record-binding/1")
+        .into_bytes();
+    std::fs::write(d.p("t.dsse.json"), env.to_bytes()).unwrap();
+    let v = d.verify_full("t.dsse.json", "k.pub");
+    assert_eq!(v.status.code(), Some(1), "{}", stdout(&v));
 }

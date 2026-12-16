@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicproof.invalid/schemas/trace/logicproof.trace-1.schema.json",
+  "title": "LogicProof safety-function traceability graphs (logicproof.trace/1)",
+  "description": "Member `trace` of the analysis result document (lp-pipeline). One graph per analysed safety function: inputs (sensors, external writes, start values) -> logic (program blocks) -> actuators (register outputs), contracted from the function's backward slice, with impact marks from the chop of the changes and the function's slice and the report's explanation path mapped onto it. Decision support: the graph flags and explains; it decides nothing. Canonical JSON (RFC 8785, no floats). Design: crates/lp-impact/DESIGN_NOTES.md IM-23, docs/decisions/ADR-0039-traceability-graph.md. The test crates/lp-impact/tests/trace.rs checks every produced document against this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "analysis_version", "impact_hash", "functions"],
+  "properties": {
+    "schema": { "type": "string", "enum": ["logicproof.trace/1"] },
+    "analysis_version": { "type": "string" },
+    "impact_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "functions": { "type": "array", "items": { "$ref": "#/$defs/function" } }
+  },
+  "$defs": {
+    "version": { "type": "string", "enum": ["old", "new"] },
+    "impact": { "type": "string", "enum": ["none", "unknown", "affected"] },
+    "basis": { "type": "string", "enum": ["change-path", "widened-change-path", "content-not-visible"] },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "versions": { "type": "array", "items": { "$ref": "#/$defs/version" } },
+    "function": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "verdict", "rule", "reason", "modes", "nodes", "edges", "unchanged_paths", "notes"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "verdict": { "type": "string", "enum": ["affected", "unknown", "not affected"] },
+        "rule": { "type": "string" },
+        "reason": { "type": "string" },
+        "modes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "old": { "type": "string", "enum": ["ci", "is"] },
+            "new": { "type": "string", "enum": ["ci", "is"] }
+          }
+        },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/edge" } },
+        "path": { "$ref": "#/$defs/path" },
+        "unchanged_paths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node", "name", "path"],
+            "properties": {
+              "node": { "type": "string" },
+              "name": { "type": "string" },
+              "path": { "$ref": "#/$defs/path" }
+            }
+          }
+        },
+        "notes": { "$ref": "#/$defs/strings" }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "role", "label", "versions", "changes", "impact", "on_path", "unchanged_affected", "declared", "widened", "members"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["sensor", "external-write", "start-values", "clock", "undefined-values", "f-block", "standard-block", "opaque-block", "unknown-code", "collapsed", "actuator"]
+        },
+        "role": { "type": "string", "enum": ["input", "logic", "output"] },
+        "label": { "type": "string" },
+        "detail": { "type": "string" },
+        "versions": { "$ref": "#/$defs/versions" },
+        "changes": { "$ref": "#/$defs/strings" },
+        "impact": { "$ref": "#/$defs/impact" },
+        "basis": { "$ref": "#/$defs/basis" },
+        "on_path": { "type": "boolean" },
+        "unchanged_affected": { "type": "boolean" },
+        "declared": { "type": "boolean" },
+        "widened": { "type": "boolean" },
+        "members": { "$ref": "#/$defs/strings" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "kinds", "via", "via_total", "call", "versions", "impact", "on_path"],
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "kinds": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["D", "DO", "C", "P", "NS", "X", "E", "IO", "R"] }
+        },
+        "via": { "$ref": "#/$defs/strings" },
+        "via_total": { "type": "integer", "minimum": 0 },
+        "call": { "type": "boolean" },
+        "versions": { "$ref": "#/$defs/versions" },
+        "impact": { "$ref": "#/$defs/impact" },
+        "basis": { "$ref": "#/$defs/basis" },
+        "on_path": { "type": "boolean" }
+      }
+    },
+    "path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "steps", "hops"],
+      "properties": {
+        "version": { "$ref": "#/$defs/version" },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node", "lines"],
+            "properties": {
+              "node": { "type": "string" },
+              "lines": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+            }
+          }
+        },
+        "hops": { "$ref": "#/$defs/strings" }
+      }
+    }
+  }
+}

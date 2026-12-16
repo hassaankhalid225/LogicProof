@@ -6,8 +6,10 @@ f-unit ROUTINE dev:cpu0/prog:safetyprogram/routine:main reason=routine of progra
 # F-DBs
 # F-I/O
 f-io "SafeIO:SI" - dir=in status=export
+  read at dev:cpu0/prog:safetyprogram/routine:main/n1/o0 (call)
   written by standard code at dev:cpu0/prog:mainprogram/routine:mainroutine/n3/o0 (assign)
 f-io "SafeIO:SO" - dir=out status=export
+  written at dev:cpu0/prog:safetyprogram/routine:main/n3/o0 (assign)
   written by standard code at dev:cpu0/prog:mainprogram/routine:mainroutine/n4/o0 (assign)
 # standard data read by the safety program (B, ANALYSIS_SPEC c.3): complete
 read tag "Lamp" class=standard
@@ -20,6 +22,21 @@ write "Std_Out"
   at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (parameter Out)
   at dev:cpu0/prog:safetyprogram/routine:main/n4/o0 (assign)
 standard-top-writer dev:cpu0/prog:mainprogram/routine:mainroutine
+# safety-class tags read by the safety program
+read "Ok_Local"
+  at dev:cpu0/prog:safetyprogram/routine:main/n2/o0 (assign)
+read "SF_Enable"
+  at dev:cpu0/prog:safetyprogram/routine:main/n3/o0 (assign)
+  at dev:cpu0/prog:safetyprogram/routine:main/n4/o0 (assign)
+read "TwoOfTwo_S"
+  at dev:cpu0/prog:safetyprogram/routine:main/n1/o0 (call)
+# safety-class tags written by the safety program
+write "Ok_Local"
+  at dev:cpu0/prog:safetyprogram/routine:main/n1/o0 (call)
+write "SF_Enable"
+  at dev:cpu0/prog:safetyprogram/routine:main/n2/o0 (assign)
+write "TwoOfTwo_S"
+  at dev:cpu0/prog:safetyprogram/routine:main/n1/o0 (call)
 # class isolation (safety/standard tag classes; flags only, vendor behaviour UNVERIFIED)
 alias P_Stop -> Safe_Cmd.Stop resolved class=safety declared=standard
 alias Door_Ch2 -> Door_Closed -> SafeIO:SI.Pt00Data resolved class=safety declared=safety

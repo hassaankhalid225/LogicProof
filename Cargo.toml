@@ -35,14 +35,22 @@ lp-graph = { path = "crates/lp-graph" }
 lp-slice = { path = "crates/lp-slice" }
 lp-diff = { path = "crates/lp-diff" }
 lp-impact = { path = "crates/lp-impact" }
+lp-rules = { path = "crates/lp-rules" }
 lp-evidence = { path = "crates/lp-evidence" }
 lp-pipeline = { path = "crates/lp-pipeline" }
 lp-spool = { path = "crates/lp-spool" }
 lp-analyzer = { path = "crates/lp-analyzer" }
+lp-i18n = { path = "crates/lp-i18n" }
+lp-render = { path = "crates/lp-render" }
+lp-report = { path = "crates/lp-report" }
+lp-cas = { path = "crates/lp-cas" }
+lp-pack = { path = "crates/lp-pack" }
 lp-api-types = { path = "services/api/crates/lp-api-types" }
 lp-auth = { path = "services/api/crates/lp-auth" }
 lp-workflow = { path = "services/api/crates/lp-workflow" }
 lp-audit = { path = "services/api/crates/lp-audit" }
+lp-oidc = { path = "services/api/crates/lp-oidc" }
+lp-oidc-mock = { path = "services/api/crates/lp-oidc-mock" }
 
 # Third-party (licences checked by cargo-deny against POLICIES §2.1; see deny.toml)
 # Evidence signing (ADR-0009; lp-evidence DESIGN_NOTES EV-10): Ed25519, BSD-3-Clause.
@@ -65,6 +73,20 @@ tokio = { version = "1.54.2", default-features = false }
 tower = { version = "0.5.3", default-features = false }
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 http-body-util = "0.1"
+# OpenID Connect client to the customer's identity provider only (ADR-0041): TLS with the
+# ring provider (rustls: Apache-2.0 OR ISC OR MIT; ring: Apache-2.0 AND ISC), the system's
+# trust store (rustls-native-certs: Apache-2.0 OR ISC OR MIT), JWS verification with ring,
+# HTTP/1.1 response parsing with httparse (MIT OR Apache-2.0; already used by hyper).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-native-certs = "0.8"
+rustls-pki-types = { version = "1", features = ["std"] }
+ring = "0.17.14"
+httparse = "1.10"
+base64ct = { version = "1.8.3", default-features = false, features = ["alloc"] }
+# Fluent message bundles (ADR-0017, ADR-0035): Apache-2.0 OR MIT.
+fluent-bundle = { version = "0.16.0", default-features = false }
+unic-langid = { version = "0.9.6", default-features = false }
 logos = "0.16.2"
 rowan = "0.17.0"
 

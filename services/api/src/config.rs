@@ -50,6 +50,13 @@ pub struct Config {
     /// single-admin site could not approve); not switched on by the admin count (ADR-0032).
     #[serde(default)]
     pub two_admin_rule: bool,
+    /// Four-eyes per disposition (ADR-0034 Q-34-2, ADR-0038): by default (`false`) the
+    /// approver may not approve an analysis in which they recorded or last changed the
+    /// disposition of a blocking finding (`four-eyes.disposition`). `true` allows it; the
+    /// policy then has the id `lp.four-eyes.approver-dispositions`, which every approval
+    /// statement and audit entry names.
+    #[serde(default)]
+    pub approver_may_disposition: bool,
     /// Host names (without port) the server answers to (M8 review F-15: DNS rebinding).
     /// Requests with another `Host` get `421 host.not-allowed`. Empty: `localhost`,
     /// `127.0.0.1`, `::1` and the bind address, which is what a reverse proxy sends unless it
@@ -57,6 +64,10 @@ pub struct Config {
     /// `logicproof.plant.example`).
     #[serde(default)]
     pub allowed_hosts: Vec<String>,
+    /// Single sign-on with an `OpenID` Connect provider (ADR-0041); none: local accounts only.
+    /// Local accounts always keep working (FR-081).
+    #[serde(default)]
+    pub sso: Option<lp_oidc::SsoConfig>,
 }
 
 /// The `analyzer` section: how lp-server starts `lp-analyzer` for each analysis.
@@ -212,6 +223,9 @@ impl Config {
         {
             *p = base.join(&*p);
         }
+        if let Some(s) = &mut c.sso {
+            s.make_absolute(base);
+        }
         c.check()?;
         Ok(c)
     }
@@ -268,6 +282,9 @@ impl Config {
         if self.input_root_label.trim().is_empty() || self.input_root_label.len() > 120 {
             return Err("input_root_label: 1 to 120 characters".to_owned());
         }
+        if let Some(s) = &self.sso {
+            s.check(crate::sso::CALLBACK_PATH)?;
+        }
         self.analyzer.check()
     }
 }
@@ -288,7 +305,9 @@ mod tests {
             analyzer: AnalyzerConfig::default(),
             audit_checkpoint_copy: None,
             two_admin_rule: false,
+            approver_may_disposition: false,
             allowed_hosts: Vec::new(),
+            sso: None,
         }
     }
 

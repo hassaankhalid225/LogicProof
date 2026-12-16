@@ -16,10 +16,15 @@
 //! - [`Approval`]: the server's approval statement (ADR-0009 decision 2, FR-053): an
 //!   authenticated approver's decision on a change record, bound to the record file and its
 //!   `record` hash; `approval/v2` carries only the pseudonymous id and role (EV-20), `approval/v1`
-//!   also the display name. [`verify_approval`] checks either against the record.
+//!   also the display name; `approval/v3` adds the disposition of every finding (EV-23,
+//!   ADR-0034). [`verify_approval`] checks any of them against the record.
+//! - [`findings_of_result`]: the findings of an analysis result that need a disposition, with
+//!   content-derived ids; [`check_dispositions`] compares an approval's dispositions with them.
 //! - [`verify_record`] and [`check_files`]: the offline checks, each named ok/FAILED/skipped.
 //! - [`audit`]: the hash-chained log file and signed checkpoints (ADR-0010).
 //! - [`bundle`]: signed release-bundle manifests and their offline check (ADR-0012).
+//! - [`pack`]: release evidence pack manifests, their signed statement and the offline
+//!   check that names each changed, missing or extra element (FR-061, FR-063, ADR-0040).
 //!
 //! A valid signature shows the integrity and origin of a record, not the correctness of the
 //! analysis ([`NOTICE`]). Decisions are in `DESIGN_NOTES.md` (EV-xx).
@@ -30,26 +35,33 @@ pub mod audit;
 mod base64;
 pub mod bundle;
 mod dsse;
+mod findings;
 mod json;
 mod keys;
+pub mod pack;
 mod record;
 mod statement;
 mod time;
 mod verify;
 
 pub use approval::{
-    APPROVAL_NOTICE, APPROVAL_NOTICE_V2, APPROVAL_SCHEMA, APPROVAL_SCHEMA_V2, Approval,
-    AuditAnchor, MAX_DISPLAY_NAME_CHARS, Reviewer, SUBJECT_CHANGE_RECORD, approval_type,
-    approval_type_v2, verify_approval,
+    APPROVAL_NOTICE, APPROVAL_NOTICE_V2, APPROVAL_NOTICE_V3, APPROVAL_SCHEMA, APPROVAL_SCHEMA_V2,
+    APPROVAL_SCHEMA_V3, Approval, AuditAnchor, MAX_DISPLAY_NAME_CHARS, Reviewer,
+    SUBJECT_CHANGE_RECORD, approval_type, approval_type_v2, approval_type_v3, verify_approval,
 };
 pub use dsse::{Envelope, EnvelopeSignature, PAYLOAD_TYPE_IN_TOTO, pae};
+pub use findings::{
+    DISPOSITION_KINDS, DISPOSITIONS_SCHEMA, DispositionEntry, FINDING_ID_DOMAIN, Finding,
+    FindingSource, MAX_JUSTIFICATION_CHARS, check_dispositions, check_entries, dispositions_sha256,
+    dispositions_value, finding_id, finding_id_ok, findings_of_result, rule_finding_id_ok,
+};
 pub use keys::{FileSigner, PublicKey, Signer};
 pub use record::{
-    BINDING_SCHEMA, BINDING_SCHEMA_V2, BINDING_TRANSFER_SCHEMA, Binding, ChangeRecord, Decision,
-    DecisionKind, FunctionVerdict, InputVersion, MAX_REASON_CHARS, MAX_REVIEWER_CHARS,
-    MAX_TYPED_BY_CHARS, NOTICE, RECORD_SCHEMA, SUBJECT_HINTS, SUBJECT_REGISTER, SUBJECT_REPORT,
-    SUBJECT_VENDOR_COMPARE, VENDOR_COMPARE_SCHEMA, VendorCompareBinding, change_record_type,
-    snapshot_of,
+    BINDING_SCHEMA, BINDING_SCHEMA_V2, BINDING_SCHEMA_V3, BINDING_TRANSFER_SCHEMA, Binding,
+    ChangeRecord, Decision, DecisionKind, FunctionVerdict, InputVersion, MAX_REASON_CHARS,
+    MAX_REVIEWER_CHARS, MAX_TYPED_BY_CHARS, NOTICE, RECORD_SCHEMA, RuleFindingBinding,
+    RulesBinding, SUBJECT_HINTS, SUBJECT_REGISTER, SUBJECT_REPORT, SUBJECT_VENDOR_COMPARE,
+    VENDOR_COMPARE_SCHEMA, VendorCompareBinding, change_record_type, snapshot_of,
 };
 pub use statement::{PREDICATE_BASE, STATEMENT_TYPE, Statement, Subject};
 pub use time::check_rfc3339;

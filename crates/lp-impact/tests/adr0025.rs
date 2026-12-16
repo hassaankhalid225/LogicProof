@@ -361,5 +361,12 @@ END_ORGANIZATION_BLOCK
     assert!(f.incompleteness.values().all(|i| !i.is_complete()));
     let text = r.render_text();
     assert!(text.contains("why widened ("), "{text}");
+    // IM-22: every contributor line names its source reference; the unresolved call is
+    // named once, under "incomplete project" (IM-14).
+    assert!(
+        text.contains("[other] Main n1/op0 direction-unknown-pin (writes Top) @main.scl:"),
+        "{text}"
+    );
+    assert_eq!(text.matches("Missing_FC").count(), 1, "{text}");
     assert!(r.to_json().contains("\"incompleteness\""));
 }

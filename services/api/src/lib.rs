@@ -4,8 +4,9 @@
 //! (ARCHITECTURE §13). Rules that apply from the first line of code (ADR-0006, NFR-022,
 //! NFR-030):
 //!
-//! - **No outbound network.** The server contains no HTTP client; `deny.toml` bans client
-//!   crates. There is no telemetry. Single sign-on is a stub ([`lp_auth::OidcStub`]).
+//! - **No outbound network** except single sign-on: when an `sso` section is configured,
+//!   `lp-oidc` talks HTTPS to that identity provider's host only (ADR-0041); `deny.toml` bans
+//!   HTTP client crates. There is no telemetry.
 //! - Binds to loopback by default; a non-loopback bind needs TLS in front (`behind_tls`).
 //! - Analyses read only folders and files under the configured input root ([`paths`]).
 //! - **The server parses no input file.** Each analysis runs in a separate `lp-analyzer`
@@ -25,7 +26,11 @@ pub mod clock;
 pub mod config;
 pub mod integrity;
 pub mod paths;
+mod release;
+mod review;
+mod sso;
 pub mod store;
+mod trace;
 mod web;
 
 use std::collections::BTreeMap;
@@ -52,6 +57,10 @@ pub const SERVER_ACTOR: &str = "lp-server";
 /// Actor id in the audit log for accounts added offline with `lp-server user-add`: the
 /// operator at the host, who is not authenticated by the server (the server is stopped).
 pub const LOCAL_OPERATOR: &str = "lp-server.local-operator";
+
+/// Actor id in the audit log for single sign-on events without an authenticated person
+/// (refused sign-ins, sign-in requests) and the creator of just-in-time accounts (ADR-0041).
+pub const SSO_ACTOR: &str = "lp-server.sso";
 
 /// Body of `GET /healthz`. Deliberately reveals no version, host or configuration details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -112,6 +121,8 @@ pub struct AppState {
     pub(crate) dummy_hash: String,
     /// The analysis worker.
     pub(crate) analyzer: analyzer::Analyzer,
+    /// The `OpenID` Connect relying party, when an `sso` section is configured (ADR-0041).
+    pub(crate) sso: Option<lp_oidc::OidcClient>,
     /// The server's own sandbox probe at start-up (`lp-analyzer sandbox-status`), stored next
     /// to each job's self-attested report (Q-AZ-5, M8 review F-17).
     pub(crate) sandbox_probe: lp_api_types::SandboxState,
@@ -256,6 +267,13 @@ impl AppState {
         log_sandbox(&sandbox);
         analyzer.reset_spool()?;
         let slots = Arc::new(tokio::sync::Semaphore::new(config.analyzer.max_parallel));
+        // Single sign-on: built here (client secret and CA file read now), no network call
+        // until the first sign-in.
+        let sso = match &config.sso {
+            Some(c) => Some(lp_oidc::OidcClient::new(c.clone(), sso::CALLBACK_PATH)?),
+            None => None,
+        };
+        let approver_may_disposition = config.approver_may_disposition;
         let hasher: Arc<dyn PasswordHasher> = Arc::new(Argon2idHasher);
         let dummy_hash = hasher
             .hash(&lp_auth::random_token().map_err(|e| e.to_string())?)
@@ -268,9 +286,10 @@ impl AppState {
             public_key,
             clock,
             hasher,
-            policy: Policy::default_policy(),
+            policy: Policy::site(approver_may_disposition),
             dummy_hash,
             analyzer,
+            sso,
             sandbox_probe: analyzer::sandbox_state(&sandbox),
             sandbox_probe_at: now,
             slots,
@@ -285,6 +304,20 @@ impl AppState {
                 state_sha256: data.state_sha256,
             }),
         }))
+        .and_then(|s| {
+            // FR-054: approvals made with another rule set than this server's are withdrawn
+            // (audited) before the server answers requests (ADR-0038).
+            let mut inner = s.lock();
+            match review::invalidate_changed_rule_sets(&s, &mut inner) {
+                Ok(0) => {}
+                Ok(n) => log_line(&format!(
+                    "{n} approval(s) withdrawn: made with another safety rule set (FR-054)"
+                )),
+                Err(e) => return Err(format!("withdrawing approvals of another rule set: {e}")),
+            }
+            drop(inner);
+            Ok(s)
+        })
         .inspect(|s| {
             // A start-up checkpoint: the trail as this run found it.
             let mut inner = s.lock();
@@ -823,6 +856,7 @@ pub fn add_user(
                 Vec::new()
             },
             admin_requested_by: None,
+            sso: None,
         },
     );
     persist_state(data_dir, &state, &mut state_sha256, &audit, &signer, &now)?;

@@ -56,7 +56,6 @@ login-username = Username
 login-password = Password
 login-busy = Signing in…
 login-submit = Sign in
-login-sso-not-configured = Single sign-on is not configured on this server.
 
 ## Projects
 
@@ -346,7 +345,7 @@ recon-differences = { $n ->
     [one] LogicProof flags { $n } difference between its changes and the list
    *[other] LogicProof flags { $n } differences between its changes and the list
 }
-recon-differences-body = Each difference is blocking: resolve it with the engineer before you decide. This server does not yet record a decision for each difference, so state in your reason how you resolved each one.
+recon-differences-body = Each difference is blocking: resolve it with the engineer and record a disposition for each one under Findings and dispositions before the analysis is sent to review or approved.
 recon-no-differences = No difference between LogicProof's changes and the typed list within the compare filter.
 recon-count = { $status }: { $n }
 recon-group-n = ({ $n ->

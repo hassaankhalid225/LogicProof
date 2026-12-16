@@ -7,11 +7,16 @@
 //! - the predicate names the record's `record` hash, the approver as authenticated, how the
 //!   approver re-authenticated, the policy id and version in force, the reason and the time.
 //!
-//! Two versions (EV-20, ADR-0027 condition 3, D-02/L-31):
+//! Three versions (EV-20, EV-23; ADR-0027 condition 3, ADR-0034, D-02/L-31):
 //!
-//! - `approval/v2` (schema `logicproof.approval/2`, written by the server): the approver is
-//!   only the pseudonymous person id and the role. No name is inside the signed file, so the
-//!   personal data stays in the identity register, where it can be redacted.
+//! - `approval/v3` (schema `logicproof.approval/3`, written by the server since ADR-0034): as
+//!   v2, plus `dispositions`, the disposition of every finding of the analysis (finding id,
+//!   source and kind, disposition, justification, who, role, when) as the approver saw them
+//!   (FR-052, FR-040, AN-10). `logicproof verify` compares them with the findings of the
+//!   re-run analysis ([`crate::check_dispositions`]).
+//! - `approval/v2` (schema `logicproof.approval/2`): the approver is only the pseudonymous
+//!   person id and the role. No name is inside the signed file, so the personal data stays in
+//!   the identity register, where it can be redacted. Still read and verified.
 //! - `approval/v1` (schema `logicproof.approval/1`, M7): also the display name. Still read and
 //!   verified; no longer written by the server.
 //!
@@ -23,6 +28,7 @@ use lp_canon::{Int, Object, Sha256Digest, Value, sha256};
 
 use crate::EvidenceError;
 use crate::dsse::{Envelope, PAYLOAD_TYPE_IN_TOTO};
+use crate::findings::{DispositionEntry, check_entries, dispositions_value};
 use crate::json::Fields;
 use crate::keys::{PublicKey, Signer};
 use crate::record::{ChangeRecord, DecisionKind, MAX_REASON_CHARS, MAX_REVIEWER_CHARS, text_field};
@@ -35,20 +41,29 @@ pub const APPROVAL_SCHEMA: &str = "logicproof.approval/1";
 /// `schema` of the `approval/v2` predicate (pseudonymous id and role only; written by the
 /// server).
 pub const APPROVAL_SCHEMA_V2: &str = "logicproof.approval/2";
+/// `schema` of the `approval/v3` predicate (v2 plus the dispositions of the findings; written
+/// by the server since ADR-0034).
+pub const APPROVAL_SCHEMA_V3: &str = "logicproof.approval/3";
 /// Subject name of the change-record file.
 pub const SUBJECT_CHANGE_RECORD: &str = "change-record";
 /// Maximum length of the approver's display name, in characters.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 120;
 /// Maximum length of a policy id, in characters.
 const MAX_POLICY_CHARS: usize = 200;
-/// Re-authentication methods this version writes and reads.
-const REAUTH_METHODS: [&str; 1] = ["password"];
+/// Re-authentication methods this version writes and reads: the local password, or a fresh
+/// sign-in at the site's `OpenID` Connect provider (`prompt=login`, `auth_time` checked;
+/// ADR-0041). A verifier that predates `oidc` refuses such a statement with a clear error
+/// instead of misreading it.
+const REAUTH_METHODS: [&str; 2] = ["password", "oidc"];
 
 /// What an `approval/v1` statement shows and what it does not. Part of every v1 approval.
 pub const APPROVAL_NOTICE: &str = "This statement records that the named person, as authenticated by the LogicProof server that signed it, approved the change record named in its subject under the stated four-eyes policy. It is a server attestation of a human decision, not a qualified electronic signature. It does not show that the analysis is correct or complete. LogicProof flags and suggests; people decide.";
 
 /// What an `approval/v2` statement shows and what it does not. Part of every v2 approval.
 pub const APPROVAL_NOTICE_V2: &str = "This statement records that the person with the pseudonymous id stated in it, as authenticated by the LogicProof server that signed it, approved the change record named in its subject under the stated four-eyes policy. The person's name is not part of this statement; it is resolved from the identity register of that server. It is a server attestation of a human decision, not a qualified electronic signature. It does not show that the analysis is correct or complete. LogicProof flags and suggests; people decide.";
+
+/// What an `approval/v3` statement shows and what it does not. Part of every v3 approval.
+pub const APPROVAL_NOTICE_V3: &str = "This statement records that the person with the pseudonymous id stated in it, as authenticated by the LogicProof server that signed it, approved the change record named in its subject under the stated four-eyes policy, with the dispositions of the findings listed in it as they stood at the time of approval. The person's name is not part of this statement; it is resolved from the identity register of that server. It is a server attestation of human decisions, not a qualified electronic signature. It does not show that the analysis or the dispositions are correct or complete. LogicProof flags and suggests; people decide.";
 
 /// The predicate type of an `approval/v1` statement.
 pub fn approval_type() -> String {
@@ -58,6 +73,11 @@ pub fn approval_type() -> String {
 /// The predicate type of an `approval/v2` statement.
 pub fn approval_type_v2() -> String {
     format!("{PREDICATE_BASE}/approval/v2")
+}
+
+/// The predicate type of an `approval/v3` statement.
+pub fn approval_type_v3() -> String {
+    format!("{PREDICATE_BASE}/approval/v3")
 }
 
 /// The approver as authenticated by the server.
@@ -73,8 +93,8 @@ pub struct Reviewer {
     pub role: String,
 }
 
-/// An approval statement (`approval/v2`, or `approval/v1` when the reviewer carries a display
-/// name).
+/// An approval statement: `approval/v3` when it binds dispositions, `approval/v1` when the
+/// reviewer carries a display name, else `approval/v2`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Approval {
     /// Plain SHA-256 of the change-record file (the subject).
@@ -99,6 +119,9 @@ pub struct Approval {
     /// (`logicproof audit verify --anchor-from`). Optional: approvals signed before 0.1 and
     /// those of the CLI carry none.
     pub audit_anchor: Option<AuditAnchor>,
+    /// The disposition of every finding, sorted by finding id (`approval/v3`, EV-23); `None`
+    /// in v1 and v2. `Some(vec![])` is a v3 approval of an analysis without findings.
+    pub dispositions: Option<Vec<DispositionEntry>>,
 }
 
 /// An audit-log position: sequence number and entry hash of one entry.
@@ -115,10 +138,13 @@ fn role_ok(r: &str) -> bool {
 }
 
 impl Approval {
-    /// The statement version: 1 with a display name, 2 without (EV-20).
+    /// The statement version: 1 with a display name (EV-20), 3 with dispositions (EV-23), else
+    /// 2. A display name together with dispositions is invalid ([`Approval::check`]).
     pub const fn version(&self) -> u8 {
         if self.reviewer.display_name.is_some() {
             1
+        } else if self.dispositions.is_some() {
+            3
         } else {
             2
         }
@@ -126,28 +152,28 @@ impl Approval {
 
     /// The predicate schema of this version.
     pub const fn schema(&self) -> &'static str {
-        if self.version() == 1 {
-            APPROVAL_SCHEMA
-        } else {
-            APPROVAL_SCHEMA_V2
+        match self.version() {
+            1 => APPROVAL_SCHEMA,
+            3 => APPROVAL_SCHEMA_V3,
+            _ => APPROVAL_SCHEMA_V2,
         }
     }
 
     /// The predicate type of this version.
     pub fn predicate_type(&self) -> String {
-        if self.version() == 1 {
-            approval_type()
-        } else {
-            approval_type_v2()
+        match self.version() {
+            1 => approval_type(),
+            3 => approval_type_v3(),
+            _ => approval_type_v2(),
         }
     }
 
     /// The notice of this version.
     pub const fn notice(&self) -> &'static str {
-        if self.version() == 1 {
-            APPROVAL_NOTICE
-        } else {
-            APPROVAL_NOTICE_V2
+        match self.version() {
+            1 => APPROVAL_NOTICE,
+            3 => APPROVAL_NOTICE_V3,
+            _ => APPROVAL_NOTICE_V2,
         }
     }
 
@@ -192,6 +218,15 @@ impl Approval {
         if let Err(e) = check_rfc3339(&self.at) {
             errors.push(format!("at: {e}"));
         }
+        if let Some(d) = &self.dispositions {
+            if r.display_name.is_some() {
+                errors.push(
+                    "dispositions: an approval with dispositions (v3) carries no display name"
+                        .to_owned(),
+                );
+            }
+            check_entries(d, &mut errors);
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -230,6 +265,9 @@ impl Approval {
             x.insert("entry_hash", a.entry_hash.to_hex());
             o.insert("audit_anchor", Value::Object(x));
         }
+        if let Some(d) = &self.dispositions {
+            o.insert("dispositions", dispositions_value(d));
+        }
         Value::Object(o)
     }
 
@@ -256,25 +294,34 @@ impl Approval {
         Ok(env.to_bytes())
     }
 
-    /// Reads an approval back from a statement (`approval/v1` or `approval/v2`).
+    /// Reads an approval back from a statement (`approval/v1`, `/v2` or `/v3`).
     ///
     /// # Errors
-    /// [`EvidenceError::Format`] if the statement is not an approval of either version, or
-    /// mixes them (a v2 statement with a display name, a v1 statement without).
+    /// [`EvidenceError::Format`] if the statement is not an approval of any version, or mixes
+    /// them (a v2 or v3 statement with a display name, a v1 statement without, dispositions
+    /// outside v3, a v3 statement without them).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one member after the other, strictly"
+    )]
     pub fn from_statement(st: &Statement) -> Result<Self, EvidenceError> {
         let fmt = |m: String| EvidenceError::Format(m);
-        let (schema_expected, notice_expected, v1) = if st.predicate_type == approval_type() {
-            (APPROVAL_SCHEMA, APPROVAL_NOTICE, true)
+        let (schema_expected, notice_expected, version) = if st.predicate_type == approval_type() {
+            (APPROVAL_SCHEMA, APPROVAL_NOTICE, 1)
         } else if st.predicate_type == approval_type_v2() {
-            (APPROVAL_SCHEMA_V2, APPROVAL_NOTICE_V2, false)
+            (APPROVAL_SCHEMA_V2, APPROVAL_NOTICE_V2, 2)
+        } else if st.predicate_type == approval_type_v3() {
+            (APPROVAL_SCHEMA_V3, APPROVAL_NOTICE_V3, 3)
         } else {
             return Err(fmt(format!(
-                "predicateType {:?}, expected {:?} or {:?}",
+                "predicateType {:?}, expected {:?}, {:?} or {:?}",
                 st.predicate_type,
+                approval_type_v3(),
                 approval_type_v2(),
                 approval_type()
             )));
         };
+        let v1 = version == 1;
         let [subject] = st.subjects.as_slice() else {
             return Err(fmt(format!(
                 "expected exactly one subject ({SUBJECT_CHANGE_RECORD:?}), found {}",
@@ -336,6 +383,28 @@ impl Approval {
                 Some(found)
             }
         };
+        // Only v3 has dispositions; `done` refuses the member in v1 and v2.
+        let dispositions = if version == 3 {
+            let items = p.array("dispositions")?;
+            let mut out = Vec::with_capacity(items.len());
+            for (i, item) in items.iter().enumerate() {
+                let mut d = Fields::new(item, &format!("predicate.dispositions[{i}]"))?;
+                out.push(DispositionEntry {
+                    finding_id: d.str("finding_id")?.to_owned(),
+                    source: d.str("source")?.to_owned(),
+                    finding_kind: d.str("finding_kind")?.to_owned(),
+                    disposition: d.str("disposition")?.to_owned(),
+                    justification: d.str("justification")?.to_owned(),
+                    by: d.str("by")?.to_owned(),
+                    role: d.str("role")?.to_owned(),
+                    at: d.str("at")?.to_owned(),
+                });
+                d.done()?;
+            }
+            Some(out)
+        } else {
+            None
+        };
         let out = Self {
             record_sha256: subject.sha256,
             record_hash: p.digest("record_hash")?,
@@ -346,6 +415,7 @@ impl Approval {
             reason: p.str("reason")?.to_owned(),
             at: p.str("at")?.to_owned(),
             audit_anchor,
+            dispositions,
         };
         p.done()?;
         Ok(out)
@@ -458,6 +528,33 @@ pub fn verify_approval(
             "no audit-log anchor in this approval",
         ),
     }
+    match &ap.dispositions {
+        Some(d) => {
+            let mut by_kind = std::collections::BTreeMap::<&str, usize>::new();
+            for x in d {
+                *by_kind.entry(x.disposition.as_str()).or_default() += 1;
+            }
+            let kinds = by_kind
+                .iter()
+                .map(|(k, n)| format!("{n} {k}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            v.ok(
+                "approval.dispositions",
+                format!(
+                    "binds {} finding disposition(s){}{} (dispositions sha256 {}); compare them with the analysis using --old, --new and --register",
+                    d.len(),
+                    if kinds.is_empty() { "" } else { ": " },
+                    kinds,
+                    crate::findings::dispositions_sha256(d)
+                ),
+            );
+        }
+        None => v.skipped(
+            "approval.dispositions",
+            format!("approval/v{} binds no finding dispositions", ap.version()),
+        ),
+    }
     v.compare(
         "approval.record-file",
         &ap.record_sha256,
@@ -526,7 +623,106 @@ mod tests {
             reason: "Evidence path checked; re-test planned.".to_owned(),
             at: "2026-12-16T09:30:00Z".to_owned(),
             audit_anchor: None,
+            dispositions: None,
         }
+    }
+
+    fn sample_v3() -> Approval {
+        let mut a = sample();
+        let id = |c: char| format!("f-{}", c.to_string().repeat(64));
+        a.dispositions = Some(vec![
+            DispositionEntry {
+                finding_id: id('1'),
+                source: "reconciliation".to_owned(),
+                finding_kind: "R1".to_owned(),
+                disposition: "product-defect".to_owned(),
+                justification: "The vendor compare lists FB_Ghost; LogicProof missed it."
+                    .to_owned(),
+                by: "p-author".to_owned(),
+                role: "author".to_owned(),
+                at: "2026-12-16T09:00:00Z".to_owned(),
+            },
+            DispositionEntry {
+                finding_id: id('a'),
+                source: "verdict".to_owned(),
+                finding_kind: "affected".to_owned(),
+                disposition: "confirmed".to_owned(),
+                justification: String::new(),
+                by: "p-author".to_owned(),
+                role: "author".to_owned(),
+                at: "2026-12-16T09:01:00Z".to_owned(),
+            },
+        ]);
+        a
+    }
+
+    /// ADR-0034: v3 binds the dispositions; they round-trip, every member is signed, and the
+    /// versions cannot be mixed.
+    #[test]
+    fn v3_binds_dispositions() {
+        let s = FileSigner::from_seed(&[7; 32]);
+        let a = sample_v3();
+        assert_eq!(a.version(), 3);
+        let b = a.sign(&s).unwrap();
+        assert_eq!(b, a.sign(&s).unwrap());
+        let (v, back) = verify_approval(&b, &s.public_key(), b"record", None);
+        assert!(v.passed(), "{}", v.render_text());
+        assert_eq!(back.unwrap(), a);
+        assert!(
+            v.render_text()
+                .contains("binds 2 finding disposition(s): 1 confirmed, 1 product-defect")
+        );
+        let text = String::from_utf8(Envelope::parse(&b).unwrap().payload).unwrap();
+        assert!(text.contains("/approval/v3"));
+        assert!(text.contains(APPROVAL_SCHEMA_V3));
+        assert!(!text.contains("display_name"));
+        // An empty list is still v3 (an analysis without findings).
+        let mut empty = sample();
+        empty.dispositions = Some(Vec::new());
+        assert_eq!(empty.version(), 3);
+        let (v, back) = verify_approval(&empty.sign(&s).unwrap(), &s.public_key(), b"record", None);
+        assert!(v.passed(), "{}", v.render_text());
+        assert_eq!(back.unwrap().dispositions, Some(Vec::new()));
+        // v3 type without the member, v2 type with it: refused.
+        for (ty, with) in [(approval_type_v3(), false), (approval_type_v2(), true)] {
+            let mut st = if with { sample_v3() } else { sample() }.statement();
+            st.predicate_type = ty;
+            if let Value::Object(o) = &mut st.predicate {
+                o.insert(
+                    "schema",
+                    if with {
+                        APPROVAL_SCHEMA_V2
+                    } else {
+                        APPROVAL_SCHEMA_V3
+                    },
+                );
+                o.insert(
+                    "notice",
+                    if with {
+                        APPROVAL_NOTICE_V2
+                    } else {
+                        APPROVAL_NOTICE_V3
+                    },
+                );
+            }
+            let forged = Envelope::sign(PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &s)
+                .unwrap()
+                .to_bytes();
+            assert!(
+                !verify_approval(&forged, &s.public_key(), b"record", None)
+                    .0
+                    .passed()
+            );
+        }
+        // Invalid entries are refused before signing.
+        let mut bad = sample_v3();
+        if let Some(d) = &mut bad.dispositions {
+            d.swap(0, 1);
+        }
+        assert!(bad.sign(&s).is_err());
+        let mut named = sample_v3();
+        named.reviewer.display_name = Some("Rita".to_owned());
+        assert!(named.sign(&s).is_err());
     }
 
     fn sample_v1() -> Approval {
@@ -643,6 +839,18 @@ mod tests {
         assert!(!v.passed());
     }
 
+    /// ADR-0041: an approval re-authenticated at the `OpenID` Connect provider.
+    #[test]
+    fn oidc_reauthentication_signs_and_verifies() {
+        let s = FileSigner::from_seed(&[7; 32]);
+        let mut a = sample();
+        a.reauthentication = "oidc".to_owned();
+        let b = a.sign(&s).unwrap();
+        let (v, parsed) = verify_approval(&b, &s.public_key(), b"record", None);
+        assert!(v.passed(), "{v:?}");
+        assert_eq!(parsed.unwrap().reauthentication, "oidc");
+    }
+
     #[test]
     fn invalid_approvals_are_refused_before_signing() {
         let s = FileSigner::from_seed(&[7; 32]);
@@ -664,7 +872,7 @@ mod tests {
 
     #[test]
     fn notice_uses_decision_support_wording() {
-        for notice in [APPROVAL_NOTICE, APPROVAL_NOTICE_V2] {
+        for notice in [APPROVAL_NOTICE, APPROVAL_NOTICE_V2, APPROVAL_NOTICE_V3] {
             let lower = notice.to_lowercase();
             for w in lower.split(|c: char| !c.is_alphanumeric()) {
                 for banned in ["certif", "guarant", "ensur", "compliant"] {

@@ -58,7 +58,7 @@ package.json, pnpm-*.yaml     pnpm workspace (apps/*), lockfile committed
 crates/lp-canon               canonical JSON (RFC 8785, no floats) + SHA-256 hashing (REAL)
 crates/lp-xml                 hardened quick-xml reader (REAL)
 crates/lp-{st,ir,lower,model,intake,simaticml,sd,catalog,safety,graph,slice,diff,impact,evidence,pipeline,l5x}  REAL (M1–M7, M3 L5X); lp-eval = independent evaluation
-crates/lp-{rules,report,render,incr,cas,i18n}  still documented skeletons (ARCHITECTURE §5, §21)
+crates/lp-{rules,report,render,i18n,cas,pack}  REAL (v1: rule checks, reports, SVG diffs, Fluent, CAS, release pack); lp-incr in progress
 crates/lp-cli, lp-analyzer    binaries `logicproof` and `lp-analyzer` (sandboxed worker: Landlock, seccomp, rlimits); lp-spool job protocol
 services/api                  lp-server (axum; review workflow, four-eyes, signed records, audit) + crates/lp-{api-types,auth,workflow,audit}
 apps/web                      React + TS + Vite SPA (login, projects, analysis review; Fluent EN/DE, Biome, Vitest)

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SYNTHETIC: authored by hand for LogicProof tests (lp-rules RC-01..RC-03). Not exported by Studio 5000.
+     Element and attribute names follow the SYNTHETIC fixture crates/lp-l5x/tests/fixtures/cell/Cell.L5X,
+     which follows public L5X samples; nothing here is a vendor-verified structure.
+     Safety function SF-1 drives "SafeIO:SO".Pt00Data from Guard_Closed, Safe_Reset and Muting_Active.
+     RC-01 positive: Safe_Reset (ExternalAccess="Read/Write") is on the path; negative: Spare_Rw is
+     writable but read by nothing. RC-02 positive: Muting_Active is written in standard code and on the
+     path; negative: Bypass_Lamp is written in standard code but on no safety path. RC-03 positive: the
+     standard program writes the safety-class tag Muting_Active. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="33.01" TargetName="RulesCell" TargetType="Controller" ContainsContext="false" ExportDate="Wed Dec 16 10:00:00 2026" ExportOptions="NoRawData L5KData DecoratedData ForceProtectedEncoding AllProjDocTrans">
+<Controller Use="Target" Name="RulesCell" ProcessorType="1756-L83ES" MajorRev="33" MinorRev="11">
+<SafetyInfo SafetyLocked="false" SignatureRunModeProtect="false" ConfigureSafetyIOAlways="false" SafetyLevel="SIL3/PLe"/>
+<Modules>
+<Module Name="Local" CatalogNumber="1756-L83ES" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false">
+<Ports><Port Id="1" Address="0" Type="ICP" Upstream="false"/></Ports>
+</Module>
+<Module Name="SafeIO" CatalogNumber="1734-OB8S/B" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false" SafetyEnabled="true">
+<Ports><Port Id="2" Address="192.168.1.21" Type="Ethernet" Upstream="true"/></Ports>
+<Communications><Connections>
+<Connection Name="SafetyOutput" RPI="20000" Type="Output" OutputTagSuffix="SO">
+<OutputTag Class="Safety" ExternalAccess="Read Only"/>
+</Connection>
+</Connections></Communications>
+</Module>
+</Modules>
+<Tags>
+<Tag Name="Guard_Closed" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Safe_Reset" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read/Write"/>
+<Tag Name="Spare_Rw" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read/Write"/>
+<Tag Name="Run_Ok" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Muting_Active" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Mute_Cmd" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read Only"/>
+<Tag Name="Std_Cmd" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read Only"/>
+<Tag Name="Bypass_Lamp" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read Only"/>
+</Tags>
+<Programs>
+<Program Name="SafetyProgram" TestEdits="false" MainRoutineName="Main" Disabled="false" Class="Safety" UseAsFolder="false">
+<Routines>
+<Routine Name="Main" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Text><![CDATA[XIC(Guard_Closed)XIC(Safe_Reset)OTE(Run_Ok);]]></Text></Rung>
+<Rung Number="1" Type="N"><Text><![CDATA[[XIC(Run_Ok) ,XIC(Muting_Active) ]OTE(SafeIO:SO.Pt00Data);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+<Program Name="MainProgram" TestEdits="false" MainRoutineName="MainRoutine" Disabled="false" UseAsFolder="false">
+<Routines>
+<Routine Name="MainRoutine" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Text><![CDATA[XIC(Mute_Cmd)OTE(Muting_Active);]]></Text></Rung>
+<Rung Number="1" Type="N"><Text><![CDATA[XIC(Std_Cmd)OTE(Bypass_Lamp);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+</Programs>
+<Tasks>
+<Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+<ScheduledPrograms><ScheduledProgram Name="MainProgram"/></ScheduledPrograms>
+</Task>
+<Task Name="SafetyTask" Type="PERIODIC" Rate="20" Priority="1" Watchdog="20" DisableUpdateOutputs="false" InhibitTask="false" Class="Safety">
+<ScheduledPrograms><ScheduledProgram Name="SafetyProgram"/></ScheduledPrograms>
+</Task>
+</Tasks>
+</Controller>
+</RSLogix5000Content>

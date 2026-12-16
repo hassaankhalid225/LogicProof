@@ -11,8 +11,10 @@ import type {
 import { Hash, isVerdict, StatusBadge, VERDICT_ORDER, VerdictBadge } from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { EvidencePathView } from "../components/EvidencePath";
+import { FindingsSection } from "../components/Findings";
 import { blockingCount, ReconciliationView } from "../components/Reconciliation";
 import { ReviewPanel } from "../components/ReviewPanel";
+import { SandboxView } from "../components/Sandbox";
 import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
@@ -35,7 +37,14 @@ const CATEGORIES = new Set([
   "renamed",
   "moved",
 ]);
-const HISTORY = new Set(["created", "submit", "approve", "reject", "needs-analysis"]);
+const HISTORY = new Set([
+  "created",
+  "submit",
+  "approve",
+  "reject",
+  "needs-analysis",
+  "invalidated",
+]);
 const KNOWN_RULES = new Set(["V1", "V2", "V3", "V4", "V5"]);
 
 /** Actor id of accounts added offline by the host operator (`lp-server user-add`). */
@@ -168,7 +177,15 @@ function IncompletenessView({ inc }: { inc: Record<string, Incompleteness> }) {
 }
 
 /** One safety function: verdict, qualifiers, rule and reason, evidence path, changes. */
-function FunctionCard({ f, changes }: { f: FunctionResult; changes: Map<string, DiffChange> }) {
+function FunctionCard({
+  f,
+  changes,
+  trace,
+}: {
+  f: FunctionResult;
+  changes: Map<string, DiffChange>;
+  trace: string;
+}) {
   const t = useT();
   const titleId = `sf-${f.id}`;
   const rule = f.rule.split(" ")[0] ?? f.rule;
@@ -196,6 +213,11 @@ function FunctionCard({ f, changes }: { f: FunctionResult; changes: Map<string, 
       {f.path !== undefined && (
         <EvidencePathView path={f.path} label={t("evidence-path-label", { sf: f.id })} />
       )}
+      <p>
+        <a href={trace} aria-label={t("trace-link-label", { sf: f.id })}>
+          {t("trace-link")}
+        </a>
+      </p>
       {f.changes.length > 0 && (
         <details>
           <summary>{t("sf-changes", { n: f.changes.length })}</summary>
@@ -432,6 +454,14 @@ export function AnalysisPage({
             <Hash value={detail.record_hash} />
           </dd>
         </div>
+        {detail.sandbox && (
+          <div>
+            <dt>{t("sbx-label")}</dt>
+            <dd>
+              <SandboxView sandbox={detail.sandbox} />
+            </dd>
+          </div>
+        )}
       </dl>
 
       {vendorPath !== null && differences > 0 && (
@@ -481,7 +511,12 @@ export function AnalysisPage({
             </p>
             {functions.length === 0 && <p className="lp-prose">{t("sf-none")}</p>}
             {functions.map((f) => (
-              <FunctionCard key={f.id} f={f} changes={changes} />
+              <FunctionCard
+                key={f.id}
+                f={f}
+                changes={changes}
+                trace={href({ name: "trace", pid, aid, sf: f.id })}
+              />
             ))}
             {impact.not_analysed.length > 0 && (
               <p className="lp-note">
@@ -501,6 +536,13 @@ export function AnalysisPage({
             impact={impact}
             inputs={inputs}
             headingId="recon-title"
+          />
+
+          <FindingsSection
+            detail={detail}
+            pid={pid}
+            onChange={setDetail}
+            headingId="findings-title"
           />
 
           <section aria-labelledby="ua-title" className="lp-section">
@@ -740,6 +782,32 @@ export function AnalysisPage({
                     <Hash value={approval.key_id} />
                   </dd>
                 </div>
+                {approval.statement_version && (
+                  <div>
+                    <dt>{t("approval-statement")}</dt>
+                    <dd>
+                      <code className="lp-code">
+                        {t("approval-statement-version", { v: approval.statement_version })}
+                      </code>
+                    </dd>
+                  </div>
+                )}
+                {approval.dispositions_sha256 && (
+                  <div>
+                    <dt>{t("approval-dispositions")}</dt>
+                    <dd>
+                      <Hash value={approval.dispositions_sha256} />
+                    </dd>
+                  </div>
+                )}
+                {approval.sandbox && (
+                  <div>
+                    <dt>{t("sbx-approval-label")}</dt>
+                    <dd>
+                      <SandboxView sandbox={approval.sandbox} />
+                    </dd>
+                  </div>
+                )}
               </dl>
               <p className="lp-button-row">
                 <a
@@ -768,6 +836,37 @@ export function AnalysisPage({
               <pre className="lp-code lp-pre">{verifyCmd}</pre>
             </section>
           )}
+          {(detail.superseded_approvals ?? []).length > 0 && (
+            <section className="lp-card" aria-labelledby="superseded-title">
+              <h3 id="superseded-title">{t("superseded-heading")}</h3>
+              <ol className="lp-history">
+                {(detail.superseded_approvals ?? []).map((a) => (
+                  <li key={`${a.at}-${a.approval_sha256 ?? a.record_sha256}`}>
+                    <p>{t("superseded-item", { name: a.approver.display_name, at: a.at })}</p>
+                    {a.invalidated && (
+                      <p className="lp-note">
+                        {t(
+                          a.invalidated.change === "rule-set"
+                            ? "superseded-why-rule-set"
+                            : "superseded-why",
+                          {
+                            when: a.invalidated.at,
+                            by: a.invalidated.by.display_name,
+                            seq: a.invalidated.audit_seq,
+                          },
+                        )}
+                      </p>
+                    )}
+                    {a.approval_sha256 && (
+                      <p className="lp-note">
+                        {t("approval-statement")} <Hash value={a.approval_sha256} />
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           <section className="lp-card" aria-labelledby="history-title">
             <h3 id="history-title">{t("history-heading")}</h3>
             <ol className="lp-history">
@@ -786,6 +885,9 @@ export function AnalysisPage({
               ))}
             </ol>
           </section>
+          <p className="lp-note">
+            <a href={href({ name: "changes", pid, aid: summary.id })}>{t("diff-page-open")}</a>
+          </p>
           <p className="lp-note">
             <a href={downloads.result(pid, summary.id)} download>
               {t("download-result")}

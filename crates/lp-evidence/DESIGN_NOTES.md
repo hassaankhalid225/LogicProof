@@ -39,6 +39,14 @@ pub struct Verification { checks: Vec<Check> }  // ok / failed / skipped / compa
 pub struct AuditEntry; pub struct EntryInput; pub fn verify_chain(bytes) -> Result<Vec<AuditEntry>, ChainError>;
 pub fn sign_checkpoint(log, time, &dyn Signer) -> Result<Vec<u8>>; pub fn verify_log(log, Option<(checkpoint, &PublicKey)>) -> Verification;
 pub fn check_rfc3339(&str) -> Result<(), String>;
+// Findings and dispositions (findings.rs, EV-23)
+pub enum FindingSource { Reconciliation, Verdict, Rule }
+pub struct Finding { id, source, kind, subject, text, candidates, blocking }
+pub fn finding_id(FindingSource, &Value) -> String; pub fn finding_id_ok(&str) -> bool;
+pub fn findings_of_result(&Value) -> Result<Vec<Finding>, String>;
+pub struct DispositionEntry { finding_id, source, finding_kind, disposition, justification, by, role, at }
+pub fn dispositions_value(&[DispositionEntry]) -> Value; pub fn dispositions_sha256(..) -> String;
+pub fn check_dispositions(&mut Verification, Option<&[DispositionEntry]>, result: &Value);
 ```
 
 The crate does no file, network or clock access; the only randomness is `FileSigner::generate`.
@@ -291,6 +299,86 @@ Tests: `bundle.rs` (deterministic signing, every single-byte manifest change, ch
 missing and extra files, executable bits, another key, bad paths) and `lp-cli` `bundle.rs`
 (sign, verify, tamper, links refused).
 
+**EV-23 Findings, dispositions and `approval/v3` (ADR-0034).** `findings.rs` derives the
+findings that need a disposition from a result document (`logicproof impact --json`, as the
+server stores it): every `vendor_compare.findings` entry (R1–R4, always blocking, RC-05) and
+every `impact.functions` entry whose verdict is not exactly `not affected`. The id is `f-` +
+SHA-256 hex of canonical `{"content", "domain": "logicproof.finding-id/1", "source"}` (pinned
+by the test `pinned_id`). `approval/v3` (predicate type `<base>/approval/v3`, schema
+`logicproof.approval/3`, its own notice) is v2 plus `dispositions`: entries `{finding_id,
+source, finding_kind, disposition, justification, by, role, at}` strictly sorted by
+`finding_id`, each checked (id form, known source and kind, R1 not `confirmed`, justification
+rules as lp-workflow WF-04 except the policy-dependent sentence length, RFC 3339 time). A v3
+statement must carry the array (possibly empty) and no display name; v1 and v2 must not carry
+it; mixing versions under one signature is refused as before. `verify_approval` adds the line
+`approval.dispositions` (count per kind and `dispositions_sha256`, the SHA-256 of canonical
+`{"items": [...], "schema": "logicproof.dispositions/1"}`); it is skipped for v1 and v2.
+`check_dispositions` cross-checks the entries against the findings of a re-run result
+(`approval.dispositions-complete`: every blocking finding has exactly one entry, no entry
+names an unknown finding, source and kind agree); `logicproof verify --approval` runs it when
+`analysis.rerun` ran and matched the recorded impact hash, else reports it skipped. The change
+record is unchanged. Audit `ACTIONS` gain `product-defect`, `comment`, `invalidation` (19
+codes). Tests: `findings.rs` unit tests; `tests/tamper.rs` runs the binding, every-leaf
+tamper and version-swap tests for v1, v2 and v3.
+
+**EV-24 Binding schema 3: safety rule checks (ADR-0036).** When the analysis ran the safety
+rule checks (`lp-rules`), the binding is `logicproof.record-binding/3`: schema 1 plus
+`rules {set_id, set_version, content_hash, not_fully_checked, blocking, findings: [{id, rule,
+blocking}]}`, and `vendor_compare` when a list was used (optional in schema 3). The full rule
+report is inside the bound impact report (`impact.rules`, so `impact_sha256` and the
+`analysis` hash cover it); the binding names the rule set and lists the finding ids so that
+an approval visibly binds them and the review workflow can require a disposition per
+blocking finding. `blocking` must equal the count of blocking findings; finding ids are
+unique. Records without rule checks keep schema 1 or 2, byte for byte; verifiers accept 1,
+2 and 3 and refuse a schema relabelled to another (`tamper.rs`
+`schema_3_cannot_be_mixed_with_1_or_2_even_when_validly_signed`). `verify` prints a
+`rules` line (set, version, hash, counts; "flags for review, never a verdict").
+
+**EV-25 Rule findings are disposition findings (ADR-0038).** `findings_of_result` also
+reads `impact.rules.findings` (after reconciliation and verdict findings, in report order).
+For each one: source `rule`, kind = rule id, subject = location, text = the engine message, and
+`blocking` = the finding's own flag. The id is `finding_id(Rule, finding)`, like the other
+sources, and `rule_finding_id` = its `RF-` id, which record-binding/3 lists. A rule section
+that cannot be read fails closed (wrong source, an id that is not `RF-` and 16 hex digits,
+a `blocking` that is not a boolean). `check_dispositions` requires a justification on
+every rule disposition. So `verify --approval` refuses an approval/3 that binds an
+unexplained accepted deviation, and it checks rule dispositions against the re-run like every
+other disposition (no change to approval/3). Tests in `src/findings.rs`:
+`rule_findings_are_read_with_their_blocking_flag`, `unreadable_rule_sections_fail_closed`,
+`every_rule_disposition_needs_a_justification`.
+
+**EV-26 Release evidence pack: manifest, signed statement, offline verification (`pack.rs`;
+ADR-0040; PRD FR-061, FR-063).** A pack is a set of files with `/`-separated relative paths
+(ASCII letters, digits, `.`, `_`, `-`; no empty or dot-leading component). `manifest.json`
+(`logicproof.pack-manifest/1`, canonical JSON) lists every other file with its element id
+(`EP-01` … `EP-15`, `EP-17`, or `pack` for the reading aids), kind (one of 12), media type,
+change id (records and approvals), size and plain SHA-256. `manifest.dsse.json` is a DSSE
+envelope over an in-toto Statement v1 whose subjects are `manifest.json` and every listed
+file, with predicate type `<base>/release-pack/v1` naming the pack, the release and the
+manifest's SHA-256. `verify_pack(files, trusted)` reads no file itself and needs no network.
+Checks, each named after what it covers: `pack.signature` (DSSE, Ed25519 `verify_strict`,
+key id), `pack.statement` (type, predicate), `pack.manifest manifest.json` (SHA-256 against
+the statement), `pack.manifest-form` (strict parse; re-serialisation equals the bytes),
+`pack.subjects` (statement subjects equal manifest entries), one check `<element> <path>` per
+listed file (present, size, SHA-256), `pack.extra` (no file outside the manifest),
+`pack.elements` (all 16 elements present), and for each signed change record and approval
+statement in the pack a check `<element> <path> (signed record|signed approval)` that runs
+`verify_record` / `verify_approval` with the keys the pack carries under `keys/` (EP-15), so
+the server key that signed a record is shown next to the pack key. A changed, missing,
+renamed or added byte anywhere fails a check that names its element and path. Limits: 20 000
+files, 64 MiB per file. Audit `ACTIONS` gain `test-record`, `serial-assign` and `retention`
+(22 codes; ADR-0034's "19 codes" predates them). Tests: `pack.rs` unit tests; the tamper and
+golden tests live in `lp-pack` (PK-11, PK-12).
+
+**EV-27 Single sign-on (ADR-0041).** `approval` accepts `reauthentication: "oidc"` next to
+`"password"` in every version (v1–v3): a fresh sign-in at the site's OpenID Connect provider
+(`prompt=login`, `auth_time` at most 5 minutes old, checked by lp-server). The field's shape
+and meaning ("how the approver re-authenticated") are unchanged, so no new schema version; a
+verifier built before this change refuses an `oidc` statement with
+`reauthentication: "oidc", expected one of password` instead of misreading it (flagged in ADR-0041 for the
+lead). Audit `ACTIONS` gain `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`,
+`sso.refused`, `sso.request`, `sso.request-dismiss` (26 codes).
+
 ## Verification checks
 
 | Check | Recomputes | Needs |
@@ -301,11 +389,14 @@ missing and extra files, executable bits, another key, bad paths) and `lp-cli` `
 | `record.hash` | `H(record, binding)` | record |
 | `inputs.*.snapshot` | snapshot ids from the subject list | record |
 | `record.binding`, `decision` | sorted files, ranges; decision fields | record |
+| `vendor-compare`, `rules` | informational: the list and the rule checks the binding states | record |
 | `inputs.*.files`, `inputs.*.snapshot-recomputed` | SHA-256 of every file; snapshot id | `--old`, `--new` |
 | `register.file`, `register.content` | file SHA-256; `sf.register` hash | `--register` |
 | `hints` | file SHA-256 | `--hints` |
 | `report.file`, `report.analysis-hash` | file SHA-256; `analysis` hash | `--report` |
 | `analysis.rerun`, `analysis.*.project-sem`, `analysis.catalogue`, `analysis.diff-hash`, `analysis.impact-hash` | the whole analysis with the recorded options | `--old --new --register` (+ `--hints`) |
+| `approval.*` (`signature`, `record-file`, `record-hash`, `reviewer`, `decision`, `dispositions`) | approval statement against the record (EV-18, EV-20, EV-23) | `--approval` |
+| `approval.dispositions-complete` | approval/3 dispositions against the re-run's findings (EV-23) | `--approval` + re-run inputs |
 | `audit.chain`, `audit.checkpoint*` | chain; checkpoint signature, entry hash, prefix SHA-256 | `audit verify` |
 
 ## Tamper-test coverage (M6 gate "tamper test detects any modification")

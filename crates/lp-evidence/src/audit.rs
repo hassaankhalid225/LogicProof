@@ -23,8 +23,16 @@ use crate::verify::Verification;
 /// added. `project-create` and `user-create` were added with the second M7 slice (EV-19);
 /// member-role changes use `role-change`. `user-update` (account disabled or enabled, admin
 /// flag granted or revoked, password reset or changed) was added with the M8 security fixes
-/// (F-11).
-pub const ACTIONS: [&str; 16] = [
+/// (F-11). `product-defect` (a finding dispositioned as a LogicProof defect, FR-040),
+/// `comment` (a comment on a finding, FR-056) and `invalidation` (approvals invalidated by a
+/// change after approval, FR-054) were added with the review workflow (ADR-0034).
+/// `test-record` (test-result references attached to an approved change, J4 step 5),
+/// `serial-assign` (serial numbers assigned or re-assigned to a release, FR-064) and
+/// `retention` (refused deletion and archive moves, FR-066) were added with the release pack
+/// (ADR-0040). The
+/// `sso.*` codes (single sign-on: sign-in, link, unlink, re-authentication, refusal, sign-in
+/// request and its dismissal) were added with ADR-0041.
+pub const ACTIONS: [&str; 29] = [
     "genesis",
     "import",
     "mapping",
@@ -41,6 +49,19 @@ pub const ACTIONS: [&str; 16] = [
     "project-create",
     "user-create",
     "user-update",
+    "product-defect",
+    "comment",
+    "invalidation",
+    "test-record",
+    "serial-assign",
+    "retention",
+    "sso.login",
+    "sso.link",
+    "sso.unlink",
+    "sso.reauth",
+    "sso.refused",
+    "sso.request",
+    "sso.request-dismiss",
 ];
 
 /// `prev_hash` of the genesis entry.

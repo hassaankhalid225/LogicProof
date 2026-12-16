@@ -17,7 +17,11 @@ mod bundle;
 mod change;
 mod evidence;
 mod ir;
+mod pack;
 mod project;
+mod render;
+mod report;
+mod rules;
 mod safety;
 mod slice;
 
@@ -48,6 +52,9 @@ USAGE:
                                        flags which confirmed safety functions the changes
                                        may affect, with evidence (see
                                        `logicproof impact --help`)
+    logicproof rules list|check [OPTIONS] ...
+                                       safety rule checks that flag patterns for review (see
+                                       `logicproof rules --help`)
     logicproof keygen --out <prefix>   Ed25519 key pair for signing evidence
     logicproof record [OPTIONS] <old-folder> <new-folder>
                                        runs the impact analysis and writes a signed change
@@ -56,8 +63,20 @@ USAGE:
     logicproof verify [OPTIONS] --pubkey <file> <record>
                                        checks a change record offline (see
                                        `logicproof verify --help`)
+    logicproof report [OPTIONS] --out <file> <result>
+                                       change impact record as HTML, JSON or SARIF, EN or DE
+                                       (see `logicproof report --help`)
+    logicproof render [OPTIONS] <folder> | <old-folder> <new-folder>
+                                       SVG of a LAD/FBD network or of its old and new version
+                                       side by side (see `logicproof render --help`)
     logicproof audit init|append|verify|checkpoint ...
                                        hash-chained audit log (see `logicproof audit --help`)
+    logicproof pack --release <spec> --key <file> --program <folder> --out <path>
+                                       release evidence pack with signed manifest (see
+                                       `logicproof pack --help`)
+    logicproof verify-pack --pubkey <file> <pack-folder | pack.tar>
+                                       checks a release evidence pack offline (see
+                                       `logicproof verify-pack --help`)
     logicproof verify-bundle --pubkey <file> <bundle-folder>
                                        checks an offline release bundle before installation
                                        (see `logicproof verify-bundle --help`)
@@ -108,12 +127,17 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("slice") => slice::run(args.get(1..).unwrap_or_default(), io, out),
         Some("diff") => change::diff(args.get(1..).unwrap_or_default(), io),
         Some("impact") => change::impact(args.get(1..).unwrap_or_default(), io),
+        Some("rules") => rules::run(args.get(1..).unwrap_or_default(), io),
         Some("keygen") => evidence::keygen(args.get(1..).unwrap_or_default()),
         Some("record") => evidence::record(args.get(1..).unwrap_or_default(), io),
         Some("verify") => evidence::verify(args.get(1..).unwrap_or_default(), io),
+        Some("report") => report::run(args.get(1..).unwrap_or_default(), io),
+        Some("render") => render::run(args.get(1..).unwrap_or_default(), io),
         Some("audit") => evidence::audit(args.get(1..).unwrap_or_default(), io),
         Some("sign-bundle") => bundle::sign(args.get(1..).unwrap_or_default()),
         Some("verify-bundle") => bundle::verify(args.get(1..).unwrap_or_default()),
+        Some("pack") => pack::run(args.get(1..).unwrap_or_default(), io),
+        Some("verify-pack") => pack::verify(args.get(1..).unwrap_or_default(), io),
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }

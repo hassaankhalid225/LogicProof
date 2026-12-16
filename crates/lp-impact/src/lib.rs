@@ -21,6 +21,7 @@ mod analyse;
 mod map;
 pub mod reconcile;
 pub mod scope;
+pub mod trace;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -36,7 +37,7 @@ use lp_safety::refs::{RefError, Resolver};
 use lp_safety::register::{Register, Status};
 use lp_slice::{ContributorKind, Criterion, CriterionKind, Incompleteness, SliceMode, WitnessTree};
 
-use analyse::{SideResult, analyse, forward, forward_all};
+use analyse::{SideResult, analyse, forward, forward_all, forward_unwidened};
 pub use map::{SeedMap, Side, map_seeds, seed_text};
 
 /// Schema identifier of the impact JSON.
@@ -56,6 +57,18 @@ pub struct ImpactOptions {
     /// (the vendor compare list, `reconcile` RC-07), by SIK or name → the source as shown in
     /// the report (`DESIGN_NOTES.md` RC-07).
     pub unchanged_evidence: BTreeMap<String, String>,
+    /// Safety rule checks to run on the new version (`lp-rules`, ADR-0036); `None`: no rule
+    /// checks, and the report has no `rules` member.
+    pub rules: Option<RuleOptions>,
+}
+
+/// Options of the safety rule checks (`lp-rules`). The checks only flag: their findings never
+/// change a verdict (`DESIGN_NOTES.md` IM-21).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleOptions {
+    /// The hints file the analysis used: the safety boundary of the new version is computed
+    /// with it, and `external_access` gives the writability RC-01 needs.
+    pub hints: lp_safety::Hints,
 }
 
 impl Default for ImpactOptions {
@@ -65,6 +78,7 @@ impl Default for ImpactOptions {
             graph: GraphOptions::default(),
             attested_unchanged: BTreeSet::new(),
             unchanged_evidence: BTreeMap::new(),
+            rules: None,
         }
     }
 }
@@ -79,12 +93,15 @@ pub enum ImpactError {
         /// The error.
         error: GraphError,
     },
+    /// The built-in rule set does not load (a build defect).
+    Rules(String),
 }
 
 impl std::fmt::Display for ImpactError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Graph { side, error } => write!(f, "{} version: {error}", side.as_str()),
+            Self::Rules(e) => write!(f, "rule set: {e}"),
         }
     }
 }
@@ -235,6 +252,13 @@ pub struct ImpactReport {
     /// by name. Empty unless an attestation or vendor-compare evidence is given; then the
     /// JSON has `unchanged_status`.
     pub unchanged_status: Vec<UnchangedStatus>,
+    /// Safety rule checks on the new version (`lp-rules`), when requested
+    /// ([`ImpactOptions::rules`]); then the JSON has `rules`. Never an input of a verdict.
+    pub rules: Option<lp_rules::RuleReport>,
+    /// Traceability graph per analysed function (FR-055, `DESIGN_NOTES.md` IM-23). A view
+    /// derived from the verdicts' slices and paths: not part of [`ImpactReport::to_value`] or
+    /// its hash; its own JSON is [`ImpactReport::trace_value`].
+    pub trace: trace::TraceSet,
 }
 
 /// Output locations (or the resolution error) per function id.
@@ -652,6 +676,8 @@ pub fn impact(
 
     let mut functions = Vec::new();
     let mut done: BTreeMap<(String, Side), Done> = BTreeMap::new();
+    // The explanation path of each function with its nodes, for the traceability graph.
+    let mut chosen: BTreeMap<String, trace::ReportPath> = BTreeMap::new();
     let mut sfs: Vec<_> = register
         .safety_functions
         .iter()
@@ -793,6 +819,9 @@ pub fn impact(
                 f.qualifiers.insert(Qualifier::Coarse);
             }
             let p = best_path(&|r: &SideResult| !r.affected.is_empty());
+            if let Some((side, x)) = &p {
+                chosen.insert(sf.id.clone(), report_path(*side, x));
+            }
             f.reason = String::from(
                 "a change reaches an output of the function on a path that is not widened",
             );
@@ -804,6 +833,9 @@ pub fn impact(
                 recs.extend(record_ids(seeds_of(s, d), &d.r.widened));
             }
             let p = best_path(&|r: &SideResult| !r.widened.is_empty());
+            if let Some((side, x)) = &p {
+                chosen.insert(sf.id.clone(), report_path(*side, x));
+            }
             let top = p.as_ref().is_some_and(|(_, p)| p.top || p.unknown_caller);
             let hidden: BTreeSet<&Sik> = p
                 .as_ref()
@@ -927,6 +959,9 @@ pub fn impact(
         })
         .collect();
     let mut ua: BTreeMap<Sik, UnchangedAffected> = BTreeMap::new();
+    // The node of each rendered line of an unchanged-but-affected path, and the function
+    // whose slice it was computed in (traceability graph).
+    let mut ua_nodes: BTreeMap<Sik, (String, trace::ReportPath)> = BTreeMap::new();
     let mut fwd: BTreeMap<(Side, Mode), (BitSet, WitnessTree)> = BTreeMap::new();
     let mut union_back: BTreeMap<Side, BitSet> = BTreeMap::new();
     for ((sf, side), d) in &done {
@@ -983,18 +1018,34 @@ pub fn impact(
                 continue;
             }
             let mut lines = Vec::new();
+            let mut nodes = Vec::new();
             if let Some(h) = tree.path(g, n) {
                 let start = h.first().map_or(n, |x| x.src);
                 lines = lp_slice::render(g, start, &h);
+                nodes = trace::line_nodes(g, start, &h);
             }
             if let Some(h) = d.r.tree.path(g, n) {
                 let back = lp_slice::render(g, n, &h);
+                let back_nodes = trace::line_nodes(g, n, &h);
                 if lines.is_empty() {
                     lines = back;
+                    nodes = back_nodes;
                 } else {
                     lines.extend(back.into_iter().skip(1));
+                    nodes.extend(back_nodes.into_iter().skip(1));
                 }
             }
+            ua_nodes.insert(
+                u.clone(),
+                (
+                    sf.clone(),
+                    trace::ReportPath {
+                        side: *side,
+                        line_nodes: nodes,
+                        lines: lines.clone(),
+                    },
+                ),
+            );
             e.path = Some((*side, lines));
         }
     }
@@ -1127,6 +1178,23 @@ pub fn impact(
             e.sources.extend(sources.iter().cloned());
         }
     }
+    let rules = match &opts.rules {
+        None => None,
+        Some(ro) => Some(rule_checks(&vn, &res_new, changes, ro)?),
+    };
+    let trace = traceability(
+        &TraceContext {
+            vo: &vo,
+            vn: &vn,
+            done: &done,
+            register,
+            changes,
+        },
+        &functions,
+        &unchanged_affected,
+        chosen,
+        ua_nodes,
+    );
     // Never report less for missing nodes: an unmapped seed of a removed or added element is
     // expected; others are listed for review.
     Ok(ImpactReport {
@@ -1140,7 +1208,168 @@ pub fn impact(
         unmapped_seeds,
         not_called,
         unchanged_status: status.into_values().collect(),
+        rules,
+        trace,
     })
+}
+
+fn report_path(side: Side, p: &analyse::Path) -> trace::ReportPath {
+    trace::ReportPath {
+        side,
+        line_nodes: p.line_nodes.clone(),
+        lines: p.lines.clone(),
+    }
+}
+
+/// What the traceability graphs are built from (IM-23).
+struct TraceContext<'a, 'm> {
+    vo: &'a Version<'m>,
+    vn: &'a Version<'m>,
+    done: &'a BTreeMap<(String, Side), Done>,
+    register: &'a Register,
+    changes: &'a ChangeSet,
+}
+
+/// The traceability graph of every analysed function (FR-055, IM-23): the slices, change
+/// seeds and paths the verdicts used, per version and graph mode.
+fn traceability(
+    cx: &TraceContext<'_, '_>,
+    functions: &[FunctionImpact],
+    unchanged_affected: &[UnchangedAffected],
+    mut chosen: BTreeMap<String, trace::ReportPath>,
+    ua_nodes: BTreeMap<Sik, (String, trace::ReportPath)>,
+) -> trace::TraceSet {
+    let version = |s: Side| match s {
+        Side::Old => cx.vo,
+        Side::New => cx.vn,
+    };
+    // The forward closures of the changes, once per version and graph mode.
+    let mut fwd: BTreeMap<(Side, Mode), (BitSet, BitSet)> = BTreeMap::new();
+    for ((_, side), d) in cx.done {
+        fwd.entry((*side, d.mode)).or_insert_with(|| {
+            let (g, seeds) = version(*side).graph(d.mode);
+            (forward_unwidened(g, seeds), forward_all(g, seeds))
+        });
+    }
+    let mut ua_by_sf: BTreeMap<String, Vec<trace::ReportUaPath>> = BTreeMap::new();
+    for (unit, (sf, path)) in ua_nodes {
+        let name = unchanged_affected
+            .iter()
+            .find(|u| u.unit == unit)
+            .map(|u| u.name.clone())
+            .unwrap_or_default();
+        ua_by_sf
+            .entry(sf)
+            .or_default()
+            .push(trace::ReportUaPath { unit, name, path });
+    }
+    let mut out = Vec::new();
+    for fi in functions {
+        let Some(sf) = cx.register.safety_functions.iter().find(|s| s.id == fi.id) else {
+            continue;
+        };
+        let mut sides = Vec::new();
+        for side in [Side::Old, Side::New] {
+            let Some(d) = cx.done.get(&(fi.id.clone(), side)) else {
+                continue;
+            };
+            let Some((fu, fa)) = fwd.get(&(side, d.mode)) else {
+                continue;
+            };
+            let v = version(side);
+            let (g, seeds) = v.graph(d.mode);
+            sides.push(trace::SideInput {
+                side,
+                g,
+                model: v.model,
+                seeds,
+                back_all: &d.r.back_all,
+                back_unwidened: &d.r.back_unwidened,
+                fwd_unwidened: fu,
+                fwd_all: fa,
+                invisible: &d.r.invisible,
+                renames: (side == Side::Old).then_some(&cx.changes.renames),
+            });
+        }
+        out.push(trace::function_trace(&trace::FunctionInput {
+            sf,
+            impact: fi,
+            sides,
+            path: chosen.remove(&fi.id),
+            ua_units: unchanged_affected
+                .iter()
+                .filter(|u| u.functions.contains(&fi.id))
+                .map(|u| u.unit.clone())
+                .collect(),
+            ua_paths: ua_by_sf.remove(&fi.id).unwrap_or_default(),
+            changes: cx.changes,
+        }));
+    }
+    trace::TraceSet { functions: out }
+}
+
+/// The safety rule checks on the new version (IM-21): the ci graph the verdicts used, the
+/// outputs as resolved for the verdicts (renames mapped) and the timer-preset changes with
+/// their seed nodes. The result is reported next to the verdicts and changes none of them.
+fn rule_checks(
+    vn: &Version<'_>,
+    res_new: &Resolved,
+    changes: &ChangeSet,
+    ro: &RuleOptions,
+) -> Result<lp_rules::RuleReport, ImpactError> {
+    let set = lp_rules::RuleSet::builtin().map_err(ImpactError::Rules)?;
+    let functions: Vec<lp_rules::FunctionInput> = res_new
+        .iter()
+        .map(|(id, r)| lp_rules::FunctionInput {
+            id: id.clone(),
+            outputs: r.clone(),
+        })
+        .collect();
+    let mut nodes_of: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+    for (n, recs) in &vn.ci_seeds.nodes {
+        for i in recs {
+            nodes_of.entry(*i).or_default().push(*n);
+        }
+    }
+    let timer: Vec<lp_rules::TimerChange> = changes
+        .records
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.semantic && r.categories.contains(&lp_diff::Category::TimerPreset))
+        .map(|(i, r)| {
+            let edit = r
+                .edits
+                .iter()
+                .find(|e| e.category == lp_diff::Category::TimerPreset);
+            let values = match edit {
+                Some(e) => e.old.clone().zip(e.new.clone()),
+                None => r.value_old.clone().zip(r.value_new.clone()),
+            };
+            lp_rules::TimerChange {
+                id: r.id.clone(),
+                element: r
+                    .element_new
+                    .as_ref()
+                    .or(r.element_old.as_ref())
+                    .map(lp_diff::ElementRef::label)
+                    .unwrap_or_default(),
+                values,
+                nodes: nodes_of.remove(&i).unwrap_or_default(),
+            }
+        })
+        .collect();
+    let boundary = lp_safety::Boundary::compute(vn.model, &ro.hints);
+    Ok(lp_rules::check(
+        set,
+        lp_rules::Input {
+            model: vn.model,
+            graph: &vn.ci,
+            boundary: &boundary,
+            functions: &functions,
+            external: ro.hints.external_access.as_ref(),
+            timer_changes: Some(&timer),
+        },
+    ))
 }
 
 impl UnchangedStatus {
@@ -1213,6 +1442,12 @@ impl ImpactReport {
     /// Number of unresolved calls (both versions).
     pub fn unresolved_calls(&self) -> usize {
         self.incomplete.len()
+    }
+
+    /// The traceability graphs as canonical JSON (`logicproof.trace/1`), bound to this
+    /// report's hash (FR-055, IM-23).
+    pub fn trace_value(&self) -> Value {
+        self.trace.to_value(&self.hash())
     }
 
     /// The canonical JSON value.
@@ -1317,6 +1552,11 @@ impl ImpactReport {
                         .collect(),
                 ),
             );
+        }
+        // Only present when the rule checks ran (IM-21), so the report form without them is
+        // unchanged.
+        if let Some(r) = &self.rules {
+            o.insert("rules", r.to_value());
         }
         let mut s = Object::new();
         for v in [Verdict::Affected, Verdict::Unknown, Verdict::NotAffected] {
@@ -1504,6 +1744,9 @@ impl ImpactReport {
                 let _ = writeln!(s, "  - {u}");
             }
         }
+        if let Some(r) = &self.rules {
+            let _ = write!(s, "\n{}", r.render_text());
+        }
         s
     }
 }
@@ -1513,8 +1756,13 @@ pub fn is_top(kind: &NodeKind) -> bool {
     matches!(kind, NodeKind::TopIn | NodeKind::TopOut)
 }
 
+/// At most this many contributor lines per "why widened" block; the JSON lists every one.
+const MAX_WHY_LINES: usize = 20;
+
 /// IM-17 text: the missing information per version; one block when both versions agree.
-/// Unresolved calls are only counted here: they are named once, under "incomplete project".
+/// Each contributor names its op, reason, location and source reference (IM-22). Unresolved
+/// calls are only counted here: they are named once, under "incomplete project" (IM-14).
+/// Text only: the JSON `incompleteness` member is unchanged.
 fn render_incompleteness(s: &mut String, inc: &BTreeMap<Side, Incompleteness>) {
     let both = match (inc.get(&Side::Old), inc.get(&Side::New)) {
         (Some(a), Some(b)) if a == b => Some(a),
@@ -1529,13 +1777,15 @@ fn render_incompleteness(s: &mut String, inc: &BTreeMap<Side, Incompleteness>) {
     };
     for (label, i) in blocks {
         let _ = writeln!(s, "  why widened ({label}): {}", i.headline());
-        for c in &i.contributors {
-            if c.kind == ContributorKind::UnresolvedCall {
-                continue;
-            }
+        let listed: Vec<_> = i
+            .contributors
+            .iter()
+            .filter(|c| c.kind != ContributorKind::UnresolvedCall)
+            .collect();
+        for c in listed.iter().take(MAX_WHY_LINES) {
             let _ = writeln!(
                 s,
-                "    [{}] {} n{}/op{} {}{}{}",
+                "    [{}] {} n{}/op{} {}{}{}{}",
                 c.kind.as_str(),
                 c.unit_name,
                 c.op.net,
@@ -1547,6 +1797,18 @@ fn render_incompleteness(s: &mut String, inc: &BTreeMap<Side, Incompleteness>) {
                     format!(" {}", c.location)
                 },
                 if c.writes_top { " (writes Top)" } else { "" },
+                if c.source.is_empty() {
+                    String::new()
+                } else {
+                    format!(" @{}", c.source.join(";"))
+                },
+            );
+        }
+        if listed.len() > MAX_WHY_LINES {
+            let _ = writeln!(
+                s,
+                "    ... and {} more (JSON member incompleteness lists every one)",
+                listed.len() - MAX_WHY_LINES
             );
         }
     }

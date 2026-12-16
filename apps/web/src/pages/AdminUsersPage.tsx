@@ -1,9 +1,11 @@
 import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
-import { ApiError, api } from "../api/client";
+import { ApiError, api, downloads } from "../api/client";
 import type { UserInfo } from "../api/types";
 import { Banner } from "../components/Banner";
+import { SsoRequests } from "../components/SsoRequests";
 import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
+import { useSso } from "../sso";
 
 type Form = { username: string; display_name: string; admin: boolean };
 const EMPTY: Form = { username: "", display_name: "", admin: false };
@@ -51,6 +53,7 @@ export function AdminUsersPage({
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set());
   const [resetInvalid, setResetInvalid] = useState<ReadonlySet<string>>(new Set());
   const id = useId();
+  const { provider } = useSso();
   const nameOf = (actorId: string | null | undefined) => {
     if (actorId === null || actorId === undefined) return "";
     if (actorId === me?.actor_id) return t("user-you");
@@ -81,6 +84,20 @@ export function AdminUsersPage({
             ? t("user-admin-confirmed", { username: u.username })
             : t("user-updated", { username: u.username });
       setNotice({ kind: "success", text });
+      load();
+    } catch (err) {
+      setNotice({
+        kind: "danger",
+        text: errorText(err instanceof ApiError ? err.code : "server.internal"),
+      });
+    }
+  }
+
+  async function unlink(u: UserInfo) {
+    setNotice(null);
+    try {
+      await api.unlinkSso(u.username);
+      setNotice({ kind: "success", text: t("users-sso-unlinked", { username: u.username }) });
       load();
     } catch (err) {
       setNotice({
@@ -227,6 +244,7 @@ export function AdminUsersPage({
                     {u.password_set_by_other && (
                       <span className="lp-note"> · {t("user-password-by-other")}</span>
                     )}
+                    {u.sso_linked && <span className="lp-note"> · {t("users-sso-linked")}</span>}
                   </td>
                   <td>
                     {u.actor_id === me?.actor_id ? (
@@ -264,6 +282,16 @@ export function AdminUsersPage({
                               : u.admin_requested_by
                                 ? t("user-confirm-admin")
                                 : t("user-grant-admin")}
+                          </button>
+                        )}
+                        {u.sso_linked && (
+                          <button
+                            type="button"
+                            className="lp-button"
+                            aria-label={`${t("users-sso-unlink")}: ${u.username}`}
+                            onClick={() => void unlink(u)}
+                          >
+                            {t("users-sso-unlink")}
                           </button>
                         )}
                       </span>
@@ -314,6 +342,8 @@ export function AdminUsersPage({
           </ul>
         </section>
       )}
+
+      {provider !== null && <SsoRequests provider={provider} onCreated={load} />}
 
       <section className="lp-card" aria-labelledby={`${id}-title`}>
         <h3 id={`${id}-title`}>{t("user-create-heading")}</h3>
@@ -485,6 +515,24 @@ export function AdminUsersPage({
             </button>
           </p>
         </form>
+      </section>
+      {/* Q-34-4: product-defect entries leave the site only as a file an admin sends by hand. */}
+      <section className="lp-card" aria-labelledby={`${id}-audit-title`}>
+        <h3 id={`${id}-audit-title`}>{t("audit-export-heading")}</h3>
+        <p className="lp-prose">{t("audit-export-intro")}</p>
+        <ul className="lp-list">
+          <li>
+            <a href={downloads.auditExport("product-defect")} download>
+              {t("audit-export-product-defects")}
+            </a>
+          </li>
+          <li>
+            <a href={downloads.auditExport()} download>
+              {t("audit-export-all")}
+            </a>
+          </li>
+        </ul>
+        <p className="lp-note">{t("audit-export-note")}</p>
       </section>
     </main>
   );

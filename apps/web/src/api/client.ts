@@ -4,14 +4,21 @@ import type {
   AnalysisJob,
   ChangePassword,
   CreateAnalysis,
+  CreateSsoAccount,
   CreateUser,
   Dashboard,
   DecisionRequest,
+  DispositionRequest,
   KeyInfo,
+  LogoutInfo,
+  NotificationList,
   ProjectDetail,
   ProjectSummary,
+  ReauthStatus,
   Role,
   SessionInfo,
+  SsoInfo,
+  SsoRequestInfo,
   UpdateUser,
   UserInfo,
 } from "./types";
@@ -21,13 +28,22 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly violations: readonly string[];
+  /** For `disposition.missing`: ids of the blocking findings without a disposition. */
+  readonly findings: readonly string[];
 
-  constructor(status: number, code: string, violations: readonly string[], detail: string) {
+  constructor(
+    status: number,
+    code: string,
+    violations: readonly string[],
+    detail: string,
+    findings: readonly string[] = [],
+  ) {
     super(detail || code);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.violations = violations;
+    this.findings = findings;
   }
 }
 
@@ -57,7 +73,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;
 }
 
-async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+/** One same-origin JSON request (also used by `releases.ts`). */
+export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
@@ -90,9 +107,13 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
         ? data.violations.filter((v): v is string => typeof v === "string")
         : [];
     const detail = isRecord(data) && typeof data.detail === "string" ? data.detail : "";
+    const findings =
+      isRecord(data) && Array.isArray(data.findings)
+        ? data.findings.filter((v): v is string => typeof v === "string")
+        : [];
     // An expired or missing session sends the user back to the login screen.
     if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-    throw new ApiError(res.status, code, violations, detail);
+    throw new ApiError(res.status, code, violations, detail, findings);
   }
   return data as T;
 }
@@ -100,11 +121,29 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
 const base = "/api/v1";
 const enc = encodeURIComponent;
 
+/**
+ * Where a single sign-on starts (a top-level navigation, not a fetch: the browser goes to the
+ * identity provider and comes back to `/api/v1/sso/callback`).
+ */
+export function ssoStartUrl(purpose: "login" | "link" | "reauth"): string {
+  return purpose === "login" ? `${base}/sso/login` : `${base}/sso/login?purpose=${purpose}`;
+}
+
 export const api = {
   session: () => request<SessionInfo>("GET", `${base}/session`),
   login: (username: string, password: string) =>
     request<SessionInfo>("POST", `${base}/session`, { username, password }),
-  logout: () => request<void>("DELETE", `${base}/session`),
+  /** `undefined` (204), or the identity provider's logout URL for a single sign-on session. */
+  logout: () => request<LogoutInfo | undefined>("DELETE", `${base}/session`),
+  /** Whether single sign-on is configured, and the provider's name (no session needed). */
+  ssoInfo: () => request<SsoInfo>("GET", `${base}/sso`),
+  /** Whether this single sign-on session holds a fresh sign-in at the provider. */
+  reauthStatus: () => request<ReauthStatus>("GET", `${base}/session/reauth`),
+  ssoRequests: () => request<SsoRequestInfo[]>("GET", `${base}/sso/requests`),
+  createSsoAccount: (id: string, body: CreateSsoAccount) =>
+    request<UserInfo>("POST", `${base}/sso/requests/${enc(id)}/account`, body),
+  dismissSsoRequest: (id: string) => request<void>("DELETE", `${base}/sso/requests/${enc(id)}`),
+  unlinkSso: (username: string) => request<void>("DELETE", `${base}/users/${enc(username)}/sso`),
   projects: () => request<ProjectSummary[]>("GET", `${base}/projects`),
   /** `input_folder`: the folder under the input root the project reads from (empty: the root). */
   createProject: (name: string, input_folder = "") =>
@@ -127,6 +166,23 @@ export const api = {
       `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/decisions`,
       body,
     ),
+  /** Records or changes a finding's disposition (ADR-0034); answers the updated analysis. */
+  dispose: (pid: string, aid: string, fid: string, body: DispositionRequest) =>
+    request<AnalysisDetail>(
+      "PUT",
+      `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/findings/${enc(fid)}/disposition`,
+      body,
+    ),
+  /** Adds a plain-text comment to a finding (FR-056); answers the updated analysis. */
+  comment: (pid: string, aid: string, fid: string, text: string) =>
+    request<AnalysisDetail>(
+      "POST",
+      `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/findings/${enc(fid)}/comments`,
+      { text },
+    ),
+  notifications: () => request<NotificationList>("GET", `${base}/notifications`),
+  markNotificationsRead: (body: { ids?: number[]; all?: boolean }) =>
+    request<NotificationList>("POST", `${base}/notifications/read`, body),
   dashboard: () => request<Dashboard>("GET", `${base}/dashboard`),
   users: () => request<UserInfo[]>("GET", `${base}/users`),
   createUser: (body: CreateUser) => request<UserInfo>("POST", `${base}/users`, body),
@@ -150,4 +206,7 @@ export const downloads = {
     `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/approval`,
   result: (pid: string, aid: string) => `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/result`,
   publicKey: () => `${base}/keys/server.pem`,
+  /** The audit log as JSON Lines, optionally one action only (Q-34-4: `product-defect`). */
+  auditExport: (action?: string) =>
+    `${base}/audit/export${action === undefined ? "" : `?action=${encodeURIComponent(action)}`}`,
 };

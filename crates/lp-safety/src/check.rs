@@ -143,7 +143,10 @@ fn finding(
 fn safety_output_like(b: &Boundary, loc: &Location) -> bool {
     match &loc.root {
         Root::Decl { sik } => {
-            b.f_io.contains_key(sik) || b.safety_writes_to_standard.keys().any(|w| overlaps(w, loc))
+            b.f_io.contains_key(sik)
+                || b.safety_writes_to_standard.keys().any(|w| overlaps(w, loc))
+                // SB-16: a safety-class tag written by safety code.
+                || b.safety_class_writes.keys().any(|w| overlaps(w, loc))
         }
         Root::Db { sik } => {
             b.f_dbs.contains_key(sik)
@@ -158,10 +161,13 @@ fn read_by_safety(b: &Boundary, loc: &Location) -> bool {
     match &loc.root {
         Root::Decl { sik } if b.f_io.get(sik).is_some_and(|f| !f.read_by.is_empty()) => true,
         Root::Db { sik } if b.f_dbs.contains_key(sik) => true,
-        _ => b
-            .standard_reads
-            .keys()
-            .any(|k| k.frame.is_none() && overlaps(&k.location, loc)),
+        _ => {
+            b.standard_reads
+                .keys()
+                .any(|k| k.frame.is_none() && overlaps(&k.location, loc))
+                // SB-16: safety-class tags read by safety code (also as call actuals).
+                || b.safety_class_reads.keys().any(|l| overlaps(l, loc))
+        }
     }
 }
 

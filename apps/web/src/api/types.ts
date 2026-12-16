@@ -1,4 +1,4 @@
-// Hand-written mirror of services/api/crates/lp-api-types (M7). Generating this
+// Hand-written mirror of services/api/crates/lp-api-types (M7, ADR-0034). Generating this
 // file from an OpenAPI document is a follow-up (services/api/DESIGN_NOTES.md API-03).
 
 export type Role =
@@ -23,7 +23,14 @@ export interface UserInfo {
    * is pending.
    */
   admin_requested_by?: string | null;
+  /** A single sign-on identity is linked to the account (ADR-0041). */
+  sso_linked?: boolean;
+  /** The account has a local password (absent on older servers: true). */
+  has_password?: boolean;
 }
+
+/** How a session was authenticated (ADR-0041). */
+export type AuthMethod = "password" | "sso";
 
 export interface SessionInfo {
   user: UserInfo;
@@ -31,6 +38,43 @@ export interface SessionInfo {
   idle_timeout_secs: number;
   /** The site runs the two-admin rule (ADR-0032 decision 6); absent on older servers. */
   two_admin_rule?: boolean;
+  /** `sso` sessions re-authenticate for approvals at the identity provider. */
+  auth_method?: AuthMethod;
+}
+
+/** `GET /api/v1/sso`. */
+export interface SsoInfo {
+  enabled: boolean;
+  display_name?: string | null;
+}
+
+/** `GET /api/v1/session/reauth`. */
+export interface ReauthStatus {
+  fresh: boolean;
+}
+
+/** `DELETE /api/v1/session` of a single sign-on session (200). */
+export interface LogoutInfo {
+  idp_logout_url: string;
+}
+
+/** `GET /api/v1/sso/requests` (admin): a sign-in by an identity without an account. */
+export interface SsoRequestInfo {
+  id: string;
+  issuer: string;
+  subject: string;
+  name_hint?: string | null;
+  username_hint?: string | null;
+  email_hint?: string | null;
+  first_at: string;
+  last_at: string;
+  attempts: number;
+}
+
+/** `POST /api/v1/sso/requests/{id}/account`. */
+export interface CreateSsoAccount {
+  username: string;
+  display_name: string;
 }
 
 export interface Person {
@@ -137,6 +181,10 @@ export interface AnalysisActions {
   approve: Allowed;
   reject: Allowed;
   needs_analysis: Allowed;
+  /** Record or change a finding's disposition (ADR-0034); absent on older servers. */
+  disposition?: Allowed;
+  /** Comment on a finding (FR-056); absent on older servers. */
+  comment?: Allowed;
 }
 
 export interface PolicyInfo {
@@ -147,6 +195,12 @@ export interface PolicyInfo {
   author_may_decide: boolean;
   reauthentication: boolean;
   min_reason_chars: number;
+  /**
+   * Q-34-2 (ADR-0034 addendum): when `false` (the default), an approver who recorded or last
+   * changed the disposition of a blocking finding may not approve (`four-eyes.disposition`).
+   * Absent on older servers.
+   */
+  approver_may_disposition?: boolean;
 }
 
 export interface HistoryEntry {
@@ -173,6 +227,133 @@ export interface ApprovalInfo {
   /** Who set up the author's and the approver's account (M8 review F-05); absent on older approvals. */
   author_account?: AccountHistory | null;
   approver_account?: AccountHistory | null;
+  /** The sandbox of the re-run at approval time (Q-AZ-5); absent on older approvals. */
+  sandbox?: AnalysisSandbox | null;
+  /** Version of the signed approval statement (3 binds the dispositions, ADR-0034). */
+  statement_version?: number | null;
+  /** SHA-256 of the disposition list the approval binds (`logicproof.dispositions/1`). */
+  dispositions_sha256?: string | null;
+  /** Set when a later change withdrew the approval (FR-054). */
+  invalidated?: Invalidation | null;
+}
+
+/** Why an approval no longer stands (FR-054). */
+export interface Invalidation {
+  at: string;
+  by: Person;
+  /** What changed: `disposition`, or `rule-set` (the server runs another rule set, ADR-0038). */
+  change: string;
+  finding_id?: string | null;
+  audit_seq: number;
+}
+
+/** Where a finding that needs a disposition comes from (ADR-0034). */
+export type FindingSource = "reconciliation" | "verdict" | "rule";
+
+/** Disposition of a finding (ADR-0034). */
+export type DispositionKind = "confirmed" | "not-relevant" | "product-defect";
+
+export interface DispositionInfo {
+  kind: DispositionKind;
+  /** As entered (empty where none is required). */
+  justification: string;
+  by: Person;
+  role: Role | null;
+  at: string;
+  audit_seq: number;
+}
+
+/** A comment on a finding (FR-056): plain text, shown as text. */
+export interface CommentInfo {
+  by: Person;
+  at: string;
+  text: string;
+  mentions: Person[];
+  audit_seq: number;
+}
+
+/** A finding of the analysis that needs a disposition. */
+export interface FindingInfo {
+  /** `f-` + SHA-256 hex of the finding's canonical content. */
+  id: string;
+  source: FindingSource;
+  /** `R1`..`R4` for reconciliation findings; the verdict for verdict findings. */
+  kind: string;
+  subject: string;
+  /** Engine text (English). */
+  text: string;
+  /** Candidate explanations (RC-05): offered, never applied automatically. */
+  candidates: string[];
+  blocking: boolean;
+  allowed: DispositionKind[];
+  justification_required: DispositionKind[];
+  disposition: DispositionInfo | null;
+  comments: CommentInfo[];
+  /** For a rule finding: its id in the rule report (`RF-` + 16 hex digits, ADR-0038). */
+  rule_finding_id?: string | null;
+}
+
+/** "N of M findings dispositioned". */
+export interface FindingsStatus {
+  total: number;
+  blocking: number;
+  dispositioned: number;
+  open_blocking: string[];
+  /** What an approval now would bind; sent back with the approval. */
+  dispositions_sha256: string;
+}
+
+export interface DispositionRequest {
+  kind: DispositionKind;
+  justification?: string;
+}
+
+export type NotificationKind = "mention";
+
+/** An in-app notification (no e-mail). */
+export interface Notification {
+  id: number;
+  kind: NotificationKind;
+  at: string;
+  by: Person;
+  project_id: string;
+  analysis_id: string;
+  finding_id: string | null;
+  /** Plain text, at most 200 characters. */
+  excerpt: string;
+  read: boolean;
+}
+
+export interface NotificationList {
+  unread: number;
+  items: Notification[];
+}
+
+/** One layer of the analyzer's operating-system sandbox. */
+export interface SandboxLayerState {
+  name: string;
+  /** `enforced`, `partial`, `unavailable`, `failed` or `not-implemented`. */
+  state: string;
+}
+
+export interface SandboxState {
+  platform: string;
+  /** `required` or `best-effort`. */
+  mode: string;
+  enforced: boolean;
+  layers: SandboxLayerState[];
+  gaps: string[];
+  kernel?: string | null;
+  landlock_abi?: number | null;
+}
+
+/** The sandbox an analysis ran in (Q-AZ-5). `job` is self-attested by the analyzer. */
+export interface AnalysisSandbox {
+  job: SandboxState;
+  server_probe: SandboxState;
+  server_probe_at: string;
+  matches_probe: boolean;
+  self_attested: boolean;
 }
 
 /** Who created an account, set its password and granted its project roles (null: not recorded). */
@@ -198,6 +379,24 @@ export interface AnalysisDetail {
   actions: AnalysisActions;
   policy: PolicyInfo;
   approval: ApprovalInfo | null;
+  /** The sandbox the analysis ran in; absent for older analyses and servers. */
+  sandbox?: AnalysisSandbox | null;
+  /** Findings that need a disposition (ADR-0034); absent on older servers. */
+  findings?: FindingInfo[];
+  findings_status?: FindingsStatus | null;
+  /** Approvals withdrawn by a later change (FR-054), oldest first. */
+  superseded_approvals?: ApprovalInfo[];
+  /** The safety rule set the analysis ran (ADR-0038); absent when the rule checks did not run. */
+  rule_set?: RuleSetInfo | null;
+}
+
+/** A safety rule set as an analysis ran it (ADR-0038). */
+export interface RuleSetInfo {
+  id: string;
+  version: string;
+  content_hash: string;
+  /** The server runs this rule set now; when `false` the analysis cannot be approved. */
+  current: boolean;
 }
 
 export interface DecisionRequest {
@@ -205,6 +404,8 @@ export interface DecisionRequest {
   reason?: string;
   password?: string;
   statement_confirmed?: boolean;
+  /** The disposition list the approver saw (`FindingsStatus.dispositions_sha256`). */
+  dispositions_sha256?: string;
 }
 
 export interface CreateUser {
@@ -255,6 +456,8 @@ export interface Problem {
   code: string;
   detail: string;
   violations?: string[];
+  /** For `disposition.missing`: the blocking findings without a disposition. */
+  findings?: string[];
 }
 
 // ---------------------------------------------------------------- analysis result document
@@ -369,6 +572,57 @@ export interface ImpactDoc {
   unmapped_seeds: string[];
   not_called: NotCalled[];
   summary: Record<string, number>;
+  /** The safety rule checks (`logicproof.rules/1`, lp-rules), when they ran (ADR-0038). */
+  rules?: RuleReport;
+}
+
+/** Check status of one rule: `checked`, `partial` or `not-checked` (RULES.md §1.3). */
+export type RuleStatus = "checked" | "partial" | "not-checked";
+
+export interface RuleResult {
+  id: string;
+  version: number;
+  name: string;
+  /** Anything but the three known values is shown as recorded, never as checked. */
+  status: RuleStatus | string;
+  /** Why the rule is partial or not checked (engine text, English). */
+  reason: string;
+  not_checked: string[];
+}
+
+export interface RuleFindingOp {
+  unit: string;
+  unit_name: string;
+  network: number;
+  op: number;
+}
+
+/** One rule finding (needs a disposition before approval, FR-041). */
+export interface RuleFinding {
+  id: string;
+  source: "rule";
+  rule: string;
+  rule_version: number;
+  severity: "high" | "medium" | "low" | string;
+  blocking: boolean;
+  function?: string;
+  location: string;
+  op?: RuleFindingOp;
+  source_refs: string[];
+  change?: string;
+  path?: { hops: string[]; widened: boolean };
+  /** Rule-specific facts (`writable`, `matched`, `written`, `old`, `new`). */
+  evidence: Record<string, string>;
+  /** Engine text (English, as hashed). */
+  message: string;
+}
+
+export interface RuleReport {
+  schema: string;
+  rule_set: { id: string; version: string; content_hash: string };
+  rules: RuleResult[];
+  findings: RuleFinding[];
+  summary: { findings: number; blocking: number; rules_not_fully_checked: number };
 }
 
 export interface TestReason {
