@@ -118,8 +118,11 @@ fn write_tree(dir: &Path, files: &BTreeMap<String, String>) {
 }
 
 fn run_once(work: &Path, old: &Path, new: &Path) -> (i32, Vec<u8>, String) {
+    // `--no-cache`: each of the two runs per pair computes the analysis (the determinism
+    // check must never compare a run with a cached copy of itself; lp-incr, ADR-0042).
     let out = Command::new(binary())
         .arg("impact")
+        .arg("--no-cache")
         .arg("--json")
         .arg("--register")
         .arg(work.join("register.json"))

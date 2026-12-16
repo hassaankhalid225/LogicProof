@@ -102,6 +102,11 @@ pub struct AnalyzerConfig {
     /// enforced; `best-effort` runs analyses in a degraded sandbox and logs the gaps.
     #[serde(default)]
     pub sandbox: SandboxMode,
+    /// Size limit in MiB of each project's analysis result cache in
+    /// `<data_dir>/cache/<project id>` (ADR-0042; default 2048). Older entries are evicted
+    /// before each job; 0 switches the cache off. The re-run at approval never uses it.
+    #[serde(default = "default_cache")]
+    pub cache_mib: u64,
 }
 
 /// `analyzer.sandbox`.
@@ -137,6 +142,9 @@ const fn default_parallel() -> usize {
 const fn default_output() -> u64 {
     512
 }
+const fn default_cache() -> u64 {
+    2048
+}
 
 impl Default for AnalyzerConfig {
     fn default() -> Self {
@@ -148,6 +156,7 @@ impl Default for AnalyzerConfig {
             max_parallel: default_parallel(),
             max_output_mib: default_output(),
             sandbox: SandboxMode::Required,
+            cache_mib: default_cache(),
         }
     }
 }
@@ -169,6 +178,9 @@ impl AnalyzerConfig {
         }
         if !(1..=65_536).contains(&self.max_output_mib) {
             return Err("analyzer.max_output_mib: 1 to 65536".to_owned());
+        }
+        if self.cache_mib > 1024 * 1024 {
+            return Err("analyzer.cache_mib: at most 1048576 (0 = off)".to_owned());
         }
         if self
             .launcher

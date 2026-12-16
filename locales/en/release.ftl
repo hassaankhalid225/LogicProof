@@ -171,6 +171,8 @@ pack-verify-md-intro = This folder is the release evidence pack { $pack } of rel
 pack-verify-md-steps = 1. Get the manufacturer's pack public key from a source other than this pack. 2. Run the command below on a computer with LogicProof installed; it needs no network. It checks the signature, the manifest and every file, and names each file that was changed, removed or added.
 pack-verify-md-key = pack public key file
 pack-verify-md-sums = Without LogicProof, the file SHA256SUMS lets you check the file contents with standard tools (this does not check the signature):
+pack-verify-md-openssl-title = Check the signature by hand with OpenSSL
+pack-verify-md-openssl = Without LogicProof, the signature can be checked with OpenSSL 3.0 or later, jq and the GNU coreutils (sha256sum, base64), run in this folder with a POSIX shell. manifest.dsse.json is a DSSE envelope: the Ed25519 signature covers PAE(payloadType, payload) = "DSSEv1" SP LEN(type) SP type SP LEN(body) SP body, where LEN is the byte length in ASCII decimal and SP one space (DSSE protocol, github.com/secure-systems-lab/dsse, protocol.md). The payload is an in-toto Statement whose subjects are manifest.json and every listed file with its SHA-256. Set KEY to the pack public key file obtained separately. The openssl command prints "Signature Verified Successfully"; sha256sum prints OK for every signed file; diff prints nothing when the folder holds exactly the signed files and the envelope. Any other output means the pack is not as signed.
 pack-verify-md-start = Start with elements/EP-01-cover page. The JSON files carry the same data as the pages, for tools.
 
 ## Web app: Releases and Serial timeline pages

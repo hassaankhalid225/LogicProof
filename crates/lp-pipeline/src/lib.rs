@@ -15,6 +15,7 @@
 //! the options every caller must use the same way.
 #![forbid(unsafe_code)]
 
+pub mod incr;
 pub mod snapshot;
 
 pub use snapshot::{Reuse, SNAPSHOT_META_SCHEMA, SnapshotMeta};
@@ -28,7 +29,7 @@ use lp_evidence::{
 use lp_impact::reconcile::{Reconciliation, VendorCompare};
 use lp_impact::scope::{RevalidationScope, ValidationPlan};
 use lp_impact::{ImpactOptions, ImpactReport, RuleOptions, Verdict};
-use lp_intake::{IngestOptions, Ingested, Source};
+use lp_intake::{IngestOptions, Ingested, Inventory, Source};
 use lp_safety::{Hints, Register};
 use lp_slice::SliceMode;
 
@@ -79,14 +80,30 @@ pub fn catalogue() -> Result<&'static Catalogue, PipelineError> {
     Catalogue::builtin().map_err(err)
 }
 
-/// Ingests one folder with the hints (both versions use the same hints, so
-/// `ANALYSIS_SPEC.md` §f.1 holds by construction).
-pub fn ingest(source: &dyn Source, hints: &Hints) -> Ingested {
-    let options = IngestOptions {
+fn ingest_options(hints: &Hints) -> IngestOptions {
+    IngestOptions {
         hints: hints.model_hints(),
         ..IngestOptions::default()
-    };
-    lp_intake::ingest(source, &options)
+    }
+}
+
+/// Ingests one folder with the hints (both versions use the same hints, so
+/// `ANALYSIS_SPEC.md` §f.1 holds by construction). The same as [`walk`] followed by
+/// [`ingest_inventory`].
+pub fn ingest(source: &dyn Source, hints: &Hints) -> Ingested {
+    ingest_inventory(walk(source), hints)
+}
+
+/// Walks one folder (reads and hashes every file, `lp-intake` limits) without linking it:
+/// the first half of [`ingest`]. The inventory names every input byte of the analysis by its
+/// SHA-256, so its hash is the input hash of a cached query ([`incr`]).
+pub fn walk(source: &dyn Source) -> Inventory {
+    lp_intake::walk(source, IngestOptions::default().limits)
+}
+
+/// Links a walked folder with the hints: the second half of [`ingest`].
+pub fn ingest_inventory(inventory: Inventory, hints: &Hints) -> Ingested {
+    lp_intake::ingest_inventory(inventory, &ingest_options(hints))
 }
 
 /// Both versions and the change set between them.

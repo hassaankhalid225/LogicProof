@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { type FunctionTrace, impactOf, type TraceNode } from "../../api/trace";
 import { useT } from "../../i18n/useT";
-import { type Layout, type Move, NODE_H, NODE_W, neighbour } from "./layout";
+import { type Layout, MIN_SCALE, type Move, NODE_H, NODE_W, neighbour } from "./layout";
 import {
   columnText,
   IMPACT_GLYPH,
@@ -166,6 +166,13 @@ export function TraceGraph({ fn, layout, steps, active, onActive, selected, onSe
       width={layout.width}
       height={layout.height}
       viewBox={`0 0 ${layout.width} ${layout.height}`}
+      // Scales down to the frame width (CSS width: 100%, height: auto), never above its
+      // natural size and never below MIN_SCALE (then the frame scrolls). CSSOM styles, not a
+      // style attribute in markup, so the server's CSP (style-src 'self') allows them.
+      style={{
+        maxWidth: `${layout.width}px`,
+        minWidth: `${Math.ceil(layout.width * MIN_SCALE)}px`,
+      }}
       data-testid="trace-svg"
     >
       <defs>

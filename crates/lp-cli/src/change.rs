@@ -5,6 +5,8 @@
 use lp_canon::{Object, Value, to_canonical_string};
 use lp_impact::reconcile::VendorCompare;
 use lp_impact::scope::RevalidationScope;
+use lp_intake::Inventory;
+use lp_pipeline::incr::file_input;
 use lp_pipeline::{Analysis, Pair};
 use lp_safety::{Hints, Register};
 use lp_slice::SliceMode;
@@ -27,6 +29,10 @@ person.
 OPTIONS:
     --hints <file>      Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
     --json              Canonical JSON instead of text
+    --cache <dir>       Result cache folder (default: the user's cache folder; see
+                        `logicproof cache --help`)
+    --no-cache          Neither read nor write the result cache
+    --cache-max-mib <n> Size limit of the result cache (default 1024)
 
 EXIT CODES:
     0  done (with or without changes)
@@ -78,6 +84,11 @@ OPTIONS:
     --vendor-compare <file>   Also reconcile with a typed vendor-compare list (JSON)
     --rules                   Also run the safety rule checks (rule set logicproof.safety-rules)
     --json                    Canonical JSON instead of text
+    --cache <dir>             Result cache folder (default: the user's cache folder; see
+                              `logicproof cache --help`). A cached result is the same output
+                              for the same input files, options and LogicProof build
+    --no-cache                Neither read nor write the result cache
+    --cache-max-mib <n>       Size limit of the result cache (default 1024)
 
 EXIT CODES:
     0  done: every confirmed function is not affected (and, with the options above, nothing
@@ -107,6 +118,7 @@ struct Args {
     vendor_compare: Option<String>,
     rules: bool,
     json: bool,
+    cache: crate::cache::Flags,
     folders: Vec<String>,
 }
 
@@ -118,6 +130,16 @@ fn parse_args(cmd: &str, text: &str, args: &[String]) -> Result<Args, Outcome> {
     let mut a = Args::default();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
+        let mut flag_value = |name: &str| {
+            it.next()
+                .cloned()
+                .ok_or_else(|| format!("{name} needs a value"))
+        };
+        match a.cache.take(arg, &mut flag_value) {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(m) => return Err(usage(cmd, text, &m)),
+        }
         let mut value = |name: &str| {
             it.next()
                 .cloned()
@@ -143,6 +165,9 @@ fn parse_args(cmd: &str, text: &str, args: &[String]) -> Result<Args, Outcome> {
     if a.folders.len() != 2 {
         return Err(usage(cmd, text, "expected an old and a new folder"));
     }
+    if let Some(m) = a.cache.conflict() {
+        return Err(usage(cmd, text, m));
+    }
     Ok(a)
 }
 
@@ -155,19 +180,34 @@ fn internal(cmd: &str, e: impl std::fmt::Display) -> Outcome {
     Outcome::Usage(format!("logicproof {cmd}: internal error: {e}"))
 }
 
-/// Reads the hints of `--hints` (or none).
-fn read_hints(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Hints, Outcome> {
+/// Reads the hints of `--hints` (or none), with the file's bytes.
+fn read_hints(
+    cmd: &str,
+    text: &str,
+    a: &Args,
+    io: &Io<'_>,
+) -> Result<(Hints, Option<Vec<u8>>), Outcome> {
     match &a.hints {
-        Some(p) => Hints::parse(&read_text(io, cmd, text, p)?)
-            .map_err(|e| usage(cmd, text, &format!("{p} is not valid: {}", e.join("; ")))),
-        None => Ok(Hints::none()),
+        Some(p) => {
+            let t = read_text(io, cmd, text, p)?;
+            let h = Hints::parse(&t)
+                .map_err(|e| usage(cmd, text, &format!("{p} is not valid: {}", e.join("; "))))?;
+            Ok((h, Some(t.into_bytes())))
+        }
+        None => Ok((Hints::none(), None)),
     }
 }
 
-/// Both versions, ingested with the same tool and hints, and the change set (`lp-pipeline`),
-/// with the hints.
-fn load(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<(Pair, Hints), Outcome> {
-    let hints = read_hints(cmd, text, a, io)?;
+/// Both folders, walked (every file read and hashed), and the hints.
+struct Walked {
+    hints: Hints,
+    hints_bytes: Option<Vec<u8>>,
+    old: Inventory,
+    new: Inventory,
+}
+
+fn walk(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Walked, Outcome> {
+    let (hints, hints_bytes) = read_hints(cmd, text, a, io)?;
     let mut out = Vec::new();
     for path in &a.folders {
         let source = match (io.folder)(path) {
@@ -175,14 +215,24 @@ fn load(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<(Pair, Hints), O
             Some(Err(e)) => return Err(usage(cmd, text, &format!("{path}: {e}"))),
             None => return Err(usage(cmd, text, &format!("{path}: not a folder"))),
         };
-        out.push(lp_pipeline::ingest(source.as_ref(), &hints));
+        out.push(lp_pipeline::walk(source.as_ref()));
     }
     let (Some(new), Some(old)) = (out.pop(), out.pop()) else {
         return Err(usage(cmd, text, "expected an old and a new folder"));
     };
-    Pair::new(old, new)
-        .map(|p| (p, hints))
-        .map_err(|e| internal(cmd, e))
+    Ok(Walked {
+        hints,
+        hints_bytes,
+        old,
+        new,
+    })
+}
+
+/// Both versions, linked with the same tool and hints, and the change set (`lp-pipeline`).
+fn link(cmd: &str, old: Inventory, new: Inventory, hints: &Hints) -> Result<Pair, Outcome> {
+    let old = lp_pipeline::ingest_inventory(old, hints);
+    let new = lp_pipeline::ingest_inventory(new, hints);
+    Pair::new(old, new).map_err(|e| internal(cmd, e))
 }
 
 fn project_sems(p: &Pair, cmd: &str) -> Result<(String, String), Outcome> {
@@ -200,8 +250,32 @@ pub(crate) fn diff(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(a) => a,
         Err(o) => return o,
     };
-    let p = match load("diff", DIFF_USAGE, &a, io) {
-        Ok((p, _)) => p,
+    let w = match walk("diff", DIFF_USAGE, &a, io) {
+        Ok(w) => w,
+        Err(o) => return o,
+    };
+    let cache = crate::cache::open(&a.cache);
+    let key = crate::cache::pair_key(
+        cache.as_ref(),
+        "cli.diff/1",
+        &w.old,
+        &w.new,
+        vec![
+            ("hints", file_input(w.hints_bytes.as_deref())),
+            ("json", Value::from(a.json)),
+        ],
+    );
+    let Walked {
+        hints, old, new, ..
+    } = w;
+    crate::cache::outcome(cache.as_ref(), key.as_ref(), || {
+        diff_outcome(&a, old, new, &hints)
+    })
+}
+
+fn diff_outcome(a: &Args, old: Inventory, new: Inventory, hints: &Hints) -> Outcome {
+    let p = match link("diff", old, new, hints) {
+        Ok(p) => p,
         Err(o) => return o,
     };
     let (sem_old, sem_new) = match project_sems(&p, "diff") {
@@ -231,13 +305,27 @@ pub(crate) fn diff(args: &[String], io: &Io<'_>) -> Outcome {
     }
 }
 
+/// The register and the optional vendor-compare list of `impact`, with their bytes.
+struct Inputs {
+    register: Register,
+    register_bytes: Vec<u8>,
+    vendor: Option<VendorCompare>,
+    vendor_bytes: Option<Vec<u8>>,
+}
+
 /// The register and the optional vendor-compare list of `impact`.
-fn read_inputs(a: &Args, io: &Io<'_>) -> Result<(Register, Option<VendorCompare>), Outcome> {
+fn read_inputs(a: &Args, io: &Io<'_>) -> Result<Inputs, Outcome> {
     let (cmd, text) = ("impact", IMPACT_USAGE);
     let Some(reg_path) = &a.register else {
         return Err(usage(cmd, text, "no register given (--register)"));
     };
-    let register = match read_text(io, cmd, text, reg_path).map(|t| Register::parse(&t)) {
+    let mut register_bytes = Vec::new();
+    let mut vendor_bytes = None;
+    let register = match read_text(io, cmd, text, reg_path).map(|t| {
+        let r = Register::parse(&t);
+        register_bytes = t.into_bytes();
+        r
+    }) {
         Ok(Ok(r)) => r,
         Ok(Err(e)) => {
             return Err(usage(
@@ -250,7 +338,11 @@ fn read_inputs(a: &Args, io: &Io<'_>) -> Result<(Register, Option<VendorCompare>
     };
     let vendor = match &a.vendor_compare {
         None => None,
-        Some(path) => match read_text(io, cmd, text, path).map(|t| VendorCompare::parse(&t)) {
+        Some(path) => match read_text(io, cmd, text, path).map(|t| {
+            let v = VendorCompare::parse(&t);
+            vendor_bytes = Some(t.into_bytes());
+            v
+        }) {
             Ok(Ok(v)) => Some(v),
             Ok(Err(e)) => {
                 return Err(usage(
@@ -262,7 +354,12 @@ fn read_inputs(a: &Args, io: &Io<'_>) -> Result<(Register, Option<VendorCompare>
             Err(o) => return Err(o),
         },
     };
-    Ok((register, vendor))
+    Ok(Inputs {
+        register,
+        register_bytes,
+        vendor,
+        vendor_bytes,
+    })
 }
 
 /// The `impact` output: the report, then the reconciliation and the revalidation scope when
@@ -314,11 +411,49 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
             None => return usage(cmd, text, &format!("unknown mode: {m}")),
         },
     };
-    let (register, vendor) = match read_inputs(&a, io) {
+    let inputs = match read_inputs(&a, io) {
         Ok(x) => x,
         Err(o) => return o,
     };
-    let (p, hints) = match load(cmd, text, &a, io) {
+    let w = match walk(cmd, text, &a, io) {
+        Ok(w) => w,
+        Err(o) => return o,
+    };
+    let cache = crate::cache::open(&a.cache);
+    let key = crate::cache::pair_key(
+        cache.as_ref(),
+        "cli.impact/1",
+        &w.old,
+        &w.new,
+        vec![
+            ("hints", file_input(w.hints_bytes.as_deref())),
+            ("register", file_input(Some(&inputs.register_bytes))),
+            ("vendor_compare", file_input(inputs.vendor_bytes.as_deref())),
+            ("mode", Value::from(mode.as_str())),
+            ("kills", Value::from(!a.no_kills)),
+            ("rules", Value::from(a.rules)),
+            ("revalidation", Value::from(a.revalidation)),
+            ("json", Value::from(a.json)),
+        ],
+    );
+    let Walked {
+        hints, old, new, ..
+    } = w;
+    crate::cache::outcome(cache.as_ref(), key.as_ref(), || {
+        impact_outcome(&a, mode, inputs, old, new, &hints)
+    })
+}
+
+fn impact_outcome(
+    a: &Args,
+    mode: SliceMode,
+    inputs: Inputs,
+    old: Inventory,
+    new: Inventory,
+    hints: &Hints,
+) -> Outcome {
+    let cmd = "impact";
+    let p = match link(cmd, old, new, hints) {
         Ok(x) => x,
         Err(o) => return o,
     };
@@ -332,10 +467,10 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
     };
     let run = match lp_pipeline::analyse_with_rules(
         p,
-        register,
-        vendor,
+        inputs.register,
+        inputs.vendor,
         options,
-        a.rules.then_some(&hints),
+        a.rules.then_some(hints),
     ) {
         Ok(r) => r,
         Err(e) => return internal(cmd, e),

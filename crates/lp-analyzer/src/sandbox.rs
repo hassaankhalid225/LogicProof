@@ -66,6 +66,10 @@ pub struct Policy<'a> {
     pub job_dir: Option<&'a Path>,
     /// Folder into which new files may be written (`<job>/out.tmp`).
     pub write_dir: Option<&'a Path>,
+    /// The objects folder of the project's result cache (`lp-incr`, ADR-0042): files below
+    /// it may be read, created, written and renamed (atomic replace), nothing else; no
+    /// folder may be created there and seccomp still refuses `unlink`. `None`: no cache.
+    pub cache_dir: Option<&'a Path>,
     /// Address-space cap in bytes (`RLIMIT_AS`).
     pub max_address_space: Option<u64>,
     /// Largest file the process may write, in bytes (`RLIMIT_FSIZE`).
@@ -253,6 +257,11 @@ mod linux {
         // Renaming out.tmp to out inside the job folder: remove + make a directory there.
         let job_rights = read | AccessFs::MakeDir | AccessFs::RemoveDir;
         let write_rights = job_rights | AccessFs::WriteFile | AccessFs::MakeReg;
+        // The result cache (ADR-0042): read entries; write a temporary file and rename it onto
+        // the entry's name in the same folder (`MakeReg` on the target, `RemoveFile` for the
+        // source name and a replaced entry). No `ReadDir`, `MakeDir` or `Truncate`.
+        let cache_rights =
+            AccessFs::ReadFile | AccessFs::WriteFile | AccessFs::MakeReg | AccessFs::RemoveFile;
         let mut created = Ruleset::default()
             .set_compatibility(CompatLevel::BestEffort)
             .handle_access(AccessFs::from_all(TARGET_ABI))
@@ -266,6 +275,7 @@ mod linux {
         for (dir, rights) in [
             (policy.job_dir, job_rights),
             (policy.write_dir, write_rights),
+            (policy.cache_dir, cache_rights),
         ] {
             if let Some(d) = dir {
                 let fd = PathFd::new(d).map_err(|e| e.to_string())?;
@@ -338,14 +348,21 @@ mod linux {
             );
         }
         let mut v = vec![nnp];
-        v.extend(abi_layers(abi, policy.job_dir.is_none()));
+        v.extend(abi_layers(
+            abi,
+            policy.job_dir.is_none(),
+            policy.cache_dir.is_some(),
+        ));
         (v, kernel_abi)
     }
 
-    fn abi_layers(abi: ABI, probe: bool) -> [SandboxLayer; 3] {
+    fn abi_layers(abi: ABI, probe: bool, cache: bool) -> [SandboxLayer; 3] {
         let abi_n = abi as i32;
         let fs_detail = if probe {
             "reads and writes no file (status probe), executes nothing"
+        } else if cache {
+            "reads only below the job folder, writes only into out.tmp and the project's \
+             result cache folder, executes nothing"
         } else {
             "reads only below the job folder, writes only into out.tmp, executes nothing"
         };

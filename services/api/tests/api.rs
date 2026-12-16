@@ -1348,6 +1348,20 @@ async fn stored_results_are_deterministic() {
     assert_eq!(a["result_sha256"], b["result_sha256"]);
     assert_eq!(a["record_hash"], b["record_hash"]);
     assert_eq!(a["result"], b["result"]);
+    // ADR-0042: both jobs used the project's result cache; the second found the first's entry
+    // (one entry, nothing left over from the atomic write).
+    let objects = h
+        .state
+        .data_dir()
+        .join("cache")
+        .join(&pid)
+        .join("lp-incr-1/objects");
+    let names: Vec<_> = std::fs::read_dir(&objects)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert_eq!(names[0].len(), 64, "{names:?}");
     let aid = a["summary"]["id"].as_str().unwrap();
     let r = h
         .get(
@@ -1368,6 +1382,17 @@ async fn stored_results_are_deterministic() {
         cli_record_hash(&h, None).to_hex(),
         a["record_hash"].as_str().unwrap()
     );
+}
+
+/// ADR-0042: `analyzer.cache_mib = 0` switches the result cache off.
+#[tokio::test]
+async fn a_zero_cache_size_runs_without_a_result_cache() {
+    let h = harness_config("nocache", |c| c.analyzer.cache_mib = 0);
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let a = h.create(&pid, &alice, PRESS).await.json();
+    assert!(a["result_sha256"].is_string());
+    assert!(!h.state.data_dir().join("cache").exists());
 }
 
 /// Q-AZ-5: the sandbox each job ran in is stored with the analysis and its approval, shown in
@@ -3079,6 +3104,32 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
     );
 }
 
+/// ADR-0042: each project's result cache is a folder named by its id; ids that are not plain
+/// names get no cache rather than a path.
+#[test]
+fn result_cache_folders_are_plain_project_ids() {
+    use lp_server::analyzer::Analyzer;
+    let mut a = Analyzer {
+        program: PathBuf::from("lp-analyzer"),
+        launcher: Vec::new(),
+        timeout: std::time::Duration::from_secs(1),
+        memory_bytes: None,
+        max_output_bytes: 1,
+        spool: PathBuf::from("spool"),
+        sandbox: lp_server::config::SandboxMode::Required,
+        cache: Some((PathBuf::from("/data/cache"), 64)),
+    };
+    assert_eq!(
+        a.cache_folder("P-0001"),
+        Some(PathBuf::from("/data/cache/P-0001"))
+    );
+    for bad in ["", "..", "P/1", "P\\1", "P 1", ".hidden", &"P".repeat(65)] {
+        assert_eq!(a.cache_folder(bad), None, "{bad:?}");
+    }
+    a.cache = None;
+    assert_eq!(a.cache_folder("P-0001"), None);
+}
+
 #[test]
 fn a_degraded_job_sandbox_is_refused_in_required_mode_only() {
     use lp_server::analyzer::Analyzer;
@@ -3092,6 +3143,7 @@ fn a_degraded_job_sandbox_is_refused_in_required_mode_only() {
         max_output_bytes: 1,
         spool: PathBuf::from("spool"),
         sandbox,
+        cache: None,
     };
     let report = |enforced| SandboxReport {
         schema: SANDBOX_SCHEMA.to_owned(),

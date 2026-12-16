@@ -38,6 +38,7 @@ lp-impact = { path = "crates/lp-impact" }
 lp-rules = { path = "crates/lp-rules" }
 lp-evidence = { path = "crates/lp-evidence" }
 lp-pipeline = { path = "crates/lp-pipeline" }
+lp-incr = { path = "crates/lp-incr" }
 lp-spool = { path = "crates/lp-spool" }
 lp-analyzer = { path = "crates/lp-analyzer" }
 lp-i18n = { path = "crates/lp-i18n" }

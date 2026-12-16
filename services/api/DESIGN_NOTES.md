@@ -281,7 +281,7 @@ the server enforces itself, without `unsafe` code or new dependencies:
 | Memory limit, kill above it | yes (`VmRSS` of the child, polled) | not measured by the server; the analyzer's Job Object limits committed memory to `memory_mib` (built, not run on Windows) |
 | Output size cap and checked import | yes | yes |
 | No network by construction (no socket code in lp-analyzer, no network crate linked) | yes | yes |
-| In-process sandbox (`analyzer.sandbox`, default `required`; lp-analyzer AZ-09) | Landlock: read only the job folder, write only `out.tmp/`, no exec, no TCP (ABI ≥ 4); seccomp: no sockets, exec, fork/clone, ptrace, namespaces, mounts, BPF, io_uring, signals to other processes; rlimits: no core dumps, 64 files, no processes, address space 2 × `memory_mib`, file size `max_output_mib`. The server refuses to start (and refuses degraded job reports) in `required` mode if a core layer is missing. | partial, built but **not run on Windows**: Job Object (one process, kill-on-close, memory, CPU time, UI restrictions), privileges removed, low integrity (no writes outside the job folder; reads not confined); no network confinement, so never `enforced`: `required` refuses, the operator sets `best-effort` (lp-analyzer AZ-09) |
+| In-process sandbox (`analyzer.sandbox`, default `required`; lp-analyzer AZ-09) | Landlock: read only the job folder, write only `out.tmp/` (and files in the project's result-cache objects folder, ADR-0042, lp-analyzer AZ-11), no exec, no TCP (ABI ≥ 4); seccomp: no sockets, exec, fork/clone, ptrace, namespaces, mounts, BPF, io_uring, signals to other processes; rlimits: no core dumps, 64 files, no processes, address space 2 × `memory_mib`, file size `max_output_mib`. The server refuses to start (and refuses degraded job reports) in `required` mode if a core layer is missing. | partial, built but **not run on Windows**: Job Object (one process, kill-on-close, memory, CPU time, UI restrictions), privileges removed, low integrity (no writes outside the job folder; reads not confined); no network confinement, so never `enforced`: `required` refuses, the operator sets `best-effort` (lp-analyzer AZ-09) |
 | Network namespace (optional, on top) | launcher `["/usr/bin/unshare", "--net", "--"]` (root) or `["/usr/bin/unshare", "--user", "--net", "--"]` | **no** (Windows Firewall rule or AppContainer: operator) |
 | Address-space / file-descriptor limits | in-process (above); a `prlimit` launcher still works | **no** |
 | Read-only view of the rest of the file system, other user id | operator: separate service account, systemd sandboxing, or the container worker mode below | operator: separate account |
@@ -454,11 +454,25 @@ codes are `test-record`, `release`, `serial-assign`, `retention` and `export`.
   audit entry `release` is written (object `release`, hash of the release definition) and its
   head becomes the pack's anchor (EP-15); the pack is built, signed with the server key and
   stored; `201` with the release.
+  **Lock scope** (2026-12-16): the state lock is held only to read the plan (`ReleasePlan`:
+  analyses, tests, review history, release definition, project serial events, release number,
+  audit head) and, at the end, to record the release. Reading the stored objects and the input
+  files, the preconditions, building, signing and storing the pack run on the blocking pool
+  without the lock, so other requests are served meanwhile. The `release` entry is computed
+  ahead (`AuditEntry::new` on the planned head) and is the anchor inside the pack. Under the
+  lock again the plan is read a second time: if anything except the release number and the
+  audit head differs, `409 release.changed` (nothing recorded; retry as is); if only the number
+  or the head moved on (other activity), the pack is rebuilt with the new anchor, at most 3
+  times, then `409 release.busy` (retry as is). The appended entry must equal the predicted
+  one. Test: `tests/release.rs` `pack_is_built_outside_the_state_lock` (a test hook,
+  `AppState::set_test_hook`, never set in production, holds the build while the test sends a
+  concurrent request).
 - `GET …/releases/{rid}/pack` → the pack as a deterministic `.tar`
   (`application/x-tar`, `Content-Disposition` attachment, header `x-logicproof-pack-id`). The
   pack is rebuilt from the stored inputs on every download, so it includes serial
   assignments made since the release; two downloads with no change in between are
-  byte-identical. Audit `export` (pack id and manifest hash).
+  byte-identical. Audit `export` (pack id and manifest hash). The build runs without the
+  state lock (a stored release does not change; the serial events are those at the request).
 - `POST …/releases/{rid}/serials` `{serials, date, reason?}` (Release). Serials are a list or a
   range (lp-pack PK-15); the date is `YYYY-MM-DD`. If any serial is currently assigned to
   another release, `409 serial.reason-required` lists `serial: release` in `violations`; with a

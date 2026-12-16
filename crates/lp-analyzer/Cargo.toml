@@ -20,10 +20,12 @@ path = "src/main.rs"
 lp-canon = { workspace = true }
 lp-evidence = { workspace = true }
 lp-impact = { workspace = true }
+lp-incr = { workspace = true }
 lp-intake = { workspace = true }
 lp-pipeline = { workspace = true }
 lp-safety = { workspace = true }
 lp-spool = { workspace = true }
+serde_json = { workspace = true }
 
 # The workspace lints, except `unsafe_code = "deny"` instead of `"forbid"`: the Windows
 # sandbox module (`src/sandbox/windows.rs`, Windows targets only) is the one place in our

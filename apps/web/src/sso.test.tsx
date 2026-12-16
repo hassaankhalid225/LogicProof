@@ -193,6 +193,85 @@ describe("ReviewPanel with a single sign-on session", () => {
     );
   });
 
+  it("clears the error of an earlier attempt once the provider confirms and the approval succeeds", async () => {
+    const approved = analysisDetail({
+      summary: { ...analysisDetail().summary, status: "approved" },
+    });
+    const routes: Record<string, { status: number; body?: unknown }> = {
+      "GET /api/v1/session/reauth": { status: 200, body: { fresh: false } },
+      "POST /api/v1/projects/P-0001/analyses/CA-0001/decisions": { status: 200, body: approved },
+    };
+    const stub = fetchStub(routes);
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(
+      <ReviewPanel detail={approvable()} pid="P-0001" onChange={() => undefined} />,
+      SSO_SESSION,
+    );
+    expect(await screen.findByText(/Not confirmed yet/)).toBeDefined();
+    fireEvent.change(screen.getByLabelText(/^Reason/, { selector: "textarea[id$=-reason]" }), {
+      target: { value: "Re-test VT-03 planned and evidence path checked." },
+    });
+    fireEvent.click(screen.getByRole("checkbox"));
+    // First attempt: no fresh sign-in yet, the form says so.
+    fireEvent.click(screen.getByRole("button", { name: "Approve impact analysis" }));
+    expect(screen.getByRole("alert").textContent).toContain("The action was not carried out");
+    // The person signs in again at the provider; the confirmation replaces the error.
+    routes["GET /api/v1/session/reauth"] = { status: 200, body: { fresh: true } };
+    fireEvent.click(screen.getByRole("button", { name: /Check/ }));
+    expect(
+      await screen.findByText("Confirmed at Mock IdP. Approve within 5 minutes."),
+    ).toBeDefined();
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Approve impact analysis" }));
+    expect(
+      await screen.findByText("Approved. The signed change record was created."),
+    ).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("The action was not carried out")).toBeNull();
+  });
+
+  it("clears a refused attempt's error when a later approval succeeds", async () => {
+    const approved = analysisDetail({
+      summary: { ...analysisDetail().summary, status: "approved" },
+    });
+    const routes: Record<string, { status: number; body?: unknown }> = {
+      "GET /api/v1/session/reauth": { status: 200, body: { fresh: true } },
+      "POST /api/v1/projects/P-0001/analyses/CA-0001/decisions": {
+        status: 409,
+        body: { status: 409, code: "workflow.conflict", detail: "" },
+      },
+    };
+    const stub = fetchStub(routes);
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(
+      <ReviewPanel detail={approvable()} pid="P-0001" onChange={() => undefined} />,
+      SSO_SESSION,
+    );
+    await screen.findByText(/Confirmed at Mock IdP/);
+    const fill = () => {
+      fireEvent.change(screen.getByLabelText(/^Reason/, { selector: "textarea[id$=-reason]" }), {
+        target: { value: "Re-test VT-03 planned and evidence path checked." },
+      });
+      const box = screen.getByRole("checkbox") as HTMLInputElement;
+      if (!box.checked) fireEvent.click(box);
+    };
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Approve impact analysis" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The action was not carried out",
+    );
+    routes["POST /api/v1/projects/P-0001/analyses/CA-0001/decisions"] = {
+      status: 200,
+      body: approved,
+    };
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Approve impact analysis" }));
+    expect(
+      await screen.findByText("Approved. The signed change record was created."),
+    ).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("keeps the password for a password session", () => {
     vi.stubGlobal("fetch", vi.fn());
     wrap(<ReviewPanel detail={approvable()} pid="P-0001" onChange={() => undefined} />);

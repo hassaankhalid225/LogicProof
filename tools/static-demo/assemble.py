@@ -42,6 +42,9 @@ def main():
     shutil.copy(a.data, out / "demo-data.js")
     shutil.copy(shim / "demo-shim.js", out / "demo-shim.js")
     shutil.copy(shim / "demo-shim.css", out / "demo-shim.css")
+    # Static-host headers (Vercel): the same strict CSP as index.html as an HTTP header,
+    # plus frame-ancestors, nosniff, no referrer and noindex. Ignored by other hosts.
+    shutil.copy(pathlib.Path(__file__).resolve().parent / "vercel.json", out / "vercel.json")
 
     index = out / "index.html"
     html = index.read_text(encoding="utf-8")
