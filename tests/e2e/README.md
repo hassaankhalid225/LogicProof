@@ -91,6 +91,10 @@ just e2e
 LP_E2E_SHOTS=/tmp/lp-shots LP_E2E_KEEP=1 just e2e
 ```
 
+`just e2e-pg` runs the same journeys with the main server on a throwaway local PostgreSQL
+cluster (`tools/pg-test/with-temp-cluster.sh`, ADR-0044); the SSO spec's own server stays on
+the file store.
+
 Environment: `LP_E2E_SKIP_BUILD=1` (reuse existing builds), `LP_E2E_CHROMIUM=<binary>` (use
 this Chromium), `CARGO_TARGET_DIR` (where the binaries are). Playwright finds its browser
 through `PLAYWRIGHT_BROWSERS_PATH`; the suite never downloads one. That is also why `just e2e`

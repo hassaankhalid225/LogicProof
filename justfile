@@ -134,6 +134,10 @@ web-dev:
 e2e: e2e-check
     pnpm --filter @logicproof/e2e test
 
+# The E2E journeys with the server on a throwaway local PostgreSQL cluster (ADR-0044).
+e2e-pg:
+    tools/pg-test/with-temp-cluster.sh just e2e
+
 # Lint and typecheck the E2E suite (no browser needed; runs in CI).
 e2e-check:
     pnpm --filter @logicproof/e2e lint

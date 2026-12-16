@@ -179,6 +179,9 @@ Requirements for this step:
       records, statements, results, details, dashboard, export and object sets byte for
       byte, then runs `verify-store` on both.
     - `just ci` runs without a database; the PostgreSQL tests return early there.
+    - `just e2e-pg` runs the Playwright and axe journeys with the server on the throwaway
+      cluster: 26 of 26 passed locally on 2026-12-16. The SSO spec starts its own server
+      on the file store.
     - **Tested only with PostgreSQL 16.15** (Ubuntu 16.15-0ubuntu0.24.04.1).
       **PostgreSQL 17, 18 and 19 are UNVERIFIED.** ADR-0007's baseline is 18. The SQL uses
       nothing newer than PostgreSQL 12 to our knowledge (UNVERIFIED), but this has not been
@@ -225,7 +228,7 @@ Requirements for this step:
   sticky sessions.
 - F-4: run `just test-pg` against PostgreSQL 17, 18 and 19, and with TLS
   (`sslmode=verify-full`), and record the results here.
-- F-5: `just e2e` with the server on the PostgreSQL store, in CI where a database is
+- F-5: `just test-pg` and `just e2e-pg` in CI, once a runner with PostgreSQL is
   available.
 
 ## Sources (accessed 2026-12-16)
