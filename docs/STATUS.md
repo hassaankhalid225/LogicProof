@@ -1,7 +1,7 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-16
-**Current phase:** M5 fixes (ADR-0025 open conditions), then M6-lite: evidence record + verify
+**Current phase:** M6-lite: evidence record + verify (M5 §h/§i in parallel)
 **Next gate:** M6 gate (tamper test detects any modification; export reviewed against MR §1.1.9/§1.2.1 checklist)
 
 ## Task list
@@ -81,11 +81,14 @@
 - 2026-12-16: M5 part C merged: `crates/lp-eval`, an independent evaluation (agent did not read analysis code): 3 synthetic machines (robot cell, two-hand station, press), 122 labelled elements, 882 seeded mutations (MO-01..MO-20), 20 % hold-out; `ci_subset` in CI. Open: recall 100 % (403/403), Q-07 26.1 %, deterministic 706/706, noise 0/88 failures. Hold-out: recall 100 % (102/102), Q-07 25.0 %. Lead re-ran both: identical; reproduced F-2 by hand.
 - 2026-12-16: **M5 gate passed with open conditions** (delegated; `docs/decisions/ADR-0025-m5-gate.md`): recall and determinism met; FP 26 % above the 20 % target, almost all from F-2 (uncalled blocks analysed as running); six conservative-side findings F-1..F-6 to fix before v0.5.
 
+- 2026-12-16: M5 fixes merged (ADR-0025 conditions 1–6 and 8 closed; addendum): uncalled code not executed when the task model is confirmed (reported as "changed but not called"), group main call = group activation, DB member granularity in SD networks, timer-preset change = one `timing` record, complete empty OB = empty body, `ANALYSIS_VERSION` in all outputs, `unknown` verdicts explain what is missing. Lead re-ran: 512 tests (+7 ignored), all gates; open set recall 100 %, Q-07 0.0 %; hold-out recall 100 %, Q-07 0.0 %, unexpected unknown 0.0 %. Hold-out no longer fully blind → fresh hold-out at the next eval gate.
+
 ## In progress (parallel agents)
-- M5 fixes: F-1..F-6, analysis version in outputs (ADR-0025 condition 8), Incompleteness reasons in `unknown` verdicts
+- M5 rest: revalidation-scope suggestion (§h) and vendor-compare reconciliation (§i)
+- M6-lite: evidence record + offline verify (`lp-evidence`), tamper tests
 
 ## Next steps
-1. After the M5 fixes: lead runs the hold-out again; then revalidation scope (§h) and vendor-compare reconciliation (§i); then M6-lite (evidence record + verify, PRD §12.2).
+1. After M5 §h/§i and M6-lite merge: M6 gate (tamper test; export reviewed against MR §1.1.9/§1.2.1 checklist); fresh `lp-eval` hold-out by a new evaluator.
 2. Follow-ups: add an analysis/lowering version to snapshot metadata so lowering changes that alter `unit.sem` force a rebuild (before first pilot); wire `Incompleteness` reasons into lp-impact's V3 explanations; S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
 3. Then M6-lite (record + verify), M7 web, M3 Rockwell, M8 (PRD §12.2 order).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
@@ -115,6 +118,6 @@
 | Parse coverage L5X | — | ≥90% |
 | Slicing recall (seeded) | 100% (synthetic, same author; S-03) | ≥95% |
 | Slicing false-positive rate | 0% "affected" (ci+refine); "unknown" 1.9–100% with widening sources (S-03) | ≤20% |
-| Impact recall (mutation suite) | 100% open (403/403), 100% hold-out (102/102); Q-07 FP 26.1% (independent synthetic corpus) | ≥95% |
+| Impact recall (mutation suite) | 100% open (403/403), 100% hold-out (102/102); Q-07 FP 0.0% after fixes (independent synthetic corpus) | ≥95% |
 | Analysis time, 2,000 POUs | 34.6 s at 65k ops; 88.8 s at 159k ops (synthetic, 4-core container) | <5 min |
 | Crash-free fuzzing hours | st_parser 0.5 h; xml_reader/canon_json smoke only | ≥0.5 h per parser |

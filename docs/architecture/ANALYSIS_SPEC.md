@@ -66,6 +66,8 @@ A **task activation** reads its inputs, executes its root body (with calls), and
 - **A-08 (A-ORD).** Networks of a graph body run in network order, changed only by jumps and returns. Statements of a text body run in statement order. Order between networks is assumed, not verified (`UNVERIFIED` in research). It is used only to apply **kills** in reaching definitions (§b.4). Setting `analysis.kills = off` removes this dependence at some cost in precision.
 - Inside one graph network, order follows wire paths only (IR-23). Unordered ops never kill each other, and a read/write pair of the same location gets an "same or next scan" edge.
 
+- **A-08a (M5 fixes, ADR-0025).** A call to an F-runtime group's main block is the group's activation: OB task reach stops at group main blocks, so the group's code runs in the group's context only (lp-model LM-17; `UNVERIFIED` that TIA inserts that call into the calling OB). When the task model is confirmed (every OB has a task hint and every hinted OB and group main block exists, LM-18), code reached by no OB or group is **not called**: it gets no frames in the ScanDG, and a change in it is reported under "changed but not called"; a change that adds or removes a call to it seeds it normally (lp-diff DF-19). Without a confirmed task model, or with any unresolved or indirect call, such code stays analysed in `$unscheduled`.
+
 ### a.9 Out of the model
 Not modelled (see §l): timing (cycle time, watchdogs, F-monitoring time, process safety time), online edits, forcing, memory corruption, firmware faults, multi-CPU and drive-internal safety, HMI/OPC UA project contents, hardware configuration not present in exports (PRD L4, L8–L11).
 
@@ -500,6 +502,8 @@ The engineer's final scope (additions and removals, each with a justification) i
 ---
 
 ## (j) Determinism rules (FR-042, NFR-010–NFR-012)
+
+Every slice, diff and impact output carries `analysis_version` (`lp_ir::ANALYSIS_VERSION`, part of `ToolVersions`). It is bumped whenever lowering or analysis changes hashes or results; results with different analysis versions are not compared (ADR-0025 condition 8).
 
 | ID | Rule |
 |---|---|

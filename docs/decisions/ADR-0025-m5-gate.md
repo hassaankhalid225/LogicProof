@@ -1,6 +1,6 @@
 # ADR-0025: M5 gate (semantic diff and impact)
 
-- **Status:** Accepted, with open conditions
+- **Status:** Accepted, with open conditions (1–6 and 8 closed 2026-12-16, see addendum)
 - **Date:** 2026-12-16
 - **Deciders:** lead engineer, under the founder's delegation of gate decisions (ADR-0021)
 - **Related:** master prompt §8 (M5: "Diff two versions; list affected safety functions with
@@ -71,3 +71,33 @@ the conservative side (more flags or more `unknown`, never fewer).
 - θ_unit = 4/5 and θ_net = 1/2 stay until a calibration on the corpus repo (D-07).
 - The `ci_subset` evaluation test runs in normal CI and fails on any new miss or new false
   positive; fixes may only remove entries from its known lists, never add.
+
+## Addendum (2026-12-16): open conditions 1–6 and 8 closed
+
+Fix branch merged (decisions LM-17/18, G-18, DF-19..21, SD-05a, SM-15, IM-16..18, lp-ir D-21 in the
+crates' DESIGN_NOTES.md). Lead re-ran after the merge: 512 tests (+7 ignored), all gates, public
+samples; `full_open` and `holdout`:
+
+| Metric | Open before → after | Hold-out before → after |
+|---|---|---|
+| Recall Q-06 | 100 % → 100 % (403/403) | 100 % → 100 % (102/102) |
+| Q-07 | 26.1 % → **0.0 %** (0/238) | 25.0 % → **0.0 %** (0/60) |
+| Unexpected `unknown` | 3.8 % → 0.1 % | 3.8 % → 0.0 % |
+| Deterministic | 706/706 | 176/176 |
+
+Lead re-checked the F-2 reproduction: now "not affected" for both SFs, with the change listed
+under "Changed but not called in this version".
+
+- **Condition 1 (F-2):** code is "not called" only when the task model is confirmed (every OB has
+  a task hint and every hinted OB/group main block exists, LM-18); otherwise it stays analysed
+  in `$unscheduled`. Any unresolved or indirect call keeps all code reachable.
+- **Conditions 2–6:** fixed as described in the DESIGN_NOTES; the empty-OB export shape (SM-15)
+  and "TIA inserts the group main block's call into the calling OB" (LM-17) remain `UNVERIFIED`.
+- **Condition 8:** `lp_ir::ANALYSIS_VERSION = "lp-analysis/1"` is part of `ToolVersions`, of
+  `hashes_comparable`, and of every slice/diff/impact output. Bump it whenever lowering or
+  analysis changes hashes or results.
+
+**Still open:** condition 7 (single author of labels, small operator counts, no TIA re-export).
+New: the hold-out is no longer fully blind, because the fix agent read evaluator findings that
+came from two hold-out cases. The next gate that uses `lp-eval` needs a fresh hold-out written by
+a new evaluator, and the eval should add more cases for operators with fewer than 10 pairs.
