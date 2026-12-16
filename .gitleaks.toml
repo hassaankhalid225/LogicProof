@@ -1,0 +1,23 @@
+# gitleaks configuration (SECURE_DEVELOPMENT SH-2, ADR-0037). gitleaks reads this file
+# automatically from the scanned folder. Run: `just secrets` (tree + history) or the pre-commit
+# hook (`just secrets-staged`).
+#
+# Every allowlist entry is narrow (one rule, one exact pattern) and says why the match is not a
+# secret. Never allowlist a whole file or folder. A finding that is a real secret: rotate first,
+# then clean history (SH-4); do not add it here.
+title = "LogicProof gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "PEM label in Rust source or doc comments, not a key: a real PEM body never contains Rust syntax characters"
+targetRules = ["private-key"]
+regexTarget = "secret"
+regexes = ['''(?s)^-----BEGIN PRIVATE KEY-----.*[;(){}`#!"].*''']
+
+[[allowlists]]
+description = "IR_SPEC open-question table lists SimaticML literal kinds 'pointer/ANY/VARIANT' after the word 'access'"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^pointer/ANY/VARIANT$''']
