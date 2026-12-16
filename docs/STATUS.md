@@ -67,11 +67,12 @@
 
 - 2026-12-16: M2 follow-ups merged: SCL/SD `NAMESPACE` (public sweep: 1,237 files 949 → 1,171 ok; remaining 66 = 36 non-SimaticML XML + 30 S7-GRAPH; non-namespaced outputs unchanged), `F_TRIG` E-OBS from public V21 export (catalogue 2026.12.1), CI fuzz smoke for `st_lower`/`sd_reader`. Namespaced type key adopted in IR_SPEC §9.1. Lead re-ran: 336 tests, all gates, public-sample check.
 
+- 2026-12-16: M4 prep merged: `lp-intake` (safe folder walk: no symlinks, hostile-name and collision checks, tighten-only limits, SHA-256 per file, content-based format detection; ZIP not supported) and `lp-model` project linking (multi-pass scope merge, SIK-based duplicate/conflict detection fail-closed, cross-file UDT layouts, call graph with Top for unknown callees, instance tree, IR-19 alias model, OB tasks, inferred F-runtime groups with confirmation warning, per-POU task sets FR-018); `logicproof ir|inventory <folder>`. Public samples: 6 folders link deterministically in 2–3 passes; mixed-variant folders block as intended. Fuzz `intake_link` 17,743 runs / 331 s clean (added to CI smoke). Lead re-ran: 362 tests, all gates.
+
 ## In progress (parallel agents)
-- M4 prep: `lp-intake` folder walk + `lp-model` project linking (symbol table, instance tree, call graph, task model)
 
 ## Next steps
-1. M4 prep (agent): `lp-model` project linking — multi-file two-pass read of a folder of exports, global symbol table, instance tree, call graph, task model (OBs, F-runtime groups); `logicproof ir <folder>`.
+1. M4 prep done (project linking).
 2. Follow-ups: S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources.
 3. Then M4 slicing (spike S-03): dependence graph (`lp-graph`), conservative backward slices (`lp-slice`), standard-code feeder trace vs Siemens §11.9 list; seeded recall/FP evaluation (EVALUATION_PLAN).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).

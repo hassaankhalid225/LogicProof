@@ -221,3 +221,11 @@ e.g. `collision/` and `changes/` copies, so hundreds of `link.conflicting-defini
 open question 3). Unresolved
 built-ins (`SIN`, `EXP`, `PEEK`, `POKE`, `TP_TIME`) give unknown call edges (`Top`) as
 intended.
+
+## Lead decisions (2026-12-16, merge)
+1. Frontend dispatch stays in `lp-intake`; `lp-analyzer` will call `lp-intake`.
+2. Unrecognised files: keep intake's own snapshot document for now; add an `ArtefactFormat` variant for them in lp-ir with the next schema change (before the first pilot release).
+3. One device (`cpu0`) per run. Folders holding several CPUs, projects or variants produce blocking conflicts (checked on the public `wayan` sample: `native-readback/` copies), which is the intended fail-closed behaviour; the message should tell the user to select one project folder. Device mapping comes with the export agent / user mapping (M7).
+4. `ModelHints` (OB kinds, priorities, F-runtime groups) get a CLI file input in M4: inferred F-runtime groups must be confirmable by the user before verdicts are shown as final.
+5. ZIP: folders only in v0.5; the user unpacks. Revisit with a bounded, safe inflater that passes POLICIES and has no `unsafe`-heavy dependency tree.
+6. Identical duplicates stay blocking: in practice they signal mixed project variants (see 3), and the deployed copy is ambiguous.

@@ -136,3 +136,5 @@ jobs:
         run: just fuzz-secs=60 fuzz st_lower
       - name: sd_reader (60 s)
         run: just fuzz-secs=60 fuzz sd_reader
+      - name: intake_link (60 s)
+        run: just fuzz-secs=60 fuzz intake_link

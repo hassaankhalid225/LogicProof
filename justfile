@@ -73,7 +73,7 @@ determinism-bless:
 sbom:
     cargo cyclonedx --format json --all
 
-# Targets: xml_reader, canon_json, st_parser, st_lower, sd_reader, simaticml_reader.
+# Targets: xml_reader, canon_json, st_parser, st_lower, sd_reader, simaticml_reader, intake_link.
 # Fuzz one target for fuzz-secs seconds (Unix only; nightly + cargo-fuzz).
 [unix]
 fuzz target="xml_reader":
