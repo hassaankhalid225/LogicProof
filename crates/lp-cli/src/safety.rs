@@ -233,3 +233,144 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(rel: &str) -> String {
+        format!("{}/../lp-safety/tests/{rel}", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    fn run_args(args: &[&str]) -> Outcome {
+        let mut v = vec!["safety".to_owned()];
+        v.extend(args.iter().map(|s| (*s).to_owned()));
+        crate::run(
+            &v,
+            &Io {
+                read: &|p| std::fs::read(p),
+                folder: &crate::fs_folder,
+            },
+        )
+    }
+
+    fn text(o: Outcome) -> String {
+        match o {
+            Outcome::Stdout(t) | Outcome::Findings(t) | Outcome::Usage(t) => t,
+        }
+    }
+
+    #[test]
+    fn boundary_text_and_json_are_deterministic() {
+        let press = fixture("projects/press");
+        let hints = fixture("data/press-hints.json");
+        let a = run_args(&["boundary", "--hints", &hints, &press]);
+        assert!(matches!(a, Outcome::Stdout(_)), "{a:?}");
+        assert_eq!(a, run_args(&["boundary", "--hints", &hints, &press]));
+        let t = text(a);
+        assert!(t.starts_with("project.sem "), "{t}");
+        assert!(
+            t.lines().nth(1).unwrap().starts_with("hints sha256 "),
+            "{t}"
+        );
+        assert!(t.contains("id=RTG1"), "{t}");
+        let j = text(run_args(&["boundary", "--json", "--hints", &hints, &press]));
+        assert!(lp_canon::is_canonical(j.as_bytes()).unwrap());
+        assert!(j.contains("\"hints_sha256\""), "{j}");
+        let without = text(run_args(&["boundary", "--json", &press]));
+        assert!(!without.contains("\"hints_sha256\""));
+        assert!(without.contains("NOT CONFIRMED") || without.contains("\"confirmed\":false"));
+    }
+
+    #[test]
+    fn suggest_output_is_a_valid_draft_register() {
+        let press = fixture("projects/press");
+        let o = run_args(&["suggest", &press]);
+        let Outcome::Stdout(json) = o else {
+            panic!("{o:?}")
+        };
+        let reg = Register::parse(&json).unwrap();
+        assert!(!reg.safety_functions.is_empty());
+        assert!(
+            reg.safety_functions
+                .iter()
+                .all(|s| s.status == lp_safety::register::Status::Draft)
+        );
+    }
+
+    #[test]
+    fn check_reports_findings_with_exit_1() {
+        let press = fixture("projects/press");
+        let hints = fixture("data/press-hints.json");
+        let reg = fixture("data/press-register.json");
+        let o = run_args(&["check", "--hints", &hints, "--register", &reg, &press]);
+        let Outcome::Findings(t) = o else {
+            panic!("{o:?}")
+        };
+        assert!(t.contains("register sf.register "), "{t}");
+        assert!(t.contains("criteria.unresolved-ref"), "{t}");
+        let j = run_args(&[
+            "check",
+            "--json",
+            "--hints",
+            &hints,
+            "--register",
+            &reg,
+            &press,
+        ]);
+        let Outcome::Findings(j) = j else {
+            panic!("{j:?}")
+        };
+        assert!(lp_canon::is_canonical(j.as_bytes()).unwrap());
+    }
+
+    #[test]
+    fn usage_errors_exit_2() {
+        let press = fixture("projects/press");
+        let reg = fixture("data/press-register.json");
+        let bad: &[&[&str]] = &[
+            &[],
+            &["frobnicate", "x"],
+            &["boundary"],
+            &["boundary", "--frob", "x"],
+            &["boundary", "a", "b"],
+            &["boundary", "--register", &reg, &press],
+            &["suggest", "--json", &press],
+            &["check", &press],
+            &["check", "--register", "/nonexistent/reg.json", &press],
+            &["boundary", "--hints", &reg, &press],
+            &["check", "--register", &press, &press],
+            &["boundary", "/nonexistent/folder"],
+        ];
+        for args in bad {
+            let o = run_args(args);
+            assert!(matches!(o, Outcome::Usage(_)), "{args:?}: {o:?}");
+        }
+        assert!(matches!(run_args(&["--help"]), Outcome::Stdout(_)));
+        assert!(matches!(run_args(&["check", "--help"]), Outcome::Stdout(_)));
+    }
+
+    #[test]
+    fn invalid_register_is_not_loaded() {
+        // Strict parsing is covered in lp-safety; here only the all-or-nothing message.
+        let o = run_args(&[
+            "check",
+            "--register",
+            &fixture("data/press-hints.json"),
+            &fixture("projects/press"),
+        ]);
+        let Outcome::Usage(t) = o else {
+            panic!("{o:?}")
+        };
+        assert!(t.contains("nothing was loaded"), "{t}");
+        assert!(t.lines().count() >= 2, "{t}");
+    }
+
+    #[test]
+    fn usage_uses_decision_support_wording() {
+        let lower = USAGE.to_lowercase();
+        for banned in ["certif", "guarantee", "ensures", "proves"] {
+            assert!(!lower.contains(banned), "banned word {banned}");
+        }
+    }
+}
