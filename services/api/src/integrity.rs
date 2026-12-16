@@ -102,6 +102,32 @@ pub fn sealed_state_digest(seal_bytes: &[u8], key: &PublicKey) -> Result<Sha256D
     }
 }
 
+/// What a seal names, after its signature by `key` is checked: the state digest and the audit
+/// head `(seq, entry_hash)` (the PostgreSQL store re-checks these when another server process
+/// changed the state, ADR-0044).
+///
+/// # Errors
+/// A message naming the problem.
+pub fn seal_parts(
+    seal_bytes: &[u8],
+    key: &PublicKey,
+) -> Result<(Sha256Digest, u64, Sha256Digest), String> {
+    let env = Envelope::parse(seal_bytes).map_err(|e| format!("seal: {e}"))?;
+    env.verify(key).map_err(|e| format!("seal: {e}"))?;
+    let st = Statement::parse(&env.payload).map_err(|e| format!("seal: {e}"))?;
+    let ([s], Value::Object(p)) = (st.subjects.as_slice(), &st.predicate) else {
+        return Err("seal: not a state seal".to_owned());
+    };
+    if st.predicate_type != seal_type() || s.name != SEAL_SUBJECT {
+        return Err("seal: not a state seal".to_owned());
+    }
+    let seq = match p.get("audit_seq") {
+        Some(Value::Int(i)) => u64::try_from(i.get()).map_err(|_| "seal: audit_seq")?,
+        _ => return Err("seal: audit_seq missing".to_owned()),
+    };
+    Ok((s.sha256, seq, digest_of(p, "audit_entry_hash")?))
+}
+
 fn digest_of(o: &Object, name: &str) -> Result<Sha256Digest, String> {
     match o.get(name) {
         Some(Value::String(s)) => s

@@ -118,6 +118,7 @@ struct H {
     clock: Arc<FixedClock>,
     key: lp_evidence::PublicKey,
     data: PathBuf,
+    state: Arc<lp_server::AppState>,
 }
 
 struct Who {
@@ -191,6 +192,7 @@ fn harness(name: &str) -> H {
         two_admin_rule: false,
         approver_may_disposition: false,
         sso: None,
+        store: lp_server::testing::store_for_test(&dir),
         allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
@@ -219,10 +221,11 @@ fn harness(name: &str) -> H {
     }
     let state = lp_server::AppState::open(config, Arc::clone(&clock) as _).unwrap();
     H {
-        app: lp_server::app(state),
+        app: lp_server::app(Arc::clone(&state)),
         clock,
         key: signer.public_key(),
         data: data_dir,
+        state,
     }
 }
 
@@ -386,7 +389,7 @@ impl H {
 
     /// Actions of the audit chain, verified offline.
     fn audit_actions(&self) -> Vec<String> {
-        let log = std::fs::read(self.data.join("audit.log")).unwrap();
+        let log = self.state.audit_log_bytes().unwrap();
         lp_evidence::audit::verify_chain(&log)
             .unwrap()
             .iter()

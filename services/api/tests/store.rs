@@ -138,6 +138,7 @@ fn fixture_config(name: &str) -> (lp_server::Config, PathBuf) {
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         sso: None,
+        store: lp_server::config::StoreConfig::File,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),

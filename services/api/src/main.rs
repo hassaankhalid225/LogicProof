@@ -11,6 +11,8 @@ USAGE:
     lp-server serve --config <file>
     lp-server user-add --config <file> --username <name> --display-name <text> [--admin]
     lp-server reseal --config <file>
+    lp-server verify-store --config <file>
+    lp-server store-import --config <file> --from <data folder>
 
 serve      Runs the server (loopback by default; see services/api/README.md).
 user-add   Adds a local account to the data folder; reads the password from the first line
@@ -21,9 +23,18 @@ reseal     Seals the current state.json after you have checked it (an upgrade fr
            an audit entry (action restore, actor lp-server.local-operator). The server refuses
            to start when the state does not match its seal, the audit log is missing, or the
            log is shorter than its signed checkpoint (M8 review F-07).
+verify-store
+           Checks the configured store after a restore (FR-084), with every server stopped:
+           the audit chain, its signed checkpoints and the state seal (as at start-up), then
+           every object the state refers to against its SHA-256. Exit 0 only when all pass.
+store-import
+           Copies a file-store data folder (checked as at start-up) into the empty PostgreSQL
+           database of the configuration (store.kind = postgres), verbatim: the same audit
+           log and state, so checkpoints and approvals still verify. Run it with every server
+           stopped; see docs/user-guide/postgresql-store.md.
 
 The configuration is a JSON file: bind, data_dir, input_root, input_root_label, signing_key,
-web_dist, behind_tls, analyzer, audit_checkpoint_copy. The server makes no outbound network connection and sends no telemetry.";
+web_dist, behind_tls, analyzer, audit_checkpoint_copy, store. The server makes no outbound network connection and sends no telemetry.";
 
 struct Args {
     cmd: String,
@@ -31,6 +42,7 @@ struct Args {
     username: Option<String>,
     display_name: Option<String>,
     admin: bool,
+    from: Option<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
@@ -42,6 +54,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         username: None,
         display_name: None,
         admin: false,
+        from: None,
     };
     while let Some(x) = it.next() {
         let mut val = || {
@@ -54,6 +67,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--username" => a.username = Some(val()?),
             "--display-name" => a.display_name = Some(val()?),
             "--admin" => a.admin = true,
+            "--from" => a.from = Some(PathBuf::from(val()?)),
             other => return Err(format!("unknown argument {other}\n\n{USAGE}")),
         }
     }
@@ -153,6 +167,42 @@ fn user_add(a: &Args, config: &lp_server::Config) -> Result<(), String> {
     Ok(())
 }
 
+fn verify_store(config: &lp_server::Config) -> Result<(), String> {
+    let r = lp_server::verify_store(config, &lp_server::SystemClock)?;
+    out(&format!(
+        "store {}: audit log {} entries, head seq {} entry_hash {}; chain, checkpoints and state seal verified",
+        r.kind, r.audit_entries, r.head.0, r.head.1
+    ));
+    out(&format!("state sha256 {}", r.state_sha256));
+    out(&format!(
+        "objects referenced by the state: {}, {} problem(s)",
+        r.objects_referenced,
+        r.problems.len()
+    ));
+    for p in &r.problems {
+        out(&format!("FAILED {p}"));
+    }
+    if r.problems.is_empty() {
+        out("verify-store: ok");
+        Ok(())
+    } else {
+        Err("verify-store: FAILED".to_owned())
+    }
+}
+
+fn store_import(a: &Args, config: &lp_server::Config) -> Result<(), String> {
+    let from = a
+        .from
+        .as_deref()
+        .ok_or("--from <data folder> is required")?;
+    let r = lp_server::import_file_store(config, from, &lp_server::SystemClock)?;
+    out(&format!(
+        "imported {} audit entries and the state (sha256 {}); {} object(s) copied. Run `lp-server verify-store --config <file>` next.",
+        r.audit_entries, r.state_sha256, r.objects_copied
+    ));
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -186,6 +236,8 @@ async fn main() -> ExitCode {
         "user-add" => user_add(&a, &config),
         "reseal" => lp_server::reseal(&config, &lp_server::SystemClock)
             .map(|digest| out(&format!("sealed state.json (sha256 {digest})"))),
+        "verify-store" => verify_store(&config),
+        "store-import" => store_import(&a, &config),
         other => {
             log(&format!("unknown command {other}\n\n{USAGE}"));
             return ExitCode::from(2);
