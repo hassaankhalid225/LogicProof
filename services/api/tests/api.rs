@@ -766,8 +766,8 @@ async fn four_eyes_and_signed_record() {
         ))
     );
 
-    // approval/v1: signed by the server key, bound to the record file and record hash, naming
-    // the authenticated approver, role, policy, reason and time.
+    // approval/v2: signed by the server key, bound to the record file and record hash, naming
+    // the authenticated approver by pseudonymous id and role (no name), policy, reason, time.
     let rec_file = r.body.clone();
     let r = h
         .get(
@@ -790,7 +790,15 @@ async fn four_eyes_and_signed_record() {
     assert!(checks.passed(), "{}", checks.render_text());
     let st = statement.unwrap();
     assert_eq!(st.reviewer.id, bob_id);
-    assert_eq!(st.reviewer.display_name, "bob Example");
+    assert_eq!(st.version(), 2);
+    assert_eq!(st.reviewer.display_name, None);
+    assert!(!String::from_utf8_lossy(&r.body).contains("bob Example"));
+    {
+        let env = lp_evidence::Envelope::parse(&r.body).unwrap();
+        let payload = String::from_utf8(env.payload).unwrap();
+        assert!(payload.contains(lp_evidence::APPROVAL_SCHEMA_V2));
+        assert!(!payload.contains("display_name") && !payload.contains("bob Example"));
+    }
     assert_eq!(st.reviewer.role, "safety-approver");
     assert_eq!(st.policy_id, "lp.four-eyes.default");
     assert_eq!(st.policy_version, 1);

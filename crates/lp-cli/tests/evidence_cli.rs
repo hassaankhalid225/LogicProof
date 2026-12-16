@@ -585,12 +585,13 @@ fn verify_checks_an_approval_statement_against_the_record() {
     let signer = FileSigner::from_pem(&std::fs::read_to_string(d.p("k.key")).unwrap()).unwrap();
     let (_, rec) = verify_record(&rec_bytes, &signer.public_key());
     let rec = rec.unwrap();
-    let approval = |rec_file: &[u8]| Approval {
+    // approval/v2 (what lp-server writes: no name) and, with `v1`, the M7 approval/v1.
+    let approval_v = |rec_file: &[u8], v1: bool| Approval {
         record_sha256: lp_canon::sha256(rec_file),
         record_hash: rec.binding.record_hash(),
         reviewer: Reviewer {
             id: rec.decision.reviewer.clone(),
-            display_name: "Rita Reviewer".to_owned(),
+            display_name: v1.then(|| "Rita Reviewer".to_owned()),
             role: "safety-approver".to_owned(),
         },
         reauthentication: "password".to_owned(),
@@ -599,8 +600,11 @@ fn verify_checks_an_approval_statement_against_the_record() {
         reason: rec.decision.reason.clone(),
         at: rec.decision.at.clone(),
     };
+    let approval = |rec_file: &[u8]| approval_v(rec_file, false);
     let ap = approval(&rec_bytes).sign(&signer).unwrap();
     std::fs::write(d.p("a.json"), &ap).unwrap();
+    let ap1 = approval_v(&rec_bytes, true).sign(&signer).unwrap();
+    std::fs::write(d.p("a1.json"), &ap1).unwrap();
     let verify = |record: &str, approval: &str| {
         run(&[
             "verify",
@@ -623,6 +627,13 @@ fn verify_checks_an_approval_statement_against_the_record() {
     ] {
         assert!(check_line(&text, name).starts_with("ok"), "{name}:\n{text}");
     }
+    assert!(text.contains("logicproof.approval/2"), "{text}");
+    assert!(!text.contains("Rita Reviewer"), "{text}");
+    // approval/v1 statements made before v2 still verify, and name the person.
+    let v = verify("r.dsse.json", "a1.json");
+    assert_eq!(v.status.code(), Some(0), "{}", stdout(&v));
+    let text = stdout(&v);
+    assert!(text.contains("logicproof.approval/1"), "{text}");
     assert!(text.contains("Rita Reviewer"), "{text}");
 
     // Any byte of the approval (sampled).

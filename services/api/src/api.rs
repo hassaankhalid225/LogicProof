@@ -1339,14 +1339,15 @@ async fn decide(
         };
         let envelope = rec.sign(&s.signer).map_err(|e| internal(e.to_string()))?;
         let approver_role = role.unwrap_or(s.policy.approver_role);
-        // approval/v1 (ADR-0009, FR-053; EV-18): the server attests the authenticated
-        // approver, role, policy, reason and time, bound to the record file and record hash.
+        // approval/v2 (ADR-0009, FR-053; EV-18, EV-20): the server attests the authenticated
+        // approver (pseudonymous id and role only: no name in the signed file, D-02/L-31),
+        // policy, reason and time, bound to the record file and record hash.
         let statement = lp_evidence::Approval {
             record_sha256: lp_canon::sha256(&envelope),
             record_hash,
             reviewer: Reviewer {
                 id: c.actor_id.clone(),
-                display_name: inner.state.display_name(&c.actor_id),
+                display_name: None,
                 role: approver_role.as_str().to_owned(),
             },
             reauthentication: "password".to_owned(),

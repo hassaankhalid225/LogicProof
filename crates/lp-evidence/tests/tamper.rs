@@ -397,15 +397,17 @@ fn schema_1_and_2_cannot_be_mixed_even_when_validly_signed() {
     }
 }
 
-// ---------------------------------------------------------------- approval/v1
+// ---------------------------------------------------------------- approval/v2 and v1
 
-fn approval_for(record_file: &[u8], r: &ChangeRecord) -> Approval {
+/// An approval of the record: `approval/v2` (no display name, what the server writes) or, with
+/// `v1`, the M7 `approval/v1` that verifiers keep accepting.
+fn approval_for(record_file: &[u8], r: &ChangeRecord, v1: bool) -> Approval {
     Approval {
         record_sha256: sha256(record_file),
         record_hash: r.binding.record_hash(),
         reviewer: Reviewer {
             id: r.decision.reviewer.clone(),
-            display_name: "Rita Reviewer".to_owned(),
+            display_name: v1.then(|| "Rita Reviewer".to_owned()),
             role: "safety-approver".to_owned(),
         },
         reauthentication: "password".to_owned(),
@@ -418,10 +420,15 @@ fn approval_for(record_file: &[u8], r: &ChangeRecord) -> Approval {
 
 #[test]
 fn approval_binds_the_record_file_and_record_hash() {
+    approval_binds(false);
+    approval_binds(true);
+}
+
+fn approval_binds(v1: bool) {
     let k = key(1);
     let r = record();
     let rec = r.sign(&k).unwrap();
-    let ap = approval_for(&rec, &r);
+    let ap = approval_for(&rec, &r, v1);
     let bytes = ap.sign(&k).unwrap();
     assert_eq!(bytes, ap.sign(&k).unwrap());
     let (v, back) = verify_approval(&bytes, &k.public_key(), &rec, Some(&r));
@@ -445,9 +452,9 @@ fn approval_binds_the_record_file_and_record_hash() {
     assert_eq!(c.status, Status::Failed);
     // A record whose decision is not this approval (other reviewer, or rejected).
     for f in [
-        |d: &mut Decision| d.reviewer = "person-0000".to_owned(),
+        |d: &mut Decision| "person-0000".clone_into(&mut d.reviewer),
         |d: &mut Decision| d.decision = DecisionKind::Rejected,
-        |d: &mut Decision| d.at = "2026-12-16T09:31:00Z".to_owned(),
+        |d: &mut Decision| "2026-12-16T09:31:00Z".clone_into(&mut d.at),
     ] {
         let mut x = record();
         f(&mut x.decision);
@@ -468,10 +475,60 @@ fn approval_binds_the_record_file_and_record_hash() {
 
 #[test]
 fn every_byte_and_every_signed_field_of_an_approval_is_tamper_evident() {
+    approval_tamper(false);
+    approval_tamper(true);
+}
+
+#[test]
+fn approval_v2_carries_no_name_and_versions_cannot_be_swapped() {
     let k = key(1);
     let r = record();
     let rec = r.sign(&k).unwrap();
-    let bytes = approval_for(&rec, &r).sign(&k).unwrap();
+    let v2 = approval_for(&rec, &r, false).sign(&k).unwrap();
+    let payload = Envelope::parse(&v2).unwrap().payload;
+    let text = String::from_utf8(payload).unwrap();
+    assert!(text.contains(lp_evidence::APPROVAL_SCHEMA_V2));
+    assert!(!text.contains("display_name"));
+    assert!(!text.contains("Rita"));
+    // Re-labelling a validly signed v1 predicate as v2 (or the reverse), re-signed: refused.
+    for (v1, other_type) in [
+        (true, lp_evidence::approval_type_v2()),
+        (false, lp_evidence::approval_type()),
+    ] {
+        let mut st = approval_for(&rec, &r, v1).statement();
+        st.predicate_type = other_type;
+        let forged = Envelope::sign(lp_evidence::PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &k)
+            .unwrap()
+            .to_bytes();
+        assert!(
+            !verify_approval(&forged, &k.public_key(), &rec, Some(&r))
+                .0
+                .passed()
+        );
+    }
+    // A display name added to a v2 predicate, re-signed: refused (unknown member).
+    let mut st = approval_for(&rec, &r, false).statement();
+    if let Value::Object(p) = &mut st.predicate
+        && let Some(Value::Object(mut rv)) = p.get("reviewer").cloned()
+    {
+        rv.insert("display_name", "Rita Reviewer");
+        p.insert("reviewer", Value::Object(rv));
+    }
+    let forged = Envelope::sign(lp_evidence::PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &k)
+        .unwrap()
+        .to_bytes();
+    assert!(
+        !verify_approval(&forged, &k.public_key(), &rec, Some(&r))
+            .0
+            .passed()
+    );
+}
+
+fn approval_tamper(v1: bool) {
+    let k = key(1);
+    let r = record();
+    let rec = r.sign(&k).unwrap();
+    let bytes = approval_for(&rec, &r, v1).sign(&k).unwrap();
     for i in 0..bytes.len() {
         for mask in [0x01_u8, 0x80] {
             let mut t = bytes.clone();
@@ -496,7 +553,7 @@ fn every_byte_and_every_signed_field_of_an_approval_is_tamper_evident() {
         assert!(!v.passed(), "change of {p:?} not detected");
     }
     // Validly signed but claiming an unauthenticated reviewer: refused.
-    let mut st = approval_for(&rec, &r).statement();
+    let mut st = approval_for(&rec, &r, v1).statement();
     st.predicate = alter(&st.predicate, &["reviewer_authenticated".to_owned()]);
     let forged = Envelope::sign(lp_evidence::PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &k)
         .unwrap()

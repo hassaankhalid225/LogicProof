@@ -13,9 +13,10 @@
 //! - [`Envelope`] / [`Statement`]: DSSE envelope over an in-toto Statement v1 (ADR-0009).
 //! - [`Signer`] / [`FileSigner`] / [`PublicKey`]: Ed25519 with RFC 8410 PEM key files; a
 //!   PKCS#11 or server signer can implement [`Signer`] later (ADR-0021 D-01, D-04).
-//! - [`Approval`]: the server's `approval/v1` statement (ADR-0009 decision 2, FR-053): an
+//! - [`Approval`]: the server's approval statement (ADR-0009 decision 2, FR-053): an
 //!   authenticated approver's decision on a change record, bound to the record file and its
-//!   `record` hash; [`verify_approval`] checks it against the record.
+//!   `record` hash; `approval/v2` carries only the pseudonymous id and role (EV-20), `approval/v1`
+//!   also the display name. [`verify_approval`] checks either against the record.
 //! - [`verify_record`] and [`check_files`]: the offline checks, each named ok/FAILED/skipped.
 //! - [`audit`]: the hash-chained log file and signed checkpoints (ADR-0010).
 //!
@@ -35,8 +36,9 @@ mod time;
 mod verify;
 
 pub use approval::{
-    APPROVAL_NOTICE, APPROVAL_SCHEMA, Approval, MAX_DISPLAY_NAME_CHARS, Reviewer,
-    SUBJECT_CHANGE_RECORD, approval_type, verify_approval,
+    APPROVAL_NOTICE, APPROVAL_NOTICE_V2, APPROVAL_SCHEMA, APPROVAL_SCHEMA_V2, Approval,
+    MAX_DISPLAY_NAME_CHARS, Reviewer, SUBJECT_CHANGE_RECORD, approval_type, approval_type_v2,
+    verify_approval,
 };
 pub use dsse::{Envelope, EnvelopeSignature, PAYLOAD_TYPE_IN_TOTO, pae};
 pub use keys::{FileSigner, PublicKey, Signer};

@@ -87,8 +87,9 @@ trusted public key, the record hash, and every hash that can be recomputed from 
 given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
 analysis with the recorded options and compares project.sem, the change-set hash and the
 impact-report hash (with --vendor-compare too if the record used a vendor-compare list).
-With --approval it also checks an approval statement (approval/v1, from lp-server) against
-the record: signature, the record file it names, the record hash and the decision.
+With --approval it also checks an approval statement (approval/v2 or approval/v1, from
+lp-server) against the record: signature, the record file it names, the record hash and the
+decision.
 A valid signature shows that the record is unchanged since signing and who signed it;
 it does not show that the analysis is correct.
 
@@ -740,7 +741,7 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
         },
         reg_text.is_some(),
     );
-    // Approval statement (approval/v1), if given.
+    // Approval statement (approval/v2 or approval/v1), if given.
     if let Some(ab) = &approval {
         let (av, _) = verify_approval(ab, &key, &bytes, Some(&rec));
         checks.checks.extend(av.checks);
