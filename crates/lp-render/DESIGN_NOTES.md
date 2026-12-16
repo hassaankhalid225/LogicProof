@@ -134,7 +134,7 @@ without colour:
 
 ## Tests
 
-- 17 unit tests and 2 property tests (`src/tests.rs`, `text.rs`, `svg.rs`, `access.rs`).
+- 17 tests in `src/` (`tests.rs`, `text.rs`, `svg.rs`, `access.rs`), 2 of them property tests.
 - 3 golden tests (`tests/golden.rs`, 8 golden SVGs: SimaticML LAD/FBD, SIMATIC SD LAD,
   L5X RLL, an EN and a DE side-by-side diff).
 - To re-bless after a deliberate drawing change: `LP_BLESS=1 cargo test -p lp-render --test
