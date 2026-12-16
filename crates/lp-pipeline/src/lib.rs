@@ -15,6 +15,10 @@
 //! the options every caller must use the same way.
 #![forbid(unsafe_code)]
 
+pub mod snapshot;
+
+pub use snapshot::{Reuse, SNAPSHOT_META_SCHEMA, SnapshotMeta};
+
 use lp_canon::{HashKind, Object, Sha256Digest, Value, semantic_hash, sha256, to_canonical_bytes};
 use lp_catalog::Catalogue;
 use lp_diff::{ChangeSet, DiffOptions};

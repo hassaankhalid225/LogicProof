@@ -719,6 +719,7 @@ dependencies = [
  "lp-graph",
  "lp-impact",
  "lp-intake",
+ "lp-ir",
  "lp-rules",
  "lp-safety",
  "lp-slice",
