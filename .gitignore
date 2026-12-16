@@ -45,3 +45,6 @@ Thumbs.db
 
 # Agent worktrees (local only)
 .claude/worktrees/
+
+# Offline bundle outputs (`just bundle`); never commit bundles or keys
+/dist/

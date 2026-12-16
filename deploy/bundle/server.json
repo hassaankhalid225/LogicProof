@@ -1,0 +1,17 @@
+{
+  "bind": "127.0.0.1:8080",
+  "behind_tls": false,
+  "data_dir": "/var/lib/logicproof/data",
+  "input_root": "/srv/logicproof/inputs",
+  "input_root_label": "the LogicProof input share",
+  "signing_key": "/etc/logicproof/keys/server.key",
+  "web_dist": "/opt/logicproof/current/web",
+  "analyzer": {
+    "program": "/opt/logicproof/current/bin/lp-analyzer",
+    "sandbox": "required",
+    "timeout_secs": 1800,
+    "memory_mib": 8192,
+    "max_parallel": 2,
+    "max_output_mib": 512
+  }
+}
