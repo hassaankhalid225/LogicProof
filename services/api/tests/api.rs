@@ -239,6 +239,15 @@ fn harness_with(
 
 /// [`harness`] with a changed server configuration.
 fn harness_config(name: &str, change: impl FnOnce(&mut lp_server::Config)) -> H {
+    harness_users(name, change, &[])
+}
+
+/// [`harness_config`] with more accounts added offline (`lp-server user-add`): name, admin.
+fn harness_users(
+    name: &str,
+    change: impl FnOnce(&mut lp_server::Config),
+    extra: &[(&str, bool)],
+) -> H {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lp-server-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     let root = dir.join("inputs");
@@ -291,14 +300,17 @@ fn harness_config(name: &str, change: impl FnOnce(&mut lp_server::Config)) -> H 
     let mut config = config;
     change(&mut config);
     let clock = Arc::new(FixedClock(AtomicU64::new(1_797_413_400)));
-    for (u, admin) in [
+    for &(u, admin) in [
         ("admin", true),
         ("alice", false),
         ("bob", false),
         ("rita", false),
         ("vera", false),
         ("olga", false),
-    ] {
+    ]
+    .iter()
+    .chain(extra)
+    {
         lp_server::add_user(
             &config,
             clock.as_ref(),
@@ -1690,7 +1702,7 @@ fn offline_config(h: &H) -> lp_server::Config {
 async fn a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up() {
     let h = harness("integrity", false);
     h.login("alice").await;
-    h.state.checkpoint_now();
+    h.state.checkpoint_now().unwrap();
     let dir = h.state.data_dir().to_owned();
     let log_path = dir.join("audit.log");
     let state_path = dir.join("state.json");
@@ -1764,6 +1776,134 @@ async fn a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up() {
         ("restore", lp_server::LOCAL_OPERATOR)
     );
     open(&config).unwrap();
+}
+
+/// M8 re-check N-05 (`f07_rollback.sh`, `f07_cut_after_seal.sh`): without the signing key,
+/// putting back `state.json` alone or with its seal, deleting `audit.checkpoint` or deleting
+/// `state.json` (with or without its seal) is refused at start-up; a stop between writing the
+/// seal and the state is rolled forward; an export (no state change) re-seals, so the next
+/// start is accepted.
+#[tokio::test]
+async fn rollbacks_and_deletions_of_the_data_folder_refuse_start_up() {
+    let h = harness("rollback", false);
+    let pid = h.setup_project().await;
+    let admin = h.login("admin").await;
+    let dir = h.state.data_dir().to_owned();
+    let config = offline_config(&h);
+    let clock = || Arc::new(FixedClock(AtomicU64::new(1_797_413_700)));
+    let open = |c: &lp_server::Config| lp_server::AppState::open(c.clone(), clock()).map(|_| ());
+    let read = |n: &str| std::fs::read(dir.join(n)).unwrap();
+    let write = |n: &str, b: &[u8]| std::fs::write(dir.join(n), b).unwrap();
+    // An export changes no state but appends an entry: the start after it is accepted.
+    let alice = h.login("alice").await;
+    let r = h.create(&pid, &alice, PRESS).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let aid = r.json()["summary"]["id"].as_str().unwrap().to_owned();
+    let r = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/result"),
+            &alice,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    open(&config).unwrap();
+    // A leaver is created, then disabled.
+    api_user(&h, &admin, "leaver", false).await;
+    let (state1, seal1) = (read("state.json"), read("state.seal"));
+    let r = put(
+        &h,
+        "/api/v1/users/leaver",
+        &admin,
+        json!({"disabled": true}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let (state2, seal2) = (read("state.json"), read("state.seal"));
+    // (a) state.json alone put back one step.
+    write("state.json", &state1);
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("put back one step"), "{e}");
+    // (a2) state.json and its seal put back together: the log has gone on since.
+    write("state.seal", &seal1);
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("entries after the state was last saved"), "{e}");
+    assert!(e.contains("user-update"), "{e}");
+    write("state.json", &state2);
+    write("state.seal", &seal2);
+    open(&config).unwrap();
+    // A stop between the seal and the state: rolled forward from state.json.next.
+    write("state.json.next", &state2);
+    write("state.json", &state1);
+    open(&config).unwrap();
+    assert_eq!(read("state.json"), state2);
+    assert!(!dir.join("state.json.next").exists());
+    // (b) audit.checkpoint deleted: refused; the audited reseal repairs it.
+    let cp = read("audit.checkpoint");
+    std::fs::remove_file(dir.join("audit.checkpoint")).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(
+        e.contains("audit.checkpoint") && e.contains("missing"),
+        "{e}"
+    );
+    write("audit.checkpoint", &cp);
+    // (c) state.json deleted, with or without its seal.
+    std::fs::remove_file(dir.join("state.json")).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("state.json") && e.contains("missing"), "{e}");
+    let e = lp_server::add_user(&config, clock().as_ref(), "otto", "Otto", PW, true).unwrap_err();
+    assert!(e.contains("missing"), "{e}");
+    let seal_now = read("state.seal");
+    std::fs::remove_file(dir.join("state.seal")).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("beyond genesis"), "{e}");
+    write("state.json", &state2);
+    write("state.seal", &seal_now);
+    open(&config).unwrap();
+    std::fs::remove_file(dir.join("audit.checkpoint")).unwrap();
+    lp_server::reseal(&config, clock().as_ref()).unwrap();
+    assert!(dir.join("audit.checkpoint").exists());
+    open(&config).unwrap();
+}
+
+/// M8 re-check N-02: a partial last line of the audit log (a stop during a write) is removed
+/// at start-up, kept in a side file and recorded as a `restore` entry; a cut into a
+/// checkpointed entry is still refused.
+#[tokio::test]
+async fn a_torn_audit_line_is_repaired_and_recorded() {
+    let h = harness("torn", false);
+    h.login("alice").await;
+    let dir = h.state.data_dir().to_owned();
+    let config = offline_config(&h);
+    let clock = || Arc::new(FixedClock(AtomicU64::new(1_797_413_800)));
+    let open = |c: &lp_server::Config| lp_server::AppState::open(c.clone(), clock()).map(|_| ());
+    let log_path = dir.join("audit.log");
+    let good = std::fs::read(&log_path).unwrap();
+    let mut torn = good.clone();
+    torn.extend_from_slice(b"{\"action\":\"user-upd");
+    std::fs::write(&log_path, &torn).unwrap();
+    open(&config).unwrap();
+    let now = std::fs::read(&log_path).unwrap();
+    assert!(now.starts_with(&good));
+    let entries = lp_evidence::audit::verify_chain(&now).unwrap();
+    let last = entries.last().unwrap();
+    assert_eq!(last.input.action, "restore");
+    assert_eq!(details_json(&last.input.details)["what"], "audit-torn-tail");
+    let kept: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("audit.log.torn-")
+        })
+        .collect();
+    assert_eq!(kept.len(), 1);
+    open(&config).unwrap();
+    // A checkpointed entry cut part-way: refused.
+    let b = std::fs::read(&log_path).unwrap();
+    std::fs::write(&log_path, &b[..b.len() - 5]).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("checkpoint"), "{e}");
 }
 
 /// Audit-entry details as JSON (through their canonical form).
@@ -1934,12 +2074,16 @@ async fn one_admin_cannot_supply_both_sides_of_the_four_eyes_rule() {
 }
 
 /// The two-admin rule (config `two_admin_rule`): one admin granting the roles of both the
-/// author and the approver is refused, even for accounts the host operator created.
+/// author and the approver is refused, even for accounts the host operator created. A second
+/// admin added offline (the root of its own chain) can grant the other side.
 #[tokio::test]
 async fn the_two_admin_rule_needs_a_second_admin_for_role_grants() {
-    let h = harness_config("two-admins", |c| c.two_admin_rule = true);
+    let h = harness_users(
+        "two-admins",
+        |c| c.two_admin_rule = true,
+        &[("admin2", true)],
+    );
     let pid = h.setup_project().await;
-    let admin = h.login("admin").await;
     let alice = h.login("alice").await;
     let aid = submitted(&h, &pid, &alice).await;
     let bob = h.login("bob").await;
@@ -1950,8 +2094,6 @@ async fn the_two_admin_rule_needs_a_second_admin_for_role_grants() {
         (r.status, r.code().as_str()),
         (StatusCode::FORBIDDEN, "four-eyes.same-admin")
     );
-    // A second admin grants the approver role.
-    api_user(&h, &admin, "admin2", true).await;
     let admin2 = h.login("admin2").await;
     grant(&h, &admin2, &pid, "bob", json!(["safety-approver"])).await;
     let r = h
@@ -1966,6 +2108,206 @@ async fn the_two_admin_rule_needs_a_second_admin_for_role_grants() {
     assert_eq!(
         r.json()["approval"]["approver_account"]["password_set_by"]["actor_id"],
         lp_server::LOCAL_OPERATOR
+    );
+}
+
+async fn actor_of(h: &H, who: &Who) -> String {
+    h.get("/api/v1/session", who).await.json()["user"]["actor_id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// M8 re-check N-04 (`n04_puppet_admin.sh`), with the two-admin rule: an admin cannot make a
+/// second admin alone (the grant waits for an independent admin's confirmation, and an admin
+/// whose password the first one set cannot confirm), and an admin made with a confirmation
+/// still carries its creator in every chain it produces, so the four-eyes check sees one
+/// administrator behind both sides.
+#[tokio::test]
+async fn a_puppet_admin_cannot_fake_independence_under_the_two_admin_rule() {
+    let h = harness_users(
+        "puppet-admin",
+        |c| c.two_admin_rule = true,
+        &[("admin2", true)],
+    );
+    let pid = h.setup_project().await;
+    let admin = h.login("admin").await;
+    let first_admin = actor_of(&h, &admin).await;
+    // 1. admin creates "puppet" as an admin: only a request.
+    let r = h
+        .post(
+            "/api/v1/users",
+            &admin,
+            json!({"username": "puppet", "display_name": "Puppet", "password": PW, "admin": true}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(
+        (
+            r.json()["admin"].clone(),
+            r.json()["admin_requested_by"].clone()
+        ),
+        (json!(false), json!(first_admin))
+    );
+    let puppet_id = r.json()["actor_id"].as_str().unwrap().to_owned();
+    // Asking again does not confirm it.
+    let r = put(&h, "/api/v1/users/puppet", &admin, json!({"admin": true})).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    assert_eq!(r.json()["admin"], false);
+    let puppet = h.login("puppet").await;
+    let r = h
+        .post(
+            "/api/v1/users",
+            &puppet,
+            json!({"username": "x1", "display_name": "X", "password": PW, "admin": false}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    // 2. admin resets admin2's password: admin2 is now controlled by admin and cannot confirm.
+    let tmp_pw = "a temporary passphrase set by admin";
+    let r = put(
+        &h,
+        "/api/v1/users/admin2/password",
+        &admin,
+        json!({"password": tmp_pw}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let admin2 = login_with(&h, "admin2", tmp_pw).await.unwrap();
+    let r = put(&h, "/api/v1/users/puppet", &admin2, json!({"admin": true})).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "user.admin-confirm-same")
+    );
+    // 3. admin2 takes back their own password: independent again, the confirmation works.
+    let own_pw = "admin two's own long passphrase";
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &admin2,
+        json!({"current_password": tmp_pw, "new_password": own_pw}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let admin2 = login_with(&h, "admin2", own_pw).await.unwrap();
+    let second_admin = actor_of(&h, &admin2).await;
+    let r = put(&h, "/api/v1/users/puppet", &admin2, json!({"admin": true})).await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(r.json()["admin"], true);
+    // 4. The re-check PoC: the puppet sets up the author, admin the approver.
+    let puppet = h.login("puppet").await;
+    api_user(&h, &puppet, "author2", false).await;
+    grant(&h, &puppet, &pid, "author2", json!(["author"])).await;
+    api_user(&h, &admin, "approver1", false).await;
+    grant(&h, &admin, &pid, "approver1", json!(["safety-approver"])).await;
+    let author2 = h.login("author2").await;
+    let approver1 = h.login("approver1").await;
+    let aid = submitted(&h, &pid, &author2).await;
+    let path = format!("/api/v1/projects/{pid}/analyses/{aid}");
+    let d = h.get(&path, &approver1).await.json();
+    assert_eq!(
+        d["actions"]["approve"]["reason"], "four-eyes.same-admin",
+        "{d}"
+    );
+    let r = h
+        .decide(&pid, &aid, &approver1, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.same-admin")
+    );
+    // Even after both people set their own passwords: under the rule, creation counts.
+    for (who, user) in [(&author2, "author2"), (&approver1, "approver1")] {
+        let r = put(
+            &h,
+            "/api/v1/session/password",
+            who,
+            json!({"current_password": PW, "new_password": format!("{user} own long passphrase")}),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT);
+    }
+    let approver1 = login_with(&h, "approver1", "approver1 own long passphrase")
+        .await
+        .unwrap();
+    let r = h
+        .decide(
+            &pid,
+            &aid,
+            &approver1,
+            approve_body(REASON, "approver1 own long passphrase", true),
+        )
+        .await;
+    assert_eq!(r.code(), "four-eyes.same-admin");
+    // The approver set up by admin2 instead: independent chains, allowed; the approval shows
+    // both chains to their root administrators.
+    api_user(&h, &admin2, "approver2", false).await;
+    grant(&h, &admin2, &pid, "approver2", json!(["safety-approver"])).await;
+    let approver2 = h.login("approver2").await;
+    let r = h
+        .decide(&pid, &aid, &approver2, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let ap = &r.json()["approval"];
+    let ids = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["actor_id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut want = vec![first_admin.clone(), puppet_id.clone()];
+    want.sort();
+    assert_eq!(ids(&ap["author_account"]["controlled_by"]), want);
+    assert_eq!(
+        ids(&ap["approver_account"]["controlled_by"]),
+        vec![second_admin]
+    );
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let e = entries
+        .iter()
+        .rev()
+        .find(|e| e.input.action == "approval")
+        .unwrap();
+    let accounts = details_json(&e.input.details)["accounts"].clone();
+    assert_eq!(accounts["author"]["controlled_by"], json!(want));
+    assert_eq!(accounts["rule"], "two-admins");
+}
+
+/// N-04 without the two-admin rule (the default): the chain of password settings is
+/// followed through administrators, so a puppet admin whose password its creator set still
+/// counts as that creator.
+#[tokio::test]
+async fn a_puppet_admin_is_followed_through_its_password_chain() {
+    let h = harness("puppet-chain", false);
+    let pid = h.setup_project().await;
+    let admin = h.login("admin").await;
+    api_user(&h, &admin, "admin2", true).await;
+    let admin2 = h.login("admin2").await;
+    api_user(&h, &admin2, "author2", false).await;
+    grant(&h, &admin2, &pid, "author2", json!(["author"])).await;
+    api_user(&h, &admin, "approver1", false).await;
+    grant(&h, &admin, &pid, "approver1", json!(["safety-approver"])).await;
+    let author2 = h.login("author2").await;
+    let approver1 = h.login("approver1").await;
+    let aid = submitted(&h, &pid, &author2).await;
+    let r = h
+        .decide(&pid, &aid, &approver1, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.same-admin")
     );
 }
 
@@ -2601,6 +2943,46 @@ async fn an_analyzer_flooding_its_output_folder_is_stopped() {
     )
     .await;
     assert_eq!(e["code"], "analysis.output-too-large", "{e}");
+}
+
+/// M8 re-check N-02: space allocated without growing the file length
+/// (`fallocate --keep-size`) counts against the output cap, and so does the analyzer's
+/// standard-error file. Kept tiny (8 MiB against a 4 MiB cap).
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn allocated_blocks_count_against_the_output_cap() {
+    if !Path::new("/usr/bin/fallocate").exists() {
+        return;
+    }
+    for (name, target) in [
+        ("alloc-out", r#""$3/out.tmp/result.json""#),
+        ("alloc-err", r#""$3/analyzer.stderr""#),
+    ] {
+        let script = format!(
+            r#"mkdir -p "$3/out.tmp" && : >> {target} && /usr/bin/fallocate --keep-size -l 8MiB {target} && sleep 30"#
+        );
+        let e = failing_job(name, &script, |a| {
+            a.timeout_secs = 20;
+            a.max_output_mib = 1;
+        })
+        .await;
+        assert_eq!(e["code"], "analysis.output-too-large", "{name}: {e}");
+    }
+}
+
+/// M8 re-check N-03: a job folder tree deeper than `PATH_MAX` is still removed (the server
+/// walks it by descriptor, not by path or recursion).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_deep_tree_in_the_job_folder_is_removed() {
+    let e = failing_job(
+        "deep-tree",
+        // `cd` stops once the shell's own path gets too long; the tree is deeper by then.
+        r#"cd "$3" && i=0; while [ $i -lt 5000 ] && mkdir dd && cd dd 2>/dev/null; do i=$((i+1)); done; exit 1"#,
+        |a| a.timeout_secs = 60,
+    )
+    .await;
+    assert_eq!(e["code"], "analysis.crashed", "{e}");
 }
 
 /// M8 review F-09: the server's files are private whatever the umask.

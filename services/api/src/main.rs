@@ -105,9 +105,14 @@ async fn serve(config: lp_server::Config) -> Result<(), String> {
         .with_graceful_shutdown(shutdown_signal())
         .await
         .map_err(|e| e.to_string());
-    // A signed checkpoint of the audit log as this run leaves it (F-07).
-    state.checkpoint_now();
-    log("stopped; audit checkpoint written");
+    // A signed checkpoint of the audit log as this run leaves it (F-07). The log line says
+    // what happened (M8 re-check N-08).
+    match state.checkpoint_now() {
+        Ok(()) => log("stopped; audit checkpoint written"),
+        Err(e) => log(&format!(
+            "stopped; the final audit checkpoint was NOT written: {e}. The last checkpoint written earlier still applies; check the data folder (disk space, permissions) before the next start"
+        )),
+    }
     r
 }
 

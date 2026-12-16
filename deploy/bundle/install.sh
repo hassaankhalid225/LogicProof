@@ -11,7 +11,8 @@
 #   /opt/logicproof/<version>/   binaries, web app, locales, SBOMs, VEX (read-only)
 #   /opt/logicproof/current      symbolic link to the active version
 #   /etc/logicproof/server.json  configuration (kept if present)
-#   /etc/logicproof/keys/        server signing key (generated once, mode 0600)
+#   /etc/logicproof/keys/        server signing key (generated once, mode 0600; folder root-owned)
+#   /var/lib/logicproof          root-owned; the service user owns only data/ below it
 #   /var/lib/logicproof/data     state, results, signed records, audit log (keep 5 years+)
 #   /srv/logicproof/inputs       input share: exported projects, registers (read by the server)
 #   /etc/systemd/system/logicproof.service   (with --systemd)
@@ -172,33 +173,99 @@ mv -T "$OPT/current.new" "$OPT/current"
 say "active version: $VERSION"
 
 # 4. Folders, configuration, signing key.
-install -d -m 0755 "$ETC"
-install -d -m 0750 "$ETC/keys" "$VAR" "$VAR/data" "$SRV" "$SRV/inputs"
-own() { [ "$IS_ROOT" -eq 1 ] && chown "$@" || true; }
-own "$SERVICE_USER:$SERVICE_GROUP" "$ETC/keys" "$VAR" "$VAR/data"
-own "root:$SERVICE_GROUP" "$SRV" "$SRV/inputs"
-chmod 0700 "$VAR/data"
+#
+#    Never follow a link the service user could have planted (M8 re-check N-06): as root,
+#    every folder below is checked to be a real folder (not a symbolic link) with an expected
+#    owner, created one level at a time with mkdir (which never follows a link), owned with
+#    `chown -h`, and only changed after its parent is known to be root-owned, so that nobody
+#    else can swap the entry between the check and the change. The service user owns only
+#    the data folder and its key file; $VAR and $ETC/keys belong to root (older installs,
+#    where the service user owned them, are converted here).
+own() { [ "$IS_ROOT" -eq 1 ] && chown -h "$@" || true; }
+uid_of() { stat -c %u "$1"; }
+# A path must not be a symbolic link; an existing one must be a folder.
+no_link_dir() {
+    [ ! -L "$1" ] || die "$1 is a symbolic link; refusing to follow it as root (the service user may have planted it, M8 re-check N-06). Inspect it, replace it with the real folder, then run install.sh again"
+    [ ! -e "$1" ] || [ -d "$1" ] || die "$1 exists but is not a folder"
+}
+# The parent of $1 must be root-owned and writable by nobody else (only when run as root).
+root_parent() {
+    [ "$IS_ROOT" -eq 1 ] || return 0
+    parent=$(dirname "$1")
+    [ ! -L "$parent" ] || die "$parent is a symbolic link; refusing to continue"
+    [ "$(uid_of "$parent")" -eq 0 ] || die "$parent is not owned by root; refusing to change $1 below it"
+    [ -z "$(find "$parent" -maxdepth 0 -perm /0022 -print)" ] || die "$parent is writable by group or others; refusing to change $1 below it"
+}
+# The owner of an existing $1 must be one of the uids given.
+owner_in() {
+    [ ! -L "$1" ] || die "$1 is a symbolic link; refusing to follow it as root (the service user may have planted it, M8 re-check N-06). Inspect it and replace it with the real file or folder, then run install.sh again"
+    [ "$IS_ROOT" -eq 1 ] && [ -e "$1" ] || return 0
+    u=$(uid_of "$1"); p=$1; shift
+    for want in "$@"; do [ "$u" -eq "$want" ] && return 0; done
+    die "$p is owned by uid $u, expected one of: $*; refusing to change it (M8 re-check N-06)"
+}
+# Creates folder $1 (mode $3, owner $2) or brings an existing one to that owner and mode.
+safe_dir() {
+    root_parent "$1"
+    no_link_dir "$1"
+    [ -d "$1" ] || mkdir -m "$3" "$1" || die "cannot create $1"
+    no_link_dir "$1"
+    own "$2" "$1"
+    chmod "$3" "$1"
+}
+SVC_UID=$(id -u "$SERVICE_USER")
+mkdir -p "$(dirname "$ETC")" "$(dirname "$VAR")" "$(dirname "$SRV")"
+safe_dir "$ETC" "root:root" 0755
+owner_in "$ETC/keys" 0 "$SVC_UID"
+safe_dir "$ETC/keys" "root:$SERVICE_GROUP" 0750
+owner_in "$VAR" 0 "$SVC_UID"
+safe_dir "$VAR" "root:$SERVICE_GROUP" 0750
+owner_in "$VAR/data" 0 "$SVC_UID"
+safe_dir "$VAR/data" "$SERVICE_USER:$SERVICE_GROUP" 0700
+# The input share: created root-owned once; an existing share keeps the owner and mode the
+# operator gave it (it may belong to the account that copies exports onto it).
+root_parent "$SRV"
+no_link_dir "$SRV"
+if [ ! -d "$SRV" ]; then safe_dir "$SRV" "root:$SERVICE_GROUP" 0750; fi
+root_parent "$SRV/inputs"
+no_link_dir "$SRV/inputs"
+if [ ! -d "$SRV/inputs" ]; then safe_dir "$SRV/inputs" "root:$SERVICE_GROUP" 0750; fi
 
 subst() {
     sed -e "s|/opt/logicproof|$OPT|g" -e "s|/etc/logicproof|$ETC|g" \
         -e "s|/var/lib/logicproof|$VAR|g" -e "s|/srv/logicproof|$SRV|g" "$1"
 }
+# $ETC is root-owned (checked above): nobody else can place a link there.
+[ ! -L "$ETC/server.json" ] || die "$ETC/server.json is a symbolic link; refusing to continue"
 if [ -f "$ETC/server.json" ]; then
     say "kept existing $ETC/server.json"
 else
+    rm -f "$ETC/server.json.tmp"
     subst config/server.json > "$ETC/server.json.tmp"
     chmod 0640 "$ETC/server.json.tmp"
     own "root:$SERVICE_GROUP" "$ETC/server.json.tmp"
     mv "$ETC/server.json.tmp" "$ETC/server.json"
     say "wrote $ETC/server.json (loopback bind, analyzer sandbox required)"
 fi
+# $ETC/keys is root-owned now, so its entries cannot change any more; links planted while
+# the service user owned it (older installs) are refused.
+for f in "$ETC/keys/server.key" "$ETC/keys/server.pub"; do
+    [ ! -L "$f" ] || die "$f is a symbolic link; refusing to follow it as root (M8 re-check N-06). Inspect it and restore the real key file"
+    [ ! -e "$f" ] || [ -f "$f" ] || die "$f is not a regular file"
+done
 if [ -f "$ETC/keys/server.key" ]; then
+    owner_in "$ETC/keys/server.key" 0 "$SVC_UID"
     say "kept existing signing key $ETC/keys/server.key"
 else
-    (umask 077 && "$OPT/current/bin/logicproof" keygen --out "$ETC/keys/server") | sed 's/^/install:   /'
-    own "$SERVICE_USER:$SERVICE_GROUP" "$ETC/keys/server.key" "$ETC/keys/server.pub"
-    chmod 0600 "$ETC/keys/server.key"
-    chmod 0644 "$ETC/keys/server.pub"
+    [ ! -e "$ETC/keys/server.pub" ] || die "$ETC/keys/server.pub exists without server.key; move it away first"
+    # Generated in a folder only root can enter, owner and mode set there, then moved in.
+    KG=$(mktemp -d "$ETC/.keygen.XXXXXX")
+    (umask 077 && "$OPT/current/bin/logicproof" keygen --out "$KG/server") | sed 's/^/install:   /'
+    chmod 0600 "$KG/server.key"
+    chmod 0644 "$KG/server.pub"
+    own "$SERVICE_USER:$SERVICE_GROUP" "$KG/server.key" "$KG/server.pub"
+    mv "$KG/server.key" "$KG/server.pub" "$ETC/keys/"
+    rmdir "$KG"
     say "generated the server signing key; back up $ETC/keys/server.key offline (deploy/README.md)"
 fi
 

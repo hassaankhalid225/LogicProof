@@ -55,7 +55,7 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `behind_tls` | Set when a TLS reverse proxy fronts the server: the cookie becomes `__Host-lp_session` with `Secure`. |
 | `allowed_hosts` | Host names the server answers to (others: `421 host.not-allowed`). Default: `localhost`, `127.0.0.1`, `::1` and the bind address, which is what a proxy sends unless it passes the original host on; then list the public name. |
 | `audit_checkpoint_copy` | A second folder (another disk or share) for the signed audit checkpoint; the server refuses to start when the log does not match a checkpoint there or in `data_dir`. |
-| `two_admin_rule` | `true`: an approval is also refused when one admin created or granted the roles of both the author's and the approver's account (default `false`: only when one admin set both passwords). |
+| `two_admin_rule` | `true`: an approval is also refused when one admin created or granted the roles of both the author's and the approver's account, followed through admin accounts they set up, and the admin flag needs a second admin's confirmation (default `false`: only the password chain counts; ADR-0032). |
 | `analyzer.program` | The `lp-analyzer` binary; default: next to `lp-server`. Must be the same version. |
 | `analyzer.launcher` | Optional argv in front of the analyzer for OS sandboxing (Linux examples below). |
 | `analyzer.timeout_secs` | Wall-clock limit per analysis, default 1800; the process is killed after it. |

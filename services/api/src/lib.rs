@@ -243,7 +243,7 @@ impl AppState {
         let signer = read_signing_key(&config.signing_key)?;
         let public_key = signer.public_key();
         let now = clock::rfc3339(clock.now());
-        let data = DataFolder::open(&config, &signer, &now, true)?;
+        let data = DataFolder::open(&config, &signer, &now, Check::Strict)?;
         let objects = Objects::open(&config.data_dir)?;
         let analyzer = analyzer_of(&config)?;
         analyzer.check_program()?;
@@ -313,11 +313,12 @@ impl AppState {
     }
 
     /// Writes a final checkpoint (call at shutdown).
-    pub fn checkpoint_now(&self) {
+    ///
+    /// # Errors
+    /// Signing or writing failed (M8 re-check N-08: the caller reports it as such).
+    pub fn checkpoint_now(&self) -> Result<(), String> {
         let mut inner = self.lock();
-        if let Err(e) = self.write_checkpoint(&mut inner) {
-            log_line(&format!("audit checkpoint: {e}"));
-        }
+        self.write_checkpoint(&mut inner)
     }
 
     /// Locks the mutable state. A poisoned lock (a handler panicked) is recovered: every
@@ -351,34 +352,84 @@ struct DataFolder {
     state_sha256: Option<lp_canon::Sha256Digest>,
 }
 
+/// The state file, and the next state written before the seal (rolled forward at start-up
+/// when the server stopped between the seal and the rename; M8 re-check N-05).
+const STATE_FILE: &str = "state.json";
+const STATE_NEXT_FILE: &str = "state.json.next";
+
+fn read_optional(p: &Path) -> Result<Option<Vec<u8>>, String> {
+    match std::fs::read(p) {
+        Ok(b) => Ok(Some(b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", p.display())),
+    }
+}
+
+fn exists(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok()
+}
+
+/// How strictly [`DataFolder::open`] checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Check {
+    /// Server start, `user-add`: every rule (seal at the log head, checkpoint present).
+    Strict,
+    /// `reseal`: the operator has checked the state; seal and missing-checkpoint problems are
+    /// reported, not refused (the reseal is audited). Cut or rewritten logs still refuse.
+    Reseal,
+}
+
 impl DataFolder {
     /// Loads `state.json` and opens `audit.log`, refusing a data folder whose trail was cut,
-    /// deleted or rewritten, or whose state was changed outside the server: the audit log must
-    /// exist when the state does, verify against every signed checkpoint found, and the state
-    /// must match its seal (`require_seal`; `reseal` alone opens without it).
-    fn open(
-        config: &Config,
-        signer: &FileSigner,
-        now: &str,
-        require_seal: bool,
-    ) -> Result<Self, String> {
+    /// deleted or rewritten, or whose state was changed, rolled back or deleted outside the
+    /// server (M8 review F-07, re-check N-05):
+    ///
+    /// - the audit log must exist when a state, a seal or a checkpoint does;
+    /// - `audit.checkpoint` must exist once the log has entries beyond genesis, and the log
+    ///   must verify against every signed checkpoint found (data folder and copy);
+    /// - `state.json` must exist once the log has entries beyond genesis or a seal exists;
+    /// - the seal must name the current `state.json` and the **last** log entry.
+    ///
+    /// A partial last log line (crash during a write) is removed after these checks pass and
+    /// the repair is audited (`restore`, `what: audit-torn-tail`).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the start-up rules in one place, in the order they are checked"
+    )]
+    fn open(config: &Config, signer: &FileSigner, now: &str, check: Check) -> Result<Self, String> {
         let dir = &config.data_dir;
         let key = signer.public_key();
-        let state_path = dir.join("state.json");
-        let state_bytes = match std::fs::read(&state_path) {
-            Ok(b) => Some(b),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(format!("{}: {e}", state_path.display())),
-        };
-        let state = State::load(dir)?;
+        let state_path = dir.join(STATE_FILE);
+        let next_path = dir.join(STATE_NEXT_FILE);
+        let seal_path = dir.join(integrity::SEAL_FILE);
         let log_path = dir.join("audit.log");
+        let cp_path = dir.join(integrity::CHECKPOINT_FILE);
+        let mut state_bytes = read_optional(&state_path)?;
+        let next_bytes = read_optional(&next_path)?;
+        let seal_bytes = read_optional(&seal_path)?;
+        // Roll forward: the server stopped after writing the seal, before moving the sealed
+        // state into place. Only a state.json.next that the signed seal names is used.
+        if let (Some(seal), Some(next)) = (&seal_bytes, &next_bytes)
+            && let Ok(digest) = integrity::sealed_state_digest(seal, &key)
+            && lp_canon::sha256(next) == digest
+            && state_bytes.as_deref().map(lp_canon::sha256) != Some(digest)
+        {
+            store::rename_synced(&next_path, &state_path)?;
+            log_line(
+                "state.json rolled forward from state.json.next (the server stopped while saving)",
+            );
+            state_bytes = Some(next.clone());
+        }
+        let restore = "Refusing to start; restore the data folder from the backup, or check it and run `lp-server reseal --config <file>` (audited) with the server stopped";
         let version = env!("CARGO_PKG_VERSION");
-        let audit = if state_bytes.is_some() {
+        let had_data = state_bytes.is_some() || seal_bytes.is_some() || exists(&cp_path);
+        let mut audit = if had_data {
             AuditLog::open_existing(&log_path, &key, version, SERVER_ACTOR, now)
         } else {
             AuditLog::open(&log_path, &key, version, SERVER_ACTOR, now)
         }
         .map_err(|e| format!("{}: {e}", log_path.display()))?;
+        let beyond_genesis = audit.head().seq > 0;
         for cp in integrity::checkpoint_paths(dir, config.audit_checkpoint_copy.as_deref()) {
             match std::fs::read(&cp) {
                 Ok(b) => audit.check_checkpoint(&b, &key).map_err(|e| {
@@ -388,44 +439,120 @@ impl DataFolder {
                         cp.display()
                     )
                 })?,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    if cp != cp_path {
+                        log_line(&format!(
+                            "audit checkpoint copy {} not found (first use of the copy folder?); it is written now",
+                            cp.display()
+                        ));
+                    }
+                }
                 Err(e) => return Err(format!("{}: {e}", cp.display())),
             }
         }
-        let mut state_sha256 = None;
-        if let Some(b) = &state_bytes {
-            state_sha256 = Some(lp_canon::sha256(b));
-            let seal_path = dir.join(integrity::SEAL_FILE);
-            match std::fs::read(&seal_path) {
-                Ok(seal) => {
-                    let log = std::fs::read(&log_path)
-                        .map_err(|e| format!("{}: {e}", log_path.display()))?;
-                    let entries = lp_evidence::audit::verify_chain(&log)
-                        .map_err(|e| format!("{}: {e}", log_path.display()))?;
-                    match integrity::check_seal(&seal, b, &key, &entries) {
-                        Ok(integrity::SealMatch::Current) => {}
-                        Ok(integrity::SealMatch::Previous) => log_line(
-                            "state.json is the state before the last seal (the server stopped while saving); continuing with it",
-                        ),
-                        Err(e) if require_seal => {
-                            return Err(format!(
-                                "{}: {e}. Refusing to start; restore the data folder from the backup",
-                                state_path.display()
-                            ));
-                        }
-                        Err(e) => log_line(&format!("state seal: {e} (resealing)")),
-                    }
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound && require_seal => {
-                    return Err(format!(
-                        "{}: no state seal ({}). The state was written by an older server, or the seal was removed. Check the state, then run `lp-server reseal --config <file>` (audited) with the server stopped",
-                        state_path.display(),
-                        integrity::SEAL_FILE
-                    ));
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("{}: {e}", seal_path.display())),
+        // Checkpoints: the one in the data folder must exist once there is history.
+        if beyond_genesis && !exists(&cp_path) {
+            let msg = format!(
+                "{}: missing although the audit log has {} entries (M8 re-check N-05: deleting it would let entries after the last state save be cut unnoticed)",
+                cp_path.display(),
+                audit.head().seq.saturating_add(1)
+            );
+            if check == Check::Strict {
+                return Err(format!("{msg}. {restore}"));
             }
+            log_line(&format!("{msg}; resealing writes a new one"));
+        }
+        // A missing state where there is history: deleted, not new.
+        if state_bytes.is_none() && (beyond_genesis || seal_bytes.is_some()) {
+            let msg = format!(
+                "{}: missing although {} (M8 re-check N-05: the server would start with no accounts and reuse project and analysis ids)",
+                state_path.display(),
+                if seal_bytes.is_some() {
+                    "a state seal exists"
+                } else {
+                    "the audit log has entries beyond genesis"
+                }
+            );
+            if check == Check::Strict {
+                return Err(format!("{msg}. {restore}"));
+            }
+            log_line(&format!("{msg}; resealing an empty state"));
+        }
+        // The seal: names the current state and the last log entry.
+        if let Some(seal) = &seal_bytes {
+            let entries =
+                lp_evidence::audit::verify_chain(&audit_complete_bytes(&log_path, &audit)?)
+                    .map_err(|e| format!("{}: {e}", log_path.display()))?;
+            let state_for_check = state_bytes.clone().unwrap_or_default();
+            match integrity::check_seal(seal, &state_for_check, &key, &entries) {
+                Ok(integrity::SealMatch::Current) => {}
+                Ok(integrity::SealMatch::Previous) => {
+                    let msg = format!(
+                        "{}: the state before the last seal, and no state.json.next holds the sealed one: state.json was put back one step (M8 re-check N-05)",
+                        state_path.display()
+                    );
+                    if check == Check::Strict {
+                        return Err(format!("{msg}. {restore}"));
+                    }
+                    log_line(&format!("{msg} (resealing)"));
+                }
+                Err(e) if check == Check::Strict => {
+                    return Err(format!("{}: {e}. {restore}", state_path.display()));
+                }
+                Err(e) => log_line(&format!("state seal: {e} (resealing)")),
+            }
+        } else if state_bytes.is_some() && check == Check::Strict {
+            return Err(format!(
+                "{}: no state seal ({}). The state was written by an older server, or the seal was removed. Check the state, then run `lp-server reseal --config <file>` (audited) with the server stopped",
+                state_path.display(),
+                integrity::SEAL_FILE
+            ));
+        }
+        if exists(&next_path) {
+            // Written before a seal that was never written: not the state in force.
+            let _ = std::fs::remove_file(&next_path);
+        }
+        let state = match &state_bytes {
+            Some(b) => State::parse(b, &state_path)?,
+            None => State::default(),
+        };
+        let mut state_sha256 = state_bytes.as_deref().map(lp_canon::sha256);
+        // A torn last line: the complete part passed every check above; cut it, keep it
+        // aside, and record the repair (then the state is sealed at the new head).
+        if audit.torn_tail().is_some() {
+            let t = audit
+                .repair_torn_tail()
+                .map_err(|e| format!("{}: {e}", log_path.display()))?
+                .ok_or("torn tail vanished")?;
+            let mut d = lp_canon::Object::new();
+            d.insert("what", "audit-torn-tail");
+            d.insert(
+                "bytes",
+                lp_canon::Int::try_from(t.bytes)
+                    .map_or(lp_canon::Value::Null, lp_canon::Value::Int),
+            );
+            d.insert("sha256", t.sha256.to_hex());
+            let hash = lp_canon::hash_value(
+                lp_canon::HashKind::AuditEntry,
+                &lp_canon::Value::Object(d.clone()),
+            );
+            audit
+                .append(lp_evidence::audit::EntryInput {
+                    ts: now.to_owned(),
+                    actor_id: SERVER_ACTOR.to_owned(),
+                    action: "restore".to_owned(),
+                    object_type: "audit-log".to_owned(),
+                    object_id: "audit.log".to_owned(),
+                    object_hash: hash,
+                    details: d,
+                })
+                .map_err(|e| format!("{}: {e}", log_path.display()))?;
+            persist_state(dir, &state, &mut state_sha256, &audit, signer, now)?;
+            log_line(&format!(
+                "audit log ended with a partial line ({} bytes, from a stop during a write); removed, kept in {}, and recorded in the log",
+                t.bytes,
+                t.kept_in.display()
+            ));
         }
         Ok(Self {
             state,
@@ -435,7 +562,17 @@ impl DataFolder {
     }
 }
 
-/// Writes the seal, then `state.json` (both atomic, 0600).
+/// The complete lines of the log as opened (a torn tail is left out).
+fn audit_complete_bytes(path: &Path, audit: &AuditLog) -> Result<Vec<u8>, String> {
+    let mut b = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let torn = audit.torn_tail().map_or(0, <[u8]>::len);
+    b.truncate(b.len().saturating_sub(torn));
+    Ok(b)
+}
+
+/// Writes the next state, its seal, then moves the state into place (M8 re-check N-05):
+/// `state.json.next` (atomic, 0600), `state.seal` (atomic) naming it and the audit head,
+/// then `state.json.next` → `state.json`. A stop after the seal is rolled forward at start-up.
 fn persist_state(
     dir: &Path,
     state: &State,
@@ -446,8 +583,10 @@ fn persist_state(
 ) -> Result<(), String> {
     let bytes = state.to_bytes()?;
     let seal = integrity::seal(&bytes, *previous, audit.head(), now, signer)?;
+    let next = dir.join(STATE_NEXT_FILE);
+    store::write_atomic(&next, &bytes)?;
     store::write_atomic(&dir.join(integrity::SEAL_FILE), &seal)?;
-    store::write_atomic(&dir.join("state.json"), &bytes)?;
+    store::rename_synced(&next, &dir.join(STATE_FILE))?;
     *previous = Some(lp_canon::sha256(&bytes));
     Ok(())
 }
@@ -468,6 +607,16 @@ fn write_checkpoint(
     if let Some(main) = paths.next() {
         store::write_atomic(&main, &cp)?;
     }
+    // The head also goes to the server log (stderr; under systemd the journal, which the
+    // service user cannot rewrite): an operator can later check that the log still holds
+    // it, `logicproof audit verify --expect-head <seq>:<entry_hash>` (M8 re-check N-05).
+    log_line(&format!(
+        "audit checkpoint: head seq {} entry_hash {} (verify later with: logicproof audit verify <audit.log> --expect-head {}:{})",
+        audit.head().seq,
+        audit.head().entry_hash.to_hex(),
+        audit.head().seq,
+        audit.head().entry_hash.to_hex()
+    ));
     for copy in paths {
         if let Err(e) = store::write_atomic(&copy, &cp) {
             log_line(&format!(
@@ -488,7 +637,7 @@ fn write_checkpoint(
 pub fn reseal(config: &Config, clock: &dyn Clock) -> Result<String, String> {
     let signer = read_signing_key(&config.signing_key)?;
     let now = clock::rfc3339(clock.now());
-    let mut data = DataFolder::open(config, &signer, &now, false)?;
+    let mut data = DataFolder::open(config, &signer, &now, Check::Reseal)?;
     let state_bytes = data.state.to_bytes()?;
     let on_disk = std::fs::read(config.data_dir.join("state.json")).ok();
     let digest = lp_canon::sha256(on_disk.as_deref().unwrap_or(&state_bytes));
@@ -624,7 +773,7 @@ pub fn add_user(
         mut state,
         mut audit,
         mut state_sha256,
-    } = DataFolder::open(config, &signer, &now, true)?;
+    } = DataFolder::open(config, &signer, &now, Check::Strict)?;
     let dn = check_new_user(&state, username, display_name, password).map_err(|e| match e {
         NewUserError::Exists => format!("user {username:?} exists already"),
         other => other.detail(),
@@ -661,6 +810,12 @@ pub fn add_user(
             disabled: false,
             created_by: Some(LOCAL_OPERATOR.to_owned()),
             password_set_by: Some(LOCAL_OPERATOR.to_owned()),
+            admin_granted_by: if admin {
+                vec![LOCAL_OPERATOR.to_owned()]
+            } else {
+                Vec::new()
+            },
+            admin_requested_by: None,
         },
     );
     persist_state(data_dir, &state, &mut state_sha256, &audit, &signer, &now)?;

@@ -205,15 +205,35 @@ const OUTPUT_FILES: u64 = 4;
 /// Entries the analyzer may create in `out.tmp/` and `out/` together (files and folders).
 const MAX_OUTPUT_ENTRIES: u64 = 16;
 
-/// Entries and bytes below `<job>/out.tmp` and `<job>/out` (links not followed), or `None`
-/// when the walk itself goes over [`MAX_OUTPUT_ENTRIES`] (F-01: `RLIMIT_FSIZE` caps one file,
-/// not how many a compromised analyzer writes to fill the disk that holds the audit log).
+/// Disk space a file takes: its allocated blocks or its length, whichever is larger (M8
+/// re-check N-02: `fallocate(FALLOC_FL_KEEP_SIZE)` allocates blocks without growing the
+/// length, so the length alone undercounts).
+fn disk_bytes(m: &std::fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        m.len().max(m.blocks().saturating_mul(512))
+    }
+    #[cfg(not(unix))]
+    {
+        m.len()
+    }
+}
+
+/// Entries and bytes below `<job>/out.tmp` and `<job>/out` (links not followed), plus the
+/// bytes of the analyzer's standard-error file, or `None` when the walk itself goes over
+/// [`MAX_OUTPUT_ENTRIES`] (F-01: `RLIMIT_FSIZE` caps one file, not how many a compromised
+/// analyzer writes to fill the disk that holds the audit log). Bytes are allocated space, not
+/// lengths ([`disk_bytes`]).
 fn output_usage(job_dir: &Path) -> Option<(u64, u64)> {
     let mut stack = vec![
         job_dir.join(lp_spool::OUT_TMP_DIR),
         job_dir.join(lp_spool::OUT_DIR),
     ];
     let (mut n, mut bytes) = (0_u64, 0_u64);
+    if let Ok(m) = std::fs::symlink_metadata(job_dir.join(STDERR_FILE)) {
+        bytes = disk_bytes(&m);
+    }
     while let Some(d) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else {
             continue;
@@ -227,7 +247,7 @@ fn output_usage(job_dir: &Path) -> Option<(u64, u64)> {
                 if m.is_dir() {
                     stack.push(e.path());
                 } else {
-                    bytes = bytes.saturating_add(m.len());
+                    bytes = bytes.saturating_add(disk_bytes(&m));
                 }
             }
         }
@@ -250,9 +270,15 @@ fn kill_group(child: &std::process::Child) {
     }
 }
 
-/// Removes a folder tree, ignoring errors (best effort; logged by the caller if needed).
+/// Removes a job folder tree: iterative and descriptor-based, so a deep or long-named tree
+/// is removed too (M8 re-check N-03). A failure is logged; the folder name is never reused.
 fn remove(dir: &Path) {
-    let _ = std::fs::remove_dir_all(dir);
+    if let Err(e) = lp_spool::remove_tree(dir) {
+        log(&format!(
+            "could not remove job folder {}: {e}",
+            dir.display()
+        ));
+    }
 }
 
 /// The first bytes of the analyzer's standard error, made printable (for the server log).
@@ -279,11 +305,8 @@ impl Analyzer {
         if let Ok(rd) = std::fs::read_dir(&self.spool) {
             for e in rd.flatten() {
                 let p = e.path();
-                if e.file_type().is_ok_and(|t| t.is_dir()) {
-                    remove(&p);
-                } else {
-                    let _ = std::fs::remove_file(&p);
-                }
+                // Links and files are removed, never followed; folders as a whole tree.
+                remove(&p);
             }
         }
         crate::store::create_private_dir(&self.spool)

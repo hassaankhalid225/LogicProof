@@ -95,7 +95,12 @@ Account independence (M8 review F-05, ADR-0031): the server records who created 
 account, who set the password in force and who granted each project role. An approval is
 refused with `four-eyes.same-admin` when one admin set the passwords of both the author and
 the approver (or is one of them and set the other's); with `two_admin_rule`, creation and
-role grants count too. Accounts added offline by the host operator do not count. Both
+role grants count too. Accounts added offline by the host operator do not count. Since the
+re-check (N-04, ADR-0032) control is followed transitively through admin accounts (an
+account whose password was set by `admin2`, whose own password `admin1` set, is controlled by
+both), the check compares the two controller sets (`controlled_by`), and under
+`two_admin_rule` the admin flag is granted only when a second, independent, pre-existing
+admin confirms a request (`409 user.admin-confirm-same` otherwise). Both
 accounts' history is stored with the approval (`author_account`, `approver_account` in the
 API) and written to the approval's audit entry (`details.accounts`).
 Before signing, the server re-runs the analysis on the current files and refuses with
@@ -126,7 +131,8 @@ Actions used: `project-create`, `user-create`, `role-change`, `import` (analysis
 `approval`, `export` (record, approval or result downloaded). Actor ids are pseudonymous;
 names and passwords never enter the log. The entry is appended (and synced) before
 `state.json` is saved, so a crash can leave an audit entry without a state change but never
-the reverse. Offline `lp-server user-add` is logged too (since M8): it opens the log (creating
+the reverse. Each entry is one `write`; a failed or short write cuts the file back to the
+last complete entry (re-check N-02). Offline `lp-server user-add` is logged too (since M8): it opens the log (creating
 the genesis entry if there is none), verifies the chain and appends `user-create` with details
 `{person, admin, channel: "offline"}` and actor `lp-server.local-operator` before saving the
 account; a broken chain or a refused account leaves both files unchanged. Run it while the
@@ -147,6 +153,15 @@ signed approval carries the audit head before its own entry (`audit_anchor`); `l
 audit verify --anchor-from <approval>` fails on a log cut below it. RR-2 still applies: the
 host owner holds the signing key and can re-sign everything; the copy folder and exported
 approvals limit what a cut can hide from someone who kept them.
+
+Since the re-check (N-05, ADR-0032): the state is written to `state.json.next`, sealed (the
+seal names the audit head), then renamed; a sealed `.next` is rolled forward at start-up.
+Start-up also refuses entries after the sealed head, a missing checkpoint beyond genesis, a
+missing state where a log beyond genesis or a seal exists, and a state put back one step.
+Exports save (and so seal) the state. A torn last line not covered by a checkpoint or the
+seal is cut, kept in `audit.log.torn-<len>` and recorded as a `restore` entry. Each
+checkpoint head goes to stderr with the `logicproof audit verify --expect-head` command, so
+the journal can detect a whole data folder put back to an older consistent copy.
 
 ## API-10 Accounts, sessions, CSRF
 

@@ -63,6 +63,14 @@ if [ -d "$OPT" ]; then
     say "removed $OPT"
 fi
 if [ "$PURGE" -eq 1 ]; then
+    # The service is stopped above. `rm -rf` removes links, never their targets; a top-level
+    # folder that is itself a link is refused rather than guessed at (M8 re-check N-06).
+    for d in "$ETC" "$VAR" "$SRV"; do
+        if [ -L "$d" ]; then
+            echo "uninstall.sh: $d is a symbolic link; refusing to purge (inspect it first)" >&2
+            exit 1
+        fi
+    done
     rm -rf "$ETC" "$VAR" "$SRV"
     say "purged $ETC, $VAR and $SRV"
     if [ -z "$PREFIX" ] && [ "$(id -u)" -eq 0 ] && id logicproof >/dev/null 2>&1; then

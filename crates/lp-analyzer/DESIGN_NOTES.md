@@ -151,7 +151,8 @@ needs `unsafe` code or a new dependency (and so a decision by the lead):
   capabilities (`CapabilityBoundingSet=` in the unit), so it cannot switch uid itself; this
   needs the container worker mode or a privileged launcher (`systemd-run --uid`, a setuid
   helper), which v1 brings with the container mode (ADR-0031). Until then the seccomp
-  denylist covers the same-uid calls the review found (AZ-09).
+  allowlist (ADR-0032) keeps every same-uid call the analysis does not need away from it
+  (AZ-09).
 
 ## AZ-08 Determinism
 
@@ -191,7 +192,7 @@ New transitive crates: `enumflags2`/`enumflags2_derive` 0.7.12 (MIT OR Apache-2.
 | `landlock-fs` | handles every filesystem right of ABI 6; allows only `ReadFile`, `ReadDir`, `MakeDir`, `RemoveDir` below the job folder (the rename `out.tmp` → `out`) and in addition `WriteFile`, `MakeReg` below `out.tmp/`. No execute anywhere. Checked after `restrict_self` by listing `/` (must be refused). ABI 1–2: `partial` (truncate(2) not covered by Landlock; seccomp refuses it). | yes |
 | `landlock-net` | ABI ≥ 4 (Linux 6.7): no TCP bind/connect | no (seccomp covers sockets) |
 | `landlock-scope` | ABI ≥ 6 (Linux 6.12): no abstract UNIX sockets, no signals outside the sandbox | no (seccomp covers signals) |
-| `seccomp` | denylist, `EPERM`: all socket calls (`socket`, `socketpair`, `connect`, `bind`, `listen`, `accept*`, `send*`, `recv*`, `*sockopt`, `getsockname`, `getpeername`, `shutdown`), `execve(at)`, `fork`, `vfork`, `clone`, `clone3`, `ptrace`, `process_vm_*`, `pidfd_*`, `kcmp`, namespaces and mounts (`unshare`, `setns`, `mount`, new mount API, `pivot_root`, `chroot`), file handles, `mknod(at)`, `truncate`, `bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, keyrings, modules, `kexec_*`, `personality`, clock/host setters, `syslog`, `quotactl`, `acct`, `swap*`, `reboot`, x86 `iopl`/`ioperm`/`modify_ldt`/`uselib`; `kill`, `tkill`, `tgkill`, `rt_(tg)sigqueueinfo` unless the target is the analyzer itself (`abort()` still works). **Since the M8 review (F-01, ADR-0031):** file attributes outside Landlock's reach (`chmod`, `fchmod(at)`, `fchmodat2`, `chown`, `fchown(at)`, `lchown`, all `*xattr` calls, `utime(s)`, `utimensat`, `futimesat`), `readlink(at)`, other processes' resources and scheduling (`prlimit64` unless on itself, `setpriority`, `getpriority`, `sched_set*`, `ioprio_*`, `migrate_pages`, `move_pages`, `get_robust_list`, `process_madvise`, `process_mrelease`), identity changes (`set*id`, `setgroups`, `capset`), System V IPC and POSIX message queues, inotify and fanotify, `statmount`/`listmount`/`open_tree_attr`, `lookup_dcookie`, `vhangup`, legacy `ustat`/`sysfs`/`_sysctl`; `fcntl` `F_SETOWN(_EX)` and the `ioctl`s `SIOCSPGRP`, `FIOSETOWN`, `TIOCSTI`. On x86-64 the x32 numbers of all of these are refused too. | yes |
+| `seccomp` | **allowlist** since the M8 re-check (N-01, N-07; ADR-0032), default `EPERM`. Allowed: `read`, `readv`, `pread64`, `write`, `writev`, `openat`, `close`, `lseek`, `fstat`, `newfstatat`, `statx` (x86-64 also `stat`, `lstat`), `fsync`, `fdatasync`, `fcntl` only `F_GETFD`/`F_SETFD`/`F_GETFL`, `rename`/`renameat` and `renameat2` without flags (the `out.tmp` → `out` rename), `brk`, `mmap` and `mprotect` without `PROT_EXEC`, `munmap`, `mremap`, `madvise`, `rt_sigaction`, `rt_sigprocmask`, `rt_sigreturn`, `sigaltstack`, `restart_syscall`, `getpid`, `gettid`, `kill`/`tkill`/`tgkill` on the analyzer itself only (`abort()` works), `prlimit64` and `sched_getaffinity` on itself only, `futex`, `sched_yield`, `getrandom`, `exit`, `exit_group`. Everything else is refused, including `mkdir`/`mkdirat` (N-03), `fallocate` (N-02), `setsid`/`setpgid` (N-07), `file_getattr`/`file_setattr` (N-01), `ioctl`, `ftruncate`, `unlink*`, links, sockets, process creation, `ptrace`, namespaces, mounts, attribute and time changes, IPC, `getppid`, and every call a newer kernel adds. On x86-64 x32 numbers are never on the list; another architecture's calls kill the process (seccompiler's arch check). | yes |
 
 `enforced` = every core layer `enforced` or `partial`. **Modes:** `required` (default of the
 binary and of `analyzer.sandbox`) refuses the job with `sandbox.unavailable` (new refusal
@@ -202,15 +203,21 @@ with no readable folder to itself and prints the report (exit 3 if required and 
 the server runs it at start-up and **refuses to start** in `required` mode when a core layer
 is missing; it also refuses a job summary that reports a degraded sandbox in `required` mode.
 
-Why a denylist, not an allowlist: the analysis code is ours and single-threaded, but glibc
-versions differ in the system calls they use for ordinary file I/O and memory; an allowlist
-that breaks on a customer's distribution would push operators to `best-effort`. Landlock
-confines the filesystem independently of the system call used. Residual risks: system
-calls not on the list (e.g. `memfd_create`, other `ioctl`s on already open descriptors)
-remain available; `stat`/`statx` of paths outside the job folder still answer (Landlock does
-not restrict metadata reads; names and sizes, never contents); Landlock below ABI 4 does not
-cover TCP (seccomp does); kernels without Landlock can only run `best-effort`. The analyzer
-runs as the server's uid (see AZ-07).
+Why an allowlist now (ADR-0032, replacing ADR-0031 decision 1's denylist): the denylist
+missed a call three times (F-01, the 6.6+ calls, then `file_setattr` in N-01), and every
+new kernel adds calls that a denylist allows by default. The list was measured with
+`strace -f` on the sandboxed analyzer over the repository fixtures, the lp-eval open set and
+hold-out 2 (2 737 runs) and 65 public sample repositories: after the filter is loaded the
+analysis makes only `read`, `openat`, `close`, `statx`, `brk`, `mmap`, `munmap`, `mremap`,
+`write`, `fsync`, `sigaltstack`, `rename` and `exit_group`; the rest of the list covers the
+error paths (panic message, `abort`, stack-overflow handler, allocation failure; checked by
+running out of address space) and other glibc versions (`newfstatat`, `renameat(2)`,
+`madvise`, `futex`). The risk ADR-0029 named — a customer's glibc using a call that is not
+on the list — shows as a refused job with the call failing `EPERM`, not as a silent gap;
+the fix is a reviewed addition to the list. Residual risks: `stat`/`statx` of paths outside
+the job folder still answer (Landlock does not restrict metadata reads; names and sizes,
+never contents); Landlock below ABI 4 does not cover TCP (seccomp does); kernels without
+Landlock can only run `best-effort`. The analyzer runs as the server's uid (see AZ-07).
 
 **Evidence** (`tests/spool.rs`, Linux 6.18, Landlock ABI 7, as root in the development
 container):

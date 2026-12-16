@@ -23,6 +23,8 @@
 //! - [`output`]: the files the analyzer writes and the server's checked reading of them (size
 //!   caps, canonical form, the job hash, the binding re-parsed and cross-checked against the
 //!   inputs the server captured).
+//! - [`remove_tree`]: the server's removal of a job folder, iterative and descriptor-based
+//!   (deep trees, long paths, links; M8 re-check N-03).
 //!
 //! No clock, no environment, no network. File I/O only inside the job folder and the input
 //! folders the caller names.
@@ -32,10 +34,12 @@ pub mod beneath;
 pub mod capture;
 pub mod job;
 pub mod output;
+pub mod remove;
 
 pub use beneath::{BeneathError, InputDir, InputRoot};
 pub use capture::{CaptureError, Limits, capture, capture_dir, write_blob};
 pub use job::{FileContent, Job, Listing, Node, NodeKind, ReadFailure, Tree, VendorCompareInput};
+pub use remove::remove_tree;
 
 /// The job description file in a job folder.
 pub const JOB_FILE: &str = "job.json";

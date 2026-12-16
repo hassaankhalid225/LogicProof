@@ -87,13 +87,22 @@ See [Sandbox status](#sandbox-status).
    Running it again with the same bundle changes nothing. It never overwrites a
    configuration, key, data folder or input share.
 
+   Run as root, it never follows a symbolic link below the folders the service user owns
+   or owned (M8 re-check N-06): it refuses (and changes nothing there) when
+   `/etc/logicproof/keys`, a key file, `/var/lib/logicproof`, its `data` folder or
+   `/srv/logicproof/inputs` is a symbolic link or has an unexpected owner. Inspect such a
+   link before you remove it: it may be an attempt to make root change another file. Since
+   this release `/var/lib/logicproof` and `/etc/logicproof/keys` belong to root; the service
+   user owns only `data/` and the key file. Re-running `install.sh` converts an older install.
+
 | Path | Owner, mode | Content |
 |---|---|---|
 | `/opt/logicproof/<version>/` | root, read-only | Program files of one version |
 | `/opt/logicproof/current` | link | Active version |
 | `/etc/logicproof/server.json` | root:logicproof 0640 | Configuration |
-| `/etc/logicproof/keys/` | logicproof 0750 | `server.key` (0600), `server.pub` |
-| `/var/lib/logicproof/data/` | logicproof 0700 | `state.json`, `objects/`, `audit.log`, `spool/` |
+| `/etc/logicproof/keys/` | root:logicproof 0750 | `server.key` (logicproof 0600), `server.pub` (0644) |
+| `/var/lib/logicproof/` | root:logicproof 0750 | Working folder of the service |
+| `/var/lib/logicproof/data/` | logicproof 0700 | `state.json`, `state.seal`, `objects/`, `audit.log`, `audit.checkpoint`, `spool/` |
 | `/srv/logicproof/inputs/` | root:logicproof 0750 | Input share: exported PLC projects, registers |
 
 `./install.sh --prefix <dir> --no-systemd` installs below another folder, for a test install
@@ -120,7 +129,16 @@ administrator flag and reset passwords (never for their own account); every user
 their own password on the **Password** page. Each change is in the audit log
 (`user-update`) and ends the account's sessions. Ask people to change a password that an
 administrator set: while one administrator set the passwords of both the author and the
-approver of an analysis, the server refuses the approval (`four-eyes.same-admin`).
+approver of an analysis, the server refuses the approval (`four-eyes.same-admin`). It follows
+the chain: an account whose password was set by an administrator account that another
+administrator set up counts as set up by both.
+
+With `two_admin_rule` (see [Configuration](#configuration)) an administrator flag granted in
+the web app is only a request until a **second, already existing** administrator who is
+independent of the first confirms it (the same "make administrator" action;
+`user.admin-confirm-same` if one of them set up the other). Add the first two
+administrators offline with `user-add --admin` as above, one command per person; each person
+then changes their password in the web app.
 
 ## TLS reverse proxy
 
@@ -148,6 +166,10 @@ operate (nginx, Apache httpd, HAProxy, IIS ARR, ...) in front of it:
   upstream address (`proxy_pass http://127.0.0.1:8080` in nginx, `ProxyPreserveHost Off` in
   Apache), which matches. If your proxy passes the original host on, list the name users
   type, for example `"allowed_hosts": ["logicproof.plant.example"]`.
+- Limit login requests per client address at the proxy (for example nginx `limit_req` on
+  `/api/v1/session`). `lp-server` bounds password hashing (64 waiting, 10 s) and answers
+  `503 server.busy` beyond that, so a login flood from one address otherwise makes other
+  people's logins wait or fail.
 - Restrict who can reach the proxy (OT/IT network zoning) and log access there. LogicProof
   logs sign-ins and decisions in its own audit log.
 
@@ -170,8 +192,8 @@ operate (nginx, Apache httpd, HAProxy, IIS ARR, ...) in front of it:
 | `analyzer.max_parallel` | `2` | Further jobs are queued |
 | `analyzer.max_output_mib` | `512` | Per output file |
 | `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |
-| `audit_checkpoint_copy` | (not set) | A second folder for the signed audit checkpoint, ideally on another disk or a share only the host owner controls. Add it to the unit's `ReadWritePaths=` with a drop-in. |
-| `two_admin_rule` | `false` | `true`: an approval is refused when one administrator created, set the password of or granted the roles of both the author's and the approver's account. Needs a second administrator (or the host operator with `user-add`) for one side. |
+| `audit_checkpoint_copy` | `null` (off) | A second folder for the signed audit checkpoint. It only helps where the service user can write new checkpoints but cannot put back an old one: another disk or share whose snapshots or retention the host owner controls (WORM, versioned share). Add it to the unit's `ReadWritePaths=` with a drop-in. Without it, use the journal head (see [Logs](#logs)). |
+| `two_admin_rule` | `false` | `true`: an approval is refused when one administrator, directly or through administrator accounts they set up, created, set the password of or granted the roles of both the author's and the approver's account; granting the administrator flag needs a second administrator's confirmation. Recommended wherever two or more people administer the server (it is not switched on automatically). Without it, one administrator can still create an account, log in as it and change its password so that it counts as self-set; the audit log shows these steps. |
 
 The unit limits the server and its analyses together to `MemoryMax=18G`
 (`analyzer.memory_mib` × `analyzer.max_parallel` + 2 GiB). If you change those two keys,
@@ -194,7 +216,11 @@ Two layers confine the server and the analysis.
    - Landlock: it can read only the job folder and write only its output folder, with no
      network (Landlock ABI 4, kernel 6.7 or later) and no signals or abstract sockets
      outside itself (ABI 6, kernel 6.12 or later);
-   - seccomp: no sockets, no `exec`, no new processes, no `ptrace`, no mounts or namespaces;
+   - seccomp allowlist: only the system calls an analysis was measured to need (reading,
+     writing and renaming files in the job folder, memory, signals to itself); everything
+     else, including sockets, `exec`, new processes, `mkdir` and `fallocate`, fails with
+     `EPERM`. If a future kernel or C library makes the analyzer call something new, the
+     analysis fails with an error in the journal instead of running unconfined;
    - resource limits: address space, file size, 64 open files, no new processes, no core
      dumps.
 
@@ -242,6 +268,40 @@ signed approval names, so an approval file kept outside the host shows a later c
 detects cuts and edits by anyone without the signing key; the host owner holds the key
 (see [Keys](#keys)), which is why copies of checkpoints and approvals should leave the host.
 
+**Journal head.** At every checkpoint the server writes the head to the journal:
+`audit checkpoint: head seq <n> entry_hash <hash> (verify later with: logicproof audit verify
+<audit.log> --expect-head <n>:<hash>)`. Someone who can write the data folder can put back a
+complete older copy of it (state, seal, log and checkpoint together); the server then starts,
+because the copy is consistent. The journal is outside the data folder, so check against the
+last head it names, for example weekly or before an audit:
+
+```sh
+H=$(journalctl -u logicproof -o cat | grep -o 'head seq [0-9]* entry_hash [0-9a-f]*' | tail -1 | awk '{print $3":"$5}')
+sudo -u logicproof /opt/logicproof/current/bin/logicproof audit verify /var/lib/logicproof/data/audit.log --expect-head "$H"
+```
+
+Forward the journal to your central log server if you have one; a copy there cannot be
+rewritten from this host.
+
+**Start-up rules.** The server also refuses to start when:
+
+- `audit.checkpoint` is missing although the log has entries beyond genesis;
+- `state.json` is missing although the log has entries beyond genesis or `state.seal`
+  exists;
+- `state.json` is the state *before* the last seal (put back one step);
+- the log has entries after the head named in `state.seal` (for example after a crash
+  between an audit entry and the state save, or a state put back from an older copy). The
+  message lists the entries.
+
+After checking the cause (`logicproof audit verify`, users and projects as expected), the
+operator seals the current data folder with `lp-server reseal` (stopped server; see
+[Upgrade](#upgrade) step 5); this is itself an audit entry. An incomplete **last line** of
+the audit log (power loss or a full disk during a write) is repaired at start-up when no
+checkpoint and no seal covers it: the bytes are kept in `audit.log.torn-<length>` next to the
+log, the log is cut back to the last complete entry and a `restore` entry
+(`what: audit-torn-tail`) records the cut. If a checkpoint or the seal covers those bytes,
+the server refuses to start instead.
+
 Journal retention follows your `journald.conf` (`SystemMaxUse=`, `MaxRetentionSec=`). The
 journal is operational logging, not the evidence record.
 
@@ -276,8 +336,10 @@ Restore on the same or a new host:
 1. Install the same LogicProof version (`install.sh`). It keeps any existing configuration.
 2. Stop the service, then extract the backup over `/var/lib/logicproof/data` and
    `/etc/logicproof`. Restore owners (`chown -R logicproof:logicproof
-   /var/lib/logicproof /etc/logicproof/keys`) and modes (`chmod 0600
-   /etc/logicproof/keys/server.key`).
+   /var/lib/logicproof/data`, `chown logicproof:logicproof /etc/logicproof/keys/server.key
+   /etc/logicproof/keys/server.pub`) and modes (`chmod 0600
+   /etc/logicproof/keys/server.key`); then run `install.sh` again, which checks the folders
+   and sets their owners.
 3. Run `logicproof audit verify` on the restored `audit.log` (with `--checkpoint` and
    `--pubkey /etc/logicproof/keys/server.pub` if you stored one). Then start the service.
    If `audit_checkpoint_copy` holds a checkpoint newer than the backup, the server refuses
@@ -315,7 +377,9 @@ event in your change-management system.
    once. Check the state (`logicproof audit verify` as above; users and projects as
    expected), then seal it while the server is stopped:
    `sudo -u logicproof /opt/logicproof/current/bin/lp-server reseal --config /etc/logicproof/server.json`.
-   This is written to the audit log (`restore`, actor `lp-server.local-operator`).
+   This is written to the audit log (`restore`, actor `lp-server.local-operator`). The same
+   applies once to a data folder from an earlier M8 build whose log has entries after the
+   sealed head (exports were not sealed then): the message lists them.
 
 Old version folders stay in `/opt/logicproof/` for rollback. To roll back: stop the service,
 run the older bundle's `install.sh --allow-downgrade` (or re-point `current` with `ln -sfn

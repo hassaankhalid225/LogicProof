@@ -156,6 +156,11 @@ pub struct UserInfo {
     /// operator), not by the account holder; the holder should change it (F-05, F-11).
     #[serde(default)]
     pub password_set_by_other: bool,
+    /// Under the two-admin rule: the actor id of the administrator who asked for this
+    /// account to become an administrator; a second, independent administrator must confirm
+    /// (M8 re-check N-04). Absent when nothing is pending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin_requested_by: Option<String>,
 }
 
 /// `GET /api/v1/session` and the answer to a successful login.
@@ -489,6 +494,11 @@ pub struct AccountHistory {
     pub password_set_by: Option<Person>,
     /// Who granted the roles on the project.
     pub roles_granted_by: Option<Person>,
+    /// Every administrator who controls the account, followed through the chain of password
+    /// settings (and, under the two-admin rule, creations and role grants) to the root
+    /// administrators (M8 re-check N-04). The four-eyes check compares these chains.
+    #[serde(default)]
+    pub controlled_by: Vec<Person>,
 }
 
 /// `GET /api/v1/projects/{pid}/analyses/{id}`.

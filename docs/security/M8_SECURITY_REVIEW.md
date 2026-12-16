@@ -365,3 +365,84 @@ re-check worktree; repoint it to rebuild.
 | `/tmp/claude-0/s/794236087564/scratchpad/recheck/n06_installer_symlink.sh` | N-06 |
 | `/tmp/claude-0/s/794236087564/scratchpad/recheck/fake/fake-analyzer-fds` | inherited descriptors (F-01) |
 | first review's `secreview/poc/lockout_race.sh` and `admin_four_eyes_bypass.sh`; inline loops for F-03, F-04, F-11, F-14 and F-15 | F-02 to F-05, F-11, F-14, F-15 |
+
+## 9. Fixes after re-check
+
+| | |
+|---|---|
+| **Date** | 2026-12-16 |
+| **Base** | `f169195` (branch `claude/admiring-allen-rf1fdz`) |
+| **Commits** | `1746962` (N-06), `0f8b56b` (N-01, N-02, N-03, N-07: analyzer), `2dc6c98` (N-02: audit writer), `c18cebb` (N-05: `--expect-head`), `655a5be` (N-04, N-05, N-08: server), `ff68a7d` (N-02, N-03: server), followed by the documentation commit |
+| **Decisions** | ADR-0032 (amends ADR-0031 decisions 1, 3, 4 and ADR-0029's seccomp policy) |
+| **Author** | The lead engineer (Claude); not the re-check reviewer. The fixes are not yet independently re-checked. |
+
+These fixes are decision-support hardening. They do not make the product certified or
+guaranteed secure. All PoC re-runs used copies of the §8 scripts pointed at a build of this
+branch, under `/tmp/claude-0/s/794236087564/scratchpad/after/` (not committed).
+
+### 9.1 Status per finding
+
+| ID | Status | Fix | Evidence (before → after) |
+|---|---|---|---|
+| **N-01** | **Fixed** | seccomp is an allowlist with `EPERM` as default (ADR-0032 decision 1); `file_getattr`/`file_setattr` (468/469) and every unlisted or future number are refused. | `fileattr` PoC under the real sandbox, as root and as uid 65534: `NODUMP\|NOATIME` set / `IMMUTABLE` set as root → **`EPERM` for get and both sets; flags unchanged; the server can append to `audit.log`** (`after/n01_fileattr_root.out`, `after/n01_fileattr_65534.out`). BPF unit test: 468, 469, 470, 500 and 1000 refused on x86-64 and aarch64; x32 numbers refused; a foreign arch killed. |
+| **N-02** | **Fixed** | `fallocate` refused (allowlist); output cap counts `max(st_size, st_blocks×512)` of `out.tmp/`, `out/` and `analyzer.stderr`; the audit writer uses one `write` per entry and cuts back on failure; a torn tail not covered by a checkpoint or the seal is repaired at start-up, kept and audited (decisions 2, 3). | Sandbox: `fallocate(KEEP_SIZE, 64 MiB)` → **`EPERM`, `st_blocks` 0**; `fallocate(0)` → `EPERM` (`after/f01-root.txt`). Server with the stand-in analyzer on a 16 MiB tmpfs (`n02_disk_fill.sh`): before, 10 × 500 during the job, **5 × 500 after it and restart refused** (partial line). After, default cap (2 GiB, larger than the tmpfs): 10 × 500 while the disk is full (`short write … disk full?`, `No space left`), then **5 × 201, log ends in `\n`, restart starts** (`n02_disk_fill_defaultcap.out`). With a cap below the file-system size (`max_output_mib` 1): the job is stopped within one poll, **10 × 201 during the job**, restart starts (`n02_disk_fill_cap1.out`). API tests `allocated_blocks_count_against_the_output_cap` (fails on the old `st_size` code with a timeout instead of `output-too-large`), `a_torn_audit_line_is_repaired_and_recorded`; lp-audit tests for `/dev/full` and the torn tail. |
+| **N-03** | **Fixed** | `mkdir`/`mkdirat` refused (allowlist; `out.tmp` is created before the filter); `lp_spool::remove_tree`: iterative, at most three descriptors, `openat(O_NOFOLLOW)`/`unlinkat` relative to a descriptor, `..` checked by device and inode; used after each job and for leftovers at start-up (decision 4). | Sandbox: `mkdir job/blobs/d0..d499` → **0 created, `EPERM`** (`after/f01-root.txt`). `n03_deep_tree.sh` (stand-in builds a 20 000-deep chain): before, `ulimit -n 20000` → **lp-server aborted (stack overflow)**; `4096` → folder left after the job and after restart. After: both limits → **server keeps running, 0 folders left** (`n03_deep_tree_nofile{4096,20000}.out`). A 20 000-deep leftover at start-up under `ulimit -n 256` → **removed** (`n03b_startup_clean.out`). Unit test: depth 20 000 (220 000-byte path), 600-entry folder, mode-000 folder, links inside and at the top, passes under `ulimit -n 16`. |
+| **N-04** | **Fixed with the rule; residual documented without it** | Under `two_admin_rule` the admin flag (create or update) is a request that a second, pre-existing, independent admin confirms (`409 user.admin-confirm-same` otherwise); first admins offline only. Control followed transitively through admin accounts; `four-eyes.same-admin` compares the controller sets; `controlled_by` in the history (decision 6). Not auto-enabled at two admins (reasons in ADR-0032). | `n04_puppet_admin.sh` (rule on): before, admin2 created as admin, approve **200**, signed approval **200**. After: admin2 **201 without the admin flag** (request), admin2's actions **403**, no analysis, approval download 404 (`after/recheck/n04_puppet_admin.out`). Rule off, same steps (`n04b_puppet_admin_rule_off.out`): admin2 is admin, but **approve 403 `four-eyes.same-admin`** (author2's password set by admin2, whose password admin set). Original F-05 PoC: approve 403 (`f05_original.out`). API tests `a_puppet_admin_cannot_fake_independence_under_the_two_admin_rule`, `a_puppet_admin_is_followed_through_its_password_chain`. |
+| **N-05** | **Fixed for (a) state alone, deleted checkpoint, deleted state; detection added for (b) whole consistent set; residual RR-2** | State written to `state.json.next`, sealed (seal names the audit head), renamed; entries after the sealed head, a missing checkpoint or state beyond genesis, and a state put back one step refuse start-up; exports re-seal; the checkpoint head goes to the journal and `logicproof audit verify --expect-head` checks it; `audit_checkpoint_copy` explicit `null` in the bundle with guidance (decision 5). | `f07_rollback.sh` (`after/recheck/f07_rollback.out`): **(a)** before: started, leaver 200 → after: **refused** ("the state before the last seal, and no state.json.next holds the sealed one"). **(b)** before and after: starts (consistent older set) — after: `logicproof audit verify --expect-head <last journal head>` → **exit 1** ("the log ends at seq 2, before the expected head 3"). **(c)** with the copy: refused (unchanged). `f07_cut_after_seal.sh`: before, started on the cut log → after, the export is sealed (seal names seq 6, nothing after it to cut) and a deleted checkpoint is **refused**. Deleted `state.json`: refused. API test `rollbacks_and_deletions_of_the_data_folder_refuse_start_up`; CLI test `audit_verify_checks_an_expected_head`. |
+| **N-06** | **Fixed** | Installer refuses links and unexpected owners at every root action, uses `chown -h`, creates folders only under root-owned, non-group/other-writable parents; `$VAR` and `$ETC/keys` now root-owned; keys generated in a private folder and moved in; `uninstall.sh --purge` refuses links (decision 8). | `n06_installer_symlink.sh`: before, victim **`nobody:nogroup 700`** → after, "is a symbolic link; refusing…", victim **`root:root 755`** (`after/n06_installer_symlink.out`). `deploy/bundle/install-links-test.sh` (part of `just fresh-install-test`) passes with the new installer and fails with the old one. |
+| **N-07** | **Fixed** | `setsid`, `setpgid` refused (allowlist). | `setpgid(0, server's pgid)` → **`EPERM`** (before: moved into the server's group); `setsid` → **`EPERM`** (`after/f01-root.txt`, `sandbox_escape` test). |
+| **N-08** | **Fixed** | The shutdown line reports success only when the final checkpoint was written, else "the final audit checkpoint was NOT written: <error>". | Code path in `main.rs`; covered by the N-02 run log. |
+| **N-09** | **Documented** | Per-source limits at the reverse proxy in `deploy/README.md`; no reserved hashing slot (ADR-0032 decision 9). | — |
+
+### 9.2 Allowlist compatibility
+
+The allowlist was derived from `strace -f` of the sandboxed release analyzer and checked
+with 0 `EPERM` on: lp-eval `ci_subset` (228 analyzer runs), `full_open` (1418 runs, pass,
+results identical to the known misses and false positives), `holdout2` (1319 runs) and 65
+public sample projects (TIA and L5X), plus the out-of-memory abort path. Calls seen after
+the filter: `read`, `openat`, `close`, `statx`, `brk`, `write`, `fsync`, `sigaltstack`,
+`rename`, `munmap`, `exit_group`, and `mmap`/`mremap` on large inputs. aarch64 was checked
+with the BPF interpreter unit test only, not executed.
+
+### 9.3 Original F-01 PoC
+
+Re-run against the allowlist (`after/f01_original.out`): chmod, `readlink` and
+`prlimit64` → `EPERM`; `setpriority`, `shmget` → -1; the victim stays 0600; the server's
+limits and nice value are unchanged. Every probe of §8.2's F-01 row is still refused
+(`after/f01-root.txt`, `after/f01_65534.out`).
+
+### 9.4 Residuals
+
+- **RR-2 (host owner and key holder):** the service user owns `server.key` (it must read
+  it), so code running as the service user can re-sign a rewritten data folder. Anyone who
+  can write the data folder can put back a complete older, consistent copy; the server
+  starts. Detection: the journal head with `--expect-head`, a checkpoint copy the service
+  user cannot rewrite, exported approvals' `audit_anchor`. `$ETC/keys` and `$VAR` are now
+  root-owned; earlier installs had them owned by the service user until `install.sh` is
+  re-run.
+- **`stat` outside the job folder** still answers inside the sandbox (Low; unchanged).
+- **Without `two_admin_rule`**, one admin can create an account, log in as it and change its
+  password so that it counts as self-set (audit entries remain; stated in the approval view
+  and the operator guide).
+- **Crash between an audit entry and the state save** refuses start-up until the operator
+  runs the audited `lp-server reseal` (deliberately not automatic).
+- **Configured `audit_checkpoint_copy` folder missing**: the server logs that the copy was
+  not written and continues (availability over protection; unchanged).
+- **N-09**: login floods are bounded, not prevented, without proxy rate limits.
+- **New-call risk:** a future kernel or C library that makes the analyzer use an unlisted
+  call fails the analysis with `EPERM` until the list is extended (ADR-0032).
+
+### 9.5 Verification
+
+On this branch, in the shared container (Linux 6.18, x86-64):
+
+- `just ci`: passed (fmt, clippy `-D warnings`, all Rust tests, determinism vectors,
+  `cargo deny`, web lint/typecheck/tests, licence checks).
+- `just e2e` (Chromium `/usr/bin/google-chrome`): 9 of 9 journeys passed, axe included.
+- `just bundle`, then `just fresh-install-test`: passed, including the new
+  `install-links-test.sh` (link at `$VAR/data` (the N-06 PoC), at a key file, in place of a
+  missing key, at the input share, at `$VAR`; a foreign owner; an older layout converted;
+  uninstall refusing a link), the smoke journey, offline record and audit verification, and
+  `systemd-analyze security` 1.2 "OK".
+- PoC re-runs as in §9.1, with outputs under
+  `/tmp/claude-0/s/794236087564/scratchpad/after/` (not committed).

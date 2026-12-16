@@ -1,13 +1,17 @@
-//! Regression test of the M8 security review finding F-01 (`docs/security/M8_SECURITY_REVIEW.md`):
+//! Regression test of the M8 security review finding F-01 and the re-check findings N-02,
+//! N-03 and N-07 (`docs/security/M8_SECURITY_REVIEW.md`):
 //! after `sandbox_job()` reports the sandbox enforced, code running in the confined thread must
 //! not be able to change files outside the job folder, the server's resource limits, or read
-//! link targets. Each attempt must fail with `EPERM` (seccomp) or `EACCES` (Landlock).
+//! link targets, leave its process group, create folders or reserve disk space with
+//! `fallocate`. Each attempt must fail with `EPERM` (seccomp) or `EACCES` (Landlock).
 //!
 //! The test re-runs its own binary as the "analyzer" (child) so that the sandbox, which is
 //! irreversible, never confines the test runner. The reviewer's proof of concept also tried
-//! `setpriority`, `shmget` and `setxattr`; this crate forbids `unsafe`, so those calls are
-//! covered by the filter-table test in `src/sandbox.rs` (`f01_calls_are_in_the_filter`) and
-//! by the external proof-of-concept run recorded in the review's fix status.
+//! `setpriority`, `shmget` and `setxattr`, the re-check `file_getattr`/`file_setattr`; this
+//! crate forbids `unsafe`, so those calls are covered by running the real seccomp program on
+//! synthetic system calls in `src/sandbox.rs`
+//! (`the_allowlist_refuses_every_finding_and_keeps_the_analysis`) and by the external
+//! proof-of-concept runs recorded in the review.
 //!
 //! Linux only. Skips (passes with a note) where the sandbox cannot be enforced.
 #![cfg(target_os = "linux")]
@@ -17,6 +21,7 @@
     clippy::panic,
     clippy::print_stdout,
     clippy::print_stderr,
+    clippy::too_many_lines,
     reason = "integration test"
 )]
 
@@ -47,6 +52,8 @@ fn escape_attempts_in_the_confined_child() {
     };
     let base = PathBuf::from(base);
     let job = base.join("job");
+    // Read before the sandbox: `getppid` is not on the analyzer's allowlist.
+    let parent = i32::try_from(std::os::unix::process::parent_id()).unwrap();
     let report = lp_analyzer::sandbox_job(&job, &lp_analyzer::RunOptions::default());
     println!("enforced={}", report.enforced);
     if !report.enforced {
@@ -54,7 +61,6 @@ fn escape_attempts_in_the_confined_child() {
         return;
     }
     let victim = base.join("victim.key");
-    let parent = i32::try_from(std::os::unix::process::parent_id()).unwrap();
     // `stat` stays possible: Landlock does not restrict metadata reads (documented residual).
     let owner = std::fs::metadata(&victim).map(|m| (m.uid(), m.gid())).ok();
     let attempts: Vec<(&str, String)> = vec![
@@ -121,6 +127,29 @@ fn escape_attempts_in_the_confined_child() {
             "write-outside",
             outcome(std::fs::write(base.join("planted"), b"x")),
         ),
+        // M8 re-check N-07: leaving the process group or session.
+        (
+            "setsid",
+            outcome(rustix::process::setsid().map_err(std::io::Error::from)),
+        ),
+        (
+            "setpgid",
+            outcome(rustix::process::setpgid(None, None).map_err(std::io::Error::from)),
+        ),
+        // N-03: folders in the job folder (Landlock alone would allow them).
+        ("mkdir-job", outcome(std::fs::create_dir(job.join("deep")))),
+        (
+            "mkdir-out",
+            outcome(std::fs::create_dir(job.join("out.tmp").join("deep"))),
+        ),
+        // N-02: fallocate(KEEP_SIZE) on an output file bypassed RLIMIT_FSIZE and the cap.
+        ("fallocate", {
+            let f = std::fs::File::create(job.join("out.tmp").join("big"));
+            outcome(f.and_then(|f| {
+                rustix::fs::fallocate(&f, rustix::fs::FallocateFlags::KEEP_SIZE, 0, 64 << 20)
+                    .map_err(std::io::Error::from)
+            }))
+        }),
     ];
     for (name, r) in &attempts {
         println!("attempt {name}={r}");
@@ -198,6 +227,11 @@ fn a_confined_analyzer_cannot_touch_files_or_limits_outside_its_job() {
         "prlimit-parent-fsize",
         "prlimit-parent-nofile",
         "prlimit-parent-read",
+        "setsid",
+        "setpgid",
+        "mkdir-job",
+        "mkdir-out",
+        "fallocate",
     ] {
         assert_eq!(get(name), "EPERM", "{name}:\n{text}");
     }
@@ -212,6 +246,7 @@ fn a_confined_analyzer_cannot_touch_files_or_limits_outside_its_job() {
         base_mode
     );
     assert!(!base.join("planted").exists());
+    assert!(!base.join("job/deep").exists() && !base.join("job/out.tmp/deep").exists());
     assert_eq!(
         (
             limit(rlimit::Resource::FSIZE),

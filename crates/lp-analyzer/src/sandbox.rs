@@ -6,12 +6,14 @@
 //! - **Linux:** resource limits (no core dumps, few file descriptors, no new processes,
 //!   optional address-space and file-size caps); Landlock (read only below the job folder,
 //!   write only into `out.tmp/`, no TCP bind/connect, no abstract UNIX sockets or signals
-//!   outside the sandbox); a seccomp filter that refuses socket, process-creation, `ptrace`,
-//!   namespace, mount, module, BPF, keyring and `io_uring` system calls, signals, resource
-//!   limits, priorities and scheduling of other processes, changes of file permissions,
-//!   owners, extended attributes and times (which Landlock does not control), System V and
-//!   POSIX IPC (M8 review F-01); `no_new_privs`. The `unsafe` system calls stay inside the `landlock`,
-//!   `seccompiler` and `rlimit` crates; this crate keeps `#![forbid(unsafe_code)]`.
+//!   outside the sandbox); a seccomp **allowlist** (M8 re-check N-01/N-07, ADR-0032): only the
+//!   system calls the analysis was measured to need (file reads and writes, non-executable
+//!   memory, signals and limits of this process, one rename, exit) are allowed, every other
+//!   call — sockets, process creation, `ptrace`, namespaces, mounts, `mkdir`, `fallocate`,
+//!   `ioctl`, attribute changes (which Landlock does not control), sessions and process
+//!   groups, IPC, and every call a newer kernel adds — fails with `EPERM`; `no_new_privs`.
+//!   The `unsafe` system calls stay inside the `landlock`, `seccompiler` and `rlimit` crates;
+//!   this crate keeps `#![forbid(unsafe_code)]`.
 //! - **Windows and other systems:** nothing is enforced in-process yet (AZ-09: Job Objects
 //!   through `windows-sys` need `unsafe` in our code); the report says so.
 //!
@@ -344,251 +346,13 @@ mod linux {
         [fs, net, scope]
     }
 
-    /// x32 system calls on x86-64 have this bit set; a denylist must cover them too.
-    #[cfg(target_arch = "x86_64")]
-    const X32: i64 = 0x4000_0000;
+    /// `PROT_EXEC`: no new executable memory after the sandbox is applied.
+    const PROT_EXEC: u64 = 0x4;
 
-    /// x32-only numbers of denied calls (`asm/unistd_x32.h`: `__X32_SYSCALL_BIT + n`).
-    #[cfg(target_arch = "x86_64")]
-    const X32_ONLY: [i64; 16] = [
-        517, 518, 519, 520, 521, 527, 528, 531, 533, 537, 538, 539, 540, 541, 542, 545,
-    ];
-
-    /// x32-only number of `ioctl` (filtered by request like the native call).
-    #[cfg(target_arch = "x86_64")]
-    const X32_IOCTL: i64 = 514;
-
-    /// x32-only numbers of `rt_sigqueueinfo` and `rt_tgsigqueueinfo`.
-    #[cfg(target_arch = "x86_64")]
-    const X32_SIGNAL_ONLY: [i64; 2] = [524, 536];
-
-    // System calls of Linux 6.6 and later that `libc` 0.2.191 does not name for every target.
-    // Numbers from 424 on are the same on every architecture (`include/uapi/asm-generic/
-    // unistd.h`); a number the running kernel does not know is simply never called.
-    const SYS_FCHMODAT2: i64 = 452;
-    const SYS_STATMOUNT: i64 = 457;
-    const SYS_LISTMOUNT: i64 = 458;
-    const SYS_SETXATTRAT: i64 = 463;
-    const SYS_GETXATTRAT: i64 = 464;
-    const SYS_LISTXATTRAT: i64 = 465;
-    const SYS_REMOVEXATTRAT: i64 = 466;
-    const SYS_OPEN_TREE_ATTR: i64 = 467;
-
-    /// `fcntl` commands that make the kernel signal another process on I/O (`F_SETOWN`,
-    /// `F_SETOWN_EX`) and the `ioctl` requests with the same effect (`FIOSETOWN`,
-    /// `SIOCSPGRP`) or that inject terminal input (`TIOCSTI`).
-    const FCNTL_DENIED: [u64; 2] = [8, 15];
-    const IOCTL_DENIED: [u64; 3] = [0x8901, 0x8902, 0x5412];
-
-    /// System calls refused outright with `EPERM`.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one flat, commented list of system calls is easier to review than fragments"
-    )]
-    pub(super) fn denied() -> Vec<i64> {
-        let v = vec![
-            // Network: no sockets of any family.
-            libc::SYS_socket,
-            libc::SYS_socketpair,
-            libc::SYS_connect,
-            libc::SYS_bind,
-            libc::SYS_listen,
-            libc::SYS_accept,
-            libc::SYS_accept4,
-            libc::SYS_sendto,
-            libc::SYS_sendmsg,
-            libc::SYS_sendmmsg,
-            libc::SYS_recvfrom,
-            libc::SYS_recvmsg,
-            libc::SYS_recvmmsg,
-            libc::SYS_setsockopt,
-            libc::SYS_getsockopt,
-            libc::SYS_getsockname,
-            libc::SYS_getpeername,
-            libc::SYS_shutdown,
-            // No new programs, processes or threads; no access to other processes.
-            libc::SYS_execve,
-            libc::SYS_execveat,
-            libc::SYS_clone,
-            libc::SYS_clone3,
-            libc::SYS_ptrace,
-            libc::SYS_process_vm_readv,
-            libc::SYS_process_vm_writev,
-            libc::SYS_pidfd_open,
-            libc::SYS_pidfd_getfd,
-            libc::SYS_pidfd_send_signal,
-            libc::SYS_kcmp,
-            // Namespaces, mounts, file handles.
-            libc::SYS_unshare,
-            libc::SYS_setns,
-            libc::SYS_mount,
-            libc::SYS_umount2,
-            libc::SYS_pivot_root,
-            libc::SYS_chroot,
-            libc::SYS_open_tree,
-            libc::SYS_move_mount,
-            libc::SYS_fsopen,
-            libc::SYS_fsconfig,
-            libc::SYS_fsmount,
-            libc::SYS_fspick,
-            libc::SYS_mount_setattr,
-            libc::SYS_name_to_handle_at,
-            libc::SYS_open_by_handle_at,
-            libc::SYS_mknodat,
-            libc::SYS_truncate,
-            // Kernel interfaces the analysis never needs.
-            libc::SYS_bpf,
-            libc::SYS_perf_event_open,
-            libc::SYS_userfaultfd,
-            libc::SYS_io_uring_setup,
-            libc::SYS_io_uring_enter,
-            libc::SYS_io_uring_register,
-            libc::SYS_keyctl,
-            libc::SYS_add_key,
-            libc::SYS_request_key,
-            libc::SYS_init_module,
-            libc::SYS_finit_module,
-            libc::SYS_delete_module,
-            libc::SYS_kexec_load,
-            libc::SYS_kexec_file_load,
-            libc::SYS_personality,
-            libc::SYS_acct,
-            libc::SYS_swapon,
-            libc::SYS_swapoff,
-            libc::SYS_reboot,
-            libc::SYS_sethostname,
-            libc::SYS_setdomainname,
-            libc::SYS_settimeofday,
-            libc::SYS_clock_settime,
-            libc::SYS_clock_adjtime,
-            libc::SYS_adjtimex,
-            libc::SYS_syslog,
-            libc::SYS_quotactl,
-            libc::SYS_quotactl_fd,
-            // File attributes outside the job folder (M8 review F-01): Landlock (ABI 6) has no
-            // right for permission, owner, extended-attribute or time changes, so a confined
-            // process could otherwise `chmod 0777` any file its user owns. The analyzer never
-            // changes attributes; it creates files with the default mode only.
-            libc::SYS_fchmod,
-            libc::SYS_fchmodat,
-            SYS_FCHMODAT2,
-            libc::SYS_fchown,
-            libc::SYS_fchownat,
-            libc::SYS_setxattr,
-            libc::SYS_lsetxattr,
-            libc::SYS_fsetxattr,
-            libc::SYS_removexattr,
-            libc::SYS_lremovexattr,
-            libc::SYS_fremovexattr,
-            SYS_SETXATTRAT,
-            SYS_REMOVEXATTRAT,
-            libc::SYS_getxattr,
-            libc::SYS_lgetxattr,
-            libc::SYS_fgetxattr,
-            libc::SYS_listxattr,
-            libc::SYS_llistxattr,
-            libc::SYS_flistxattr,
-            SYS_GETXATTRAT,
-            SYS_LISTXATTRAT,
-            libc::SYS_utimensat,
-            // Link targets outside the job folder (metadata disclosure; the job has no links).
-            libc::SYS_readlinkat,
-            // Other processes: priorities, scheduling, I/O priority, NUMA placement, robust
-            // futex lists, memory advice (F-01: `setpriority(getppid(), 19)` succeeded).
-            libc::SYS_setpriority,
-            libc::SYS_getpriority,
-            libc::SYS_sched_setscheduler,
-            libc::SYS_sched_setparam,
-            libc::SYS_sched_setaffinity,
-            libc::SYS_sched_setattr,
-            libc::SYS_ioprio_set,
-            libc::SYS_ioprio_get,
-            libc::SYS_migrate_pages,
-            libc::SYS_move_pages,
-            libc::SYS_get_robust_list,
-            libc::SYS_process_madvise,
-            libc::SYS_process_mrelease,
-            // Identity changes (meaningful only if the server runs as root).
-            libc::SYS_setuid,
-            libc::SYS_setgid,
-            libc::SYS_setreuid,
-            libc::SYS_setregid,
-            libc::SYS_setresuid,
-            libc::SYS_setresgid,
-            libc::SYS_setfsuid,
-            libc::SYS_setfsgid,
-            libc::SYS_setgroups,
-            libc::SYS_capset,
-            // System V and POSIX inter-process communication with same-user processes (F-01:
-            // `shmget` succeeded).
-            libc::SYS_shmget,
-            libc::SYS_shmat,
-            libc::SYS_shmdt,
-            libc::SYS_shmctl,
-            libc::SYS_msgget,
-            libc::SYS_msgsnd,
-            libc::SYS_msgrcv,
-            libc::SYS_msgctl,
-            libc::SYS_semget,
-            libc::SYS_semop,
-            libc::SYS_semtimedop,
-            libc::SYS_semctl,
-            libc::SYS_mq_open,
-            libc::SYS_mq_unlink,
-            libc::SYS_mq_timedsend,
-            libc::SYS_mq_timedreceive,
-            libc::SYS_mq_notify,
-            libc::SYS_mq_getsetattr,
-            // File-system watches and mount information outside the job folder.
-            libc::SYS_inotify_init1,
-            libc::SYS_inotify_add_watch,
-            libc::SYS_fanotify_init,
-            libc::SYS_fanotify_mark,
-            SYS_STATMOUNT,
-            SYS_LISTMOUNT,
-            SYS_OPEN_TREE_ATTR,
-            libc::SYS_lookup_dcookie,
-            libc::SYS_vhangup,
-        ];
-        #[cfg(target_arch = "x86_64")]
-        let v = [
-            libc::SYS_fork,
-            libc::SYS_vfork,
-            libc::SYS_mknod,
-            libc::SYS_iopl,
-            libc::SYS_ioperm,
-            libc::SYS_modify_ldt,
-            libc::SYS_uselib,
-            libc::SYS_chmod,
-            libc::SYS_chown,
-            libc::SYS_lchown,
-            libc::SYS_utime,
-            libc::SYS_utimes,
-            libc::SYS_futimesat,
-            libc::SYS_readlink,
-            libc::SYS_inotify_init,
-            libc::SYS_ustat,
-            libc::SYS_sysfs,
-            libc::SYS__sysctl,
-        ]
-        .into_iter()
-        .chain(v)
-        .collect();
-        v
-    }
-
-    /// Signal calls whose first argument is a process (or thread group) id: allowed only for
-    /// the analyzer itself (a single-threaded process: thread id = process id), so `abort()`
-    /// still works but no other process can be signalled.
-    fn signal_calls() -> Vec<i64> {
-        vec![
-            libc::SYS_kill,
-            libc::SYS_tkill,
-            libc::SYS_tgkill,
-            libc::SYS_rt_sigqueueinfo,
-            libc::SYS_rt_tgsigqueueinfo,
-        ]
-    }
+    /// `fcntl` commands the standard library may use on its own descriptors: `F_GETFD`,
+    /// `F_SETFD`, `F_GETFL`. Every other command (`F_SETOWN*`, leases, locks, pipes) is
+    /// refused.
+    const FCNTL_ALLOWED: [u64; 3] = [1, 2, 3];
 
     fn cond(arg: u8, op: SeccompCmpOp, value: u64) -> Result<SeccompCondition, String> {
         SeccompCondition::new(arg, SeccompCmpArgLen::Dword, op, value).map_err(|e| e.to_string())
@@ -598,58 +362,99 @@ mod linux {
         SeccompRule::new(conds).map_err(|e| e.to_string())
     }
 
-    /// Calls refused only for some arguments: `(number, rules)`; a call matching any rule (all
-    /// conditions of that rule) is refused.
-    pub(super) fn argument_rules(own: u64) -> Result<Vec<(i64, Vec<SeccompRule>)>, String> {
-        let not_me = || -> Result<Vec<SeccompRule>, String> {
-            Ok(vec![rule(vec![cond(0, SeccompCmpOp::Ne, own)?])?])
+    /// Rules "argument `arg` is one of `values`".
+    fn one_of(arg: u8, values: &[u64]) -> Result<Vec<SeccompRule>, String> {
+        values
+            .iter()
+            .map(|x| rule(vec![cond(arg, SeccompCmpOp::Eq, *x)?]))
+            .collect()
+    }
+
+    /// The **allowlist** (M8 re-check N-01, N-07; ADR-0032): the only system calls the
+    /// analyzer may make once the sandbox is applied, with argument rules where a call is
+    /// allowed only for some arguments (a call matching any rule of its entry is allowed; an
+    /// empty rule list allows every argument). Everything else — including every call a newer
+    /// kernel adds, `file_getattr`/`file_setattr`, `setsid`, `setpgid`, `fallocate`, `mkdir`,
+    /// sockets, `ioctl`, process creation — fails with `EPERM`.
+    ///
+    /// Measured with `strace -f` on the sandboxed analyzer over the repository fixtures, the
+    /// lp-eval corpora (open set) and the public-sample flows; the error paths (panic message,
+    /// `abort`, stack-overflow handler, allocation failure) are added by reading the standard
+    /// library and glibc. `own` is the analyzer's process id (single-threaded: its thread id).
+    pub(super) fn allowed(own: u64) -> Result<Vec<(i64, Vec<SeccompRule>)>, String> {
+        let any = Vec::new;
+        let me = || one_of(0, &[own]);
+        let me_or_zero = || one_of(0, &[0, own]);
+        let no_exec = || -> Result<Vec<SeccompRule>, String> {
+            Ok(vec![rule(vec![cond(
+                2,
+                SeccompCmpOp::MaskedEq(PROT_EXEC),
+                0,
+            )?])?])
         };
-        let mut v = Vec::new();
-        for nr in signal_calls() {
-            v.push((nr, not_me()?));
-        }
-        // prlimit64 on any process but this one (pid 0 or its own pid): F-01 showed
-        // `prlimit64(getppid(), RLIMIT_FSIZE=1)` killing the server at its next write.
-        v.push((
-            libc::SYS_prlimit64,
-            vec![rule(vec![
-                cond(0, SeccompCmpOp::Ne, 0)?,
-                cond(0, SeccompCmpOp::Ne, own)?,
-            ])?],
-        ));
-        let eq_any = |arg: u8, values: &[u64]| -> Result<Vec<SeccompRule>, String> {
-            values
-                .iter()
-                .map(|x| rule(vec![cond(arg, SeccompCmpOp::Eq, *x)?]))
-                .collect()
-        };
-        v.push((libc::SYS_fcntl, eq_any(1, &FCNTL_DENIED)?));
-        v.push((libc::SYS_ioctl, eq_any(1, &IOCTL_DENIED)?));
+        let mut v = vec![
+            // Reading the job and writing out.tmp/ (Landlock decides which files).
+            (libc::SYS_read, any()),
+            (libc::SYS_readv, any()),
+            (libc::SYS_pread64, any()),
+            (libc::SYS_write, any()),
+            (libc::SYS_writev, any()),
+            (libc::SYS_openat, any()),
+            (libc::SYS_close, any()),
+            (libc::SYS_lseek, any()),
+            (libc::SYS_fstat, any()),
+            (libc::SYS_newfstatat, any()),
+            (libc::SYS_statx, any()),
+            (libc::SYS_fsync, any()),
+            (libc::SYS_fdatasync, any()),
+            (libc::SYS_fcntl, one_of(1, &FCNTL_ALLOWED)?),
+            // out.tmp -> out (one rename; no exchange or whiteout flags).
+            (libc::SYS_renameat, any()),
+            (libc::SYS_renameat2, one_of(4, &[0])?),
+            // Memory: no executable mappings.
+            (libc::SYS_brk, any()),
+            (libc::SYS_mmap, no_exec()?),
+            (libc::SYS_mprotect, no_exec()?),
+            (libc::SYS_munmap, any()),
+            (libc::SYS_mremap, any()),
+            (libc::SYS_madvise, any()),
+            // Signals of this process only (panic = abort, the stack-overflow handler).
+            (libc::SYS_rt_sigaction, any()),
+            (libc::SYS_rt_sigprocmask, any()),
+            (libc::SYS_rt_sigreturn, any()),
+            (libc::SYS_sigaltstack, any()),
+            (libc::SYS_restart_syscall, any()),
+            (libc::SYS_getpid, any()),
+            (libc::SYS_gettid, any()),
+            (libc::SYS_kill, me()?),
+            (libc::SYS_tkill, me()?),
+            (libc::SYS_tgkill, me()?),
+            // Its own limits and CPU set only (F-01: never another process's).
+            (libc::SYS_prlimit64, me_or_zero()?),
+            (libc::SYS_sched_getaffinity, me_or_zero()?),
+            // Locks of the standard library, hash seeds, the end.
+            (libc::SYS_futex, any()),
+            (libc::SYS_sched_yield, any()),
+            (libc::SYS_getrandom, any()),
+            (libc::SYS_exit, any()),
+            (libc::SYS_exit_group, any()),
+        ];
+        // The older names glibc still uses on x86-64 (`rename` for `std::fs::rename`).
+        #[cfg(target_arch = "x86_64")]
+        v.extend([
+            (libc::SYS_rename, any()),
+            (libc::SYS_stat, any()),
+            (libc::SYS_lstat, any()),
+        ]);
         Ok(v)
     }
 
-    pub(super) fn filter() -> Result<BpfProgram, String> {
-        let own = u64::from(std::process::id());
-        let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
-        for nr in denied() {
-            rules.insert(nr, Vec::new());
-        }
-        for (nr, r) in argument_rules(own)? {
-            rules.insert(nr, r);
-        }
-        #[cfg(target_arch = "x86_64")]
-        {
-            for nr in denied().into_iter().chain(X32_ONLY) {
-                rules.insert(X32 | nr, Vec::new());
-            }
-            for (nr, r) in argument_rules(own)? {
-                let nr = if nr == libc::SYS_ioctl { X32_IOCTL } else { nr };
-                rules.insert(X32 | nr, r);
-            }
-            for nr in X32_SIGNAL_ONLY {
-                rules.insert(X32 | nr, vec![rule(vec![cond(0, SeccompCmpOp::Ne, own)?])?]);
-            }
-        }
+    /// The seccomp program: the allowlist, `EPERM` for every other call of this architecture,
+    /// and seccompiler's architecture check (another architecture's calls kill the process).
+    /// On x86-64 the x32 calls (number | `0x4000_0000`) are never in the list, so they get
+    /// `EPERM` too.
+    pub(super) fn filter_for(own: u64) -> Result<BpfProgram, String> {
+        let rules: BTreeMap<i64, Vec<SeccompRule>> = allowed(own)?.into_iter().collect();
         #[cfg(target_arch = "x86_64")]
         let arch = seccompiler::TargetArch::x86_64;
         #[cfg(target_arch = "aarch64")]
@@ -660,13 +465,17 @@ mod linux {
         {
             let f = SeccompFilter::new(
                 rules,
-                SeccompAction::Allow,
                 SeccompAction::Errno(u32::try_from(libc::EPERM).unwrap_or(1)),
+                SeccompAction::Allow,
                 arch,
             )
             .map_err(|e| e.to_string())?;
             BpfProgram::try_from(f).map_err(|e| e.to_string())
         }
+    }
+
+    pub(super) fn filter() -> Result<BpfProgram, String> {
+        filter_for(u64::from(std::process::id()))
     }
 
     /// Loads the filter; answers the layer and whether `no_new_privs` is now set.
@@ -676,10 +485,11 @@ mod linux {
                 layer(
                     "seccomp",
                     "enforced",
-                    "EPERM for sockets, exec, fork/clone, ptrace, namespaces, mounts, modules, \
-                     BPF, io_uring, keyrings, signals, resource limits, priorities and \
-                     scheduling of other processes, permission/owner/xattr/time changes, \
-                     SysV and POSIX IPC",
+                    "allowlist: file reads and writes, memory (no executable mappings), \
+                     signals and limits of this process only, rename, exit; EPERM for every \
+                     other system call (sockets, exec, fork/clone, ptrace, namespaces, mounts, \
+                     mkdir, fallocate, ioctl, attribute changes, sessions and process groups, \
+                     IPC, and calls added by newer kernels)",
                 ),
                 true,
             ),
@@ -724,14 +534,81 @@ mod tests {
         assert!(!report(Mode::BestEffort, vec![], &[]).enforced);
     }
 
-    /// M8 review F-01: every escape the reviewer's proof of concept showed, and the calls of the same kind,
-    /// are in the filter (the runtime test in `tests/sandbox_escape.rs` covers the calls that
-    /// have a safe Rust API).
+    /// A classic-BPF interpreter for the subset seccompiler emits (absolute 32-bit loads,
+    /// `and`, `ja`/`jeq`/`jgt`/`jge`/`jset` with constants, `ret`): runs the real filter on a
+    /// synthetic `seccomp_data`, so the test needs no system call of its own (this crate
+    /// forbids `unsafe`).
     #[cfg(target_os = "linux")]
+    fn run_bpf(prog: &[seccompiler::sock_filter], arch: u32, nr: i64, args: [u64; 6]) -> u32 {
+        let word = |off: u32| -> u32 {
+            match off {
+                0 => u32::try_from(nr & 0xffff_ffff).unwrap(),
+                4 => arch,
+                16..=63 => {
+                    let i = usize::try_from((off - 16) / 8).unwrap();
+                    let a = args[i];
+                    if (off - 16).is_multiple_of(8) {
+                        u32::try_from(a & 0xffff_ffff).unwrap()
+                    } else {
+                        u32::try_from(a >> 32).unwrap()
+                    }
+                }
+                _ => 0,
+            }
+        };
+        let (mut pc, mut acc) = (0_usize, 0_u32);
+        loop {
+            let i = &prog[pc];
+            let k = i.k;
+            match i.code {
+                0x20 => acc = word(k), // ld w abs
+                0x54 => acc &= k,      // alu and k
+                0x06 => return k,      // ret k
+                0x05 => {
+                    pc += usize::try_from(k).unwrap(); // ja
+                }
+                code if code & 0x07 == 0x05 => {
+                    let taken = match code & 0xf0 {
+                        0x10 => acc == k,
+                        0x20 => acc > k,
+                        0x30 => acc >= k,
+                        0x40 => acc & k != 0,
+                        other => panic!("unexpected jump {other:#x}"),
+                    };
+                    pc += usize::from(if taken { i.jt } else { i.jf });
+                }
+                other => panic!("unexpected BPF opcode {other:#x}"),
+            }
+            pc += 1;
+        }
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    const AUDIT_ARCH: u32 = 0xC000_003E;
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    const AUDIT_ARCH: u32 = 0xC000_00B7;
+
+    /// M8 review F-01 and re-check N-01, N-02, N-03, N-07: the allowlist filter, evaluated
+    /// on the calls each finding used, refuses them with `EPERM`, and still allows what the
+    /// analyzer needs (with the argument rules).
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
     #[test]
-    fn f01_calls_are_in_the_filter() {
-        let denied = linux::denied();
-        for nr in [
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one table of calls per finding, read top to bottom"
+    )]
+    fn the_allowlist_refuses_every_finding_and_keeps_the_analysis() {
+        const OWN: u64 = 4242;
+        const ALLOW: u32 = 0x7fff_0000;
+        let eperm = 0x0005_0000 | u32::try_from(libc::EPERM).unwrap();
+        let prog = linux::filter_for(OWN).unwrap();
+        let run = |nr: i64, args: [u64; 6]| run_bpf(&prog, AUDIT_ARCH, nr, args);
+        let none = [0_u64; 6];
+        // Refused outright (any arguments).
+        let mut refused = vec![
             libc::SYS_fchmod,
             libc::SYS_fchmodat,
             libc::SYS_fchownat,
@@ -751,25 +628,100 @@ mod tests {
             libc::SYS_ptrace,
             libc::SYS_process_vm_writev,
             libc::SYS_pidfd_open,
+            libc::SYS_pidfd_send_signal,
             libc::SYS_readlinkat,
-        ] {
-            assert!(denied.contains(&nr), "syscall {nr} not denied");
-        }
-        let args = linux::argument_rules(1234).unwrap();
-        for nr in [
-            libc::SYS_prlimit64,
-            libc::SYS_kill,
-            libc::SYS_tgkill,
-            libc::SYS_fcntl,
+            libc::SYS_socket,
+            libc::SYS_execve,
+            libc::SYS_execveat,
+            libc::SYS_clone,
+            libc::SYS_clone3,
+            libc::SYS_unshare,
+            libc::SYS_io_uring_setup,
+            libc::SYS_bpf,
+            libc::SYS_keyctl,
+            libc::SYS_userfaultfd,
+            libc::SYS_perf_event_open,
+            libc::SYS_personality,
             libc::SYS_ioctl,
-        ] {
-            assert!(
-                args.iter().any(|(n, _)| *n == nr),
-                "syscall {nr} unfiltered"
-            );
+            libc::SYS_truncate,
+            libc::SYS_ftruncate,
+            libc::SYS_unlinkat,
+            libc::SYS_symlinkat,
+            libc::SYS_linkat,
+            libc::SYS_mknodat,
+            libc::SYS_rt_sigqueueinfo,
+            libc::SYS_openat2,
+            // N-02: fallocate (KEEP_SIZE bypassed RLIMIT_FSIZE and the output cap).
+            libc::SYS_fallocate,
+            // N-03: no folders (deep chains in the job folder).
+            libc::SYS_mkdirat,
+            // N-07: no leaving the process group or session.
+            libc::SYS_setsid,
+            libc::SYS_setpgid,
+            // N-01: file_getattr / file_setattr (Linux 6.17), and numbers of future kernels.
+            468,
+            469,
+            470,
+            500,
+            1000,
+        ];
+        #[cfg(target_arch = "x86_64")]
+        refused.extend([
+            libc::SYS_mkdir,
+            libc::SYS_fork,
+            libc::SYS_chmod,
+            libc::SYS_readlink,
+        ]);
+        for nr in refused {
+            assert_eq!(run(nr, none), eperm, "syscall {nr} not refused");
         }
-        // No call is both denied outright and argument-filtered (the map keeps one entry).
-        assert!(args.iter().all(|(n, _)| !denied.contains(n)));
-        assert!(linux::filter().is_ok());
+        // Allowed, with arguments.
+        for nr in [
+            libc::SYS_read,
+            libc::SYS_write,
+            libc::SYS_openat,
+            libc::SYS_close,
+            libc::SYS_statx,
+            libc::SYS_fsync,
+            libc::SYS_brk,
+            libc::SYS_munmap,
+            libc::SYS_exit_group,
+            libc::SYS_rt_sigreturn,
+        ] {
+            assert_eq!(run(nr, none), ALLOW, "syscall {nr} refused");
+        }
+        // Memory: read/write mappings yes, executable no.
+        assert_eq!(run(libc::SYS_mmap, [0, 4096, 3, 0x22, 0, 0]), ALLOW);
+        assert_eq!(run(libc::SYS_mmap, [0, 4096, 7, 0x22, 0, 0]), eperm);
+        assert_eq!(run(libc::SYS_mprotect, [0, 4096, 5, 0, 0, 0]), eperm);
+        // Signals and limits: only this process (F-01: kill/prlimit of the server).
+        assert_eq!(run(libc::SYS_tgkill, [OWN, OWN, 6, 0, 0, 0]), ALLOW);
+        assert_eq!(run(libc::SYS_tgkill, [OWN + 1, OWN + 1, 9, 0, 0, 0]), eperm);
+        assert_eq!(run(libc::SYS_kill, [1, 9, 0, 0, 0, 0]), eperm);
+        assert_eq!(
+            run(libc::SYS_kill, [u64::from(u32::MAX), 9, 0, 0, 0, 0]),
+            eperm
+        );
+        assert_eq!(run(libc::SYS_prlimit64, [0, 1, 0, 0, 0, 0]), ALLOW);
+        assert_eq!(run(libc::SYS_prlimit64, [OWN, 1, 0, 0, 0, 0]), ALLOW);
+        assert_eq!(run(libc::SYS_prlimit64, [OWN - 1, 1, 0, 0, 0, 0]), eperm);
+        // fcntl: descriptor flags only (F_SETOWN = 8, F_SETOWN_EX = 15 refused).
+        assert_eq!(run(libc::SYS_fcntl, [3, 1, 0, 0, 0, 0]), ALLOW);
+        assert_eq!(run(libc::SYS_fcntl, [3, 8, 0, 0, 0, 0]), eperm);
+        assert_eq!(run(libc::SYS_fcntl, [3, 15, 0, 0, 0, 0]), eperm);
+        // rename only without flags (no RENAME_EXCHANGE / RENAME_WHITEOUT).
+        assert_eq!(run(libc::SYS_renameat2, [0, 0, 0, 0, 0, 0]), ALLOW);
+        assert_eq!(run(libc::SYS_renameat2, [0, 0, 0, 0, 2, 0]), eperm);
+        // x32 numbers on x86-64 are never allowed.
+        #[cfg(target_arch = "x86_64")]
+        {
+            assert_eq!(run(0x4000_0000 | libc::SYS_read, none), eperm);
+            assert_eq!(run(0x4000_0000 | libc::SYS_fallocate, none), eperm);
+        }
+        // Another architecture's calls kill the process (seccompiler's arch check).
+        assert_eq!(
+            run_bpf(&prog, 0x4000_0003, libc::SYS_read, none),
+            0x8000_0000
+        );
     }
 }
