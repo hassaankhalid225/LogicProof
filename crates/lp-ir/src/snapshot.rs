@@ -68,7 +68,7 @@ impl ArtefactPath {
     /// upper-cased and lower-cased, then NFC again. This is at least as strict as Unicode
     /// simple case folding (it also merges e.g. `ß` and `ss`; `DESIGN_NOTES.md` D-19). It is
     /// never stored or hashed.
-    fn collision_key(&self) -> String {
+    pub fn collision_key(&self) -> String {
         let nfc: String = self.0.nfc().collect();
         let folded: String = nfc
             .chars()

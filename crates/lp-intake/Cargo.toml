@@ -1,12 +1,21 @@
 [package]
 name = "lp-intake"
-description = "Input intake: folder walk, ZIP unpacking with limits, per-file SHA-256, format detection."
+description = "Input intake: folder walk with limits, per-file SHA-256, format detection, multi-file linking."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 authors.workspace = true
+
+[dependencies]
+lp-canon = { workspace = true }
+lp-ir = { workspace = true }
+lp-lower = { workspace = true }
+lp-model = { workspace = true }
+lp-sd = { workspace = true }
+lp-simaticml = { workspace = true }
+lp-st = { workspace = true }
 
 [lints]
 workspace = true

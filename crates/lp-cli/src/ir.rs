@@ -12,7 +12,7 @@ use lp_lower::{StOptions, TextOrigin};
 use lp_model::scope::GlobalScope;
 use lp_st::Dialect;
 
-use crate::Outcome;
+use crate::{Io, Outcome, project};
 
 /// Usage text of the subcommand.
 pub(crate) const USAGE: &str = "\
@@ -21,12 +21,19 @@ USAGE:
     logicproof ir [--res <file.s7res>] [--dump | --hashes] [--pres] <file.s7dcl>
     logicproof ir [--dump | --hashes] <file.s7res>
     logicproof ir [--nearest] [--dump | --hashes] [--pres] <file.xml>
+    logicproof ir [--nearest] [--dump | --hashes] [--pres] <folder>
 
 Lowers an ST/SCL source file, a SimaticML (TIA Portal Openness XML) export or a SIMATIC SD
 file (.s7dcl) into LogicProof IR and prints canonical JSON with the semantic hash (unit.sem)
 of every unit. SimaticML is detected by the .xml extension or by its root element (Document
 or SW.*). SD LAD/FBD networks are provisional: their graph is recorded, their effects are
 flagged as one opaque op. For an .s7res file, prints its texts.
+
+For a folder, every file is listed (symbolic links are never followed), hashed and detected
+by content; all SimaticML, SD, SCL and ST files are linked into one project (merged global
+symbols, call graph, instance tree, tasks, F-runtime groups) and the JSON carries the snapshot
+id over all files read, `project.sem` and every `unit.sem`. Each .s7res file supplies the
+texts of the .s7dcl file with the same name. ZIP archives and L5X files are listed, not read.
 
 OPTIONS:
     --dialect scl|st   Source dialect (default: from the extension; .st = IEC ST, else SCL)
@@ -36,12 +43,14 @@ OPTIONS:
     --nearest          SimaticML only: read an unsupported namespace version with the nearest
                        supported one (provisional, widened) instead of making units opaque
     --dump             Human-readable listing instead of JSON
-    --hashes           Only `<unit.sem>  <unit SIK>` lines
+    --hashes           Only `<unit.sem>  <unit SIK>` lines (folders: snapshot and
+                       project.sem first)
     --pres             Include the presentation form of every unit in the JSON
 
 EXIT CODES:
     0  lowered without blocking diagnostics
-    1  lowered, but some text was made opaque or left unparsed (blocking diagnostics)
+    1  lowered, but some text was made opaque or left unparsed, or (folders) a file was
+       skipped or a symbol is defined twice (blocking diagnostics)
     2  usage or I/O error";
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -337,15 +346,51 @@ fn read_simaticml(path: &str, bytes: &[u8], nearest: bool) -> LoweredFile {
     lp_simaticml::read(bytes, path, &options, &GlobalScope::new(), &catalog).lowered
 }
 
-/// `logicproof ir …` with `read` supplying file bytes (injected for tests).
-pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>) -> Outcome {
+/// The dialect of a text file from its extension: `.st` is IEC ST, anything else SCL.
+fn default_dialect(path: &str) -> Dialect {
+    if std::path::Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("st"))
+    {
+        Dialect::Iec61131
+    } else {
+        Dialect::SiemensScl
+    }
+}
+
+/// `logicproof ir <folder>`.
+fn run_folder(a: &Args, path: &str, folder: crate::FolderResult) -> Outcome {
+    if a.dialect.is_some() || a.body || a.res.is_some() {
+        return Outcome::Usage(format!(
+            "logicproof ir: --dialect, --body and --res apply to single files only\n\n{USAGE}"
+        ));
+    }
+    let source = match folder {
+        Ok(s) => s,
+        Err(e) => return Outcome::Usage(format!("logicproof ir: {path}: {e}")),
+    };
+    let mode = match a.mode {
+        Mode::Json => project::Mode::Json,
+        Mode::JsonWithPres => project::Mode::JsonWithPres,
+        Mode::Dump => project::Mode::Dump,
+        Mode::Hashes => project::Mode::Hashes,
+    };
+    project::ir(source.as_ref(), mode, a.nearest)
+}
+
+/// `logicproof ir …` with `io` supplying file bytes and folders (injected for tests).
+pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
+    let read = io.read;
     let a = match parse_args(args) {
         Ok(a) => a,
         Err(e) => return Outcome::Usage(format!("logicproof ir: {e}\n\n{USAGE}")),
     };
-    let Some(path) = a.file else {
+    let Some(path) = a.file.clone() else {
         return Outcome::Usage(format!("logicproof ir: no file given\n\n{USAGE}"));
     };
+    if let Some(folder) = (io.folder)(&path) {
+        return run_folder(&a, &path, folder);
+    }
     let bytes = match read(&path) {
         Ok(b) => b,
         Err(e) => return Outcome::Usage(format!("logicproof ir: cannot read {path}: {e}")),
@@ -400,16 +445,7 @@ pub(crate) fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8
     } else {
         (None, None)
     };
-    let dialect = a.dialect.unwrap_or_else(|| {
-        if std::path::Path::new(&path)
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("st"))
-        {
-            Dialect::Iec61131
-        } else {
-            Dialect::SiemensScl
-        }
-    });
+    let dialect = a.dialect.unwrap_or_else(|| default_dialect(&path));
     let sd_extra = file.as_ref().map(|f| sd_value(f, sd.as_ref()));
     let res_blocking = sd.as_ref().is_some_and(lp_sd::ResFile::has_blocking);
     let (lowered, sd_file) = match file {

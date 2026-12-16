@@ -385,6 +385,7 @@ name = "lp-cli"
 version = "0.1.0"
 dependencies = [
  "lp-canon",
+ "lp-intake",
  "lp-ir",
  "lp-lower",
  "lp-model",
@@ -420,6 +421,15 @@ version = "0.1.0"
 [[package]]
 name = "lp-intake"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-ir",
+ "lp-lower",
+ "lp-model",
+ "lp-sd",
+ "lp-simaticml",
+ "lp-st",
+]
 
 [[package]]
 name = "lp-ir"

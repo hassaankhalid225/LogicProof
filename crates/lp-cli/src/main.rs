@@ -7,11 +7,12 @@
 //!
 //! Outputs: canonical JSON, SARIF 2.1.0 and an HTML report. Exit codes per FR-080.
 //!
-//! Status: `--version`, `--help` and `ir` (lower one ST/SCL file to IR, M1; SimaticML and
-//! SIMATIC SD `.s7dcl`/`.s7res`, M2) exist.
+//! Status: `--version`, `--help`, `ir` (lower one ST/SCL file to IR, M1; SimaticML and
+//! SIMATIC SD `.s7dcl`/`.s7res`, M2; a folder as one linked project) and `inventory` exist.
 #![forbid(unsafe_code)]
 
 mod ir;
+mod project;
 
 use std::process::ExitCode;
 
@@ -23,6 +24,9 @@ USAGE:
     logicproof [--version | --help]
     logicproof ir [OPTIONS] <file>     lower an ST/SCL, SimaticML or SIMATIC SD file to IR
                                        (see `logicproof ir --help`)
+    logicproof ir [OPTIONS] <folder>   link a folder of exports into one project
+    logicproof inventory [--json] <folder>
+                                       list, hash and classify every file of a folder
 
 Status: early. Analysis commands arrive with milestones M1-M6.";
 
@@ -37,18 +41,41 @@ enum Outcome {
     Usage(String),
 }
 
-fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>) -> Outcome {
+/// A folder source, or why the folder cannot be used.
+type FolderResult = Result<Box<dyn lp_intake::Source>, String>;
+
+/// File-system access of the CLI (injected for tests).
+struct Io<'a> {
+    /// Reads a file.
+    read: &'a dyn Fn(&str) -> std::io::Result<Vec<u8>>,
+    /// `None` if the path is not a folder; else the folder as a source.
+    folder: &'a dyn Fn(&str) -> Option<FolderResult>,
+}
+
+fn run(args: &[String], io: &Io<'_>) -> Outcome {
     match args.first().map(String::as_str) {
         Some("ir") => match args.get(1).map(String::as_str) {
             Some("--help" | "-h") => Outcome::Stdout(ir::USAGE.to_owned()),
-            _ => ir::run(args.get(1..).unwrap_or_default(), read),
+            _ => ir::run(args.get(1..).unwrap_or_default(), io),
         },
+        Some("inventory") => project::inventory(args.get(1..).unwrap_or_default(), io),
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }
         None | Some("--help" | "-h") => Outcome::Stdout(HELP.to_owned()),
         Some(other) => Outcome::Usage(format!("logicproof: unknown argument: {other}\n\n{HELP}")),
     }
+}
+
+/// The real file system: a path is a folder if it is a directory or a link to one (a link is
+/// then rejected by `FsSource::new`: links are never followed).
+fn fs_folder(path: &str) -> Option<FolderResult> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    let is_dir = meta.is_dir()
+        || (meta.file_type().is_symlink() && std::fs::metadata(path).is_ok_and(|m| m.is_dir()));
+    is_dir.then(|| {
+        lp_intake::FsSource::new(path).map(|s| Box::new(s) as Box<dyn lp_intake::Source>)
+    })
 }
 
 #[allow(
@@ -58,7 +85,11 @@ fn run(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>) -> Outc
 )]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args, &|p| std::fs::read(p)) {
+    let io = Io {
+        read: &|p| std::fs::read(p),
+        folder: &fs_folder,
+    };
+    match run(&args, &io) {
         Outcome::Stdout(text) => {
             println!("{text}");
             ExitCode::SUCCESS
@@ -82,15 +113,29 @@ mod tests {
         Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no file"))
     }
 
+    fn no_folder(_: &str) -> Option<FolderResult> {
+        None
+    }
+
+    fn with_read(args: &[String], read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>) -> Outcome {
+        super::run(
+            args,
+            &Io {
+                read,
+                folder: &no_folder,
+            },
+        )
+    }
+
     fn run(args: &[String]) -> Outcome {
-        super::run(args, &no_files)
+        with_read(args, &no_files)
     }
 
     fn run_with(args: &[&str], name: &str, text: &str) -> Outcome {
         let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
         let name = name.to_owned();
         let bytes = text.as_bytes().to_vec();
-        super::run(&args, &move |p: &str| {
+        with_read(&args, &move |p: &str| {
             if p == name {
                 Ok(bytes.clone())
             } else {
@@ -165,7 +210,7 @@ mod tests {
             .iter()
             .map(|(n, t)| ((*n).to_owned(), t.as_bytes().to_vec()))
             .collect();
-        super::run(&args, &move |p: &str| {
+        with_read(&args, &move |p: &str| {
             files
                 .iter()
                 .find(|(n, _)| n == p)
