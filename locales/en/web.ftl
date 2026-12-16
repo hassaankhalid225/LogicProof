@@ -121,7 +121,10 @@ version-name = { $version ->
    *[other] { $version }
 }
 sf-heading = Safety functions
-sf-summary = { $affected } affected, { $unknown } unknown, { $notAffected } not affected; { $changes } changes in total.
+sf-summary = { $affected } affected, { $unknown } unknown, { $notAffected } not affected; { $changes ->
+    [one] { $changes } change
+   *[other] { $changes } changes
+} in total.
 sf-none = The register lists no approved safety functions.
 sf-not-analysed = Not analysed (register status is not approved):
 sf-engine-reason = Analysis note:

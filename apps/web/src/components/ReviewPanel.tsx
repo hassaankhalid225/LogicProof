@@ -241,7 +241,7 @@ export function ReviewPanel({
         </div>
       )}
 
-      {nothing && !blockedApprove && summary.status !== "draft" && (
+      {nothing && !blockedApprove && done === null && summary.status !== "draft" && (
         <p className="lp-prose">{t(`review-final-${summary.status}`)}</p>
       )}
     </section>

@@ -121,7 +121,10 @@ version-name = { $version ->
    *[other] { $version }
 }
 sf-heading = Sicherheitsfunktionen
-sf-summary = { $affected } betroffen, { $unknown } unbestimmt, { $notAffected } nicht betroffen; insgesamt { $changes } Änderungen.
+sf-summary = { $affected } betroffen, { $unknown } unbestimmt, { $notAffected } nicht betroffen; insgesamt { $changes ->
+    [one] { $changes } Änderung
+   *[other] { $changes } Änderungen
+}.
 sf-none = Das Register enthält keine freigegebenen Sicherheitsfunktionen.
 sf-not-analysed = Nicht analysiert (Registerstatus ist nicht freigegeben):
 sf-engine-reason = Analysehinweis:
