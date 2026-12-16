@@ -617,6 +617,17 @@ dependencies = [
 [[package]]
 name = "lp-l5x"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-ir",
+ "lp-lower",
+ "lp-model",
+ "lp-st",
+ "lp-xml",
+ "proptest",
+ "serde_json",
+]
 
 [[package]]
 name = "lp-lower"
