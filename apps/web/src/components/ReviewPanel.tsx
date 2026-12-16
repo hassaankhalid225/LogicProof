@@ -58,6 +58,9 @@ export function ReviewPanel({
   // Bumped on every error report, so the summary takes focus after the
   // render that shows it (also after the busy state clears), not before.
   const [errorRound, setErrorRound] = useState(0);
+  // Bumped on every successful decision, so the confirmation takes focus after the render
+  // that shows it and after the busy state clears (2.4.3), not in a frame that may run first.
+  const [doneRound, setDoneRound] = useState(0);
   const summaryRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
   const id = useId();
@@ -79,6 +82,10 @@ export function ReviewPanel({
   useEffect(() => {
     if (errorRound > 0 && busy === null) summaryRef.current?.focus();
   }, [errorRound, busy]);
+
+  useEffect(() => {
+    if (doneRound > 0 && busy === null) doneRef.current?.focus();
+  }, [doneRound, busy]);
 
   function goTo(e: MouseEvent, f: Field) {
     // In-page link without changing the hash (the hash is the route).
@@ -106,7 +113,7 @@ export function ReviewPanel({
       setDone(t(`done-${action}`));
       onChange(d);
       // The form or button that had focus is gone: focus the confirmation (2.4.3).
-      requestAnimationFrame(() => doneRef.current?.focus());
+      setDoneRound((n) => n + 1);
     } catch (err) {
       const codes =
         err instanceof ApiError
