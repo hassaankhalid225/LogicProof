@@ -1,9 +1,9 @@
 # End-to-end and accessibility tests (M7)
 
 Playwright drives headless Chromium against a **real `lp-server`** serving the **built web
-app**. `global-setup.ts` builds `lp-server`, `lp-cli` and `apps/web`, then creates a fresh
-temp folder with synthetic inputs (the press fixture from `crates/lp-safety/tests` as the old
-version, and a copy with `AND` changed to `OR` in the SF-03 release interlock as the new
+app**. `global-setup.ts` builds `lp-server`, `lp-analyzer`, `lp-cli` and `apps/web`, then
+creates a fresh temp folder with synthetic inputs (the press fixture from
+`crates/lp-safety/tests` as the old version, and a copy with `AND` changed to `OR` in the SF-03 release interlock as the new
 version), writes a typed vendor-compare list, generates a signing key with `logicproof keygen`, adds
 only the administrator account (offline `lp-server user-add`) and starts the server on a free
 loopback port.
@@ -15,7 +15,9 @@ loopback port.
    refused; password fields are cleared and the password appears nowhere), creates the
    project and sets roles on the project page.
 3. The engineer (Author + Safety approver) creates an analysis with a typed vendor-compare
-   list through the UI; a `..` path is refused; SF-03 is Affected (rule V2, evidence path),
+   list through the UI (no "typed by" field: the server binds the signed-in author); a `..`
+   path is refused; the analysis runs as a job in `lp-analyzer` and the page opens it when
+   done; SF-03 is Affected (rule V2, evidence path),
    SF-01 Not affected, VT-03 suggested; the analysis is sent to review; the four-eyes
    explanation replaces the approve form, and the API answers `403` with `four-eyes.author`.
    A second analysis (no list) is sent to review.
@@ -26,7 +28,8 @@ loopback port.
    from the dashboard, approves it and downloads both files; each control reached shows a
    focus indicator.
 7. `logicproof verify --vendor-compare … --approval …` re-runs the analysis and checks both
-   records and approval statements: exit code 0; an approval against the other record fails.
+   records and approval statements (`approval/v2`, no reviewer name in the file): exit code 0;
+   an approval against the other record fails.
 8. Reflow at 320 CSS px (400 % zoom): no horizontal scrolling on the main pages.
 
 Each screen is scanned with axe-core (`@axe-core/playwright`, MPL-2.0, unmodified) for the

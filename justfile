@@ -121,9 +121,9 @@ web-dev:
 # ---------------------------------------------------------------- End-to-end (tests/e2e)
 
 # Playwright E2E + axe (WCAG 2.2 AA rules) against a real lp-server and the built web app.
-# Builds lp-server, lp-cli and apps/web first. Needs a local Chromium for Playwright 1.63
-# (PLAYWRIGHT_BROWSERS_PATH, or LP_E2E_CHROMIUM=<binary>); nothing is downloaded. Not part of
-# `ci`: CI runners have no browser and installing one needs network (tests/e2e/README.md).
+# Builds lp-server, lp-analyzer, lp-cli and apps/web first. Needs a local Chromium for
+# Playwright 1.63 (PLAYWRIGHT_BROWSERS_PATH, or LP_E2E_CHROMIUM=<binary>); nothing is
+# downloaded. Not part of `ci`: CI runners have no browser and installing one needs network (tests/e2e/README.md).
 # Screenshots: LP_E2E_SHOTS=<folder>. Keep the temp folder: LP_E2E_KEEP=1.
 e2e: e2e-check
     pnpm --filter @logicproof/e2e test

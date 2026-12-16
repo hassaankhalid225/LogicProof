@@ -1,4 +1,4 @@
-# lp-server — design notes (M7 first and second slice)
+# lp-server — design notes (M7 slices, M8 part A)
 
 Decisions taken while building the first M7 slice: review and approval workflow, local
 accounts with RBAC, and the web screens. The lead moves accepted items into `docs/` (ADRs,
@@ -8,15 +8,12 @@ Crates: `lp-server` (this folder), `crates/lp-api-types` (wire contract), `crate
 (passwords, sessions, CSRF, lockout, permission matrix, SSO seam), `crates/lp-workflow`
 (states, four-eyes policy), `crates/lp-audit` (file-backed audit chain on `lp-evidence::audit`).
 
-## API-01 Analysis runs in-process, not through the lp-analyzer spool
+## API-01 Analysis runs in a separate lp-analyzer process (resolved in M8, API-14)
 
-ARCHITECTURE/ADR-0006 puts parsing and analysis in a separate, sandboxed `lp-analyzer` process
-fed by a spool. `lp-analyzer` is still a skeleton, so this slice calls the library APIs
-(`lp_intake::ingest`, `lp_diff::diff`, `lp_impact::impact`, `lp_impact::scope::suggest`)
-inside `tokio::task::spawn_blocking`. Inputs come only from the allowlisted input root
-(API-06), and every parser is the hardened one the CLI uses, but there is no process
-isolation yet. **Follow-up:** move `analysis::run` behind the analyzer process boundary
-when lp-analyzer lands; the API contract does not change.
+M7 ran the analysis in-process (`spawn_blocking`). Since M8 `lp-server` links no parser:
+every analysis is a job run by a separate `lp-analyzer` process through a job folder
+(ADR-0006, ADR-0027 condition 4; API-14). `cargo tree -p lp-server` shows no `lp-intake`,
+`lp-st`, `lp-simaticml`, `lp-xml` or `lp-pipeline`.
 
 ## API-02 File-backed state instead of PostgreSQL
 
@@ -35,21 +32,37 @@ RFC 9457-style problem objects with a stable `code` (and `violations` for workfl
 
 ## API-04 Shared analysis pipeline (resolved, EV-08)
 
-`src/analysis.rs` calls `lp-pipeline` (`ingest`, `Pair`, `analyse`, `Analysis::binding`), the
-same code as `logicproof impact --json --revalidation` and `logicproof record` (options
+`lp-analyzer` calls `lp-pipeline` (`ingest`, `Pair`, `analyse`, `Analysis::binding`), the same
+code as `logicproof impact --json --revalidation` and `logicproof record` (options
 `ci+refine`, kills on; same tool version), so `logicproof verify` re-runs the analysis and
-gets the same hashes. The stored result is byte-identical to the CLI output
-(`tests/api.rs::stored_results_are_deterministic`). An analysis may name a vendor-compare list
-(`vendor_compare_path`, `vendor_compare_typed_by`, both or neither; codes
-`input.vendor-compare-path`, `input.vendor-compare-typed-by`, `input.vendor-compare-invalid`);
-it is then bound into the record (record-binding/2, lp-evidence EV-17). lp-analyzer is still a
-skeleton and will use the same crate.
+gets the same hashes. The stored result is byte-identical to the CLI output: the tests run
+the real `logicproof` binary and compare bytes (`tests/api.rs::stored_results_are_deterministic`,
+`vendor_compare_list_is_bound_into_the_record`, and the launcher test). An analysis may name
+a vendor-compare list (`vendor_compare_path`); it is then bound into the record
+(record-binding/2, lp-evidence EV-17) with **the signed-in author's actor id as `typed_by`**
+(ADR-0027 condition 3). A client-sent `vendor_compare_typed_by` is refused with
+`422 input.vendor-compare-typed-by`; the member stays in the request type only so that old
+clients get a clear error instead of `deny_unknown_fields`. The analysis detail returns the
+bound id (`inputs.vendor_compare_typed_by`) and the account behind it
+(`inputs.vendor_compare_typist`, a `Person`). The CLI keeps free text
+(`--vendor-compare-typed-by`, "stated, not authenticated"). Codes:
+`input.vendor-compare-typed-by`, `input.vendor-compare-invalid`.
 
-## API-05 Synchronous analysis request
+## API-05 Asynchronous analysis request (202 + job)
 
-`POST …/analyses` runs the analysis and answers `201` with the result (the press fixture takes
-well under a second). Large projects need a `202` job with polling. **Follow-up:** jobs with
-the analyzer process (API-01).
+`POST …/analyses` checks the caller (Author role, not admin), the title and the input paths
+(API-06) synchronously, then answers **`202 Accepted`** with an `AnalysisJob`
+`{id, project_id, state, created_at, analysis_id, error}` and `Location:
+/api/v1/projects/{pid}/jobs/{jid}`. `GET …/jobs/{jid}` answers the job; only its author sees
+it (others, and unknown ids, get `404 job.not-found`). States: `queued` (waiting for a slot,
+`analyzer.max_parallel`), `running`, `done` (`analysis_id` set; the analysis is stored and
+audited as before) or `failed` (`error: {code, detail}`; nothing stored or audited). Jobs are
+kept in memory only (newest 500 finished jobs); after a restart a job id answers
+`job.not-found` and the spool folder is emptied. If the author loses the Author role while
+the job runs, the job fails with `rbac.role` and nothing is stored. The web app polls every
+500 ms and announces queued/running in a polite live region. Job ids are `job-` + 24 random
+hex digits (not guessable). The approval re-run (API-07, `inputs.changed`) uses the same
+analyzer synchronously within the approval request.
 
 ## API-06 Inputs are paths under one configured input root
 
@@ -81,9 +94,11 @@ On approval the server builds the same `Binding` as `logicproof record` and sign
 `ChangeRecord` with the server key (`signing_key`, Ed25519 PKCS#8 PEM from
 `logicproof keygen`; refused if group/other can read it). `reviewer` is the pseudonymous
 actor id; the record keeps `reviewer_authenticated: false`. The server then signs an
-`approval/v1` statement (lp-evidence EV-18) that references the record by file SHA-256 and
-record hash and carries the authenticated reviewer (id, display name), acting role, policy id
-and version, reason, time, `reviewer_authenticated: true` and `reauthentication: "password"`.
+`approval/v2` statement (lp-evidence EV-18, EV-20) that references the record by file SHA-256
+and record hash and carries the authenticated reviewer (pseudonymous id and acting role, **no
+display name** since M8, ADR-0027 condition 3), policy id and version, reason, time,
+`reviewer_authenticated: true` and `reauthentication: "password"`. `approval/v1` files from
+M7 (with the display name) still verify.
 Both files are stored in the object store; `GET …/approval` downloads `<aid>.approval.json`
 (audited as `export`, `404 approval.not-found` for approvals made before this slice). The
 audit entry of the approval also records `approval_sha256`.
@@ -98,7 +113,11 @@ Actions used: `project-create`, `user-create`, `role-change`, `import` (analysis
 `approval`, `export` (record, approval or result downloaded). Actor ids are pseudonymous;
 names and passwords never enter the log. The entry is appended (and synced) before
 `state.json` is saved, so a crash can leave an audit entry without a state change but never
-the reverse. Offline `lp-server user-add` is not logged (lp-evidence Q-EV-7).
+the reverse. Offline `lp-server user-add` is logged too (since M8): it opens the log (creating
+the genesis entry if there is none), verifies the chain and appends `user-create` with details
+`{person, admin, channel: "offline"}` and actor `lp-server.local-operator` before saving the
+account; a broken chain or a refused account leaves both files unchanged. Run it while the
+server is stopped (one process per data folder, API-02).
 `logicproof audit verify data/audit.log` checks the file offline.
 
 ## API-10 Accounts, sessions, CSRF
@@ -142,6 +161,67 @@ verdicts (at most 10, newest analysis first, from `flagged` stored with each ana
 Admins without a project role get counts only (`can_read: false`); others only see projects
 they are members of.
 
+## API-14 Analyzer jobs: spool, limits, sandbox (ADR-0006, ADR-0027 condition 4)
+
+`src/analyzer.rs`. Per job the server:
+
+1. creates `<data_dir>/spool/<job id>/`, copies both input folders into `blobs/` (lp-spool
+   `capture`: lists and copies bytes, parses nothing) and writes canonical `job.json` (also
+   the register, hints and vendor-compare list as blobs, the tool version);
+2. starts `lp-analyzer run <job folder>` (program: `analyzer.program`, default the
+   `lp-analyzer` next to `lp-server`; optional `analyzer.launcher` argv in front) with an
+   **empty environment**, stdin and stdout on the null device, stderr to a file in the job
+   folder, the job folder as working directory;
+3. polls the child (2 ms doubling to 50 ms) and **kills it** when `analyzer.timeout_secs`
+   (default 1800) passes or, on Linux, when its resident memory (`/proc/<pid>/status`
+   `VmRSS`) exceeds `analyzer.memory_mib` (default 8192, NFR-003; 0 = off);
+4. reads `out/` through lp-spool `read_output` (each file capped at `analyzer.max_output_mib`,
+   default 512; canonical form; summary names the job by SHA-256; binding re-parsed (EV-21)
+   and its file list and hashes cross-checked against what the server captured; result hash
+   equals the binding's) and maps the exit code: 0 + complete output = done, 3 + refusal =
+   the refusal's code, anything else (signal, other code) = `analysis.crashed`;
+5. always deletes the job folder; at start-up the whole spool folder is emptied, and
+   `lp-analyzer --version` must answer the server's own version or the server does not start.
+
+Failure codes in the job (`JobError.code`, Fluent `error-<code>`): input errors from the
+analyzer (`input.register-invalid`, `input.hints-invalid`, `input.vendor-compare-invalid`,
+`input.folder`), `input.too-large` (capture over the intake ceilings), `analysis.timeout`,
+`analysis.memory`, `analysis.crashed`, `analysis.output-too-large`,
+`analysis.output-invalid`, `analysis.internal`, `job.invalid`, `job.version`. The analyzer's
+stderr goes only to the server's stderr log (first 2 KiB, control characters blanked), never to the client: it could name
+host paths.
+
+**Isolation as built (child process, ADR-0006 option 3 plus the spool of option 4).** What
+the server enforces itself, without `unsafe` code or new dependencies:
+
+| Control | Linux | Windows |
+|---|---|---|
+| Separate process, no parser in lp-server | yes | yes |
+| Inputs copied into the job folder; analyzer reads only blob ids (never turns names into paths) | yes | yes |
+| Empty environment (no `PATH`, no proxy variables, no secrets) | yes | yes |
+| No inherited stdin/stdout; stderr to a job file | yes | yes |
+| Wall-clock limit, kill on expiry | yes | yes |
+| Memory limit, kill above it | yes (`VmRSS` of the child, polled) | **no** (not measured; use the timeout and OS quotas) |
+| Output size cap and checked import | yes | yes |
+| No network by construction (no socket code in lp-analyzer, no network crate linked) | yes | yes |
+| Network namespace / no network at kernel level | with launcher `["/usr/bin/unshare", "--net", "--"]` (root) or `["/usr/bin/unshare", "--user", "--net", "--"]` (needs unprivileged user namespaces) | **no** (would need a Windows Firewall rule per program or AppContainer: operator, not built) |
+| Address-space / file-descriptor limits | with launcher `["/usr/bin/prlimit", "--as=…", "--nofile=…", "--"]` | **no** (Job Objects need Win32 API calls: `unsafe` or a new dependency; deferred) |
+| Read-only view of the rest of the file system, other user id | operator: separate service account, systemd sandboxing, or the container worker mode below | operator: separate account |
+
+The three Linux launchers above were run in the development container (Linux 6.18, as root)
+with the launcher test in `tests/api.rs`: the result stayed byte-identical to the CLI. A
+launcher must exec the analyzer in place (as `prlimit` and `unshare` without `--fork` do):
+the server measures memory of, and kills, the process it started; a forking launcher would
+leave the analyzer outside both limits.
+
+**Deviation from ADR-0006 as written (for the lead).** ADR-0006 chose option 4: a separate
+analyzer *container* with no network that polls a spool (`incoming/running/done`, job id =
+SHA-256 of `job.json`). M8 part A builds option 3 (spawned child) with a spool-like job
+folder, because the server runs as a single binary today and the container deployment
+(`deploy/`) does not exist yet. The job folder format (`job.json`, `blobs/`, `out/`, exit
+codes) is designed so that a container worker mode only adds the claim/rename protocol; it is
+not built. See `crates/lp-analyzer/DESIGN_NOTES.md` AZ-07.
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie
@@ -149,5 +229,12 @@ and lockout, RBAC denials, path allowlist (`..`, absolute, symlinks, symlink ins
 four-eyes and signed record (verified with `verify_record`, audit sequence checked),
 send-back reviewer cannot approve, `inputs.changed`, determinism of stored results; approval
 statement download verified with `verify_approval`; account creation (rules, CSRF, admin only,
-audit); dashboard counts and visibility; vendor-compare list bound into the record. End-to-end
-in a browser: `tests/e2e` (`just e2e`).
+audit); dashboard counts and visibility; vendor-compare list bound into the record with the
+author as typist (client-sent `typed_by` refused); offline `user-add` audited and refused on a
+broken chain. Analyzer jobs (with the real `lp-analyzer` and `logicproof` binaries, built by
+the test): job visible to its author only, input refusal as a failed job, crash (signal and
+exit code; stderr not leaked), timeout, memory limit (Linux), oversized output, tampered
+output, missing output, launcher pass-through with one slot and two parallel jobs, spool
+empty after every job. Results are compared byte for byte with `logicproof impact --json
+--revalidation [--vendor-compare]` and record hashes with `logicproof record`. End-to-end in a
+browser: `tests/e2e` (`just e2e`).

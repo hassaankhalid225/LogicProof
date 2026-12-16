@@ -245,7 +245,32 @@ data inside a signed file that cannot be redacted later: see Q-EV-6.
 **EV-19 Audit action codes.** `ACTIONS` gains `project-create` (server: project created,
 details `{project}`) and `user-create` (server: account created through the API, details
 `{person, admin}`; no name, no password). Member-role changes keep `role-change`, already
-logged. Accounts added offline with `lp-server user-add` are not logged (Q-EV-7).
+logged. Accounts added offline with `lp-server user-add` are logged too since M8 (Q-EV-7
+resolved): `user-create` with details `{person, admin, channel: "offline"}` and the actor id
+`lp-server.local-operator`; a broken chain refuses the account (services/api API-09).
+
+**EV-20 `approval/v2` without a display name (ADR-0027 condition 3; resolves Q-EV-6).**
+Predicate type `<base>/approval/v2`, schema `logicproof.approval/2`. Identical to v1 except
+that `reviewer` is `{id, role}`: the pseudonymous actor id and the acting role, no display
+name (personal data stays in the server's identity register, which can be redacted; the
+signed file cannot). `lp-server` signs v2 only. `verify_approval` and `logicproof verify
+--approval` accept both: a v1 statement must carry `display_name`, a v2 statement must not,
+and the predicate type, schema and notice must belong to the same version (mixing is
+refused). In Rust, `Reviewer::display_name: Option<String>` is `Some` for v1 and `None` for
+v2; `Approval::version()` reports it. The `approval.reviewer` check line names the person
+only for v1. v1 files made in M7 keep verifying unchanged. Tests: `tests/tamper.rs` runs the
+approval binding and every-leaf tamper tests for both versions, checks that v2 carries no
+name, and that the versions cannot be swapped under the signature.
+
+**EV-21 Binding transfer document (`logicproof.binding-transfer/1`).** The `lp-analyzer`
+process (services/api API-14) hands the record binding to `lp-server` as
+`{schema, binding, subjects: [{name, sha256}]}` (`Binding::to_transfer_value`). The reader
+(`Binding::from_transfer_value`) is strict: the binding is parsed with the record parser,
+`check()`ed, re-serialised and compared, and the subject list must equal the one derived from
+the binding (`binding_subjects`, shared with `ChangeRecord::subjects`). The server then
+cross-checks file names and hashes against what it captured (lp-spool `read_output`). The
+document is unsigned (the analyzer holds no key); the server signs only after approval, as
+before.
 
 ## Verification checks
 
@@ -331,10 +356,8 @@ statements in §B4) are used. The duties in MR Annex III 1.1.9 ¶4–5 and 1.2.1
   today no check is made there.
 - **Q-EV-4** Should `record` also append an audit entry automatically (needs an actor id and a
   log path)? Today the user runs `audit append --action record --object-hash <record hash>`.
-- **Q-EV-6** `approval/v1` carries the approver's display name so an auditor can read the file
-  without the identity register. It is personal data in a signed, non-redactable file
-  (D-02 / L-31). Alternative: id only, name resolved from the register at audit time.
-- **Q-EV-7** Should offline `lp-server user-add` also write `user-create` (it needs the audit
-  log while the server is stopped and an actor id for "local operator")?
+- **Q-EV-6** Resolved by EV-20 (`approval/v2`: id and role only). Open remainder: how long
+  the identity register keeps the mapping from id to name (D-02 / L-31, counsel).
+- **Q-EV-7** Resolved: offline `user-add` writes `user-create` (EV-19).
 - **Q-EV-5** Reviewer identity in a CLI record: free text today; v1 uses pseudonymous person
   ids from the identity register (PD-1). Retention of names: D-02 / L-31 (counsel).
