@@ -154,6 +154,11 @@ file was fail-closed for a known reason: 222 SD files using `NAMESPACE` (`ST0202
 supported), 36 non-SimaticML XML (`simaticml.not-simaticml`) and 30 S7-GRAPH
 `NetworkSource/Graph/v6` files (`simaticml.unsupported-version`, FR-002).
 
+After SD `NAMESPACE` support (lp-st, lp-lower L-17, lp-sd SD-18; 2026-12-16) the same sweep
+gives 1171 with no blocking diagnostic and 66 with one (the 36 non-SimaticML and 30 S7-GRAPH
+files); the 222 namespaced SD files lower with no blocking diagnostic and no warning. The
+non-namespaced files have unchanged exit codes and `--hashes` output.
+
 ## Remaining UNVERIFIED semantics
 
 - **Order without a wire** (Q-S01-1, VB-6): ops not connected by a wire get no `order` edge.

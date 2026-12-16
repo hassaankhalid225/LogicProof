@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `justfile` task runner, pre-commit hook, cargo-fuzz targets (`xml_reader`, `canon_json`, `st_parser`),
   GitHub Actions CI (Linux + Windows, determinism, cargo-deny, web, fuzz smoke).
 - Placeholder proprietary `LICENSE` (pending legal review, L-01).
+- SCL / SIMATIC SD `NAMESPACE` blocks (single level): parsed by `lp-st`, lowered with
+  namespaced unit and type keys and a conservative lookup (`lp-lower` L-17), read by `lp-sd`
+  (SD-18). Ambiguous names stay unresolved with a `lower.ambiguous-namespace` warning.
+- Fuzz smoke CI also runs `st_lower` and `sd_reader`.
 
 ### Changed
 - `lp-catalog` 2026.12.1: `F_TRIG` is E-OBS / S-RES and precise (Part, pins `CLK`/`Q` and system
