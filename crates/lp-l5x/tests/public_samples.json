@@ -1,0 +1,2735 @@
+{
+ "schema": "lp-public-samples/1",
+ "accessed": "2026-12-16",
+ "about": "Public, permissively licensed L5X files used to measure lp-l5x parse coverage for milestone M3 (crates/lp-l5x/M3_VERIFICATION.md). The files are NOT in this repository: fetch them with tests/fetch_public_samples.py and run `LP_PUBLIC_SAMPLES_DIR=<dir> cargo test -p lp-l5x --test public_samples -- --ignored --nocapture`. Licences were read from each repository's licence file at the pinned commit; GPL and unlicensed repositories were excluded. The files are untrusted data: they are only parsed, never executed.",
+ "sources": [
+  {
+   "id": "akshitag001_LogicWard",
+   "repository": "https://github.com/akshitag001/LogicWard",
+   "commit": "cb9854fb5c4e0f8c90dbb7f0ad7bb69fecbb7325",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "logicward/plant/program/ThermalPlant_baseline.L5X",
+     "sha256": "b79168f52014dafcdd22c376934785be3bae7db626b93632dd9dfd5ec638b86a"
+    }
+   ]
+  },
+  {
+   "id": "alairjunior_l5x2c",
+   "repository": "https://github.com/alairjunior/l5x2c",
+   "commit": "30de91efa221081c7ddbbc3ee9ac36fcf1f33b43",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "examples/ex1.L5X",
+     "sha256": "eb7ccce80434163c672df80e9e0a7ea4673978e01ca5cd4ecaad16de6c421f4e"
+    }
+   ]
+  },
+  {
+   "id": "alex-controlx_rslogix5000-aois",
+   "repository": "https://github.com/alex-controlx/rslogix5000-aois",
+   "commit": "a253c3d2ad36b3bc826a93185100f1b68bc88151",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "aois/BOOLS_2_DINT.L5X",
+     "sha256": "56a927696ec6635c6da6ed08cab1e83dea7e20a9957c126870716772e26e7058"
+    },
+    {
+     "path": "aois/DINT_2_BOOLS.L5X",
+     "sha256": "c8520c1857b04c8324d45af293e733c972592a6c134258d9bec2378148c2ed39"
+    },
+    {
+     "path": "aois/DUTY_CYCLE.L5X",
+     "sha256": "17cc5adc641fff940f8ba332d89119de26c455cc53f2c358f29370f8ca45a350"
+    }
+   ]
+  },
+  {
+   "id": "Ani07-05_rehub-engine",
+   "repository": "https://github.com/Ani07-05/rehub-engine",
+   "commit": "f21463d1fd10a9ebe2b0c34e968464d3d4405067",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "fixtures/plc/tank.L5X",
+     "sha256": "1f460d4202ccdded9bed3bb9314fd53303627a95764fff1f3fa1fd7b10b869ef"
+    },
+    {
+     "path": "samples/plc/tank.L5X",
+     "sha256": "1f460d4202ccdded9bed3bb9314fd53303627a95764fff1f3fa1fd7b10b869ef"
+    }
+   ]
+  },
+  {
+   "id": "arunvenkatadri_rungstone",
+   "repository": "https://github.com/arunvenkatadri/rungstone",
+   "commit": "33cb473b4109874aa1dbff833694a109ed5a8104",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "fixtures/ops/pump_station/Pump_Station.L5X",
+     "sha256": "dd343a300e7a7ccc364d60f4a1b1b2c151c105b7e15f570fcfed4850b7bcb1a5"
+    },
+    {
+     "path": "fixtures/plc/estop/Conveyor_Cell.L5X",
+     "sha256": "4065970c4eb5e7017c5b3870020f11dfde7d823164df9d5f2ffce071eca2ba6d"
+    },
+    {
+     "path": "fixtures/plc/timers_hmi/Fill_Station.L5X",
+     "sha256": "750c093a03298a3f080c1492c564bbcc15ab022c427eb46dc7bd94a46208672c"
+    }
+   ]
+  },
+  {
+   "id": "asqi-carter_lgx-mcp",
+   "repository": "https://github.com/asqi-carter/lgx-mcp",
+   "commit": "4f84457cbae0b773cfde114c3bbeace35f83df1a",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "bench/fixtures/DemoLintRules.L5X",
+     "sha256": "ac2f3a6ce109806d1ab8bcbc1be2aad503021fa7a8c655f9080bab64aceb9507"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/Demo.L5X",
+     "sha256": "1aef7f27f47cdccb219a10815545adaf36877fd21478be6a574e6defd5886708"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoB.L5X",
+     "sha256": "0fc3d149d788f565fda0f045f435a0dcc430d659d5e0cf8d9376f4041880084b"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoCrossProgram.L5X",
+     "sha256": "b5f3da90b7bec271813dcf08645792aa3d6c213201e7df7b354b4e1bb1995af2"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoCrossRef.L5X",
+     "sha256": "e11170a19028314898aad9f71822da46dd31f46ae8259aa301e7af2018ce1e12"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoDataTypes.L5X",
+     "sha256": "c95513f19601234920d36ef44fdd33b4afc75d90fa8bc22354036f0e0129cd88"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoDiagnose.L5X",
+     "sha256": "0d74c75d2bb6e43c66669cdeb6517a9a595bf0e233723c3b7b9c858e196d1b49"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoInterlock.L5X",
+     "sha256": "b71adf712f8f7952d6c18a527df8d7a25311ae5072c7c3fb7045157796d82e6a"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoInterlockBranch.L5X",
+     "sha256": "2d8c8b3515027db7602caf50d83b7b9433b27c7ec426d3807c566cf163229420"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoInterlockChain.L5X",
+     "sha256": "b40b447ebbc1ea07614aa7163655e6da0770b075c3a52da0c98eb26fea440dcb"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintAoiUnused.L5X",
+     "sha256": "7361a1fd33187fd93f8a71169a39bab8c3a65d508ed75e04b7926cdb5313e689"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintArrayIndex.L5X",
+     "sha256": "bfe185c525ca4802818e6a44d2da4be001f34cb67e5aec393ef1f2884add554c"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintBackwardJump.L5X",
+     "sha256": "560d7f81097071df094ca5a7f6e4a2032c7a344323cb57abdecf88b2825f49ea"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintCaseCollision.L5X",
+     "sha256": "3435c8a00493d104bcd8e06ec81caf030bcc18066f04703f10c8400984bff59c"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintCrossProgram.L5X",
+     "sha256": "b09f1681f6fbc9f8db93239e2a04d4b7de70f7faed11e2a3d3f82018761bd54a"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintDivZero.L5X",
+     "sha256": "401db49117e57d6877033134f60c9d503192eeb36d9750c59a545a23a8a542df"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintDuplicateOte.L5X",
+     "sha256": "3c23cf44ffe6da6220af5789e14655ab795b5fa9f49f8742028109cae33301d4"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintDuplicateTimer.L5X",
+     "sha256": "13393d8810f445dde32428e3ec93014d4f7fca8349c824c25805e8578d33f85d"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintJsr.L5X",
+     "sha256": "e681a0246807d0cb6277bc9d1b5181e052597e558b1d079808d042411b3129f3"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintJsrParams.L5X",
+     "sha256": "8b349257a0d1500ec054d8a208e2f03d2524e39a9a16dfdc1a0e8c5fb50b552c"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintNegativePreset.L5X",
+     "sha256": "389ba1345b06e445a6c57adf6ba6b699c2dfbb6ce8bf97342ed084176168acd2"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintRecursiveJsr.L5X",
+     "sha256": "c3525ec3f6f80a2a9470c7696f39ce96247d837d96b55240ddc5f6c7acf321f9"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintRungComment.L5X",
+     "sha256": "7d3b94113986f34045f77e0a1ed415a9d03900fb2122d9eaf73871765af523d8"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoLintShadow.L5X",
+     "sha256": "e5b8fbf7f824f6974d0bf4e87ad41d81cce96b3e0fdb6da17d8fc44d3577024d"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoMixedRoutines.L5X",
+     "sha256": "e389881c4b4a80e9817b3c4378440d5d8c559a059e27f73aa01e1820f275268d"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoModuleIo.L5X",
+     "sha256": "fc96f3605b0337503b08af7423a2cfd39fb6e4b3d987011470aab4f78c4acb19"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoModules.L5X",
+     "sha256": "a412990a2d0619878ed3b58216466cfc78146af7e096920513c3f7589563627f"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoRecipe.L5X",
+     "sha256": "3ea620a1d0103b663e59c9957bb34585f0dcd9be5aef2e5d87ce1eaf63defa5e"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoScopedInterlock.L5X",
+     "sha256": "4acdc446d34e1a02206cf3ee7fb22911602b285a5898fcb1904589e79e21f1ca"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoTagUsage.L5X",
+     "sha256": "8835f1163469d55dff4e612dc7d54c8fd9d809b39cfe745a51fc7e62cf9b628b"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/DemoUnparsedRungs.L5X",
+     "sha256": "e1a13928ba41367fe3a6763303f764258afaa3d978056c72aeb50e35c6760a53"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/mnemonic-sets/Iec36A.L5X",
+     "sha256": "bca638ae8507cb0cc4095c6d88834724e011831462a2a7c23a35d1202363ff85"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/mnemonic-sets/Iec36B.L5X",
+     "sha256": "62f4a8c74fe902485dc3889ede8d417b2c0c53b14ee081e9370600ac9f063184"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/mnemonic-sets/Legacy35A.L5X",
+     "sha256": "e72b47eabda42cfcfd7de3c45cebd08be06b74cd5e6b93e1acf9043c76df017f"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/mnemonic-sets/Legacy35B.L5X",
+     "sha256": "cda11c771a8bc87276c0210237df654177fefc9346e41071782644aae65464d0"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/DataTypeBool.L5X",
+     "sha256": "0697f94c796dd5328521c660252317479df5e8bcb2e61447e891d4d9b53c6990"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/EncodedRoutine.L5X",
+     "sha256": "d9222611177c16564e5aecd3ba4b920e701ad63cf483f5b59ca5d101dce1c418"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/ModuleSnippets.L5X",
+     "sha256": "950cd881835a7c8d1468d2e01e654744038472901a2b2decf1257b0c8e8c3457"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/MsgCipGeneric.L5X",
+     "sha256": "17b6a552af38ff3f3fd77f96033b4c1e3ea65cf041177ae1d58d5e0182e2824a"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/MsgRead.L5X",
+     "sha256": "489d3f409b94eda702be191d8a9c157cb51a9985fe1b8ec37cbafa62b125f28c"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/MsgWrite.L5X",
+     "sha256": "7089ff95562e67f815530678602958af710e7821b69040ff5d5edf5f06f65ba1"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/ProgramExport.L5X",
+     "sha256": "1eb723c78f27890a15dec2e737b0540d6defa06d027a17fd915f2d2fd7a472b1"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/RoutineExport.L5X",
+     "sha256": "040f4eb71b09593166feb359ca60f55140bc1dd13e67b09eda637384d86373ac"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/RungDiagram.L5X",
+     "sha256": "e784c08d6b96205a18382d4c347c0f2f71b53cd565cb80e02d84a51bb4c0caf7"
+    },
+    {
+     "path": "tests/LogixMcp.Tests/fixtures/real-shape/UsageParameters.L5X",
+     "sha256": "39ecc52f6e3a70c1ebbf8adaa692461c727dadb91ba0770c604e541eeefde031"
+    }
+   ]
+  },
+  {
+   "id": "cmseaton42_Allen-Bradley-Toolkit",
+   "repository": "https://github.com/cmseaton42/Allen-Bradley-Toolkit",
+   "commit": "bcb974ec627b5cba12f6990fd9c9d9f31740a57d",
+   "license": "MIT",
+   "license_file": "LICENSE.txt",
+   "files": [
+    {
+     "path": "src/Tests/L5X_Printable.L5X",
+     "sha256": "7ce471071d3473aea86e85a8b887f092cfa6a474a492b2c5a70d5f79117ee337"
+    },
+    {
+     "path": "src/Tests/Sample_UDT.L5X",
+     "sha256": "d0b473f510221506770730cf81e89ee94c876fea2fd79ec7c064ca8df0261f20"
+    }
+   ]
+  },
+  {
+   "id": "Colt-H_L5X-Creator",
+   "repository": "https://github.com/Colt-H/L5X-Creator",
+   "commit": "163d809b88a30846205f82deeb0c37f229fcc2f5",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "Example/Example.L5X",
+     "sha256": "191c0a374c8addeb81868eaebd6550e731afa440b4a71b1ad8922821381c1a1d"
+    },
+    {
+     "path": "Sample L5X/L5x_Creation.L5X",
+     "sha256": "5c9db78b5cecbc41b32cbeeeef3094e8ea8d59c35d5615f6e1446d0bee26ead4"
+    },
+    {
+     "path": "Sample L5X/L5x_Creation_Populated.L5X",
+     "sha256": "7f59e7d49e7f977fa3b44bf5c7de85018174db00e02f1fe46c03433fb076e770"
+    },
+    {
+     "path": "Sample L5X/L5x_Creation_Pretty_Print_Test.L5X",
+     "sha256": "76edd55da1ec51bc52be9dc702884a883b10fb4db7d401bdb8f6c0df5e1b6963"
+    },
+    {
+     "path": "test/test.L5X",
+     "sha256": "beec16eb680db45720f9439cb470f7f1f7c2ef400d4b17d46aa40a891b0de556"
+    }
+   ]
+  },
+  {
+   "id": "danomagnum_PLC",
+   "repository": "https://github.com/danomagnum/PLC",
+   "commit": "85b1aba44de058207a1737d206660a9726e09763",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "MorseCode.L5X",
+     "sha256": "14af9224411ddde1310f7756f149f80803591819f4fdf4762480ddf0f04c2435"
+    }
+   ]
+  },
+  {
+   "id": "depalmar_ics-dfir-toolkit",
+   "repository": "https://github.com/depalmar/ics-dfir-toolkit",
+   "commit": "59972464668365020f64fa8af8e2010da1bd8680",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "tests/fixtures/logic/l5x/baseline.L5X",
+     "sha256": "b48d431278214dfed40217c517374016d20e07e3cb05a3103998b43ecf1199a8"
+    },
+    {
+     "path": "tests/fixtures/logic/l5x/current_aoi_changed.L5X",
+     "sha256": "03a29304855c3bc0a862cf8b68e0c59c80a18179018ea679922c0d29a6b1af27"
+    },
+    {
+     "path": "tests/fixtures/logic/l5x/current_comment_only.L5X",
+     "sha256": "a176d637bf55edbfd2c427104561fd20b87405034b8d2006aa349c1ac80a9518"
+    },
+    {
+     "path": "tests/fixtures/logic/l5x/current_identical.L5X",
+     "sha256": "7cebcb0d2c224a07ed9ced059113ca0f660f73c80ce782b9f32b5690c28ff564"
+    },
+    {
+     "path": "tests/fixtures/logic/l5x/current_rung_changed.L5X",
+     "sha256": "0d62215afc064a7b7460ad87ae36235e65edb338892a18d60e884b5e9e38bec5"
+    },
+    {
+     "path": "tests/fixtures/logic/l5x/current_tag_added.L5X",
+     "sha256": "ac430501d7b918a00af19c31dd665ac74c729265ae3839bd09602d35e2c80e45"
+    },
+    {
+     "path": "tests/fixtures/logic/l5x/current_task_period.L5X",
+     "sha256": "c1829bfb0ef39d6d5dce06fac1a73fec6664cb9e2a6492dd16df0c85d44c82f2"
+    },
+    {
+     "path": "tests/fixtures/logic/l5x/doctype_entity.L5X",
+     "sha256": "31008a19ce7462a58136b28cd300bd5a1636bdde6aa9ee88534164530eb4e56f",
+     "expect": "rejected"
+    }
+   ]
+  },
+  {
+   "id": "dmroeder_panelview_running_file",
+   "repository": "https://github.com/dmroeder/panelview_running_file",
+   "commit": "441485f5071ce904d94917af241fd6ae5c29ddc9",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "GetMEDName_Program.L5X",
+     "sha256": "e77f67ef6c81a4afdad6b7a3612d84aff50d391b5f19076bfdea9e8e5588f1cb"
+    },
+    {
+     "path": "GetStartupMER_Program.L5X",
+     "sha256": "f3a7d0bae1626da0cf138f3c1f902e4a3e9d6a4eac2c7aec211757abbd3d854c"
+    },
+    {
+     "path": "MER_Name.L5X",
+     "sha256": "b1512ab23e962586e6491de0bafc8fa1fc92618598b0c50d22d84d624635965e"
+    }
+   ]
+  },
+  {
+   "id": "dmroeder_pylogix",
+   "repository": "https://github.com/dmroeder/pylogix",
+   "commit": "7c0eb33d297a231eee947f7a4b8fc3096469ce49",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE.txt",
+   "files": [
+    {
+     "path": "tests/clx_setup/udts/Arrays.L5X",
+     "sha256": "0570091ec08592b817986a17bf9d3bbcc60f19ec98b4f182e5a71292d83988c7"
+    },
+    {
+     "path": "tests/clx_setup/udts/Basic.L5X",
+     "sha256": "cdc0c69bccf9f00e7d9e3414a25e70f53850a3ee8416a2910b9b5b11487f468e"
+    },
+    {
+     "path": "tests/clx_setup/udts/combined.L5X",
+     "sha256": "425809a0b62b60a09440f8c12cc8505c36169e3b188ee4bcbf12e401c872d711"
+    }
+   ]
+  },
+  {
+   "id": "droydstix_PLC_Bridge",
+   "repository": "https://github.com/droydstix/PLC_Bridge",
+   "commit": "63b14f4b8cc34f21360e4ebc42eb98a089eb5dee",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "PlcBridgeTests/unit.L5X",
+     "sha256": "c2417222a93837032181e281b34f0788a7da80b557ce91d97709f5595019caf0"
+    }
+   ]
+  },
+  {
+   "id": "Gaskony-Ignition_module-plc-emulator",
+   "repository": "https://github.com/Gaskony-Ignition/module-plc-emulator",
+   "commit": "93969e355e101165623ca37623de5b51e2c2a92d",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE",
+   "note": "The L5X files appear to be copies of exports from other projects; provenance of the copied files is not verified (proposed legal question).",
+   "files": [
+    {
+     "path": "gateway/src/test/resources/corpus/CompactLogix5370-1769L33ER-fw30-stellentus.L5X",
+     "sha256": "19f6a7910f8cd02ac9190b600dd873934bce7b9eb2586dc95cb6f11f377c86b4"
+    },
+    {
+     "path": "gateway/src/test/resources/corpus/CompactLogix5370-1769L33ER-fw33-NodeblueAI.L5X",
+     "sha256": "ae45f2817770658cb3eb2f10986db8a5fff0286582bc07a67242a41996821ae3"
+    },
+    {
+     "path": "gateway/src/test/resources/corpus/CompactLogix5380-5069L320ERM-fw34-dmroeder.L5X",
+     "sha256": "b1512ab23e962586e6491de0bafc8fa1fc92618598b0c50d22d84d624635965e"
+    },
+    {
+     "path": "gateway/src/test/resources/corpus/ControlLogix-1756L72-fw37-iotrustlab-controller.L5X",
+     "sha256": "51e6196bb2921192f0ae0b4c02fc72c49f4fabceb636bd93ad1797abe2dc72f9"
+    },
+    {
+     "path": "gateway/src/test/resources/corpus/ControlLogix-1756L72-fw37-iotrustlab-simulator.L5X",
+     "sha256": "ec543355231d61ed98587c6c9041ef261913ac18033ae8c98b052974c1daee39"
+    },
+    {
+     "path": "gateway/src/test/resources/corpus/ControlLogix-1756L83E-fw36-L5Sharp.L5X",
+     "sha256": "8a4e9a0a1dbe06ef00887fe1ba4933ad8ff08f7e0174b855d0d78b25e072370c"
+    },
+    {
+     "path": "gateway/src/test/resources/corpus/ControlLogix-1756L85E-fw38-RockwellAutomation.L5X",
+     "sha256": "f0de85955246a710b5f5540218fb93d43be738da6ecfaf09bfaaf0bded39792c"
+    },
+    {
+     "path": "gateway/src/test/resources/test-files/malicious-xxe.l5x",
+     "sha256": "53307d4a02468c3edbababe2005e4966ffdc1e9b3c6b9800fca09c94d74b214b",
+     "expect": "rejected"
+    },
+    {
+     "path": "gateway/src/test/resources/test-files/simple.l5x",
+     "sha256": "ac466d62b84e4cd8414c918f28db4a424d9ed679a190a6b15b4ac46ec61df9d6"
+    },
+    {
+     "path": "gateway/src/test/resources/test-files/synthetic-boolpack.l5x",
+     "sha256": "bb187a0516212566b0f7a1cbf2ef1e7845c0d6dd1c501de97b455bacef1b0cd0"
+    },
+    {
+     "path": "gateway/src/test/resources/test-files/synthetic-control.l5x",
+     "sha256": "c5213f7e474fe7e4388a9f671802e0f8c68b98e8ba5fc0f8fe19f6ce3f843de8"
+    },
+    {
+     "path": "gateway/src/test/resources/test-files/synthetic-pid.l5x",
+     "sha256": "9a86bc1f25cb81a80e8878f0817f063355a4a0e8735cd459da81a016125bfb9c"
+    },
+    {
+     "path": "gateway/src/test/resources/test-files/synthetic-pide-alias.l5x",
+     "sha256": "d2a464b6864833aa534c24cf3e3f92c8d028446d0de2c7d8dc3393c910614255"
+    },
+    {
+     "path": "gateway/src/test/resources/test-files/with-udt.l5x",
+     "sha256": "5d82d83bc3c1c4df53c3da5bf9e82361b020e386e4b2be12e05c4f2a5ceeae79"
+    },
+    {
+     "path": "gateway/src/test/resources/test-files/xxe-big.l5x",
+     "sha256": "da7a20f53d1f8a64c90aa12adc815b1c15125e597ed964a7b8e5e1a55b623b4c",
+     "expect": "rejected"
+    }
+   ]
+  },
+  {
+   "id": "ghanemja_senior-design",
+   "repository": "https://github.com/ghanemja/senior-design",
+   "commit": "595a30e643261ce6a2dbdc121986a535f3ea9ab5",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "PLC/ALD_miami.L5X",
+     "sha256": "5eadab0bca6802548c2384816fd5515381031dda1d358682ef78bdfcfc7c46c2"
+    }
+   ]
+  },
+  {
+   "id": "gwbischof_VacuumGroups",
+   "repository": "https://github.com/gwbischof/VacuumGroups",
+   "commit": "c82d83368b0408f819e973b5223faad163d7e61a",
+   "license": "BSD-3-Clause",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "RSLogix PLC Code/EndStation.L5X",
+     "sha256": "04c1e0376169135c6025d25e5ff8b044d4f604465cf73dd103618e1280d27dbe"
+    },
+    {
+     "path": "RSLogix PLC Code/HighVacuumGroup.L5X",
+     "sha256": "0365d7b0e0a8cbb924eb2ccc4e3638bccece7485497b06954c22b66072450f8d"
+    },
+    {
+     "path": "RSLogix PLC Code/RoughVacuumGroup.L5X",
+     "sha256": "86e26790baca93eda1afe9d95f25a465ce142aa21aa4ad9e953f1dbde019eef6"
+    },
+    {
+     "path": "RSLogix PLC Code/SmartVacuumManifold.L5X",
+     "sha256": "a61e786c773fcbdc5ab2b8312e40649be1c0be604325b66ca98e76051ce31a6f"
+    },
+    {
+     "path": "RSLogix PLC Code/Vacuum.L5X",
+     "sha256": "fb25dd9a7f109fcdcb4a09da1ef2bfdbac85faac092bf52d94354d9e5fc2e5e7"
+    }
+   ]
+  },
+  {
+   "id": "het-P301204_interlock",
+   "repository": "https://github.com/het-P301204/interlock",
+   "commit": "51482d2ca58d12191e69a96e11991c483050fd2a",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE",
+   "note": "Includes deliberately hostile test files (DOCTYPE / entity expansion); expected to be rejected.",
+   "files": [
+    {
+     "path": "fixtures/adversarial/bidi-tag-name.L5X",
+     "sha256": "e77fed9c7b0d6f38d10ab97781de79b74cbe2a04988be92ce0e2d2813fd122fe"
+    },
+    {
+     "path": "fixtures/adversarial/billion-laughs.L5X",
+     "sha256": "0fac80412a35a04f013789bcc8eba941affc5406a40f3305819988d954adb73f",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/deep-nesting.L5X",
+     "sha256": "aa2c17ed42b88060c972a3888eb8533655b983cca11fef7e68702b07208bf2d4",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/duplicate-attribute.L5X",
+     "sha256": "711957acd17cc49adf766d1364a9e49f5441c42e48df4374641e1dc901702e0c",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/invalid-utf8.L5X",
+     "sha256": "b27fa07229fc2cc8db06b583ba074c5c1b5243f718e9e5770df31e780f862803",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/mismatched-tags.L5X",
+     "sha256": "56d98d47bde5b385e2e22fcf5e9a15cdc498804bac89cf2896c452334c2b7d36",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/missing-program-name.L5X",
+     "sha256": "6de36abb2437abcda2c4ead9017836f3a65a190cf54fb8815a12c8ed85b0c890"
+    },
+    {
+     "path": "fixtures/adversarial/not-xml.L5X",
+     "sha256": "44a106e7dfa1082a9f18e9656dba28a04bebbeba4d854aaa2438b47a47e9df0d",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/prototype-attributes.L5X",
+     "sha256": "95892b4e655668e7c71399063aba04ed286f2725e9851ee1af02230f27afd7d5"
+    },
+    {
+     "path": "fixtures/adversarial/truncated.L5X",
+     "sha256": "c473009e250b3e8f5103e29eb6da808fd159f4255a55388538229333dff68cab",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/unknown-entity.L5X",
+     "sha256": "62737d25057b4f5970ddae3cddd2d64ec39253419a5304aa8de25b419ba6678e",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/unterminated-cdata.L5X",
+     "sha256": "af77c6b8275477941d8b29491187254da6ba1b05a523656e22a9a0838751053e",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/xxe-external-entity.L5X",
+     "sha256": "fe41bd7120851264444c897c33a755e9033c96d04b7051835adb809829917b03",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/adversarial/xxe-parameter-entity.L5X",
+     "sha256": "f3cbd490eb15f229099f3416a6c47d846e4ab7c796f3baa8cc54620281e11867",
+     "expect": "rejected"
+    },
+    {
+     "path": "fixtures/l5x/baseline-large.L5X",
+     "sha256": "e7a38aae8b703bb463ecdb55648ec3f8f3729209995011ffd64401248678f57f"
+    },
+    {
+     "path": "fixtures/l5x/baseline-safe.L5X",
+     "sha256": "765c17c6139cff3bfa160c2bbf763a8894e6e1b2e912f819bf88dec0997f8af4"
+    },
+    {
+     "path": "fixtures/l5x/current-alarm-suppressed.L5X",
+     "sha256": "d24c192ab5940595f6a0a7cf7cdb5e4738975f7adc418d68c0fa69a1335b6258"
+    },
+    {
+     "path": "fixtures/l5x/current-aoi-modified.L5X",
+     "sha256": "753b3e30fb0f66f8e227210fa09fdd2fabfe78267719f182233c83f365309078"
+    },
+    {
+     "path": "fixtures/l5x/current-large.L5X",
+     "sha256": "2f3976f1f92cd0e060f904de21d021736bd8b649e150b5b3e9a1f7fdc6dbfd61"
+    },
+    {
+     "path": "fixtures/l5x/current-normal.L5X",
+     "sha256": "c0ca3bf4908f1275b251781185f56e9b9869ea6751cf9e3c2832f99175090d5c"
+    },
+    {
+     "path": "fixtures/l5x/current-path-removed.L5X",
+     "sha256": "dab9e070701c156ca768eb4cf66110958d89c19cfb7ab751b0f4d5fd157bc0c1"
+    },
+    {
+     "path": "fixtures/l5x/current-protective-bypass.L5X",
+     "sha256": "e9a6d246f4941ad022a0507b4faa20b2eb9fd7c0860fa830ae4683f914c9c18d"
+    },
+    {
+     "path": "fixtures/l5x/current-shutdown-weakened.L5X",
+     "sha256": "47612fa4aca7bd0a16c601221a4ccb4b2aa89c6d3fe4fe08193da1c76cf67cad"
+    },
+    {
+     "path": "fixtures/l5x/current-undeclared-change.L5X",
+     "sha256": "bf0d9324a2345629826bdf91e67d3ddf4661c30a06be84f2d714d6ee1d6ed075"
+    },
+    {
+     "path": "fixtures/l5x/site-a.L5X",
+     "sha256": "5c2745688b0cbca2289f93aabf9256e27e8b2de54c0c7866e53f57617bb6c506"
+    },
+    {
+     "path": "fixtures/l5x/site-b-drift.L5X",
+     "sha256": "54329cd2f8c9838677632a20d70cd4919051b758aedf2e370c540aafeb0ee0e7"
+    },
+    {
+     "path": "fixtures/l5x/site-c-legacy.L5X",
+     "sha256": "7cf9dd0f3e3eb99c04cbacde84a289055d32e79feb6d53349c29975476ea8461"
+    }
+   ]
+  },
+  {
+   "id": "hutcheb_acd",
+   "repository": "https://github.com/hutcheb/acd",
+   "commit": "5633418157e42c86e17e6ed562db98120f2ceb65",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "resources/ACDTestsEmptyRedundant.L5X",
+     "sha256": "7f9643025ad40e9fa423dbd836bac3d11c550f4ae2178683ec176f3885b268d4"
+    },
+    {
+     "path": "resources/ACDTestsWithAOI.L5X",
+     "sha256": "89265a5ff85bc7bc14f7e86b0ae6ae2028b354a98cce1cd187fdaa2a35792096"
+    }
+   ]
+  },
+  {
+   "id": "isaacsgober_plc-projects",
+   "repository": "https://github.com/isaacsgober/plc-projects",
+   "commit": "febfd0468e17caf10c5c4a4d389a7428dacd35e0",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "GolfBall/PLC/GolfBallv0_3.L5X",
+     "sha256": "1f60154f44b27380f1db68c6fb65d4a3c7790e8d654ce93a7eeff70309c4db5a"
+    }
+   ]
+  },
+  {
+   "id": "janwillner_RPP_Visualisation",
+   "repository": "https://github.com/janwillner/RPP_Visualisation",
+   "commit": "60fae6a3744d174fad1c2d8fef82401efd8c1d64",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "note": "Contains a third-party library (Syn_Visu) whose own licence terms are not stated in the repository; repository licence MIT. Proposed legal question (hand-back).",
+   "files": [
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_ClearFingers.L5X",
+     "sha256": "30cbb0c8c8bfcdf6f3393e228d62196afdb98e0c3414de105e4a0d68f0535b38"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_ClearLimitArea.L5X",
+     "sha256": "304986e26375beaea2efd9f73a8dc33735674441164f16e7dd7696bd638f3324"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_ClearTcpLimitArea.L5X",
+     "sha256": "cb0020ec37430f013ddb3acc533d5218e21e4e3b5a3fb7ab9ae2e48c3c5352ad"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_ClearZones.L5X",
+     "sha256": "97e19ac4b4c7e77e200e60c2cad84ac4291219f3a3c3df4f9edb863f9a9bba56"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_Configure.L5X",
+     "sha256": "9f3db397b4495f2ec4262ceac4853167c775270e1834f652f566ad09bb7640a3"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_Id.L5X",
+     "sha256": "eba0655fde27135d0947f969d54cb683892c2cf82c8d982240fea19622cdb3bd"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_Register.L5X",
+     "sha256": "9451170b8ef4050aafc1a5960fd80e63c9c3708001921f7003587f4612d6ab66"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetAxes.L5X",
+     "sha256": "6cc12b63b7a90c66fa881c32aefabfc00710174c97ddaeb0c00250a74353b399"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetFault.L5X",
+     "sha256": "04e309108af34ed9fa8fbb1fe41d63a5ec542922bd98de811f8744497aec4737"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetFinger.L5X",
+     "sha256": "eb8bdaa31ae333f1db0867664fd6af36e2b86b7b6f3a0532ae3365dd58ab5d46"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetFingerOffset.L5X",
+     "sha256": "1465ac05a3e7359045523a91d4639abe32068e81f728746586baf3d37fdcc518"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetFingerState.L5X",
+     "sha256": "bc396b042f10b12006c2a1d3edc9794256b641f6ec49c71b109062598b325564"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetKinematics.L5X",
+     "sha256": "3c73d27dccebeb3269572851805e895b78021a4ef59e05a1755adc90f511b7af"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetLimitArea.L5X",
+     "sha256": "e7b4e06874c335b23e5b59bd53eb95161448ea2e6e8d216975ff1681ffc9fce8"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetOriginShift.L5X",
+     "sha256": "5d3523e90bb8a3e1637392c3e5e73392ad290d86eace686668e2bfa64d95e070"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetPose.L5X",
+     "sha256": "cb4ce82abfa901edb89f3abd76aa6e1a7d23006810e9769c933ef52330efe03a"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetTcpLimitArea.L5X",
+     "sha256": "9e8b48ce5470ee1c8d3af3ae536ca435157fbb295340e74d958540a00f4b9600"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuCartesian_SetZone.L5X",
+     "sha256": "4d2692d1d82922582206aeaee0cdd23c237628a299a1356b9b88513be28fc02b"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_BeltPosition.L5X",
+     "sha256": "85b1ba42b586acd9e2d1048a822f5fb4e08cb7a5460cd52dcbf88a6f1eee268b"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_BeltToMcs.L5X",
+     "sha256": "53da43982cb8fb48b77c4540a9bfd3f2c6b4daba899dcd1f1c362d845c4420b2"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_Configure.L5X",
+     "sha256": "127fe0f4621274824f29dc217dc6ffa78b715a2742ed78d3f145229019efa185"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_FindProduct.L5X",
+     "sha256": "b3ecc53d39afc84995978a61020a34f1ba4efde67643e8e8339861fcad55355a"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_GetProduct.L5X",
+     "sha256": "71f3edfcd01a7c78629508c711ad5115f6662c02949c940e3bfe79a8b9b92cc3"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_Id.L5X",
+     "sha256": "cad170cc7bac6340318daa0af24af7a3e6e210948a927b7e5172589c425a2d2e"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_LatchProduct.L5X",
+     "sha256": "ae923f5eae441f5663355118c502ce8b1f67dd07cc74b6ccb7cd80142f173c9e"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_McsToBelt.L5X",
+     "sha256": "8c84decd41c06e3c2e4ed32109b46e3fd7a78d6cd64996a27b7c00215dc8d6ac"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_MoveProduct.L5X",
+     "sha256": "fa6ba10c99a548d132d9ad6923c8f485dccb48a73d59b493dac546bd07e6bde8"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_ProductCount.L5X",
+     "sha256": "2a7a6c04401bd5446ecee630459b47463b11d2cbd130b09120496399a2ef1db1"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_Register.L5X",
+     "sha256": "de2ce3b24d13df8753ef7a00925eab07203b1287fdff81537cd047cdbd8068f5"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_RemoveProduct.L5X",
+     "sha256": "569a2913a63de6648b3e07aab9c9a553ee1d8dd065dedc41f5c0bd1b551133f5"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_RemoveProductsBeyond.L5X",
+     "sha256": "4aea0aaf874bc9b5c1a6cc360b10114c1df6db19848bd55057c3da0a9619946b"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetBeltPosition.L5X",
+     "sha256": "feac42c9b51e8ae21e39b68e64c5af2a1f3059d45e1113c1419d72d430ab3f7e"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetBodyVisible.L5X",
+     "sha256": "0a6e10db6a36ecf8831d9981e00c44c1451a4d691c609647c58750fc00e4164d"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetFault.L5X",
+     "sha256": "109e9b396218bc71de75e2de1bf70272d44486ec2cf2dcef59005cf9f87d4fd6"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetModuloBeltPosition.L5X",
+     "sha256": "b92530f70d20758c5d59db981dd5cb2d6ea6c229ac1028a56a67ca0f0441ed61"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetOriginShift.L5X",
+     "sha256": "007c2251fc1075b2281af961c7340716f191d88f0504d27d045698cf5503c7a5"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetPose.L5X",
+     "sha256": "f2719e0bf09c96b6ca1ec0af7df5e35776c58b8f9d89126b644b756452267025"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetProductMark.L5X",
+     "sha256": "8d00357ca546b78be36bdbb62a4c544f290125e308f877cc526414771d4d25a2"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetProductState.L5X",
+     "sha256": "c99672e6b3ad092d37354e41d0f1f44012017556afdaee5f71183a84a5e2d6cd"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuConveyor_SetProductType.L5X",
+     "sha256": "8874c804d809215dafca3f01ff1a5c7cee062a8b022d41521da8a1f33a87b66f"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_BasePose.L5X",
+     "sha256": "ab79314cf06d2e9c66f2b7e3d8a085ffaa701a997d22e52ea5629bf61cdcb730"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_ClearFingers.L5X",
+     "sha256": "20e137636780d5bc30863db2d44c0521354f6cf6ff7b7bd4b98db7364b24a414"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_ClearLimitArea.L5X",
+     "sha256": "566052b4a658cfa9c78283a644c003c27eafd3dbf59a769c35b749dd86b8f904"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_ClearTcpLimitArea.L5X",
+     "sha256": "ecf4808d617266139b13609d75e4571c016a9053f7c2b106cf1322e80233a646"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_ClearZones.L5X",
+     "sha256": "2e447c2b645e6f389de45a7fd689a278888e59242698145e7f1dd511a4f562bf"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_Configure.L5X",
+     "sha256": "cabf5d2e3be422176858b3ad9ddd05f016f97c6073f976f12eb8eeec82e65495"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_Id.L5X",
+     "sha256": "cf3478d5fed58e377edfaff5a2498b1caa6f53c19f877dc349b8c94ebdb1b1bf"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_Register.L5X",
+     "sha256": "83b9d619dba915ba3b4728c728b2c2ccdf4b27009747f14156c552e54b69e773"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetFault.L5X",
+     "sha256": "b2b5f8a159848fe5eda02cff6218eff160dbaab2c7eedbc6c7a5d9f8c839d6f8"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetFinger.L5X",
+     "sha256": "bd18363a316eb584a9b3fca153ab845e4582099f13c5f4e76664a4d93d671e19"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetFingerOffset.L5X",
+     "sha256": "8192200d74b82c44c95758db9342bae39b0426613ef239917b3143077f411e11"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetFingerState.L5X",
+     "sha256": "5685cec0a4fc748afab21868bc4f2cfa8b036c4aca2b8018827d1873a24dddf9"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetLimitArea.L5X",
+     "sha256": "83a79cf53c585ce805d9391012b4789c42ce5c5bf2eb43a48880429d0e39b6b0"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetOriginShift.L5X",
+     "sha256": "9225d5b53b7270b6c56ac32ce54c4802e98c2859ccb1bd8c5637a9aa94c58b82"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetPose.L5X",
+     "sha256": "2aaed4ceeb22496dea7e7c358ba700af6dbf1612d41195179b4e5d156e286c9f"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetTcp.L5X",
+     "sha256": "a03cd1a67fc02cfb4622823c7c4add7df1e04a07d98d5639199b3778b56c919a"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetTcpLimitArea.L5X",
+     "sha256": "b9d656accba7016d0903dc518fa0e708eb7f14b9fce67e28e414e5c850009120"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetWorkingArea.L5X",
+     "sha256": "b5be76e41d603bc7a3f8e3708dbbeead6cb40b2dff7fc006c76730744e097fda"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuDelta_SetZone.L5X",
+     "sha256": "e8b1e757a005d2acb83d2cf1adeba7d13563ac31dd3ef0d2219ac820dcc62d18"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuMachine_SetMessage.L5X",
+     "sha256": "5f607c44fd7ac4a6dd0de2403b9a7079a980252bc7ec49c64c337ba16d79101d"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuMachine_SetRunState.L5X",
+     "sha256": "269e6fd9e6985bc1264df6354a54f21c6cebcee2233f982433cb94aa9db9ce15"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuMachine_SetSimulation.L5X",
+     "sha256": "6a67f0e8c9155b261f8ea0bceec6731233021488753f03c9579b0c605146d9f1"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_ClearBodies.L5X",
+     "sha256": "b638bfb4cbf2bfc06a901cf3553f63db6a0a3e46d05030a2d604d748e2ba1329"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_ClearZones.L5X",
+     "sha256": "b57f0291ceb80de27a42a42b539627352d42242c72cc662b8ff940f3b2176989"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_Configure.L5X",
+     "sha256": "f89c2d13576690f511428c24e36069844cea27107bc097ed35ce1d021b141430"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_Id.L5X",
+     "sha256": "9f7e386017d815717c98dfefb47e90b24190cf1af8a96d2e130721cc21aadd07"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_Register.L5X",
+     "sha256": "6d91be29331a6f56c2e49e44f5e53be94ffa6c72af5c2e32ace7730210f1bc35"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_SetBody.L5X",
+     "sha256": "92ba5824ba71d578c700108539bfa771c6ccfcb4bbb6a5f1417c7292a32eb964"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_SetBodyActive.L5X",
+     "sha256": "fd84c78017c7e7eb473c32e8689143a3a0e06e85c059658802cd85ebbed89679"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_SetFault.L5X",
+     "sha256": "b9475f73ed3f807152768f94df01574c7c603a5a9515f5994ddf1982d6994a3e"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_SetOriginShift.L5X",
+     "sha256": "7f0630a48a9f9e2320df5e14395009f2165150d925ec341f4b096728e4b502d2"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_SetPose.L5X",
+     "sha256": "607782e0e26b7d7e828062b548564f3b8b6c7708e2ef6458d89b8c4c5fa8bdd9"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_SetSignal.L5X",
+     "sha256": "2078c2725e4975008065119bd52f0aeadb729602cbc73247c1df6b768b8eb4eb"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuSensor_SetZone.L5X",
+     "sha256": "5d0afb76209e48baa1b2c154cf2871b99db69e290f92db93b2544673d3513181"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_ClearBodies.L5X",
+     "sha256": "44d1efa93adee0ddadef452ced7a91793b6974336101667b5889ab7b74742698"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_ClearZones.L5X",
+     "sha256": "d8a25657fd787a6a1330c543d5c4fa602f81d3bc3d4f496b9118dab77d98597f"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_Id.L5X",
+     "sha256": "653ce5e38ae1f5841ae4a65976fdc20a56c8427a1ea5ccf997ffbf2f8420c70e"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_Register.L5X",
+     "sha256": "1dea2ca204323c13b17c7fb275ef008e3145a0c94938c80970c0275b5c83ee4c"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_SetBody.L5X",
+     "sha256": "9b67b9ed8c326a6c4469e1b8fcceaed594ca79d211fa87663e515b170f719b04"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_SetBodyActive.L5X",
+     "sha256": "3cd1d13f90b7f31bea6d740f5053d7e0eca6dc494bda0cb18678e4b5790d1fcb"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_SetFault.L5X",
+     "sha256": "173da538771b2ad48c0af9a950b0e2fea28f730016ff4b6149a2a9e63ef0825f"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_SetOriginShift.L5X",
+     "sha256": "5f4315b50d57b2b8fe8327b05e5f82c2ebf06d6adc38e8ace27059f1a4835792"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_SetPose.L5X",
+     "sha256": "b80f114af42a0d1566d016b1146a9dd6959bd45771a2e61b5e661d0f103ab7ef"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuStation_SetZone.L5X",
+     "sha256": "26b7193cce3da389fc02bd0f5edea6b8e50714d1514450c832f649c2f3f41a9a"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_ClearBodies.L5X",
+     "sha256": "18df4866f3f525d12fd4b0b0ea046a1173e19a6a343e19b27a3c08aee903a090"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_ClearZones.L5X",
+     "sha256": "bb03c975fb047403413117350b034e9ebd851798b42a47553e5d1c64c36615e9"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_Configure.L5X",
+     "sha256": "dcc27ae6d52e8fdec0dc5fc28993c1e2c5e71b34de8f57bd61df2f2bc8130cef"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_Id.L5X",
+     "sha256": "fa6baf921b4a839febe2d523bb4018c23b77cf8b8868747c04208d9351e9b141"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_Register.L5X",
+     "sha256": "2c6d9947d4c8120ef016b4621f16631b4d0ecb8e73ed22440be050ca27e99d01"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_SetBody.L5X",
+     "sha256": "73ded85d56ce920aec2ef52a4269cc43b079fc3304c16ab2f793b2c1f5e030be"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_SetBodyActive.L5X",
+     "sha256": "85a5aee137802465250fb2f897794100a8050137a030895f90b4db8b9782913d"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_SetFault.L5X",
+     "sha256": "2e9ab8752264ae5ce004f8fbac8f987d79fb42950315dbc0b231c3e993338990"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_SetOriginShift.L5X",
+     "sha256": "3a47930431e18ce63a5dfcda2dde83035fbe95e2a7d39c7daa2b1039b52b390a"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_SetPose.L5X",
+     "sha256": "3f5bb67b097af014f4380cb43c7705f6bb06463be312dfd64cc3588b3616225d"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/VisuVision_SetZone.L5X",
+     "sha256": "b27cb32d3d4251b28d4d2fd1c5b1d9053a4e790c029740df168ddd5d2840a857"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/Visu_GetVersion.L5X",
+     "sha256": "315212ced4d28c7cefd3b39d939941b8b0c50243f268e54bd22de39197e85339"
+    },
+    {
+     "path": "plc/library/Syn_Visu_10.0.0_Logix/Visu_SetMarkName.L5X",
+     "sha256": "79c8ea6212860347cbdda58035d52cef29c602dc9696f0a16cb64c9e1cc4a072"
+    }
+   ]
+  },
+  {
+   "id": "JimothyJohn_helmsman",
+   "repository": "https://github.com/JimothyJohn/helmsman",
+   "commit": "3e6027c2b0cc469ced2a28889ec4ebf48e5f5bc5",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "crates/helmsman-iec/tests/fixtures/l5x/ladder.L5X",
+     "sha256": "dea531e1cfcbba77e15c5a2c6971e0a62edac50cf5d24f1571044fc6806a3e83"
+    },
+    {
+     "path": "crates/helmsman-iec/tests/fixtures/l5x/line3.L5X",
+     "sha256": "12dbf67bbff2b311634772ffd8063d88089ec1665674fdaf66ce298d136e5f78"
+    }
+   ]
+  },
+  {
+   "id": "joyautomation_nautilus",
+   "repository": "https://github.com/joyautomation/nautilus",
+   "commit": "49e5b1a02ca725d0f977eaed6cf37e6d6627c202",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "cmd/naut/testdata/logix/upstream.L5X",
+     "sha256": "d2b4c1732864e8cd2c318cccdb5754e0b85031aafd04dc82122710afa232e5c2"
+    },
+    {
+     "path": "examples/batch-skid/line/Line.L5X",
+     "sha256": "8c49b4778683d2de739da468739b82efd741fe503df4801586fe48b13fab1a78"
+    },
+    {
+     "path": "lang/l5x/testdata/DemoProgram.L5X",
+     "sha256": "475ae50c4525b63f992f697c38458743714a7ca8ec82f31b70776abf72393b10"
+    },
+    {
+     "path": "lang/l5x/testdata/demoline.L5X",
+     "sha256": "42d688deca83e74438b237dd7002de7bd95f23092af938ec7ed5eca4e54c1bda"
+    },
+    {
+     "path": "lang/l5x/testdata/demoline.v80.L5X",
+     "sha256": "61664b35ef29a6785f801cca6edd66c02d274966562053a71040434533ea7e23"
+    },
+    {
+     "path": "lang/l5x/testdata/ioline.L5X",
+     "sha256": "f45908ef6e66e9f903028a1fbdc3150a015aaea068eb12a8d73e262e0f041c0c"
+    },
+    {
+     "path": "lang/l5x/testdata/logixview.L5X",
+     "sha256": "35c7937c35179d1cd1a255a16de6cf56db9138de25b0927b4ba048812e46a3f7"
+    },
+    {
+     "path": "lang/l5x/testdata/variety.L5X",
+     "sha256": "f032cbae8c907dec1b2cd6ebcd59cd31d279a0f105ee39e36cbcd223faa3d465"
+    },
+    {
+     "path": "logix/deploy/testdata/aoilocalarray.L5X",
+     "sha256": "c9e42ad8e130114a3cef622dd3682899d4355b86236c618f97be1910a7d1b15f"
+    },
+    {
+     "path": "logix/deploy/testdata/aoilocals.L5X",
+     "sha256": "1659fae5a7f54682ca6c8caf489fc4105bb7ce2b1400fa18da4d354cde7ae135"
+    },
+    {
+     "path": "logix/deploy/testdata/running.L5X",
+     "sha256": "651bcc9a36c1eaaabe9b51bdbb8d5ec80da5f022f73a0176341c7000e89d953a"
+    },
+    {
+     "path": "logix/importer/testdata/aliases.L5X",
+     "sha256": "8a0386efa26c324ae71cb3e6192e0b4a99f56d298d6152b92cc3ce9dd0aa005b"
+    },
+    {
+     "path": "logix/importer/testdata/fbd.L5X",
+     "sha256": "70e6444a8d42d6723982b4829f1908c0485599f65ccdb01b0f9e66b4e6b45e75"
+    },
+    {
+     "path": "logix/importer/testdata/strings.L5X",
+     "sha256": "bf6c78c313216979e7be813d83c3ed49a9efd3560c0058c5db2cd2de00f85a87"
+    },
+    {
+     "path": "logix/importer/testdata/tnd_scope.L5X",
+     "sha256": "759a2204231182f10497599692ccc0d672fa32d0b8b86c3140a684347b197db9"
+    },
+    {
+     "path": "logix/writer/testdata/arrays.golden.L5X",
+     "sha256": "610f10cd3e27a642d49fe0ea94a49bf68f85566bdb416ff6142e1630fdc64be5"
+    },
+    {
+     "path": "logix/writer/testdata/conversions.golden.L5X",
+     "sha256": "8635f9d92db72f062063be982fa1f102d40c98dfb185b2eebf8b648af6069ea6"
+    },
+    {
+     "path": "logix/writer/testdata/demoline.golden.L5X",
+     "sha256": "43495d00a4244f4d885dd106b2522f3e80b2da428a38cb466d84c92ad44c15c5"
+    },
+    {
+     "path": "logix/writer/testdata/implicit-st.golden.L5X",
+     "sha256": "aafde2e04d7e5de5737beb620aa79801b45d1c5155d97f2c634719628cfe1e75"
+    },
+    {
+     "path": "logix/writer/testdata/local/1756-L81E.L5X",
+     "sha256": "a3b87939311b8d9f6c8d49b36502c82e5dda13c58e32e19ca7829a549afba38e"
+    },
+    {
+     "path": "logix/writer/testdata/local/1756-L82E.L5X",
+     "sha256": "69db77591d24ea59fbf554700459a20c4a3ce599b19fa124ed0e15be69312117"
+    },
+    {
+     "path": "logix/writer/testdata/local/1756-L83E.L5X",
+     "sha256": "2b212e37c61099d3eb0723589b8649e6071c614994b54f5309a866bb28b485bb"
+    },
+    {
+     "path": "logix/writer/testdata/local/1756-L84E.L5X",
+     "sha256": "83c04b38ce50f46732dca818e9cd734b90ac8acc9fe4d13aca371279bb355696"
+    },
+    {
+     "path": "logix/writer/testdata/local/1756-L85E.L5X",
+     "sha256": "c33e175308b2f3a8e9bd790e0a2730f576e1304a3b57d114748e793f75aec899"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L16ER-BB1B.L5X",
+     "sha256": "f0067de1c08d0fc58399ac594b206d3ff4c33285ee01b5e7b240c1095d156111"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L18ER-BB1B.L5X",
+     "sha256": "4c07148b0bbbf75b6066df8a64739d32415ee197a5f1eee5b9081f51244acd8d"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L18ERM-BB1B.L5X",
+     "sha256": "6f8800133f14e9091e5fe896c85b5b5440e4a81d3577992f5cd3ad2bffe455bc"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L19ER-BB1B.L5X",
+     "sha256": "ccb066d26486589122ede938c12b24cca2080c4c4e9e48eb7981a7dd0328459e"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L30ER-NSE.L5X",
+     "sha256": "881059d0b398c7e88934969bd04ba8e8834493eef3a53dfdb7d5c28e6ee7452d"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L30ER.L5X",
+     "sha256": "64432721d174cfc0ff247d0b12600c90b92682500c8aaca7cd3b3e618126232e"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L30ERM.L5X",
+     "sha256": "69c5959cad700e9c13789048e7a52dc5d3e3aa37167e146d92098bb8dd3e4a07"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L33ER.L5X",
+     "sha256": "fc7ad5a345c282dd04a10657e7b22edb6b17fbaf5790b95d67af99ba711e03ab"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L33ERM.L5X",
+     "sha256": "9f200baa74e109fb5aa9eff016eeb3d223baef27778e2dff632291cbdab82a0a"
+    },
+    {
+     "path": "logix/writer/testdata/local/1769-L36ERM.L5X",
+     "sha256": "4cd4ad6f338a27b468f06d056a7a1a541f9707d746c2d6dc0df3f35342de8dbf"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L306ER.L5X",
+     "sha256": "e1aca749d55077ee2f0bbf1599ed5ee67d3907d1aa75a4a5bcee934f0ad9deda"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L306ERM.L5X",
+     "sha256": "2842d198d6e241c6bc6d28a113b75196217eb5efefb48d663a6e482e462412c8"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L3100ERM.L5X",
+     "sha256": "f49365b1641e6a279fe08e1fde41764c654c3b4be7158601979e398e52ecbd72"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L310ER-NSE.L5X",
+     "sha256": "9c495eda524e209512adc14a0339e71cd1b4b642e63e22983d9e000019f14e1c"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L310ER.L5X",
+     "sha256": "ccd56456da19ce7a77288c8b9e83908c7672c5f83fb5241405eed82286917d59"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L310ERM.L5X",
+     "sha256": "d7838085312003ab8af70dd1396112145e972e45dbd6f70ca898c0ac058d6277"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L320ER.L5X",
+     "sha256": "f0afcc9e4c37c9e3283ad8acb6bf8b5e5779d13d3c3721b0ab5960a52e5c3d7c"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L320ERM.L5X",
+     "sha256": "02cdaecc27a586b4a70066607ad9345545437472b296984b454495c277a03813"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L330ER.L5X",
+     "sha256": "df10b0514ec58037c960e7f5d4f4f89a9e2a18d72fc3d338fa9b53f8a648b44f"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L330ERM.L5X",
+     "sha256": "45780499363e729c602dfe4e481628d34d149a431c108169f9e4f4e8adaa9e85"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L340ER.L5X",
+     "sha256": "e23d4a76a3353967c902c22a13b1167382a7e04122ecfafc817eec516eb5d9f2"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L340ERM.L5X",
+     "sha256": "51514aa5a75fcbe63c775e8805c4e97419a2fb2c9e53bd6349ef586d75539a3a"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L350ERM.L5X",
+     "sha256": "7d4826101a3bec2467772882a85755964aa62c195fb158dd16dd31281d0ba607"
+    },
+    {
+     "path": "logix/writer/testdata/local/5069-L380ERM.L5X",
+     "sha256": "429e38452d0a5ac21602d08abf998673b2592b195e5d1d97e50177e299c816fe"
+    },
+    {
+     "path": "logix/writer/testdata/subset.golden.L5X",
+     "sha256": "66926e044331758bfd398f91836997e457232d1dd5fee9a655f6518525dc0d49"
+    },
+    {
+     "path": "tools/agents-eval/tasks/blend-skid/inputs/hardware.L5X",
+     "sha256": "1c7fccea534c9cfcf457aac6a086dabf09b506c045b9f5ccc401fa61b8a6e477"
+    },
+    {
+     "path": "tools/agents-eval/tasks/blend-skid/reference/hardware.L5X",
+     "sha256": "1c7fccea534c9cfcf457aac6a086dabf09b506c045b9f5ccc401fa61b8a6e477"
+    },
+    {
+     "path": "tools/agents-eval/tasks/tank-level-station-logix/inputs/hardware.L5X",
+     "sha256": "1c7fccea534c9cfcf457aac6a086dabf09b506c045b9f5ccc401fa61b8a6e477"
+    },
+    {
+     "path": "tools/agents-eval/tasks/tank-level-station-logix/reference/hardware.L5X",
+     "sha256": "1c7fccea534c9cfcf457aac6a086dabf09b506c045b9f5ccc401fa61b8a6e477"
+    }
+   ]
+  },
+  {
+   "id": "juflunaca_Tile-Tech",
+   "repository": "https://github.com/juflunaca/Tile-Tech",
+   "commit": "c6a8cb36f089216021b963eb619bdb5c48969173",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "anexos/PLC/MainProgram.L5X",
+     "sha256": "89b19771e9a12aa46e883ecda5110e9903acb59ee8f5d184fa2eb01bfd6f915c"
+    },
+    {
+     "path": "anexos/PLC/empacadora.L5X",
+     "sha256": "fe0def8db2c77418bb38fe8279af3961310268be686d02f635e43dad2512def4"
+    }
+   ]
+  },
+  {
+   "id": "lindseynguyen_ReadingDataOT",
+   "repository": "https://github.com/lindseynguyen/ReadingDataOT",
+   "commit": "f2e4df24ffa3699dcf52cd07384bbc9b8a10a05f",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "samples/pump_station.L5X",
+     "sha256": "39fd522a79fcf4b6da69df51e47a5357e98be74710d84d4bf29dee0b3af085b4"
+    }
+   ]
+  },
+  {
+   "id": "Nodeblue-AI_studio5000-mcp-server",
+   "repository": "https://github.com/Nodeblue-AI/studio5000-mcp-server",
+   "commit": "ec3dd0758194c25c58e95377a96a14c4f499fd63",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "tests/fixtures/sample.l5x",
+     "sha256": "4318cf365f920fd3ee346c3ecdb4c1dd1e4c20c8073e594f12bc3fe4326f2de7"
+    }
+   ]
+  },
+  {
+   "id": "NothinRandom_CoDeSys_EIP",
+   "repository": "https://github.com/NothinRandom/CoDeSys_EIP",
+   "commit": "993c68dd2f9d88d076ae98eb2a074e2c4b349efa",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "Examples/Rockwell/Struct/STRING12.L5X",
+     "sha256": "c2bf0540ab77fbb5cb7e08310fd10acb0b0d276c60f55b294b4db5e88d0cc978"
+    },
+    {
+     "path": "Examples/Rockwell/Struct/STRING24.L5X",
+     "sha256": "fcd5bbbe293dbad8b980edcb7e9cee4a874f5bd56158cf392048a730de634c00"
+    },
+    {
+     "path": "Examples/Rockwell/Struct/STRING25.L5X",
+     "sha256": "3698e37f9b841d7248e38c4fe0da1493918ba3629b6f4b5a480d0532e5e25ada"
+    },
+    {
+     "path": "Examples/Rockwell/Struct/udtBit.L5X",
+     "sha256": "27f6296bbb56757ff0216e154ccf0ef45737827da52f097727ac1c5984034bab"
+    },
+    {
+     "path": "Examples/Rockwell/Struct/udtComplex.L5X",
+     "sha256": "06f6fc09574c60cd0709edfa6f068991a3fc46b89d8b54885f98633dddf7afb5"
+    },
+    {
+     "path": "Examples/Rockwell/Struct/udtFiveStrings.L5X",
+     "sha256": "ce404d6694e1aec3c0d0a27875f1017351941c5dd593f3f88a6ec904b7ef275a"
+    },
+    {
+     "path": "Examples/Rockwell/Struct/udtMixDatatype.L5X",
+     "sha256": "d5fbf5aab0f5ec25011400fa4c2371dad4a3db7500fc853db1580e0e5a8cf929"
+    },
+    {
+     "path": "Examples/Rockwell/Struct/udtMyEvent.L5X",
+     "sha256": "6faa5b1da491ab15a2766bc553f13bbd023748944917eae3c3c64658968992d2"
+    }
+   ]
+  },
+  {
+   "id": "oschuda_OPC-UA-Browser",
+   "repository": "https://github.com/oschuda/OPC-UA-Browser",
+   "commit": "6d07be2cbfe12fc3d9f13822a5587b5625e30fed",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "Evolved.PLC.Core.Tests/SampleFiles/sample_logic.L5X",
+     "sha256": "4b125010950c41f02c7b80662c743fb97e9a45cec2217e425ba3bdd5d7a2f961"
+    },
+    {
+     "path": "Evolved.PLC.Web.Tests/SampleFiles/sample_logic.L5X",
+     "sha256": "4b125010950c41f02c7b80662c743fb97e9a45cec2217e425ba3bdd5d7a2f961"
+    },
+    {
+     "path": "EvolvedAutomationStudio.Tests/SimulatorTests/SampleFiles/sample.L5X",
+     "sha256": "a912f852357e09d789820448c5a83dca5f0d6cd330bf9451ad06c03ad53be966"
+    },
+    {
+     "path": "samples/sample_rockwell.L5X",
+     "sha256": "f19d1108bf10773a151232882d2f827d70055a4728a42b484163cb6d18d077b6"
+    }
+   ]
+  },
+  {
+   "id": "patrickjmcd_plc-common-objects",
+   "repository": "https://github.com/patrickjmcd/plc-common-objects",
+   "commit": "c1b44505b13c695e3ed7ae444b420c6628a7b9aa",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "NTP.L5X",
+     "sha256": "3d0c834fc95279f31c5a67c62a0171eef844db5b74b876d0b100767a7f9eb364"
+    },
+    {
+     "path": "ShiftRight.L5X",
+     "sha256": "f7f36a628d9739a1a4ffdce31546ca715eb5d2b46c9d80bcaeda0f63e043ca1c"
+    },
+    {
+     "path": "Watchdog.L5X",
+     "sha256": "535b4ff17f9d417672e16b25f4172598b8bf8b9f0d90bf6d8282b9685918ab02"
+    },
+    {
+     "path": "ms_to_hrsminsec.L5X",
+     "sha256": "00b20efae6f57addab2fc12e47ff9858833e91359f10aed7273160bdbb05fe3e"
+    }
+   ]
+  },
+  {
+   "id": "reh3376_acd-l5x-tool-lib",
+   "repository": "https://github.com/reh3376/acd-l5x-tool-lib",
+   "commit": "45d3b7bca55a2870dbe491670e3ffbe5ccb4f193",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "all_modules_extracted/COMPLETE_PLC100_Mashing.L5X",
+     "sha256": "8e549c064e7245df758472dffbdfab47ab727737aeab1bcb3a166acee1db42ea"
+    },
+    {
+     "path": "docs/exports/AGI_2014_Module.L5X",
+     "sha256": "42697d638d25dbd75773d9ef358fd83dd9ab9b26d6d7738db041b80ee338f83d"
+    },
+    {
+     "path": "docs/exports/AGI_2021_Module.L5X",
+     "sha256": "44558584fbd03cf0f3da2c48bdfc9acdb1c2b42ee1a2f7b13a55342ff3b598b3"
+    },
+    {
+     "path": "docs/exports/AGI_2042_Module.L5X",
+     "sha256": "9b436f83dafe24cb8aa9ecf0224b707248fb6647d788b5d49c1612608dd7b93b"
+    },
+    {
+     "path": "docs/exports/AI_ECP100_C_1_Module.L5X",
+     "sha256": "f97eea4e6fbeb3dcc04b5ab027645bae6ddb5bc937a5c085a8a433f4e1a0d986"
+    },
+    {
+     "path": "docs/exports/AI_ECP100_C_2_Module.L5X",
+     "sha256": "721872e37f9efd3de042fa6736e45043f2d0c28445cdc91b6621375a191e38b3"
+    },
+    {
+     "path": "docs/exports/AI_ECP100_C_3_Module.L5X",
+     "sha256": "75639eed5c418e9cf666e635d4a61b19caa5aec22e358c38c92750b5d9cf4a1b"
+    },
+    {
+     "path": "docs/exports/AI_ECP100_C_4_Module.L5X",
+     "sha256": "7d0d42d98cbe8086722035b24ba43d8a38c78ff6eb0113da124d9940fc2093cd"
+    },
+    {
+     "path": "docs/exports/AI_ECP102_C_1_Module.L5X",
+     "sha256": "37818261eab76a947ba6e920514233910a3fc7560e0fda759047b9887936e1ca"
+    },
+    {
+     "path": "docs/exports/AI_ECP102_C_2_Module.L5X",
+     "sha256": "d0ac32a85bd15f75ae9ebadc48c8b7c493f1b3cfe0a8149d8e079dafc321144b"
+    },
+    {
+     "path": "docs/exports/AI_ECP103_A_4_Module.L5X",
+     "sha256": "4e37abe6c50407a72e493d101653f736049175f19ba02e3a900993eaebccb339"
+    },
+    {
+     "path": "docs/exports/AO_ECP100_C_6_Module.L5X",
+     "sha256": "6258eeaac1457ea1e0410e2085962144a6fde37f0fb1a1a1bdaa91c7bdf466ac"
+    },
+    {
+     "path": "docs/exports/AO_ECP100_C_7_Module.L5X",
+     "sha256": "77c65d2172eba145c2f0d4ceae3b8c07955f9eba26689210001c0ccb84edf743"
+    },
+    {
+     "path": "docs/exports/AO_ECP103_A_5_Module.L5X",
+     "sha256": "98a211d3f6aeb0358d159d8c45c78da4303bb4e17fa2f6c818cc2455b00b7811"
+    },
+    {
+     "path": "docs/exports/Analog_Input_AOI.L5X",
+     "sha256": "f5d830be56bbcdbd52fa55804fb6bd81a4f8b16e79252502b9832f54103e5e8c"
+    },
+    {
+     "path": "docs/exports/Analog_Valve_AOI.L5X",
+     "sha256": "62f36ccf77bec23501299cb9029e0361d26f43403156c6263e328daa794633c0"
+    },
+    {
+     "path": "docs/exports/Analog_Valve_UDT_DataType.L5X",
+     "sha256": "33bcdc5e5d29f4245d47c1428a863b74b052666292c3ff689371853d07322fbe"
+    },
+    {
+     "path": "docs/exports/CONV_005_Module.L5X",
+     "sha256": "0c6a574e3677fe557d15360f30037839fa5cd80ab28123aadaed57b325891996"
+    },
+    {
+     "path": "docs/exports/CONV_015_Module.L5X",
+     "sha256": "e87f9a7c6e38344d0ec966b76375a54eccfae2610a8252ff81499204b23b79de"
+    },
+    {
+     "path": "docs/exports/CONV_050_Module.L5X",
+     "sha256": "17ae4eb6c1780929af1beb240164bed531fb6c753e4b95ed019802bd003d872c"
+    },
+    {
+     "path": "docs/exports/CONV_055_Module.L5X",
+     "sha256": "fe1743b157131f72a275e21407e1f170cdeb671ea2a390f1191b6222420651d6"
+    },
+    {
+     "path": "docs/exports/CONV_105_Module.L5X",
+     "sha256": "ffb271c4cdbedf01c72236ffa94609349f024fef252ca87b5abd400ccc35171c"
+    },
+    {
+     "path": "docs/exports/CONV_130_Module.L5X",
+     "sha256": "ddee1a0317c295683b57389e26dbf0b226f570bcaff108c57d73ee13743279a6"
+    },
+    {
+     "path": "docs/exports/CONV_140_Module.L5X",
+     "sha256": "bde3282c5f17402e91bbcdc46afa53e38c749208aee8a2428b7a7d16fc3d038d"
+    },
+    {
+     "path": "docs/exports/CONV_150_Module.L5X",
+     "sha256": "2dc1b76a8247a786e7494528d41231cb3dbebd22b347831e289cc11d89699b97"
+    },
+    {
+     "path": "docs/exports/CONV_155_Module.L5X",
+     "sha256": "19c4b0c3a8b7ab6f079f9051ab495dfb88b9e31c1f9832fdacb3f9b9e6bb3049"
+    },
+    {
+     "path": "docs/exports/Cooker_1_AutoLogic_Program.L5X",
+     "sha256": "ae0fbbcd4f34f31223e1ed801e3f689c5bbee589d9509069cff7545990942a85"
+    },
+    {
+     "path": "docs/exports/Cooker_1_DeviceLogic_Program.L5X",
+     "sha256": "620475d34f48899ff4ec9872e327627885fdcd663490d3d6b65d0df77eadc7d5"
+    },
+    {
+     "path": "docs/exports/Cooker_2_AutoLogic_Program.L5X",
+     "sha256": "433c65f0c743faaf55391fbeb1e1de1f48967df3d59aef1325763c01ba6d8eb7"
+    },
+    {
+     "path": "docs/exports/Cooker_2_DeviceLogic_Program.L5X",
+     "sha256": "1b71377e0acc98ea52dda2f91f9d3a7db0e58dc897cbc8e50d38bf0f0d3d8b78"
+    },
+    {
+     "path": "docs/exports/Cooker_AutoLogic_Program.L5X",
+     "sha256": "3467b6c6ae6bee6cb48a98bfd013d26f05f4195d38f5fc504d1759be2d805cc0"
+    },
+    {
+     "path": "docs/exports/Cooker_DeviceLogic_Program.L5X",
+     "sha256": "45928d085f9cebe5c3a358be3ed831edef3ebb581a54121d2156cb2c87821da5"
+    },
+    {
+     "path": "docs/exports/Cookers_Device_Config_Program.L5X",
+     "sha256": "b8b45e6cdd301fa0c54c3e999874ef844d84e90268b60f40d0b4dc50a38716b9"
+    },
+    {
+     "path": "docs/exports/Cookers_Device_Logic_Program.L5X",
+     "sha256": "dd20a266eec615c8939824b6747ceb54a4c7d491186e06ccc5cd15fba66ee831"
+    },
+    {
+     "path": "docs/exports/Cookers_PID_Logic_Program.L5X",
+     "sha256": "e0fdfe2cad90e8206014c8b202f98a290f09b327e1997004d291f4ea233f77a2"
+    },
+    {
+     "path": "docs/exports/DI_ECP100_A_1_Module.L5X",
+     "sha256": "79bbda318f9499dca7b5475026353b26ca8cf4625fa6c35dc7486a3fd8456a71"
+    },
+    {
+     "path": "docs/exports/DI_ECP100_A_2_Module.L5X",
+     "sha256": "d306eac5c2662a3321336cb390f19c5bd37123432ec31da3fc9e940a9bac527d"
+    },
+    {
+     "path": "docs/exports/DI_ECP100_A_3_Module.L5X",
+     "sha256": "54b2b0f9a5cf51e2ed21743f053a7d6363b960246e63f60e406f6d2ee25b6975"
+    },
+    {
+     "path": "docs/exports/DI_ECP100_A_4_Module.L5X",
+     "sha256": "91de4a7f685ecf893f50c4078e527f0c8872e916ad4779a1234b81f8ea3d02a6"
+    },
+    {
+     "path": "docs/exports/DI_ECP100_A_5_Module.L5X",
+     "sha256": "7b3f850f54c68c8eeb9972878615f0767b1f0446becbaad3c5f26e3080a2dc46"
+    },
+    {
+     "path": "docs/exports/DI_ECP101_A_1_Module.L5X",
+     "sha256": "661c4b31d7db62da05bce5aed9353432ebbf1e7efe460444c228186b663155be"
+    },
+    {
+     "path": "docs/exports/DI_ECP101_A_2_Module.L5X",
+     "sha256": "1dfb06a095b335c353a69e3ee28c49db1a494b52eaef231a2f8988c4aa73847b"
+    },
+    {
+     "path": "docs/exports/DI_ECP102_A_1_Module.L5X",
+     "sha256": "c90d1ba88bf5b57a29f8bf7578be27cf30d49d5641ff65d4731866d117e2d53a"
+    },
+    {
+     "path": "docs/exports/DI_ECP102_A_2_Module.L5X",
+     "sha256": "6bddb5e70aa5421cc7edd183b4785c6c6d235f5c51c4222ee7249f6996026871"
+    },
+    {
+     "path": "docs/exports/DI_ECP102_A_3_Module.L5X",
+     "sha256": "4e431e27566f6e3905cf7a8519d3a49a81faf671187b2d260fe6712ff5874a63"
+    },
+    {
+     "path": "docs/exports/DI_ECP103_A_1_Module.L5X",
+     "sha256": "7971acb4836f65bcdd7b0c8f5c5e257878084b415890e667bacdfd705cc5b801"
+    },
+    {
+     "path": "docs/exports/DI_ECP103_A_2_Module.L5X",
+     "sha256": "0299c32b7d087f3dcc112b7b59f1023fc13ee57b1de85cc6b150341113758529"
+    },
+    {
+     "path": "docs/exports/DO_ECP100_B_1_Module.L5X",
+     "sha256": "428da487f3f1d25c4acc69af7ecf4046e2eab30b612263853e8a3de4b96b361e"
+    },
+    {
+     "path": "docs/exports/DO_ECP100_B_2_Module.L5X",
+     "sha256": "83df4b8eef4cf89e22fa085957b0dfb39f46db3f144083c79c2ea355f1802850"
+    },
+    {
+     "path": "docs/exports/DO_ECP100_B_3_Module.L5X",
+     "sha256": "ee5c143a53add414d308afcbe2143d6136972a8a0d6c2a4d33d5c39ff8274b2f"
+    },
+    {
+     "path": "docs/exports/DO_ECP100_B_4_Module.L5X",
+     "sha256": "d1948e68735b39a3785fe5f56ced1059fa02ca83e8aefd6b277a542e123f68a5"
+    },
+    {
+     "path": "docs/exports/DO_ECP100_B_5_Module.L5X",
+     "sha256": "490e2d8896ea2f48af6d89af4a4e78dd3a4e2908ff36351211c74b1ff44ae640"
+    },
+    {
+     "path": "docs/exports/DO_ECP101_B_1_Module.L5X",
+     "sha256": "209559db79d81f1b5c34c4b941f16312dd784228a3dc1653f0f6d6bd11b41a3d"
+    },
+    {
+     "path": "docs/exports/DO_ECP101_B_2_Module.L5X",
+     "sha256": "b10043299d2ae63bd2e26c6dc0f9d6b2d4e41225f9eade5482bd6a9dedca6166"
+    },
+    {
+     "path": "docs/exports/DO_ECP102_B_1_Module.L5X",
+     "sha256": "9f1ac31e9d52c83f15e9bfc799d48c8a13974b8b6a98995ef7b3380a8309a266"
+    },
+    {
+     "path": "docs/exports/DO_ECP102_B_2_Module.L5X",
+     "sha256": "04bf754352b4d7a1152dba6da1a042bf119025496ac8ca7305bbe62637b2d0eb"
+    },
+    {
+     "path": "docs/exports/DO_ECP102_B_3_Module.L5X",
+     "sha256": "19fa0dae8e44f4763657b00a10368d1d19d0a8301057a0310b60b01e8e3353a1"
+    },
+    {
+     "path": "docs/exports/DO_ECP102_B_5_Module.L5X",
+     "sha256": "b4a9a38d1568c3a2c24f41d6f972b8d34fd72345b3a146deff41a79ee50127c3"
+    },
+    {
+     "path": "docs/exports/DO_ECP102_B_6_Module.L5X",
+     "sha256": "21b03f3f598175b61b6ef192b1cb71415475a152994139116063e15043ad4ce5"
+    },
+    {
+     "path": "docs/exports/DO_ECP103_A_3_Module.L5X",
+     "sha256": "00fb955a3f86c7d3578f421d9b64c48f953bc407bbcbaa52761a89903174db0e"
+    },
+    {
+     "path": "docs/exports/Discrete_Device_AOI.L5X",
+     "sha256": "64aebd7b3debe026daa54f60a3731ce52bee081b42655e5f8edd3c24ae0f4b02"
+    },
+    {
+     "path": "docs/exports/DropTub_AutoLogic_Program.L5X",
+     "sha256": "ccd63bceaaca2d73a8f91583e6a76e96846b8f79056a2e2edfaf7c2e6b22b9f4"
+    },
+    {
+     "path": "docs/exports/DropTub_DeviceLogic_Program.L5X",
+     "sha256": "1709b26381a97b544ee376d02de2df7dd5bca59eda744374b236a7aa16f626a1"
+    },
+    {
+     "path": "docs/exports/DropTub_Device_Config_Program.L5X",
+     "sha256": "dadfd78365505ab4c690750b89e939056328be6cc0da16fda36835131e1b6af5"
+    },
+    {
+     "path": "docs/exports/DropTub_Device_Logic_Program.L5X",
+     "sha256": "3fc41b53cbe717e4ad20e14af2e43edffbbea2d11b6bca4eac1b207e31fc2f0c"
+    },
+    {
+     "path": "docs/exports/DropTub_PID_Logic_Program.L5X",
+     "sha256": "2539c0f3d4b5bfa55edf382fbda645b7bf34cb0cb97a9ea8ed3f51421620cad0"
+    },
+    {
+     "path": "docs/exports/ENET_ECP100_C_0_Module.L5X",
+     "sha256": "57692549465551c9b07083b423d434037304048ee9183f7be60f2b819ee5c6e8"
+    },
+    {
+     "path": "docs/exports/ENET_ECP101_A_0_Module.L5X",
+     "sha256": "2df30255252405aa540cfcaa37577cdab65604cc7b2c950239e75415917051b0"
+    },
+    {
+     "path": "docs/exports/ENET_ECP101_B_0_Module.L5X",
+     "sha256": "d6ac2872031ea8f3ba19b61afecf300046faaef1cf59cbcc314f01f46ada4297"
+    },
+    {
+     "path": "docs/exports/ENET_ECP101_ENET_35004_Module.L5X",
+     "sha256": "14dcfa00fa1fd48f91ae3ff499e25780312ba5213837052d741c7fb42574d164"
+    },
+    {
+     "path": "docs/exports/ENET_ECP102_A_0_Module.L5X",
+     "sha256": "e1123a0886ee053f9c73b17c0f269cae84ea78fd331ef11f7985b06cacee4319"
+    },
+    {
+     "path": "docs/exports/ENET_ECP102_B_0_Module.L5X",
+     "sha256": "3d2a3b86133e420550b7af65c8ec9815d980b222873f57fba07803b6eef17569"
+    },
+    {
+     "path": "docs/exports/ENET_ECP102_C_0_Module.L5X",
+     "sha256": "454136bacd3571e1a87a64895cab18603031e7e0a51464c96508287fbc5198f2"
+    },
+    {
+     "path": "docs/exports/ENET_ECP102_ENET_35004_Module.L5X",
+     "sha256": "d7c1db4686b170acf641566d2d25ad317ca71106baeba3239b8ca2f240a9dce8"
+    },
+    {
+     "path": "docs/exports/ENET_ECP103_A_0_Module.L5X",
+     "sha256": "b4a25813ed04af214dbb09eb054bb7a140cfd22aee55d6c8a6ac7c78d0b6fccb"
+    },
+    {
+     "path": "docs/exports/FAN_010_Module.L5X",
+     "sha256": "5ad0156b0ff070734267091745a662398ac2c291d2239b63bd055308686930d0"
+    },
+    {
+     "path": "docs/exports/FAN_025_Module.L5X",
+     "sha256": "ef438820c5fd4ba0c59dfac35d815a4ba5230594f7b7849750afa6802fba9033"
+    },
+    {
+     "path": "docs/exports/FAN_030_Module.L5X",
+     "sha256": "fe3d31acb6392f7a2fed03d27f7acdf459b6f8d389bdc1cb5cee5a3adaf4561a"
+    },
+    {
+     "path": "docs/exports/FAN_035_Module.L5X",
+     "sha256": "870e17fa0a03fdc94ccbc3c4cff964ddd9578348210429f6b53c3c0c8ec87a02"
+    },
+    {
+     "path": "docs/exports/FAN_040_Module.L5X",
+     "sha256": "bc647f0a1e139cee2c37d8e6ab69a51c1a824d636ee8a443bf46db1af506d061"
+    },
+    {
+     "path": "docs/exports/FAN_045_Module.L5X",
+     "sha256": "15eaa1c01119253238835a1871da21a03d63a544365c88cdc3252dd3677f44ce"
+    },
+    {
+     "path": "docs/exports/FAN_095_Module.L5X",
+     "sha256": "1a76c5d9f3067425dbf92c3165a1e5d7501e77a9b7db67c7109c7558af2518ae"
+    },
+    {
+     "path": "docs/exports/FIT_2001_Module.L5X",
+     "sha256": "4fe51e8ca3146fc87c6eeab5258da5edd88175b2b79ee31e886d50fda7984800"
+    },
+    {
+     "path": "docs/exports/FIT_2038_Module.L5X",
+     "sha256": "380b8a5ceb16fc8d35687ebaf844deb6c7bdc0243df1c4352325246c57b94638"
+    },
+    {
+     "path": "docs/exports/GrainLoadin_Device_Config_Program.L5X",
+     "sha256": "76d259562e73d747dfb62d95b2a080e3349aedfe5249fb9537ddffdfffcadaeb"
+    },
+    {
+     "path": "docs/exports/GrainLoadin_Device_Logic_Program.L5X",
+     "sha256": "f3ef4bc31d5f0fbd1c5f57df96a6e221c5e84506b10c1f646d65faf4449ce121"
+    },
+    {
+     "path": "docs/exports/GrainLoadin_PID_Logic_Program.L5X",
+     "sha256": "9be8310cc4c86e7d8a59adf83645b6ea3dcb0b5babfb91dc8b7b4f9a3e295b52"
+    },
+    {
+     "path": "docs/exports/MIL_070_Module.L5X",
+     "sha256": "3d381c2b2c97a1c7e508b204011e417a3ad5b39653c72c7b37a5d3e25071b30e"
+    },
+    {
+     "path": "docs/exports/Main_Program.L5X",
+     "sha256": "2a4b9051fea722f089362086bc99b42465d3d76a6308871c1bae90e063b0777b"
+    },
+    {
+     "path": "docs/exports/MashCooler_AutoLogic_Program.L5X",
+     "sha256": "13679c6c5d6659514fb9ff666c6f1cce17e63ec39d7a511125d703eeaedb0069"
+    },
+    {
+     "path": "docs/exports/MashCooler_DeviceLogic_Program.L5X",
+     "sha256": "fd806e50cc0af40204d5302b4b3025caeb8a12d02ad967f1019345eff11e5456"
+    },
+    {
+     "path": "docs/exports/MashCooler_Device_Config_Program.L5X",
+     "sha256": "66608cbdf4c9d39eac5a5f382d0c37fd13b782c8c8ebe78e0db8e60e4093eb5e"
+    },
+    {
+     "path": "docs/exports/MashCooler_Device_Logic_Program.L5X",
+     "sha256": "45ca7eb031ddae50956f37c04d68c07992453ba05f688c8d5bcb504a10d838ec"
+    },
+    {
+     "path": "docs/exports/MashCooler_PID_Logic_Program.L5X",
+     "sha256": "49a37f4bd87e5103556399bb6f004210f20b33505ed3553b8030dcbdf9e65d86"
+    },
+    {
+     "path": "docs/exports/MashWater_AutoLogic_Program.L5X",
+     "sha256": "175a70f866855ce29d8d51e8b7a028aa7ad5a93bdc15a035515f04896a831a46"
+    },
+    {
+     "path": "docs/exports/MashWater_DeviceLogic_Program.L5X",
+     "sha256": "c9dcfc66c3271ad5908b4cb225a27913114d43a31690ecae9794312789daf237"
+    },
+    {
+     "path": "docs/exports/MashWater_Device_Config_Program.L5X",
+     "sha256": "2bb049126ff110ce9f55feed2d1a6990edf5556fb622d2ba6d427bc48ab14f0b"
+    },
+    {
+     "path": "docs/exports/MashWater_Device_Logic_Program.L5X",
+     "sha256": "6f33bf450b61a8006b35ae825650f6fdcbc2ea09733f1c5ef7beec8dcbbf6ae5"
+    },
+    {
+     "path": "docs/exports/MashWater_PID_Logic_Program.L5X",
+     "sha256": "30fff5996d21c5467cae2cc5bf067db2c335a47001e3f76e2b9703f20f601175"
+    },
+    {
+     "path": "docs/exports/Mashing01_FBD01_Program.L5X",
+     "sha256": "f68126e869efabc1df493f8c9030e559068e623b63880bfdee823cc69522da18"
+    },
+    {
+     "path": "docs/exports/Master_Main_Program.L5X",
+     "sha256": "ebd01e22810187194072479849a880162803cdd97319ac21aedb9ccfd72fd515"
+    },
+    {
+     "path": "docs/exports/Milling_AutoLogic_Program.L5X",
+     "sha256": "a3682118c5e24d90e772add008f7cc2db305e2d1f5ce45e8af974c6160c24f72"
+    },
+    {
+     "path": "docs/exports/Milling_DeviceLogic_Program.L5X",
+     "sha256": "2f7e2e0760271dfaf6959603a6c3a1b83704f38bfe9480c69d10dc76338f5462"
+    },
+    {
+     "path": "docs/exports/Milling_Device_Config_Program.L5X",
+     "sha256": "0493d7cce34cdfb87806cc427fbcf2ad4ccc4c89763a52758c1e4c75f48943de"
+    },
+    {
+     "path": "docs/exports/Milling_Device_Logic_Program.L5X",
+     "sha256": "fbf827d38f1e9456ff0ab9b393695008b7489b9fcf53dba797ce376d44a9ae57"
+    },
+    {
+     "path": "docs/exports/Milling_PID_Logic_Program.L5X",
+     "sha256": "861a222ab3a65e2fdaa47e54acadd607240aac6d701ad4f6b138578aef2aec7a"
+    },
+    {
+     "path": "docs/exports/PLC100_EN4TR_Module.L5X",
+     "sha256": "0546c8cdab62ffc135eb4598632df83f6b351ee78fe27b8ae76e0b31eb22cd72"
+    },
+    {
+     "path": "docs/exports/PLC200_EN4TR_Module.L5X",
+     "sha256": "75145966084fefdd35ee716619f6efd6dfad27a12371444b5b50f099380a8f51"
+    },
+    {
+     "path": "docs/exports/PLC300_EN4TR_Module.L5X",
+     "sha256": "9e67ab54842142018865fec7c9862eb0f23cd774c9d21ccd5fe4f4cb497b642e"
+    },
+    {
+     "path": "docs/exports/PLC400_EN4TR_Module.L5X",
+     "sha256": "9d2e8ea25d42e5146bdd394f3ecac0214e19b8955222f75b6aada01fac03bce4"
+    },
+    {
+     "path": "docs/exports/PMP_2000_Module.L5X",
+     "sha256": "b8221cff1a64df0eedd22203103e3512115f40c195b370445bf0cb7d2e0069ad"
+    },
+    {
+     "path": "docs/exports/PMP_2020_2021_Module.L5X",
+     "sha256": "ae69570f25415a7520a81b85c13e82ab1ccf74706709f0b89cb0edb3910d9faa"
+    },
+    {
+     "path": "docs/exports/PMP_2030_Module.L5X",
+     "sha256": "d01320bd14b4df8c0fe6402ec93ca2235a68a1c4971da4339c1d2291a6925201"
+    },
+    {
+     "path": "docs/exports/Receiving_AutoLogic_Program.L5X",
+     "sha256": "1c016584474afdeb2f113e4d409ba50e32df5181c142a8b2e569606e730809b4"
+    },
+    {
+     "path": "docs/exports/Receiving_DeviceLogic_Program.L5X",
+     "sha256": "1aabac6561426b563632453fd41b0b7a07bb68eda8712cc105eca20cbf36cfc0"
+    },
+    {
+     "path": "docs/exports/STRING_20_DataType_String.L5X",
+     "sha256": "0a220fe6215f2cfe517b01357b03f2130438906f3445f6a8257813fd9b96658f"
+    },
+    {
+     "path": "docs/exports/SafetyProgram_Program.L5X",
+     "sha256": "8cfb397e442fd6116fe10f0817cccd28616b56da92bf1a320fd41c05e33f54b1"
+    },
+    {
+     "path": "docs/exports/WIT_35028_Module.L5X",
+     "sha256": "1084b4f07f92d6c99a289d97611400188c7d7f66b14838dc771b69afe5d858aa"
+    },
+    {
+     "path": "docs/exports/WIT_35029_Module.L5X",
+     "sha256": "1f1db0a7e67e7bd73f472775de2a49c1109a1eb1b4501c598594da931cb05668"
+    },
+    {
+     "path": "docs/exports/WIT_35030_Module.L5X",
+     "sha256": "e5af6430c2bc2ba144eaa7eb3f379a5b132af464b6c3d2c7da4a4f4927ddbadd"
+    },
+    {
+     "path": "docs/exports/XFV_065_Module.L5X",
+     "sha256": "37ea84c8be100b966cc8a4708cc2f9ef82eec165d15c699ae80cd4e0f68bd698"
+    },
+    {
+     "path": "docs/exports/XFV_080_Module.L5X",
+     "sha256": "ca8bcb60e114858bc5e73844a8678b8b77fd3e2127608365eae07e9e387823dd"
+    },
+    {
+     "path": "docs/exports/XFV_100_Module.L5X",
+     "sha256": "bfda9181508803c54bc4b92277e97692e84a48cf82cd5f860f443ab04291a559"
+    },
+    {
+     "path": "docs/l5x-files/PLC100_Mashing01-1.L5X",
+     "sha256": "e8221a954af09b1dd9c84c35a47fa923c86bf7e2dbca8262b69b4c23fcbc6da7"
+    },
+    {
+     "path": "docs/l5x-files/PLC100_Mashing_Detailed.L5X",
+     "sha256": "8fb66d739f0ec58f4192620c3b6cb9920481504b8be01d48a3ad3b3287bfebfd"
+    },
+    {
+     "path": "docs/l5x-files/PLC100_Mashing_Enhanced.L5X",
+     "sha256": "5bc1b131140fed47ac2d8981fa97cf103a299341aef8b17427a7ff798fd8336c"
+    },
+    {
+     "path": "module_io_extracted/complete_with_modules.l5x",
+     "sha256": "c722c268fb37e136acda214426a94f63cf0280a3eb3210b3b87884161bb001a6"
+    },
+    {
+     "path": "simple_l5x_output/PLC100_Mashing.L5X",
+     "sha256": "4cfcdf17073dcdc68a69a77f12b831dd6a8d5bafae2900edea2cc3779261ce5a"
+    },
+    {
+     "path": "tests/test_data/sample_controller.L5X",
+     "sha256": "3d9c8dc68c68a00c2e451cbb9389d03b613450b4f3ba5b3b99ac4c297d135ea5"
+    }
+   ]
+  },
+  {
+   "id": "robertpietron-cloud_safety-matrix-generator",
+   "repository": "https://github.com/robertpietron-cloud/safety-matrix-generator",
+   "commit": "b411d87ec306cbb785e2f7f2540312b962fef44a",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "note": "DemoCell.L5X is itself a synthetic test file of that project, not a Studio 5000 export.",
+   "files": [
+    {
+     "path": "tests/data/DemoCell.L5X",
+     "sha256": "f91de3532db7d8824735bea861b790cc5bb1a6bb063c6a10d8536ed02d07bf30"
+    }
+   ]
+  },
+  {
+   "id": "RockwellAutomation_ra-logix-cicd",
+   "repository": "https://github.com/RockwellAutomation/ra-logix-cicd",
+   "commit": "de14d4ac87d5295b2380cce441ed581d1930947f",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "note": "Published by the vendor's GitHub organisation under MIT; whether sample exports carry other terms is a proposed legal question.",
+   "files": [
+    {
+     "path": "1-production-files/L5Xs/DelayedSum_AOI.L5X",
+     "sha256": "8dbccf0fd736218ccfe5e62988884ac87f40b5172f92e369ba12d50a3b637256"
+    },
+    {
+     "path": "1-production-files/L5Xs/ExampleForCICD_L85E.L5X",
+     "sha256": "d39622b04aa02c0c152faf02c076cea0f06aff51a1019e75b2e1e2813245555e"
+    },
+    {
+     "path": "1-production-files/L5Xs/WetBulbTemperature.L5X",
+     "sha256": "6a022dbb28b46d830565a3fe26e4b6d2f1f281e92c1ecd52c3511aa18c64c496"
+    }
+   ]
+  },
+  {
+   "id": "RockwellAutomation_ra-logix-designer-vcs-custom-tools",
+   "repository": "https://github.com/RockwellAutomation/ra-logix-designer-vcs-custom-tools",
+   "commit": "923a9675a53637515c8a5088ff7eed41a9b3eb82",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "note": "Published by the vendor's GitHub organisation under MIT; whether sample exports carry other terms is a proposed legal question.",
+   "files": [
+    {
+     "path": "e2e_tests/fixtures/minimal.L5X",
+     "sha256": "c5d6e733f20350261e0ad7fa6753325a5adab6d6580574fbbf5caf3aa8b620d9"
+    },
+    {
+     "path": "e2e_tests/fixtures/raC_Opr_HTTP_Client_deps.L5X",
+     "sha256": "f0de85955246a710b5f5540218fb93d43be738da6ecfaf09bfaaf0bded39792c"
+    },
+    {
+     "path": "e2e_tests/fixtures/raC_Opr_HTTP_Client_no_deps.L5X",
+     "sha256": "3aea4c10691bd871276bb7a95ebdadbb2209fe9e20e46b961dd615129f36f136"
+    },
+    {
+     "path": "e2e_tests/fixtures/sample_implicit_deps_no_export_option.L5X",
+     "sha256": "e37506c55e0581d9c8ddc3263171e0a6cb9739d3e075a33c02461b465f263f11"
+    },
+    {
+     "path": "e2e_tests/fixtures/sample_indirect_aoi_dependency.L5X",
+     "sha256": "91b7c06f62c684b226be765cee0f2582c806a70fb421779d230860420a6e4184"
+    },
+    {
+     "path": "e2e_tests/fixtures/sample_indirect_aoi_dependency_implicit.L5X",
+     "sha256": "53b14e96276cea19199d6e60672436e3a964d0f498b8260362b8e4728518feb5"
+    },
+    {
+     "path": "e2e_tests/fixtures/sample_no_dependencies.L5X",
+     "sha256": "f2f670ea6e80c7762d6e5577fce51221dc066730f7cc26ba96c1aefc6400177c"
+    },
+    {
+     "path": "e2e_tests/fixtures/sample_structured_text.L5X",
+     "sha256": "8853ea3439aaa4fa5da1bdd4682642f88342b4b12903c4836f8b4d5a4def4997"
+    },
+    {
+     "path": "e2e_tests/fixtures/sample_structured_text_online_edits.L5X",
+     "sha256": "fa05c1de75fc329b6ef7e8af9690ae4608ebebb2753c1d7859773576274b085c"
+    },
+    {
+     "path": "e2e_tests/fixtures/sample_with_aoi_dependencies.L5X",
+     "sha256": "3189f2d2380be1dbce68164427b9e5afe7b86473003b59e448b7339dd446eb99"
+    },
+    {
+     "path": "e2e_tests/fixtures/sample_with_dependencies.L5X",
+     "sha256": "9168205099d38e736d27e440dc17fe3cebbdefd0ca01364388f591fc26c77a84"
+    }
+   ]
+  },
+  {
+   "id": "shahrul-amin_Automated-Precision-Assembly-and-Inspection-Station",
+   "repository": "https://github.com/shahrul-amin/Automated-Precision-Assembly-and-Inspection-Station",
+   "commit": "be15de3ff6cc6398ca45575f3f2a904489cbb2be",
+   "license": "Apache-2.0",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "sim/ladder/ladder.L5X",
+     "sha256": "7f32265531ac3ae007855ae89b3d54715a2445dd47f6bfdd5dcacbd1ed46c1fb"
+    }
+   ]
+  },
+  {
+   "id": "stellentus_l5x",
+   "repository": "https://github.com/stellentus/l5x",
+   "commit": "09460430d80ab2d20034ce5ec466dd545ea0b891",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "test.L5X",
+     "sha256": "19f6a7910f8cd02ac9190b600dd873934bce7b9eb2586dc95cb6f11f377c86b4"
+    }
+   ]
+  },
+  {
+   "id": "therealambadi_Plaxioide",
+   "repository": "https://github.com/therealambadi/Plaxioide",
+   "commit": "cd71c6dace6fc6247f3c909b06523b1ed25566d6",
+   "license": "MIT",
+   "license_file": "LICENSE.txt",
+   "note": "The L5X files appear to be copies of exports from other projects; provenance of the copied files is not verified (proposed legal question).",
+   "files": [
+    {
+     "path": "Projects/PLC_Samples/Rockwell/Rockwell_Add-On_Instruction_T_DOW_AOI.L5X",
+     "sha256": "842789657f95a7c365176ac065df9470f83eaf9c58dfcd47040ddd943bea2f64"
+    },
+    {
+     "path": "Projects/PLC_Samples/Rockwell/Rockwell_FBD_routine_ACDTestsWithAOI.L5X",
+     "sha256": "a5b4828853deaf37afd521d822c16dd8f708acb8b222e22984ec9f6ea0628c7f"
+    },
+    {
+     "path": "Projects/PLC_Samples/Rockwell/Rockwell_FFL_FFU_FIFO_CameraControl_Routine_RLL.L5X",
+     "sha256": "f87a15c71b2e52ade83b730e43fcd01186bfe6d791770656f4c30c055bd95944"
+    },
+    {
+     "path": "Projects/PLC_Samples/Rockwell/Rockwell_PID_RLL_Op_PID_AOI.L5X",
+     "sha256": "5284aac44d8a3218144ffe26f8a65033d5270189fd05c07a6c06b19936d99cdb"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/01-simple-rll/Ex_2_01_simple_lamp.L5X",
+     "sha256": "a3298e879fc0b106476d5d04474b406b797f8967c6d34e3559dca65ae491f85d"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/01-simple-rll/Ex_2_03_turn_off_light.L5X",
+     "sha256": "70b3ac8bd7d061fa4eb4c1b3378d0a01bc631df18d62f998877d6bbcbfb92eea"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/02-branches-seal-in/Difurcacion_branches.L5X",
+     "sha256": "3b02367e48c5f228a99ab9c59b86ecdcc148d79a9b02204c29357bb90f30b2d2"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/02-branches-seal-in/Ex_2_04_or_branches.L5X",
+     "sha256": "a245edf25e79c6fda37dacc32a83cd55723848c1bb8f4243f7dc047a4a570a14"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/02-branches-seal-in/Ex_2_10_self_hold_seal_in.L5X",
+     "sha256": "01f1a4247e618bedcb7490c9a6d85020b5c1a54eb9e5165bddf76598c6e1a989"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/03-timers-counters-math/DelayedSum_AOI_ton_cpt.L5X",
+     "sha256": "31c5cfe58690f25a731a63e01d326917cc1f556520333a8423fa26e5792a5a8a"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/03-timers-counters-math/Ex_2_13_filling_water.L5X",
+     "sha256": "dcdf8f8932dde6f0d6ccc2f79281b1c6a36d4350a8ec816eda8ba0ac1d2d38d9"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/03-timers-counters-math/LD_Bandas_timers_ctu.L5X",
+     "sha256": "5ff91ed3a9258354b6fb7f0811a3e2c5d358d7fec9ca9509e65e36d8d118ecaf"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/03-timers-counters-math/MyFirstPLCProject_timers_counters.L5X",
+     "sha256": "a5f4e9f2b01d90dc12d61e6f165e52010352c0491953ba296119ca51204c3f08"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/04-fbd/L5Sharp_FBD.L5X",
+     "sha256": "8fff0ecb3ee76847df33aee9ec1d57e3eaed617ba95645f603648f0c268fab16"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/04-fbd/PIC_07002_FBD.L5X",
+     "sha256": "e8d7c963cc1fc848a7b71e26d742efcbef70bd89ded774d393c58e14f5010da2"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/04-fbd/YV_07670_Routine_FBD.L5X",
+     "sha256": "2e40b78cdcde0a946bc3407d2cc3c7b6084e23d32ab399af6709a2023d00b492"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/05-full-project-tags/LotOfTags_project.L5X",
+     "sha256": "ff23d53b9858a6d2fba209b61899740af7cdfc1a7a6a11f6f756f9714cd59ffc"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/05-full-project-tags/MultipleDataTypes_udt.L5X",
+     "sha256": "0a3f3fe34c1ba1393ae8f3067beb6bde31a03cd1d6a58c4c2744e289b00997a6"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/05-full-project-tags/Simple_project.L5X",
+     "sha256": "8d0f3a3083e1cae513ef8603f1a99be5b128ebcc9bdad0cce125faa8f04b5164"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/05-full-project-tags/Test_project.L5X",
+     "sha256": "8a4e9a0a1dbe06ef00887fe1ba4933ad8ff08f7e0174b855d0d78b25e072370c"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/05-full-project-tags/_501CS100_controller_tags.L5X",
+     "sha256": "dad67548e89e7751eafb08f0701565f5e6b843fc60898f28ef8ea3b3e33e2389"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/05-full-project-tags/minimal_controller_v38.L5X",
+     "sha256": "c5d6e733f20350261e0ad7fa6753325a5adab6d6580574fbbf5caf3aa8b620d9"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/06-bonus-aoi/Card_Reader_Driver_AOI.L5X",
+     "sha256": "1ef780cfa42596a289e1421a91712a095bc3efdbe813ef304ce86e346fd9acbd"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/06-bonus-aoi/L5Sharp_SFC.L5X",
+     "sha256": "dff0cd1e2d77f4ba2713359c49de8c842252ba578187bced0b48462732c9df6d"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/06-bonus-aoi/L5Sharp_ST.L5X",
+     "sha256": "a2e71886b96c197dea9e2ad624002f4784c12a7a5d561c15a39c08bce3f0a90f"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/06-bonus-aoi/LmExpX_AOI.L5X",
+     "sha256": "203012562bf9a42212b8596b8d3e247c1ab17227bd2e8cfd01a501c14b8a657f"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/07-additional-samples/ACDTestsEmptyRedundant.L5X",
+     "sha256": "df336fc1b68774a6ee7711f19470fe4511e338188f4dd34f58c038368249f9d8"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/07-additional-samples/Conveyor_MainProgram.L5X",
+     "sha256": "7526ec57861570ad04c014e21176eda13d6fd4474f90b5a9edae38ae0d5bec8b"
+    },
+    {
+     "path": "Projects/plc-vendor-test-files/02-rockwell-studio5000/07-additional-samples/Main_RLL_routine.L5X",
+     "sha256": "530ef5b69263871909f71d90979e5c79bbfd0424dd7b5809787b4d027ea8f7ed"
+    }
+   ]
+  },
+  {
+   "id": "tnunnink_L5Sharp",
+   "repository": "https://github.com/tnunnink/L5Sharp",
+   "commit": "c960ba1d471be44dae414928da17038e06661fcf",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "tests/L5Sharp.Tests.Generators.Data/Files/Definitions.L5X",
+     "sha256": "c7597f064ff267d0bc9b04ccdafe15ddcb2438c28e08c03c377fc1246e50fd26"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Generators.Data/Files/Empty.L5X",
+     "sha256": "bed37eb04dd27e448e4d64b75035237396d57662f46bdde1412f43bf59fb34ac"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/AlarmType.L5X",
+     "sha256": "b5ed0c23b3832ded8bb9ebf6418bb6bd902376b08cc0a6872bcf3e55684034c7"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/ArrayType.L5X",
+     "sha256": "dd0d2c3f817c9d46b8e47c3dc6a17a0e5edadcfd796269ae6ceb6dd8d519bb55"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/BoolTest.L5X",
+     "sha256": "9277ccad635a4eb6f4975dcc0a9d538ac4dbac2450cc571394149539cb9baa8e"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/ComplexType.L5X",
+     "sha256": "7b00944366847ed8df6f4b0aa2411eac4b139af6ac6c51c89e82b480f2cb5020"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/InvalidType.L5X",
+     "sha256": "4a2cf62eb77246734a5b1a8ae5e7cffbc513f80bfaf62c0074cdd69ffa24ba3d"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/ModuleType.L5X",
+     "sha256": "ffe7629c9fb7c83e16684de91f72db3c3ee20c4d1dd70d874fd1a2357825b2ce"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/MultipleDataTypes.L5X",
+     "sha256": "0a3f3fe34c1ba1393ae8f3067beb6bde31a03cd1d6a58c4c2744e289b00997a6"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/NestedType.L5X",
+     "sha256": "65974434e52445f139e5153f429a2aa5b81e8d9cd9eca2306240014329469215"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/SimpleType.L5X",
+     "sha256": "f343da76c5e11eb88e07e7a02a5a4c591255e3d2b27698531d00cf6785a3e151"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/DataTypes/aoi_Test.L5X",
+     "sha256": "e359f3cf3b60f8fd64cdbc7ed17e4b5539612ea30803a72f9da15b208f3e504a"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Instructions/aoiSigned_AOI.L5X",
+     "sha256": "b7f9028e279b8462f9ccd772692d532ae2d96046d8e77a524e370a74117e4638"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Instructions/aoi_Test.L5X",
+     "sha256": "5e73e14cd01f6a8e2bf7f6a1167f5c2247258dd1d8517833cd93ea8828944ee2"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/FlexBus.L5X",
+     "sha256": "5a3947ea60888a403d2da5728bb63810d80e85c93ebbcc28ec76b5e45a3268b2"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/Flex_Mod_1_Module.L5X",
+     "sha256": "c503fc79b616a038487b1af0e9ea1caf02cd02daf1023792a5d4f05a2e0f853b"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/Flex_Mod_8.L5X",
+     "sha256": "2b88a871d1edc5f872605d899786020970868efefc1b16d3d5024d1a86486ab0"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/L1M1.L5X",
+     "sha256": "a47df3c13bcc9c434bc20148c171c59627177b2e9c7a69099fefa83453db42ea"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/L1M1D1.L5X",
+     "sha256": "f540ca2b546bf8fbce9d5db80648fc0c1704b2004111b32a1e4698378532f895"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/LM6C1.L5X",
+     "sha256": "0597d186428e12295290c0dfe9472214e69a776bf3e83b0603ed742ba6b2929c"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/Local_Mod_1.L5X",
+     "sha256": "5c468f8b07b3325ffa5e9d2e175ec2b9a773bb875087b4d130be753729d3c330"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/Local_Mod_4.L5X",
+     "sha256": "8c96325df8d9937b50bb487a70af8ffc0d82de6e59b4ae65313ffa23823d47e6"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/Local_Mod_9.L5X",
+     "sha256": "4cb04ac67af80baad87f850a4eae7608be4d591ebc8c3b02d2df8c986d59c935"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/RackIO.L5X",
+     "sha256": "6bc8ca0b0a18549918758bdd54d1e80db0a172cbf677427bd1617b0363b17100"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/Rack_Mod_2.L5X",
+     "sha256": "15fd9d8fbf533ca8230152a3490efab018d9507cba0a4479e9af1a3c3a132510"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/Rack_Mode_3.L5X",
+     "sha256": "008f5f15692d71439f767e443252de4e73ff50efe8776879443ff5f638759e2c"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/TestCard.L5X",
+     "sha256": "1fbb3b1e44ac8d34ea380ed4c0acc4353404ac037cec51f3954c638d391031a9"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/TestEtap.L5X",
+     "sha256": "a4d9f84071869b60e9a13b8487aa031341433829c8d1d74afca3c497c1379606"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Modules/TestImport.L5X",
+     "sha256": "52cddf85b42fb9e193383f1c67b440c5d86e215fe3121a45543c6da19188fdf2"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Programs/Empty.L5X",
+     "sha256": "c796b45b0fea78b61f5832a3cace81d1bcb201f25bd6be24aeec734561a3b5a2"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Programs/TestProgram.L5X",
+     "sha256": "ae36c2d015b9b3e410e4f943e7aad2eb09ba7c74654c5b7919ba2498462460f2"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Projects/Empty.L5X",
+     "sha256": "1c906928ed42b859ec7564c728a94e0b39923de60f03f297b375c39368b47a1b"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Projects/LotOfTags.L5X",
+     "sha256": "ff23d53b9858a6d2fba209b61899740af7cdfc1a7a6a11f6f756f9714cd59ffc"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Projects/Simple.L5X",
+     "sha256": "8d0f3a3083e1cae513ef8603f1a99be5b128ebcc9bdad0cce125faa8f04b5164"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Projects/Test.L5X",
+     "sha256": "8a4e9a0a1dbe06ef00887fe1ba4933ad8ff08f7e0174b855d0d78b25e072370c"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Routines/FBD.L5X",
+     "sha256": "8fff0ecb3ee76847df33aee9ec1d57e3eaed617ba95645f603648f0c268fab16"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Routines/Main.L5X",
+     "sha256": "530ef5b69263871909f71d90979e5c79bbfd0424dd7b5809787b4d027ea8f7ed"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Routines/SFC.L5X",
+     "sha256": "dff0cd1e2d77f4ba2713359c49de8c842252ba578187bced0b48462732c9df6d"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Routines/ST.L5X",
+     "sha256": "a2e71886b96c197dea9e2ad624002f4784c12a7a5d561c15a39c08bce3f0a90f"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Rungs/Message_Rung.L5X",
+     "sha256": "717678e5511e009bb6c64f311670804599ca08d46ad8f4772c68f04b6fe2c1bc"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Rungs/Rung0_from_Main.L5X",
+     "sha256": "14329a8d5279bf46a7ff86582b0ac4da4b91a3c558158aa7df28540591d76377"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Rungs/Rung1_from_Main.L5X",
+     "sha256": "9151436b8fdb8271c265a02315fbdcce9e6d26ddd4ab5060d5345a81401360da"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Rungs/Rung2_from_Main.L5X",
+     "sha256": "f62bdc6e4162258648e4967a7fd4db909fe8af482cd2f91f161d04f192ca1323"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Trends/Test.L5X",
+     "sha256": "d8f675a6167f786233c9bc2dcb08445dda0701dedc730ba208c0356101183f8f"
+    },
+    {
+     "path": "tests/L5Sharp.Tests.Samples/Trends/TriggerTrend.L5X",
+     "sha256": "315b450ce381b158fb92fbc07c6551764184df095220cfc913d48af3b4f36087"
+    }
+   ]
+  },
+  {
+   "id": "tomha85_devagent",
+   "repository": "https://github.com/tomha85/devagent",
+   "commit": "3cf9f334cdad6e41b039df5c24d806ffaece4b1f",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "examples/live/warehouse_commissioning_demo.L5X",
+     "sha256": "58e2da9f69aa77b3970f6994d72608c4f3ec7503a7502dc51844d7d8b87ffeba"
+    }
+   ]
+  },
+  {
+   "id": "votecoffee_RockwellMCPServer",
+   "repository": "https://github.com/votecoffee/RockwellMCPServer",
+   "commit": "41d122e36872408a64e59f83ba2cb95e53b5fbec",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "examples/ConveyorDemo.L5X",
+     "sha256": "d30a68ea5d84d6f73a744c54931e6fc2b0e4d90b91aba6c30ed2fc0f7502f6b4"
+    },
+    {
+     "path": "examples/Demo.L5X",
+     "sha256": "a709ef2dc13c2f405c78813d63de231b6093b2053fef06c41a2e21f6128f2618"
+    },
+    {
+     "path": "examples/MultilingualDemo.L5X",
+     "sha256": "ca8996cecb14d4dd4255f4344c9a3f6ce23644ab00b3f417e05f3629e8882940"
+    },
+    {
+     "path": "examples/NativeLocalProgram.L5X",
+     "sha256": "3ddee91744e86d36663d29f999ce2edcb1c0507c3696a37c8e14a337fb54ca04"
+    },
+    {
+     "path": "examples/ProtectedCleanupDemo.L5X",
+     "sha256": "5507a1202bac8c30dda6cfe0aa587bcdadcd555de7430082b74c4fd1b627705e"
+    },
+    {
+     "path": "examples/ReferencesDemo.L5X",
+     "sha256": "da4afdc0af55131806c057e737469a08762f5fbce17b61cb2dcd9f1c5f0e89ec"
+    },
+    {
+     "path": "examples/ReviewDemo.L5X",
+     "sha256": "c78c6a91248328aceab40fecdc2fead0ac3240d11f30a9311c1202d546d86793"
+    },
+    {
+     "path": "examples/WatchDemo.L5X",
+     "sha256": "ed6377bef053b80dabf8aa73c11a4ca07395ded6a3c4664d88b031cc5011a808"
+    },
+    {
+     "path": "examples/online-test/ExampleProgram-MainRoutine-rungs.L5X",
+     "sha256": "28b5bb7041c91de7644627ff071eed70b03e9057abfb5a9e79de61bdbce98d63"
+    },
+    {
+     "path": "tests/Studio5000.Tests/Fixtures/ComplexMemberMetadata.synthetic.l5x",
+     "sha256": "527cd0b88207d5c2cb6945ff3f014584e72bbf5ff10eee0cda16556078a05dd5"
+    }
+   ]
+  },
+  {
+   "id": "wisesokol_PLC-Tracer",
+   "repository": "https://github.com/wisesokol/PLC-Tracer",
+   "commit": "5d7c4cf2925527fe5e6ca5cc9a45b63d275c1c43",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "V5000 XML test/Test.L5X",
+     "sha256": "69a46913376f5c2998773bcce0d1428b44756e80961d2e87fd931082f415cfeb"
+    }
+   ]
+  },
+  {
+   "id": "zwood16_acd-auto-export",
+   "repository": "https://github.com/zwood16/acd-auto-export",
+   "commit": "7fa6035e7078cc12f2c5a64cd5d9dbaccfeed277",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "tests/fixtures/example_1_sm.L5X",
+     "sha256": "ba9cc7407c937b6726541f9be804ba6006cfcd9db512d4ba57d91d0557f34801"
+    }
+   ]
+  },
+  {
+   "id": "zwood16_l5x-mcp",
+   "repository": "https://github.com/zwood16/l5x-mcp",
+   "commit": "e764ff0bd7b702c7f9dc9b3dc593d837d9f52e83",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "tests/fixtures/A_UDT_DataType.L5X",
+     "sha256": "d52a659d8dc4fa747b7143647fcf328ad8f72252fdf122de291bfaed3588f0fa"
+    },
+    {
+     "path": "tests/fixtures/Debounce_AOI.L5X",
+     "sha256": "82b72db4e30a7f11dd4a3f1213a8c183b450057b02b2f12e914a7449d43bcfea"
+    },
+    {
+     "path": "tests/fixtures/MainProgram_Program.L5X",
+     "sha256": "4f1e1f9f4e5d05a7e06ecf7c751cb678cabd20a2699ac5e9ba33ddd79de3500c"
+    },
+    {
+     "path": "tests/fixtures/Rung2_from_SequenceRoutine.L5X",
+     "sha256": "de46dd8ad2dd4515f98faaaf8dab6bc974890a941c501aeef8daa0bdf7b76d80"
+    },
+    {
+     "path": "tests/fixtures/SequenceRoutine_Routine_RLL.L5X",
+     "sha256": "0d0ff2303ae99f1fa0413a1a5b681ea33ac666c9b87e9400b565e49adb215189"
+    },
+    {
+     "path": "tests/fixtures/ShopRobot_Module.L5X",
+     "sha256": "606f6c0367b2800ed32575311d2bea800ce56bcd69d7b15df21fdcdc56c3640c"
+    },
+    {
+     "path": "tests/fixtures/example.L5X",
+     "sha256": "55c9e6ecd3f14223b89fd8710e233648a33bd5e477bbeecd4eb70eb11b4cf21a"
+    },
+    {
+     "path": "tests/fixtures/graphical_example.L5X",
+     "sha256": "1eac81505b812b3578a4a465098aae712a861a014a15be8c210b709ac5d842a7"
+    },
+    {
+     "path": "tests/fixtures/robotAlarmCode_DataType_String.L5X",
+     "sha256": "0ffc4b1d5346c8d8a9b447591f49b25049f99c388f2953851bbb9675189758e3"
+    },
+    {
+     "path": "tests/fixtures/simple_example.L5X",
+     "sha256": "79c0260f55398c9f6f75fa9b353ccc3f4bdca704a3642b40cd83fb80b2a55b10"
+    },
+    {
+     "path": "tests/golden/chain_final.L5X",
+     "sha256": "6c737c9d4ae8a41a959d4e88e4a012138de33222d9c12a379655568bbbfd2a62"
+    },
+    {
+     "path": "tests/golden/comp_aoi.L5X",
+     "sha256": "8831343f493ac6038c6d0cab83468203b007e51f67817f3b664d086ab750f16a"
+    },
+    {
+     "path": "tests/golden/comp_aoi_udt.L5X",
+     "sha256": "1974a5f89e5f66c0c98d9d1b27a4b14ec39dc0022b4798c7bed3b6ad0fa41071"
+    },
+    {
+     "path": "tests/golden/comp_data_type.L5X",
+     "sha256": "695943d30e24013bb868d9a80694b98fc519a16267075fdd72274927efa2ee99"
+    },
+    {
+     "path": "tests/golden/comp_fbd_sfc_program.L5X",
+     "sha256": "71cf17f95291bf15b10fdb0aba660ee29d155a173580c45d02aeb10721688f32"
+    },
+    {
+     "path": "tests/golden/comp_program.L5X",
+     "sha256": "905e7b57116e74d21226d67ae6fd211f732275d5ed42672364b02e7bb083e737"
+    },
+    {
+     "path": "tests/golden/comp_routine.L5X",
+     "sha256": "c1635d38a0ee550ee2cdfeb5bbe0abbecb6749c077e9398c8fa5db4fd52548a6"
+    },
+    {
+     "path": "tests/golden/comp_routine_protected_tags.L5X",
+     "sha256": "e136176db7bb76894a680289822d13b1152d31aa5f3c864a8a282f63e7121864"
+    },
+    {
+     "path": "tests/golden/comp_routine_tags.L5X",
+     "sha256": "bfc006ce490f551400260e22131db42965b79f5ac4e24892c87c50796944c088"
+    },
+    {
+     "path": "tests/golden/comp_rungs.L5X",
+     "sha256": "f09fe2ec836c118a015fd5178fd0ccb4be54fc9ddbaa851dfb3608732d9f05a5"
+    },
+    {
+     "path": "tests/golden/comp_rungs_tags.L5X",
+     "sha256": "041eb836097e69fa7e7d9e58cf828dd67c405e839b7a8161cd68b2d1d63cdc10"
+    },
+    {
+     "path": "tests/golden/comp_tags.L5X",
+     "sha256": "c95aaf1760e40fcbbd8582c8ee948a171184bb8a2969598fd1bbf15067794422"
+    },
+    {
+     "path": "tests/golden/comp_tags_program.L5X",
+     "sha256": "e90d624d80408849295d67e62a9b3d82a90c360452a498a7b2d54e51e8b6f255"
+    },
+    {
+     "path": "tests/golden/comp_tags_protected.L5X",
+     "sha256": "d3bbb3056ce8b879428bfde3146ad9528a4a5caf3eecb599d5dc8bdfb4c18811"
+    },
+    {
+     "path": "tests/golden/exp_aoi.L5X",
+     "sha256": "c7ae54ca8571a367789cd4f7ba5972b6ce7d01e04d40fe6bad62cd17c4b253f7"
+    },
+    {
+     "path": "tests/golden/exp_data_type.L5X",
+     "sha256": "fa14d6ce48c78f4c4cd6c467298f8cf986b9b94cb6cb78ead788c3c51fd90506"
+    },
+    {
+     "path": "tests/golden/exp_fbd_aoi_program.L5X",
+     "sha256": "3f4508d8e0bdd925406cdf95bcfcae5a9d4164795ecbfdcec69c50c983622002"
+    },
+    {
+     "path": "tests/golden/exp_fbd_program.L5X",
+     "sha256": "1f1d1ddc939c4f22e268d8f589557339372d44e1bc31c28009c2e86d14394574"
+    },
+    {
+     "path": "tests/golden/exp_program.L5X",
+     "sha256": "8ae2cdce3e02a98e9e4079a814153fe234d6b3ad364d89cc15b97948861c462c"
+    },
+    {
+     "path": "tests/golden/exp_program_protected.L5X",
+     "sha256": "58df4314f9207b77e45116ecfde989406034aad883679c333f0bf94b65e6242c"
+    },
+    {
+     "path": "tests/golden/exp_routine.L5X",
+     "sha256": "81f1c528f533e6147f34a4e667967d683e2d5c93dfd9e0d9e80b4104bd10da46"
+    },
+    {
+     "path": "tests/golden/exp_routine_protected.L5X",
+     "sha256": "f49e6f04248108f49ab21e516e7419667b2399239d6a9b8de0ad358736ce06ce"
+    },
+    {
+     "path": "tests/golden/exp_rungs.L5X",
+     "sha256": "be3e0b1f30893f16a9fc1e59e3e1651ce2b8f145324ed0255d765c5136836a9c"
+    },
+    {
+     "path": "tests/golden/exp_tags.L5X",
+     "sha256": "d5a3ed7ee1726fd79ba7bfb1f52c1d1b23d75934aadd33e8e63b6c0105157244"
+    },
+    {
+     "path": "tests/golden/graphical_chain.L5X",
+     "sha256": "734cb16e3bb3616fcbf29931194f37ae66812f774935776e7b3e5f434f53415c"
+    }
+   ]
+  },
+  {
+   "id": "zwood16_py_l5x",
+   "repository": "https://github.com/zwood16/py_l5x",
+   "commit": "9d520d61ac3512cfee48301a3936a951243799a6",
+   "license": "MIT",
+   "license_file": "LICENSE",
+   "files": [
+    {
+     "path": "tests/fixtures/A_UDT_DataType.L5X",
+     "sha256": "d52a659d8dc4fa747b7143647fcf328ad8f72252fdf122de291bfaed3588f0fa"
+    },
+    {
+     "path": "tests/fixtures/Debounce_AOI.L5X",
+     "sha256": "82b72db4e30a7f11dd4a3f1213a8c183b450057b02b2f12e914a7449d43bcfea"
+    },
+    {
+     "path": "tests/fixtures/MainProgram_Program.L5X",
+     "sha256": "4f1e1f9f4e5d05a7e06ecf7c751cb678cabd20a2699ac5e9ba33ddd79de3500c"
+    },
+    {
+     "path": "tests/fixtures/Rung2_from_SequenceRoutine.L5X",
+     "sha256": "de46dd8ad2dd4515f98faaaf8dab6bc974890a941c501aeef8daa0bdf7b76d80"
+    },
+    {
+     "path": "tests/fixtures/SequenceRoutine_Routine_RLL.L5X",
+     "sha256": "0d0ff2303ae99f1fa0413a1a5b681ea33ac666c9b87e9400b565e49adb215189"
+    },
+    {
+     "path": "tests/fixtures/ShopRobot_Module.L5X",
+     "sha256": "606f6c0367b2800ed32575311d2bea800ce56bcd69d7b15df21fdcdc56c3640c"
+    },
+    {
+     "path": "tests/fixtures/example.L5X",
+     "sha256": "1eac81505b812b3578a4a465098aae712a861a014a15be8c210b709ac5d842a7"
+    },
+    {
+     "path": "tests/fixtures/radix_values_Tags.L5X",
+     "sha256": "f28334f8d84b076f68cfbdc3625a31255d055e742af9aeb1f436a11de11c65dc"
+    },
+    {
+     "path": "tests/fixtures/robotAlarmCode_DataType_String.L5X",
+     "sha256": "0ffc4b1d5346c8d8a9b447591f49b25049f99c388f2953851bbb9675189758e3"
+    },
+    {
+     "path": "tests/fixtures/simple_example.L5X",
+     "sha256": "79c0260f55398c9f6f75fa9b353ccc3f4bdca704a3642b40cd83fb80b2a55b10"
+    },
+    {
+     "path": "tests/fixtures/string_escapes_Tags.L5X",
+     "sha256": "97d911795aa7976fdd9fa167a8d9a30b7f6e81c1b32563a77824f5bd8d4456fb"
+    },
+    {
+     "path": "tests/fixtures/type_defaults_Tags.L5X",
+     "sha256": "933601f4c96f76007408186ebc7ef0772385029abf05ebd38ad20a42d2937f31"
+    },
+    {
+     "path": "tests/fixtures/v38_timer_t_Tags.L5X",
+     "sha256": "ae515f6aadca0eb427fe08bdfd0f906a868ea457d3441240805b94b9d3d9d003"
+    }
+   ]
+  }
+ ],
+ "checks": []
+}

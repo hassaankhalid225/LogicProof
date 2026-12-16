@@ -350,7 +350,12 @@ impl B<'_> {
                     if lay.synthetic_label.is_some() {
                         continue;
                     }
-                    let pin = format!("arg{pos}");
+                    // Read-only operands get pins the catalogue entry lists as inputs.
+                    let pin = if dir == Dir::In {
+                        format!("{}{pos}", crate::catalog::SRC_PREFIX)
+                    } else {
+                        format!("arg{pos}")
+                    };
                     self.bind(k, &pin, dir, a, lay.whole_root_when_indexed);
                 }
                 Role::Instance => {}
@@ -409,7 +414,14 @@ impl B<'_> {
                 // The number of input parameters (a constant).
                 continue;
             }
-            self.bind(k, &format!("arg{pos}"), Dir::InOut, a, true);
+            // Direction unknown (input or return parameter): read and written; a literal is
+            // only read.
+            let dir = if matches!(crate::operand::parse(a), Operand::Literal(_)) {
+                Dir::In
+            } else {
+                Dir::InOut
+            };
+            self.bind(k, &format!("arg{pos}"), dir, a, true);
         }
         Pw::Pin(k, "eno".to_owned())
     }
@@ -471,7 +483,14 @@ impl B<'_> {
                 // In/out parameters pass a reference: the operand location itself.
                 self.bind(k, &n.clone(), dir, a, false);
             } else {
-                self.bind(k, &format!("arg{pos}"), Dir::InOut, a, true);
+                // Direction unknown (input or return parameter): read and written; a literal is
+                // only read.
+                let dir = if matches!(crate::operand::parse(a), Operand::Literal(_)) {
+                    Dir::In
+                } else {
+                    Dir::InOut
+                };
+                self.bind(k, &format!("arg{pos}"), dir, a, true);
             }
         }
         Pw::Pin(k, "eno".to_owned())

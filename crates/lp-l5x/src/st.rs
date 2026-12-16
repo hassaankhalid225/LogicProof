@@ -50,6 +50,46 @@ fn quote_root(target: &str, roots: &mut BTreeSet<String>) -> String {
     }
 }
 
+/// Statement keywords of Logix ST (IEC 61131-3 ST statements and operators; general knowledge,
+/// the Logix ST reference was not read: UNVERIFIED).
+const LOGIX_ST_KEYWORDS: &[&str] = &[
+    "IF",
+    "THEN",
+    "ELSIF",
+    "ELSE",
+    "END_IF",
+    "CASE",
+    "OF",
+    "END_CASE",
+    "FOR",
+    "TO",
+    "BY",
+    "DO",
+    "END_FOR",
+    "WHILE",
+    "END_WHILE",
+    "REPEAT",
+    "UNTIL",
+    "END_REPEAT",
+    "EXIT",
+    "RETURN",
+    "AND",
+    "OR",
+    "XOR",
+    "NOT",
+    "MOD",
+    "TRUE",
+    "FALSE",
+];
+
+/// A keyword of the SCL parser that is not a Logix ST keyword.
+fn is_foreign_keyword(word: &str) -> bool {
+    lp_st::SyntaxKind::keyword(word, Dialect::SiemensScl).is_some()
+        && !LOGIX_ST_KEYWORDS
+            .iter()
+            .any(|k| k.eq_ignore_ascii_case(word))
+}
+
 /// Adapts Logix ST text (see the module docs). `routines` holds folded routine names.
 #[allow(clippy::too_many_lines)] // one character scanner
 pub(crate) fn adapt(text: &str, names: &Names<'_>, routines: &BTreeSet<String>) -> Adapted {
@@ -128,6 +168,14 @@ pub(crate) fn adapt(text: &str, names: &Names<'_>, routines: &BTreeSet<String>) 
                 out.push_str(&word);
                 continue;
             }
+            // A word that the SCL parser reserves but Logix ST does not (`PROGRAM` as a GSV
+            // class name, a tag named `Region` ...) is quoted: an ordinary name (L5-15).
+            if is_foreign_keyword(&word) {
+                out.push('"');
+                out.push_str(&word);
+                out.push('"');
+                continue;
+            }
             let key = fold_key(&word);
             if let Some(target) = names.aliases.get(&key)
                 && !names.locals.contains(&key)
@@ -153,6 +201,36 @@ pub(crate) fn adapt(text: &str, names: &Names<'_>, routines: &BTreeSet<String>) 
                 continue;
             }
             out.push_str(&word);
+            continue;
+        }
+        // `tag.[expr]` (bit of a word by a computed index) → `tag[expr]`: read and written
+        // as a variable index into the tag (widened to the whole tag, L5-15).
+        if ch == '.' && c[i + 1..].iter().find(|x| !x.is_whitespace()) == Some(&'[') {
+            i += 1;
+            continue;
+        }
+        // `.5` (a REAL literal without a leading digit) → `0.5`.
+        if ch == '.'
+            && at(i + 1).is_some_and(|x| x.is_ascii_digit())
+            && !out
+                .chars()
+                .next_back()
+                .is_some_and(|p| is_ident(p) || matches!(p, ']' | ')' | '.' | '"'))
+        {
+            out.push_str("0.");
+            i += 1;
+            continue;
+        }
+        // An empty operand (`GSV(WallClockTime, , CurrentValue, Now)`) → the literal `0`,
+        // which reads nothing (L5-15).
+        let next = c[i + 1..]
+            .iter()
+            .find(|x| *x != &' ' && *x != &'\t')
+            .copied();
+        if (ch == ',' && matches!(next, Some(',' | ')'))) || (ch == '(' && next == Some(',')) {
+            out.push(ch);
+            out.push('0');
+            i += 1;
             continue;
         }
         out.push(ch);

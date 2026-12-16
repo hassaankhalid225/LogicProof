@@ -263,6 +263,17 @@ fn x_pins() -> VariadicPins {
     }
 }
 
+/// Positional operands the layout reads (`Role::Rest(Dir::In)`): `src<position>`.
+pub(crate) const SRC_PREFIX: &str = "src";
+
+fn src_pins() -> VariadicPins {
+    VariadicPins {
+        prefix: SRC_PREFIX.to_owned(),
+        role: PinRole::In,
+        evidence: Evidence::Unverified,
+    }
+}
+
 fn cmp_of(id: &str) -> Option<CmpOp> {
     Some(match id.strip_prefix("rockwell.cmp.")? {
         "equ" | "eq" => CmpOp::Eq,
@@ -400,7 +411,7 @@ fn convert(e: &lp_catalog::Entry) -> CatalogEntry {
             role: In,
             evidence: Evidence::Unverified,
         }],
-        _ => vec![x_pins()],
+        _ => vec![x_pins(), src_pins()],
     };
     CatalogEntry {
         id: e.id.clone(),

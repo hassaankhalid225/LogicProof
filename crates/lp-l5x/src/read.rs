@@ -1002,7 +1002,19 @@ impl Rd<'_, '_> {
                 }),
             );
         }
-        let ty = attr(r, "Type").unwrap_or_default();
+        // Component exports (`TargetType="Rung"`) write the context routine without `Type`:
+        // the content element tells the language (L5-04).
+        let ty = attr(r, "Type").unwrap_or_else(|| {
+            [
+                ("RLLContent", "RLL"),
+                ("STContent", "ST"),
+                ("FBDContent", "FBD"),
+                ("SFCContent", "SFC"),
+            ]
+            .into_iter()
+            .find(|(c, _)| r.child(c).is_some())
+            .map_or("", |(_, t)| t)
+        });
         match ty {
             "RLL" => {
                 self.stats.rll_routines += 1;
@@ -1254,11 +1266,14 @@ impl Rd<'_, '_> {
         let pnames: BTreeSet<String> = ptags.iter().map(|(_, d)| fold_key(&d.name)).collect();
 
         // Module tags referenced by the routines.
+        // `Use="Reference"` routines only name a routine of another export: no unit (a JSR
+        // to it stays unresolved and is widened, L5-04).
         let routine_els: Vec<&El> = el
             .child("Routines")
             .into_iter()
             .flat_map(El::elems)
             .filter(|r| r.name == "Routine" || r.name == "EncodedData")
+            .filter(|r| attr(r, "Use") != Some("Reference"))
             .collect();
         let mut roots = BTreeSet::new();
         for r in &routine_els {
