@@ -110,7 +110,10 @@ difference to the CLI; it only affects inputs the CLI would also report as block
   descriptor (`O_NOFOLLOW`, then `fstat` compared with the listed entry). A folder swapped
   for a link after a check is refused (`path.symlink`) or recorded as a link, never followed
   (`crates/lp-spool/tests/capture_race.rs`, 600 attempts against a `RENAME_EXCHANGE`
-  swapper). `lp_intake::FsSource` (the CLI path) still opens by path (not in the server).
+  swapper). `lp_intake::FsSource` (the CLI path) walks the same way on Unix since the
+  pre-pilot hardening (root opened once with `O_NOFOLLOW`, every folder and file relative to
+  its parent's descriptor; `crates/lp-intake/tests/fs_race.rs`); on other systems it keeps
+  the documented path-based fallback (`docs/security/M8_SECURITY_REVIEW.md` §10).
 
 ## AZ-06 The server does not trust the output
 
@@ -140,9 +143,10 @@ needs `unsafe` code or a new dependency (and so a decision by the lead):
   and a deployment (`deploy/` is empty).
 - **Landlock / seccomp in the analyzer**: **done in M8 part B (AZ-09).**
 - **rlimits**: **done in M8 part B (AZ-09)**, set by the analyzer on itself (no `pre_exec`).
-- **Windows Job Objects** (memory and process limits, kill-on-close) and an AppContainer or
-  firewall rule for no network: still deferred (AZ-09). On Windows the server enforces the
-  timeout, the output cap and the process boundary only.
+- **Windows Job Objects** (memory, CPU time and process limits, kill-on-close, UI
+  restrictions), privilege removal and low integrity: **built in the pre-pilot hardening
+  (AZ-09, Windows), not yet run on Windows**. An AppContainer or a firewall rule for no
+  network stays deferred, so a Windows sandbox is never reported as enforced.
 - Killing a whole process group: **done after the M8 review (F-13).** The server starts
   the analyzer (or its launcher) as the leader of a new process group and kills the group
   at the timeout, at the memory limit and after the job (`rustix::process::kill_process_group`),
@@ -183,7 +187,8 @@ New transitive crates: `enumflags2`/`enumflags2_derive` 0.7.12 (MIT OR Apache-2.
 `cargo deny check`: advisories, bans, licences, sources ok.
 
 **Linux layers** (order of application; reported in `summary.json` → `sandbox`,
-`logicproof.analyzer-sandbox/1`, never in a hashed document):
+`logicproof.analyzer-sandbox/2` (`/2` adds `kernel`, from `uname` before the sandbox, and
+`landlock_abi`), never in a hashed document):
 
 | Layer | What it enforces | Core |
 |---|---|---|
@@ -247,17 +252,28 @@ container):
   `required` mode only. All server tests run the real analyzer in `required` mode where the
   kernel allows it (`best-effort` elsewhere, e.g. Windows CI).
 
-**Windows (not implemented, documented):** Job Objects (`JOB_OBJECT_LIMIT_PROCESS_MEMORY`,
-`JOB_OBJECT_LIMIT_ACTIVE_PROCESS`, `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) need
-`CreateJobObjectW`, `SetInformationJobObject` and `AssignProcessToJobObject`; in `windows-sys`
-every one of these is an `unsafe extern "system" fn` taking raw handles and pointers, so using
-it would put `unsafe` blocks into our crate (forbidden). A safe wrapper exists (`win32job`,
-MIT OR Apache-2.0, on top of the `windows` crate; UNVERIFIED for our use: not reviewed, not in
-the tree) and would need a lead decision and `cargo deny`. Until then `sandbox::apply` on
-Windows reports one layer `job-object: not-implemented` and `enforced: false`; `required`
-mode therefore refuses on Windows, and a Windows server must set `analyzer.sandbox` to
-`best-effort` (degraded, logged). The server still enforces the timeout, the output cap and
-the process boundary.
+**Windows (pre-pilot hardening; built and linted for `x86_64-pc-windows-msvc`, never run on
+Windows):** `src/sandbox/windows.rs`, the only module of our crates with `unsafe` blocks
+(`windows-sys` 0.61.2, already in the lock, Windows targets only; the crate's lint table sets
+`unsafe_code = "deny"` with `undocumented_unsafe_blocks = "deny"`, and only this module allows
+it; every block states its contract). Applied to itself before `job.json` is read:
+
+| Layer | What it enforces | Core |
+|---|---|---|
+| `job-object` | new Job Object, the process assigns itself: `KILL_ON_JOB_CLOSE`, `ACTIVE_PROCESS` = 1 (no child process), `PROCESS_MEMORY` = `memory_mib` (committed memory; on Windows the server measures no resident memory, so this is the memory limit), `PROCESS_TIME` = the server's timeout (user CPU time), `DIE_ON_UNHANDLED_EXCEPTION`, all basic UI restrictions | yes |
+| `privileges` | every privilege removed from the process token except `SeChangeNotifyPrivilege` | no |
+| `integrity` | job folder and `out.tmp` labelled low (`S:(ML;OICI;NW;;;LW)`), then the token lowered to low integrity: no writes to medium-or-higher objects (data folder, keys, audit log, profile). Reads are not confined: `partial` | yes |
+| `network` | always `unavailable` (no in-process way to drop network access without an AppContainer) | yes |
+
+Because `network` is a core layer that is never enforced, a Windows report is never
+`enforced`: `required` (the default) refuses on Windows and the server does not start; the
+operator must set `analyzer.sandbox` to `best-effort`, which records the degraded state with
+every analysis (API-15). Not done: assignment by the server to a process created suspended
+(needs `windows-sys` in lp-server, outside ADR-0029's allowance; self-assignment happens
+before any input is read), a restricted token (only for a new process; thread impersonation
+of one can be reverted by the same code), AppContainer. The CPU-time limit
+(`--max-cpu-secs`, the server's timeout) is also set on Linux (`RLIMIT_CPU`), so an analyzer
+left behind by a stopped server ends.
 
 ## Tests
 
@@ -275,12 +291,19 @@ the process boundary.
 - **Q-AZ-1** ADR-0006 deviation: accept the child-process worker (option 3 plus a job folder)
   for single-host installs and build the container worker mode with the deployment, or
   require the container mode before v1?
-- **Q-AZ-2** Resolved by ADR-0029 decision 2 and AZ-09 (Linux). Open remainder: Windows Job
-  Objects without `unsafe` in our crates (a safe wrapper such as `win32job` needs a decision).
-- **Q-AZ-5** Should the sandbox state of the job be stored with the analysis (and shown to
-  reviewers or bound into the record)? Today it is in the job summary and the server log only,
-  so that `required` (the default) is the normal case and records stay byte-identical to the
-  CLI's.
+- **Q-AZ-2** Resolved by ADR-0029 decision 2 and AZ-09 (Linux). Windows: built with
+  `unsafe` blocks confined to `src/sandbox/windows.rs` (pre-pilot hardening). This departs
+  from ADR-0029's "our crates keep `#![forbid(unsafe_code)]`" (`windows-sys` has no safe API)
+  and needs the lead's acceptance and a second reviewer (SECURE_DEVELOPMENT §6.1); the
+  alternative is a reviewed safe wrapper crate (`win32job`, UNVERIFIED). Runtime test on
+  Windows open.
+- **Q-AZ-5** Resolved (pre-pilot hardening, `services/api/DESIGN_NOTES.md` API-15): the
+  job's sandbox report (layer names and states, gaps, kernel, Landlock ABI) is stored with
+  each analysis and each approval's re-run, next to the server's own start-up probe, shown in
+  the analysis API (`sandbox`, `approval.sandbox`) and written to the `import` and `approval`
+  audit entries. It is **not** bound into the change record: the record stays byte-identical
+  to `logicproof record` (same inputs → same record), and a self-attested statement about the
+  environment (F-17) does not belong in what the record hash covers.
 - **Q-AZ-3** AZ-04: should the server analyse over-ceiling folders partially like the CLI
   (copying up to the ceiling) instead of refusing them?
 - **Q-AZ-4** Jobs live in memory; a restart loses queued and running jobs (the client sees

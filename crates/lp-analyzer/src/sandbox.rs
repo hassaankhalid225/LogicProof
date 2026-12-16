@@ -12,10 +12,16 @@
 //!   call — sockets, process creation, `ptrace`, namespaces, mounts, `mkdir`, `fallocate`,
 //!   `ioctl`, attribute changes (which Landlock does not control), sessions and process
 //!   groups, IPC, and every call a newer kernel adds — fails with `EPERM`; `no_new_privs`.
-//!   The `unsafe` system calls stay inside the `landlock`, `seccompiler` and `rlimit` crates;
-//!   this crate keeps `#![forbid(unsafe_code)]`.
-//! - **Windows and other systems:** nothing is enforced in-process yet (AZ-09: Job Objects
-//!   through `windows-sys` need `unsafe` in our code); the report says so.
+//!   The `unsafe` system calls stay inside the `landlock`, `seccompiler` and `rlimit` crates.
+//! - **Windows** ([`windows`] module, the only module of our crates with `unsafe` blocks,
+//!   ADR-0029 decision 2): a Job Object with kill-on-close, one active process, a commit
+//!   (memory) limit, a CPU-time limit and UI restrictions; privileges removed from the
+//!   process token; the job folder labelled low integrity and the process lowered to low
+//!   integrity (it can then write only into low-labelled places). There is no network or read
+//!   confinement, so the report is never `enforced` on Windows: `required` refuses and an
+//!   operator must choose `best-effort` explicitly. **Not run on Windows yet** (built and
+//!   linted for `x86_64-pc-windows-msvc` only).
+//! - **Other systems:** nothing is enforced in-process; the report says so.
 //!
 //! The sandbox never changes what is analysed: it only removes access the analysis does not
 //! use. The report ([`SandboxReport`]) goes into `summary.json`, outside every hashed document.
@@ -64,6 +70,12 @@ pub struct Policy<'a> {
     pub max_address_space: Option<u64>,
     /// Largest file the process may write, in bytes (`RLIMIT_FSIZE`).
     pub max_file_size: Option<u64>,
+    /// Memory cap in bytes where the system limits committed memory rather than address
+    /// space (Windows Job Object `ProcessMemoryLimit`): the server's `memory_mib`.
+    pub max_memory: Option<u64>,
+    /// CPU-time cap in seconds (`RLIMIT_CPU`; Windows Job Object user time): the server's
+    /// wall-clock timeout, so a process left behind by a stopped server still ends.
+    pub max_cpu_secs: Option<u64>,
 }
 
 fn layer(name: &str, state: &str, detail: impl Into<String>) -> SandboxLayer {
@@ -78,6 +90,11 @@ fn layer(name: &str, state: &str, detail: impl Into<String>) -> SandboxLayer {
 #[cfg(target_os = "linux")]
 const CORE_LAYERS: [&str; 4] = ["rlimits", "no-new-privs", "landlock-fs", "seccomp"];
 
+/// Core layers on Windows. `network` is always `unavailable` in-process, so a Windows
+/// report is never `enforced` and `required` mode refuses (operator decision: `best-effort`).
+#[cfg(windows)]
+const CORE_LAYERS_WINDOWS: [&str; 3] = ["job-object", "integrity", "network"];
+
 fn report(mode: Mode, layers: Vec<SandboxLayer>, core: &[&str]) -> SandboxReport {
     let enforced = !core.is_empty()
         && core.iter().all(|c| {
@@ -91,6 +108,8 @@ fn report(mode: Mode, layers: Vec<SandboxLayer>, core: &[&str]) -> SandboxReport
         mode: mode.as_str().to_owned(),
         layers,
         enforced,
+        kernel: None,
+        landlock_abi: None,
     }
 }
 
@@ -100,22 +119,17 @@ fn report(mode: Mode, layers: Vec<SandboxLayer>, core: &[&str]) -> SandboxReport
 pub fn apply(mode: Mode, policy: &Policy<'_>) -> SandboxReport {
     #[cfg(target_os = "linux")]
     {
-        report(mode, linux::apply(policy), &CORE_LAYERS)
+        // Read before the sandbox is applied (`uname` is not on the seccomp allowlist).
+        let kernel = linux::kernel();
+        let (layers, abi) = linux::apply(policy);
+        let mut r = report(mode, layers, &CORE_LAYERS);
+        r.kernel = Some(kernel);
+        r.landlock_abi = abi;
+        r
     }
     #[cfg(windows)]
     {
-        let _ = policy;
-        report(
-            mode,
-            vec![layer(
-                "job-object",
-                "not-implemented",
-                "Windows Job Object limits need unsafe calls in our code (windows-sys); not \
-                 enforced in-process (DESIGN_NOTES AZ-09). The server's timeout, output cap and \
-                 process boundary still apply.",
-            )],
-            &[],
-        )
+        report(mode, windows::apply(policy), &CORE_LAYERS_WINDOWS)
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {
@@ -131,6 +145,14 @@ pub fn apply(mode: Mode, policy: &Policy<'_>) -> SandboxReport {
         )
     }
 }
+
+#[cfg(windows)]
+#[allow(
+    unsafe_code,
+    reason = "Job Object and token calls through windows-sys (ADR-0029 decision 2); every \
+              block states its contract"
+)]
+pub mod windows;
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -157,9 +179,22 @@ mod linux {
     /// and one output file at a time, with headroom.
     const MAX_FILES: u64 = 64;
 
-    pub(super) fn apply(policy: &Policy<'_>) -> Vec<SandboxLayer> {
+    /// `uname` system name, release and machine (never the host name).
+    pub(super) fn kernel() -> String {
+        let u = rustix::system::uname();
+        format!(
+            "{} {} {}",
+            u.sysname().to_string_lossy(),
+            u.release().to_string_lossy(),
+            u.machine().to_string_lossy()
+        )
+    }
+
+    /// The layers, and the Landlock ABI the kernel offers (when Landlock is available).
+    pub(super) fn apply(policy: &Policy<'_>) -> (Vec<SandboxLayer>, Option<u32>) {
         let mut layers = vec![rlimits(policy)];
-        layers.extend(landlock(policy));
+        let (ll, abi) = landlock(policy);
+        layers.extend(ll);
         let (seccomp, nnp_by_seccomp) = seccomp();
         // `no_new_privs` is set by Landlock's restrict_self and by seccompiler before the
         // filter is loaded; either is enough.
@@ -172,7 +207,7 @@ mod linux {
             );
         }
         layers.push(seccomp);
-        layers
+        (layers, abi)
     }
 
     fn set(
@@ -199,6 +234,9 @@ mod linux {
         }
         if let Some(b) = policy.max_file_size {
             r = r.and_then(|()| set(Resource::FSIZE, "fsize", b, &mut done));
+        }
+        if let Some(s) = policy.max_cpu_secs {
+            r = r.and_then(|()| set(Resource::CPU, "cpu", s, &mut done));
         }
         match r {
             Ok(()) => layer("rlimits", "enforced", done.join(" ")),
@@ -239,17 +277,28 @@ mod linux {
         created.restrict_self().map_err(|e| e.to_string())
     }
 
-    fn landlock(policy: &Policy<'_>) -> Vec<SandboxLayer> {
+    fn landlock(policy: &Policy<'_>) -> (Vec<SandboxLayer>, Option<u32>) {
         let status = match restrict(policy) {
             Ok(s) => s,
             Err(e) => {
-                return vec![
-                    layer("no-new-privs", "failed", "not set by Landlock"),
-                    layer("landlock-fs", "failed", e.clone()),
-                    layer("landlock-net", "failed", e.clone()),
-                    layer("landlock-scope", "failed", e),
-                ];
+                return (
+                    vec![
+                        layer("no-new-privs", "failed", "not set by Landlock"),
+                        layer("landlock-fs", "failed", e.clone()),
+                        layer("landlock-net", "failed", e.clone()),
+                        layer("landlock-scope", "failed", e),
+                    ],
+                    None,
+                );
             }
+        };
+        // The kernel's own ABI (newer than the crate knows, or the one used).
+        let kernel_abi = match status.landlock {
+            LandlockStatus::Available {
+                effective_abi,
+                kernel_abi,
+            } => u32::try_from(kernel_abi.unwrap_or(effective_abi as i32)).ok(),
+            LandlockStatus::NotEnabled | LandlockStatus::NotImplemented => None,
         };
         let nnp = if status.no_new_privs {
             layer(
@@ -278,16 +327,19 @@ mod linux {
             } else {
                 why
             };
-            return vec![
-                nnp,
-                layer("landlock-fs", "unavailable", why.clone()),
-                layer("landlock-net", "unavailable", why.clone()),
-                layer("landlock-scope", "unavailable", why),
-            ];
+            return (
+                vec![
+                    nnp,
+                    layer("landlock-fs", "unavailable", why.clone()),
+                    layer("landlock-net", "unavailable", why.clone()),
+                    layer("landlock-scope", "unavailable", why),
+                ],
+                kernel_abi,
+            );
         }
         let mut v = vec![nnp];
         v.extend(abi_layers(abi, policy.job_dir.is_none()));
-        v
+        (v, kernel_abi)
     }
 
     fn abi_layers(abi: ABI, probe: bool) -> [SandboxLayer; 3] {

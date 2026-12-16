@@ -1227,6 +1227,107 @@ async fn stored_results_are_deterministic() {
     );
 }
 
+/// Q-AZ-5: the sandbox each job ran in is stored with the analysis and its approval, shown in
+/// the API, and written to the `import` and `approval` audit entries, next to the server's own
+/// start-up probe (the job's report is self-attested, M8 review F-17).
+#[tokio::test]
+async fn the_sandbox_is_stored_with_the_analysis_and_its_approval() {
+    let h = harness("sandbox-record", false);
+    let pid = h.setup_project().await;
+    let (alice, bob) = (h.login("alice").await, h.login("bob").await);
+    let aid = submitted(&h, &pid, &alice).await;
+    let d = h
+        .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), &alice)
+        .await
+        .json();
+    let sb = &d["sandbox"];
+    let mode = match sandbox_mode() {
+        lp_server::config::SandboxMode::Required => "required",
+        lp_server::config::SandboxMode::BestEffort => "best-effort",
+    };
+    assert_eq!(sb["self_attested"], true, "{sb}");
+    assert_eq!(sb["job"]["mode"], mode, "{sb}");
+    assert_eq!(sb["server_probe"]["mode"], mode, "{sb}");
+    assert_eq!(sb["job"]["platform"], std::env::consts::OS, "{sb}");
+    assert_eq!(sb["matches_probe"], true, "{sb}");
+    assert_eq!(sb["job"]["layers"], sb["server_probe"]["layers"], "{sb}");
+    assert!(
+        sb["server_probe_at"].as_str().unwrap().ends_with('Z'),
+        "{sb}"
+    );
+    if cfg!(target_os = "linux") {
+        assert!(
+            sb["job"]["kernel"].as_str().unwrap().starts_with("Linux "),
+            "{sb}"
+        );
+        let names: Vec<&str> = sb["job"]["layers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "rlimits",
+                "no-new-privs",
+                "landlock-fs",
+                "landlock-net",
+                "landlock-scope",
+                "seccomp"
+            ]
+        );
+    }
+    if mode == "required" {
+        assert_eq!(sb["job"]["enforced"], true, "{sb}");
+        assert_eq!(sb["job"]["gaps"], json!([]), "{sb}");
+    }
+    // The approval carries the sandbox of its own re-run.
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let d = r.json();
+    assert_eq!(d["approval"]["sandbox"]["job"], sb["job"], "{d}");
+    assert_eq!(d["sandbox"], *sb);
+    // Both audit entries record it (hash-chained, under the signed checkpoints).
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    for action in ["import", "approval"] {
+        let entry = entries
+            .iter()
+            .rev()
+            .find(|x| x.input.action == action)
+            .unwrap();
+        let audit = details_json(&entry.input.details)["sandbox"].clone();
+        assert_eq!(
+            audit["attested_by"], "lp-analyzer (self-attested)",
+            "{audit}"
+        );
+        assert_eq!(audit["job"]["mode"], mode, "{audit}");
+        assert_eq!(audit["job"]["enforced"], sb["job"]["enforced"], "{audit}");
+        assert_eq!(
+            audit["server_probe"]["enforced"],
+            sb["server_probe"]["enforced"]
+        );
+        assert_eq!(audit["matches_probe"], true, "{audit}");
+        assert!(
+            !audit["job"]["layers"].as_array().unwrap().is_empty(),
+            "{audit}"
+        );
+    }
+    // The record itself is unchanged: still the CLI's record hash.
+    assert_eq!(
+        cli_record_hash(&h, None).to_hex(),
+        d["record_hash"].as_str().unwrap()
+    );
+}
+
 #[tokio::test]
 async fn admin_adds_users_and_creation_is_audited() {
     let h = harness("users", false);
@@ -2762,7 +2863,7 @@ async fn oversized_or_tampered_output_is_refused() {
 #[cfg(unix)]
 fn degraded_analyzer(dir: &Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt as _;
-    let report = r#"{"enforced":false,"layers":[{"detail":"the kernel has no Landlock","name":"landlock-fs","state":"unavailable"},{"detail":"EPERM for sockets","name":"seccomp","state":"enforced"}],"mode":"MODE","platform":"linux","schema":"logicproof.analyzer-sandbox/1"}"#;
+    let report = r#"{"enforced":false,"layers":[{"detail":"the kernel has no Landlock","name":"landlock-fs","state":"unavailable"},{"detail":"EPERM for sockets","name":"seccomp","state":"enforced"}],"mode":"MODE","platform":"linux","schema":"logicproof.analyzer-sandbox/2"}"#;
     let script = format!(
         "#!/bin/sh\ncase \"$1\" in\n--version) echo 'lp-analyzer {}' ;;\n\
          sandbox-status) if [ \"$3\" = best-effort ]; then echo '{}'; exit 0; else echo '{}'; exit 3; fi ;;\n\
@@ -2838,6 +2939,8 @@ fn a_degraded_job_sandbox_is_refused_in_required_mode_only() {
             detail: String::new(),
         }],
         enforced,
+        kernel: None,
+        landlock_abi: None,
     };
     assert!(
         a(SandboxMode::Required)

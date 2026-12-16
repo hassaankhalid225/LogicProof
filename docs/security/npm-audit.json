@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-16T11:05:56Z",
+  "lockfile_sha256": "16f50ea1f99672514617df4d13d027a8f41e0d8f45f1a0b56859b23200536582",
+  "registry": "https://registry.npmjs.org/",
+  "runs": [
+    {
+      "advisories": [],
+      "command": "pnpm audit --prod",
+      "dependencies": 11,
+      "vulnerabilities": {
+        "critical": 0,
+        "high": 0,
+        "info": 0,
+        "low": 0,
+        "moderate": 0
+      }
+    },
+    {
+      "advisories": [],
+      "command": "pnpm audit",
+      "dependencies": 159,
+      "vulnerabilities": {
+        "critical": 0,
+        "high": 0,
+        "info": 0,
+        "low": 0,
+        "moderate": 0
+      }
+    }
+  ],
+  "schema": "logicproof.npm-audit-record/1",
+  "tool": "pnpm 10.28.0"
+}

@@ -233,8 +233,10 @@ journalctl -u logicproof | grep 'analyzer sandbox'           # logged at every s
 
 With `"sandbox": "required"` (the default), `lp-server` refuses to start when a layer cannot
 be enforced. Each analysis is also refused (`sandbox.unavailable`) if its analyzer reports a
-gap. The analyzer's report of its sandbox state is checked for every job; it is not yet stored
-with the analysis result (open question Q-AZ-5).
+gap. The analyzer's report of its sandbox state is checked for every job and stored with the
+analysis and with each approval, next to the server's own start-up probe; it is shown in the
+analysis API (`sandbox`) and written to the `import` and `approval` audit entries. The job's
+report comes from the analyzer itself (self-attested); the probe shows what the kernel offers.
 
 If the kernel lacks Landlock (for example, older enterprise kernels or Landlock not in the
 `lsm=` boot list), you can set `"sandbox": "best-effort"`. The server then starts, applies
@@ -355,7 +357,7 @@ Test a restore at least once before relying on the backup.
 |---|---|---|---|
 | Server signing key | `/etc/logicproof/keys/server.key` (0600, service user) | Signs change records and audit checkpoints | Generated once by `install.sh`. Never copy it to clients. Back it up encrypted and offline. Losing it means new records get a new key id, while old records stay verifiable with the old `server.pub`. |
 | Server public key | `server.pub`, also `GET /api/v1/keys/server.pem` | Lets anyone verify records offline | Give it to auditors with the records. Archive every public key ever used. |
-| Release signing key | Not on the customer host | Signs the bundle manifest | Held by the supplier. Customers receive only the public key. How the release key is stored and who holds it is an open supplier decision (UNVERIFIED process). |
+| Release signing key | Not on the customer host | Signs the bundle manifest | Held by the supplier. Customers receive only the public key. How the release key is stored and who holds it is an open supplier decision (D-09; proposal in `docs/security/RELEASE_KEY_CUSTODY.md`). |
 
 `lp-server` refuses to start if `server.key` is readable by group or others. If the key may
 be compromised, stop the server, keep the old `server.pub` for verifying past records, move
@@ -427,16 +429,22 @@ Practical notes:
 - `vex/logicproof.openvex.json`: OpenVEX v0.2.0. It is built offline at bundle time from
   `cargo deny check advisories` against the locally cached RustSec database, and it names
   that database's commit and date. It lists every advisory that affects a shipped Rust
-  crate, plus every advisory the project chose to ignore in `deny.toml`, as
-  `under_investigation`. A maintainer must then set `not_affected` (with a justification),
-  `affected` (with an action) or `fixed` after analysis. An empty statement list means no
-  matching advisory in that database snapshot, not that no vulnerability exists.
+  crate, every advisory the project chose to ignore in `deny.toml`, and every advisory in
+  the recorded npm audit `docs/security/npm-audit.json` (as `pkg:npm` subcomponents), as
+  `under_investigation`. A maintainer records the analysis in
+  `docs/security/vex-assessments.json`: `not_affected` (with an OpenVEX justification and an
+  impact statement), `affected` (with an action) or `fixed`, each with who and when. The
+  script refuses an assessment that claims `not_affected` or `affected` without its reason.
+  The tooling note names the npm audit's date and lockfile hash and says STALE if
+  `pnpm-lock.yaml` changed since. An empty statement list means no matching advisory in that
+  database snapshot and that recorded audit, not that no vulnerability exists.
 
-Process (supplier side): refresh the advisory database (`cargo deny fetch`) on a connected
-machine, rebuild the bundle, review new statements, and publish the reviewed VEX with the
-release. Not covered yet: npm advisories for the web app (no offline database in the
-build), and vulnerabilities in the operating system, which are the host owner's
-responsibility.
+Process (supplier side), on a connected development machine: refresh the advisory database
+(`cargo deny fetch`), re-record the npm audit (`python3 -I deploy/bundle/npm-audit-record.py`,
+which runs `pnpm audit --prod` and `pnpm audit`; the build itself stays offline), commit the
+record, rebuild the bundle, review new statements, and publish the reviewed VEX with the
+release. Audit results by date: `docs/security/DEPENDENCY_AUDIT.md`. Not covered:
+vulnerabilities in the operating system, which are the host owner's responsibility.
 
 ## Building a bundle
 
@@ -459,11 +467,15 @@ and runs a full review journey (see `deploy/bundle/fresh-install-test.sh`).
 
 ## Windows (manual steps)
 
-No Windows bundle or installer is produced yet. The analyzer's Windows sandbox (Job
-Objects) is **not implemented**. On Windows, `lp-analyzer sandbox-status` reports
-`job-object: not-implemented`, so the server only starts with
-`"analyzer": { "sandbox": "best-effort" }`. Only the server's own process limits (timeout,
-output size) then apply. If you still run it on Windows (pilot or evaluation only):
+No Windows bundle or installer is produced yet. The analyzer's Windows sandbox is built but
+**has not been run on Windows by us**: a Job Object (one process, kill-on-close, memory and
+CPU-time limits, UI restrictions), privileges removed and low integrity (no writes outside the
+job folder). It has **no network or read confinement**, so `lp-analyzer sandbox-status`
+always reports `network: unavailable` and is never "enforced"; the server only starts with
+`"analyzer": { "sandbox": "best-effort" }`, and every analysis records that degraded state.
+Check `lp-analyzer.exe sandbox-status --sandbox best-effort` on the target machine: every
+other layer should say `enforced` or `partial`. ADR-0030 still excludes Windows servers from
+pilots. If you still run it on Windows (evaluation only):
 
 1. Build from source on Windows (`cargo build --release -p lp-cli -p lp-server -p
    lp-analyzer`, `pnpm --filter @logicproof/web build`). Copy the three `.exe` files,

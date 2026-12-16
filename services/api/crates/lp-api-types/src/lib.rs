@@ -482,6 +482,60 @@ pub struct ApprovalInfo {
     /// Who set up the approver's account at the time of approval (F-05).
     #[serde(default)]
     pub approver_account: Option<AccountHistory>,
+    /// The sandbox of the re-run at approval time, from which the signed record was built
+    /// (Q-AZ-5); `None` for approvals stored before it was recorded.
+    #[serde(default)]
+    pub sandbox: Option<AnalysisSandbox>,
+}
+
+/// One layer of the analyzer's operating-system sandbox and its state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxLayerState {
+    /// Layer name (`rlimits`, `landlock-fs`, `seccomp`, `job-object`, ...).
+    pub name: String,
+    /// `enforced`, `partial`, `unavailable`, `failed` or `not-implemented`.
+    pub state: String,
+}
+
+/// What one sandbox report says (shortened from `logicproof.analyzer-sandbox/2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxState {
+    /// `linux`, `windows`, ...
+    pub platform: String,
+    /// `required` or `best-effort` (`analyzer.sandbox`).
+    pub mode: String,
+    /// Every core layer of the platform was enforced; `false` is a degraded sandbox.
+    pub enforced: bool,
+    /// Every layer, in the order the analyzer applies them.
+    pub layers: Vec<SandboxLayerState>,
+    /// The layers that were not enforced, as `name: why`.
+    pub gaps: Vec<String>,
+    /// Kernel (system name, release, machine), when reported.
+    #[serde(default)]
+    pub kernel: Option<String>,
+    /// Landlock ABI of the kernel (Linux), when reported.
+    #[serde(default)]
+    pub landlock_abi: Option<u32>,
+}
+
+/// The operating-system sandbox an analysis ran in (`crates/lp-analyzer/DESIGN_NOTES.md`
+/// AZ-09, Q-AZ-5), stored with the analysis and with its approval.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnalysisSandbox {
+    /// What the analyzer process reported for this job. **Self-attested** (M8 security
+    /// review F-17): it is written by the process that parsed the customer files, so a
+    /// compromised analyzer can claim anything here.
+    pub job: SandboxState,
+    /// What the server's own probe (`lp-analyzer sandbox-status`, run by the server at
+    /// start-up) found: what this system can enforce, independent of any job.
+    pub server_probe: SandboxState,
+    /// When the server ran the probe (RFC 3339, server start-up).
+    pub server_probe_at: String,
+    /// The job's layers and states equal the probe's. `false` deserves a look: the job ran
+    /// with a different sandbox than the system offered at start-up.
+    pub matches_probe: bool,
+    /// Always `true`: see [`AnalysisSandbox::job`].
+    pub self_attested: bool,
 }
 
 /// Who set up an account (M8 review F-05): shown with an approval so that a reader sees when
@@ -524,6 +578,10 @@ pub struct AnalysisDetail {
     pub policy: PolicyInfo,
     /// The approval, once approved.
     pub approval: Option<ApprovalInfo>,
+    /// The operating-system sandbox the analysis ran in (Q-AZ-5); `None` for analyses
+    /// stored before it was recorded.
+    #[serde(default)]
+    pub sandbox: Option<AnalysisSandbox>,
 }
 
 /// `POST /api/v1/projects/{pid}/analyses/{id}/decisions`.

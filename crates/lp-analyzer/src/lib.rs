@@ -24,7 +24,9 @@
 //! for the same inputs (without the trailing newline), and the binding is the one `logicproof
 //! record` builds. The crate opens no socket, reads no key, no clock and no environment, and
 //! touches no file outside the job folder.
-#![forbid(unsafe_code)]
+// `deny`, not `forbid`: `sandbox::windows` (Windows targets only) is the one module that may
+// call windows-sys (ADR-0029 decision 2). Every other module refuses `unsafe`.
+#![deny(unsafe_code)]
 
 pub mod sandbox;
 pub mod source;
@@ -237,6 +239,9 @@ pub struct RunOptions {
     pub max_memory_mib: Option<u64>,
     /// The server's cap per output file in MiB: no file larger than this can be written.
     pub max_output_mib: Option<u64>,
+    /// The server's wall-clock timeout in seconds, applied as a CPU-time limit (Linux
+    /// `RLIMIT_CPU`, Windows Job Object), so the process ends even if the server is gone.
+    pub max_cpu_secs: Option<u64>,
 }
 
 impl Default for RunOptions {
@@ -245,6 +250,7 @@ impl Default for RunOptions {
             sandbox: sandbox::Mode::Required,
             max_memory_mib: None,
             max_output_mib: None,
+            max_cpu_secs: None,
         }
     }
 }
@@ -263,6 +269,8 @@ pub fn sandbox_job(job_dir: &Path, opts: &RunOptions) -> SandboxReport {
                 .max_memory_mib
                 .map(|m| m.saturating_mul(2).saturating_mul(MIB)),
             max_file_size: opts.max_output_mib.map(|m| m.saturating_mul(MIB)),
+            max_memory: opts.max_memory_mib.map(|m| m.saturating_mul(MIB)),
+            max_cpu_secs: opts.max_cpu_secs,
         },
     )
 }
@@ -339,6 +347,8 @@ pub fn sandbox_status(mode: sandbox::Mode) -> SandboxReport {
             write_dir: None,
             max_address_space: None,
             max_file_size: None,
+            max_memory: None,
+            max_cpu_secs: None,
         },
     )
 }

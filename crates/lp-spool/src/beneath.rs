@@ -413,6 +413,10 @@ mod imp {
             Ok(out)
         }
 
+        #[allow(
+            clippy::unnecessary_wraps,
+            reason = "the same signature as the Unix implementation, whose open can fail"
+        )]
         pub(crate) fn child_dir(&self, name: &OsStr) -> std::io::Result<Self> {
             Ok(Self {
                 path: self.path.join(name),

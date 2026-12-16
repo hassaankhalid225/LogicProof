@@ -14,7 +14,7 @@ use lp_analyzer::sandbox::Mode;
 const USAGE: &str = "\
 USAGE:
     lp-analyzer run <job-folder> [--sandbox required|best-effort]
-                    [--max-memory-mib <n>] [--max-output-mib <n>]
+                    [--max-memory-mib <n>] [--max-output-mib <n>] [--max-cpu-secs <n>]
     lp-analyzer sandbox-status [--sandbox required|best-effort]
     lp-analyzer --version
 
@@ -22,7 +22,8 @@ run             Analyses one job written by lp-server (job.json and blobs/ in th
                 and writes out/result.json, out/binding.json and out/summary.json, or
                 out/error.json if the job is refused. Started by lp-server; not meant to be
                 run by hand. Before reading the job it applies the operating-system sandbox
-                (Linux: Landlock, seccomp, resource limits). --sandbox required (the default)
+                (Linux: Landlock, seccomp, resource limits; Windows: Job Object, privileges,
+                low integrity, never reported as enforced). --sandbox required (the default)
                 refuses the job with sandbox.unavailable if a core layer cannot be enforced;
                 best-effort runs it and reports the gaps in out/summary.json.
 sandbox-status  Applies the sandbox to this process alone and prints what the system enforces
@@ -50,6 +51,12 @@ fn mib(v: &str) -> Option<u64> {
         .filter(|n| (1..=1024 * 1024).contains(n))
 }
 
+fn secs(v: &str) -> Option<u64> {
+    v.parse::<u64>()
+        .ok()
+        .filter(|n| (1..=1_000_000).contains(n))
+}
+
 fn parse(args: &[String]) -> Command {
     let unknown = || Command::Unknown(args.join(" "));
     match args {
@@ -74,6 +81,10 @@ fn parse(args: &[String]) -> Command {
                     },
                     "--max-output-mib" => match mib(v) {
                         Some(n) => o.max_output_mib = Some(n),
+                        None => return unknown(),
+                    },
+                    "--max-cpu-secs" => match secs(v) {
+                        Some(n) => o.max_cpu_secs = Some(n),
                         None => return unknown(),
                     },
                     _ => return unknown(),
@@ -156,6 +167,8 @@ mod tests {
             "64",
             "--max-output-mib",
             "8",
+            "--max-cpu-secs",
+            "1800",
         ]
         .map(String::from)
         .to_vec();
@@ -167,6 +180,7 @@ mod tests {
                     sandbox: Mode::BestEffort,
                     max_memory_mib: Some(64),
                     max_output_mib: Some(8),
+                    max_cpu_secs: Some(1800),
                 }
             )
         );
@@ -174,6 +188,7 @@ mod tests {
             &["run", "j", "--sandbox", "off"][..],
             &["run", "j", "--sandbox"],
             &["run", "j", "--max-memory-mib", "0"],
+            &["run", "j", "--max-cpu-secs", "0"],
             &["run", "--sandbox", "required"],
             &["sandbox-status", "--sandbox", "none"],
         ] {

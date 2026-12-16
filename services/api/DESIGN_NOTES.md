@@ -243,8 +243,9 @@ they are members of.
    `lp-analyzer --version` must answer the server's own version or the server does not start;
    `lp-analyzer sandbox-status --sandbox <analyzer.sandbox>` must report the sandbox enforced
    in `required` mode or the server does not start (the status line is logged either way).
-   The server passes `--sandbox`, `--max-memory-mib` and `--max-output-mib` after the job
-   folder, so a launcher sees `$1` = program, `$2` = `run`, `$3` = job folder as before.
+   The server passes `--sandbox`, `--max-memory-mib`, `--max-output-mib` and
+   `--max-cpu-secs` (= `timeout_secs`) after the job folder, so a launcher sees `$1` =
+   program, `$2` = `run`, `$3` = job folder as before.
 
 Failure codes in the job (`JobError.code`, Fluent `error-<code>`): input errors from the
 analyzer (`input.register-invalid`, `input.hints-invalid`, `input.vendor-compare-invalid`,
@@ -265,10 +266,10 @@ the server enforces itself, without `unsafe` code or new dependencies:
 | Empty environment (no `PATH`, no proxy variables, no secrets) | yes | yes |
 | No inherited stdin/stdout; stderr to a job file | yes | yes |
 | Wall-clock limit, kill on expiry | yes | yes |
-| Memory limit, kill above it | yes (`VmRSS` of the child, polled) | **no** (not measured; use the timeout and OS quotas) |
+| Memory limit, kill above it | yes (`VmRSS` of the child, polled) | not measured by the server; the analyzer's Job Object limits committed memory to `memory_mib` (built, not run on Windows) |
 | Output size cap and checked import | yes | yes |
 | No network by construction (no socket code in lp-analyzer, no network crate linked) | yes | yes |
-| In-process sandbox (`analyzer.sandbox`, default `required`; lp-analyzer AZ-09) | Landlock: read only the job folder, write only `out.tmp/`, no exec, no TCP (ABI ≥ 4); seccomp: no sockets, exec, fork/clone, ptrace, namespaces, mounts, BPF, io_uring, signals to other processes; rlimits: no core dumps, 64 files, no processes, address space 2 × `memory_mib`, file size `max_output_mib`. The server refuses to start (and refuses degraded job reports) in `required` mode if a core layer is missing. | **no** (Job Objects need `unsafe` with `windows-sys`; `required` refuses, set `best-effort`) |
+| In-process sandbox (`analyzer.sandbox`, default `required`; lp-analyzer AZ-09) | Landlock: read only the job folder, write only `out.tmp/`, no exec, no TCP (ABI ≥ 4); seccomp: no sockets, exec, fork/clone, ptrace, namespaces, mounts, BPF, io_uring, signals to other processes; rlimits: no core dumps, 64 files, no processes, address space 2 × `memory_mib`, file size `max_output_mib`. The server refuses to start (and refuses degraded job reports) in `required` mode if a core layer is missing. | partial, built but **not run on Windows**: Job Object (one process, kill-on-close, memory, CPU time, UI restrictions), privileges removed, low integrity (no writes outside the job folder; reads not confined); no network confinement, so never `enforced`: `required` refuses, the operator sets `best-effort` (lp-analyzer AZ-09) |
 | Network namespace (optional, on top) | launcher `["/usr/bin/unshare", "--net", "--"]` (root) or `["/usr/bin/unshare", "--user", "--net", "--"]` | **no** (Windows Firewall rule or AppContainer: operator) |
 | Address-space / file-descriptor limits | in-process (above); a `prlimit` launcher still works | **no** |
 | Read-only view of the rest of the file system, other user id | operator: separate service account, systemd sandboxing, or the container worker mode below | operator: separate account |
@@ -286,6 +287,40 @@ folder, because the server runs as a single binary today and the container deplo
 (`deploy/`) does not exist yet. The job folder format (`job.json`, `blobs/`, `out/`, exit
 codes) is designed so that a container worker mode only adds the claim/rename protocol; it is
 not built. See `crates/lp-analyzer/DESIGN_NOTES.md` AZ-07.
+
+## API-15 The sandbox of each analysis is recorded (Q-AZ-5; pre-pilot hardening)
+
+Each analysis (and each approval's re-run) stores `sandbox` (`lp_api_types::AnalysisSandbox`):
+
+- `job`: the analyzer's report for this job, shortened (`platform`, `mode`, `enforced`,
+  layer names and states, `gaps` as `name: why`, `kernel`, `landlock_abi`).
+  **Self-attested** (M8 review F-17): written by the process that parsed the customer files;
+  `self_attested: true` says so in the API.
+- `server_probe` and `server_probe_at`: the server's own `lp-analyzer sandbox-status` run at
+  start-up (what the system can enforce, independent of any job), next to it.
+- `matches_probe`: the job's platform, `enforced` and layer states equal the probe's; a
+  difference is logged.
+
+Shown in `GET …/analyses/{id}` (`sandbox`, and `approval.sandbox` for the re-run the signed
+record was built from); written as a `sandbox` member into the `import` and `approval` audit
+entries (`job`, `server_probe` with `layers` as `name=state`, `matches_probe`,
+`attested_by: "lp-analyzer (self-attested)"`). Absent (`null`) for analyses stored before.
+
+**Where it is not:** the change record and the approval statement are unchanged. The record
+predicate (`change-record/1`) is strict and deterministic: the same inputs give the same
+record bytes, also from `logicproof record`, and older verifiers refuse unknown members, so
+an environment-dependent member would break both. `approval/v2` could carry it as an optional
+member (as `audit_anchor`), but older `logicproof verify` builds would then refuse new
+approvals, and a self-attested claim would gain the weight of a signed server statement. The
+audit entries are hash-chained and covered by the signed checkpoints written after every
+approval, which is the integrity this information needs.
+
+**Refuse or flag, per configuration (`analyzer.sandbox`):** `required` (default) refuses a
+job whose report is not enforced (`analysis.output-invalid`; the analyzer itself already
+refuses with `sandbox.unavailable`) and the server does not start without the probe enforced;
+`best-effort` stores the analysis with `job.enforced: false` and the gaps (flagged in the API
+and the audit entry) and logs a `DEGRADED` line per job. Approvals in `best-effort` mode
+record the re-run's degraded state the same way.
 
 ## API-12 Tests
 

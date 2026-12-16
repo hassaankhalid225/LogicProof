@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use lp_api_types::{Role, Status};
+use lp_api_types::{AnalysisSandbox, Role, Status};
 use serde::{Deserialize, Serialize};
 
 /// State file schema.
@@ -118,6 +118,9 @@ pub struct Approval {
     /// Account history of the approver at approval time (F-05).
     #[serde(default)]
     pub approver_account: Option<AccountHistory>,
+    /// The sandbox of the re-run the signed record was built from (Q-AZ-5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<AnalysisSandbox>,
 }
 
 /// Who set up an account: person ids (or `lp-server.local-operator`); `None` = not recorded.
@@ -206,6 +209,10 @@ pub struct Analysis {
     /// Functions flagged affected or unknown (absent in state files of the first slice).
     #[serde(default)]
     pub flagged: Vec<Flagged>,
+    /// The operating-system sandbox the analysis ran in: the analyzer's self-attested report
+    /// next to the server's start-up probe (Q-AZ-5; absent in older state files).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<AnalysisSandbox>,
 }
 
 /// The whole persisted state.
@@ -314,6 +321,7 @@ pub fn create_private_dir(path: &Path) -> std::io::Result<()> {
 
 /// Options that create a file only the service user can read (`0600` on Unix; F-09).
 pub fn private_file() -> std::fs::OpenOptions {
+    #[cfg_attr(not(unix), allow(unused_mut, reason = "only Unix sets a mode"))]
     let mut o = std::fs::OpenOptions::new();
     #[cfg(unix)]
     {

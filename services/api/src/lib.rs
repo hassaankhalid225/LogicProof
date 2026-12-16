@@ -112,6 +112,11 @@ pub struct AppState {
     pub(crate) dummy_hash: String,
     /// The analysis worker.
     pub(crate) analyzer: analyzer::Analyzer,
+    /// The server's own sandbox probe at start-up (`lp-analyzer sandbox-status`), stored next
+    /// to each job's self-attested report (Q-AZ-5, M8 review F-17).
+    pub(crate) sandbox_probe: lp_api_types::SandboxState,
+    /// When the probe ran (RFC 3339).
+    pub(crate) sandbox_probe_at: String,
     /// Free analyzer slots (`analyzer.max_parallel`).
     pub(crate) slots: Arc<tokio::sync::Semaphore>,
     /// Free password-hashing slots (M8 review F-03: each Argon2id call holds 19 MiB).
@@ -266,6 +271,8 @@ impl AppState {
             policy: Policy::default_policy(),
             dummy_hash,
             analyzer,
+            sandbox_probe: analyzer::sandbox_state(&sandbox),
+            sandbox_probe_at: now,
             slots,
             hash_slots: Arc::new(tokio::sync::Semaphore::new(hash_slots())),
             hash_waiting: std::sync::atomic::AtomicUsize::new(0),

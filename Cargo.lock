@@ -490,6 +490,7 @@ dependencies = [
  "rlimit",
  "rustix",
  "seccompiler",
+ "windows-sys",
 ]
 
 [[package]]
@@ -655,6 +656,7 @@ dependencies = [
  "lp-simaticml",
  "lp-st",
  "proptest",
+ "rustix",
 ]
 
 [[package]]

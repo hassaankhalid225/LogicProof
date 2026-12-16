@@ -73,8 +73,8 @@ pub struct Summary {
     pub sandbox: SandboxReport,
 }
 
-/// `schema` of a sandbox report.
-pub const SANDBOX_SCHEMA: &str = "logicproof.analyzer-sandbox/1";
+/// `schema` of a sandbox report (`/2`: adds `kernel` and `landlock_abi`).
+pub const SANDBOX_SCHEMA: &str = "logicproof.analyzer-sandbox/2";
 
 /// States a sandbox layer may report.
 pub const LAYER_STATES: [&str; 5] = [
@@ -112,6 +112,15 @@ pub struct SandboxReport {
     /// Every core layer of the platform is enforced (fully or partially). `false` is a
     /// degraded sandbox; in `required` mode the analyzer refuses the job instead.
     pub enforced: bool,
+    /// The kernel the analyzer ran on, when known (Linux: `uname` system name, release and
+    /// machine; never the host name). Self-attested like the rest of the report (M8 review
+    /// F-17).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kernel: Option<String>,
+    /// The Landlock ABI version the kernel offers (Linux), when known; the analyzer requests
+    /// at most ABI 6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landlock_abi: Option<u32>,
 }
 
 impl SandboxReport {
@@ -370,7 +379,7 @@ pub fn read_output(
     if summary.job_sha256 != job_sha256 {
         return Err(invalid(format!("{SUMMARY_FILE}: names another job")));
     }
-    check_sandbox(&summary.sandbox)?;
+    check_sandbox_report(&summary.sandbox)?;
     let binding_bytes = read_capped(&out, BINDING_FILE, cap)?;
     let bv = canonical_value(BINDING_FILE, &binding_bytes)?;
     let binding =
@@ -387,8 +396,13 @@ pub fn read_output(
     })))
 }
 
-/// The sandbox report is well-formed (the server decides what a degraded sandbox means).
-fn check_sandbox(r: &SandboxReport) -> Result<(), OutputError> {
+/// The sandbox report is well-formed (the server decides what a degraded sandbox means): the
+/// known schema and mode, known layer states, short printable texts. Also used by the server
+/// for its own start-up probe (`lp-analyzer sandbox-status`) before it stores it.
+///
+/// # Errors
+/// [`OutputError::Invalid`].
+pub fn check_sandbox_report(r: &SandboxReport) -> Result<(), OutputError> {
     let short = |s: &str| s.len() <= 1024 && !s.chars().any(char::is_control);
     if r.schema != SANDBOX_SCHEMA
         || !matches!(r.mode.as_str(), "required" | "best-effort")
@@ -398,6 +412,8 @@ fn check_sandbox(r: &SandboxReport) -> Result<(), OutputError> {
             !LAYER_STATES.contains(&l.state.as_str()) || !short(&l.name) || !short(&l.detail)
         })
         || (r.enforced && r.layers.is_empty())
+        || r.kernel.as_deref().is_some_and(|k| !short(k))
+        || r.landlock_abi.is_some_and(|a| a > 1000)
     {
         return Err(invalid(format!("{SUMMARY_FILE}: sandbox report")));
     }

@@ -13,8 +13,10 @@
 //!    is opened close-on-exec by the Rust standard library, so none is inherited; the signing
 //!    key is only in the server's memory;
 //!    The analyzer confines itself before it reads the job (`--sandbox`, Linux: Landlock,
-//!    seccomp, resource limits; `crates/lp-analyzer/DESIGN_NOTES.md` AZ-09); the server checks
-//!    the sandbox once at start-up (`lp-analyzer sandbox-status`) and in every job summary;
+//!    seccomp, resource limits; Windows: Job Object, privileges, low integrity, never reported
+//!    as enforced; `crates/lp-analyzer/DESIGN_NOTES.md` AZ-09); the server checks the sandbox
+//!    once at start-up (`lp-analyzer sandbox-status`) and in every job summary, and stores
+//!    both with the analysis (`DESIGN_NOTES.md` API-15);
 //! 3. waits with a **wall-clock limit** and, on Linux, a **memory limit** on the resident set
 //!    read from `/proc/<pid>/status`; over either limit the process is killed;
 //! 4. reads `out/` through `lp_spool::output::read_output` (size cap, canonical form, job
@@ -177,6 +179,27 @@ fn internal(e: impl std::fmt::Display) -> AnalysisError {
     AnalysisError::Internal(e.to_string())
 }
 
+/// The stored form of a sandbox report (Q-AZ-5): layer names and states, the gaps with their
+/// reasons, kernel and Landlock ABI. The long layer descriptions stay in the job summary.
+pub fn sandbox_state(r: &SandboxReport) -> lp_api_types::SandboxState {
+    lp_api_types::SandboxState {
+        platform: r.platform.clone(),
+        mode: r.mode.clone(),
+        enforced: r.enforced,
+        layers: r
+            .layers
+            .iter()
+            .map(|l| lp_api_types::SandboxLayerState {
+                name: l.name.clone(),
+                state: l.state.clone(),
+            })
+            .collect(),
+        gaps: r.gaps(),
+        kernel: r.kernel.clone(),
+        landlock_abi: r.landlock_abi,
+    }
+}
+
 /// Resident set size of a process in bytes (Linux; `None` elsewhere or when unreadable).
 fn resident_bytes(pid: u32) -> Option<u64> {
     if !cfg!(target_os = "linux") {
@@ -329,13 +352,22 @@ impl Analyzer {
             .map_err(|e| format!("analyzer {}: {e}", self.program.display()))?;
         let report: SandboxReport = serde_json::from_slice(out.stdout.trim_ascii_end())
             .map_err(|e| format!("analyzer sandbox-status: unreadable report: {e}"))?;
+        lp_spool::output::check_sandbox_report(&report)
+            .map_err(|e| format!("analyzer sandbox-status: {e}"))?;
         match (self.sandbox, out.status.code(), report.enforced) {
             (_, Some(0), true) | (SandboxMode::BestEffort, Some(0), false) => Ok(report),
             (SandboxMode::Required, Some(3), false) => Err(format!(
                 "the analyzer sandbox is required (analyzer.sandbox) but not available on this \
-                 system: {}. Enable Landlock in the kernel, or set analyzer.sandbox to \
-                 \"best-effort\" to run analyses in a degraded sandbox",
-                report.gaps().join("; ")
+                 system: {}. {}",
+                report.gaps().join("; "),
+                if report.platform == "windows" {
+                    "On Windows the analyzer has Job Object limits and low integrity only (no \
+                     network or read confinement); set analyzer.sandbox to \"best-effort\" to \
+                     accept that explicitly"
+                } else {
+                    "Enable Landlock in the kernel, or set analyzer.sandbox to \"best-effort\" to \
+                     run analyses in a degraded sandbox"
+                }
             )),
             (_, code, _) => Err(format!(
                 "analyzer sandbox-status: unexpected answer (exit {code:?}, enforced {})",
@@ -431,7 +463,12 @@ impl Analyzer {
             .arg(dir)
             .args(["--sandbox", self.sandbox.as_str()])
             .arg("--max-output-mib")
-            .arg((self.max_output_bytes / (1024 * 1024)).max(1).to_string());
+            .arg((self.max_output_bytes / (1024 * 1024)).max(1).to_string())
+            // CPU time cannot exceed the wall clock of a single-threaded analyzer, so this
+            // never ends a job before the timeout does; it bounds a process that outlives a
+            // stopped server (Linux RLIMIT_CPU, Windows Job Object).
+            .arg("--max-cpu-secs")
+            .arg(self.timeout.as_secs().max(1).to_string());
         if let Some(m) = self.memory_bytes {
             cmd.arg("--max-memory-mib")
                 .arg((m / (1024 * 1024)).max(1).to_string());
