@@ -27,8 +27,8 @@ const FILES: [(&str, &str); 5] = [
 /// and a new rule-set version) and update both values here. Cross-checked independently:
 /// `sha256(b"LPIR/1\x00catalogue\x00" + canonical_json({schema, version, spec,
 /// temps_initialized, entries sorted by id}))` in Python.
-const PINNED_VERSION: &str = "2026.12.1";
-const PINNED_HASH: &str = "3e38d9706d694dc8fc16cd5cf617a04ca855a3541d37b5a129ce7fd313348c38";
+const PINNED_VERSION: &str = "2026.12.2";
+const PINNED_HASH: &str = "6c0f81e1a77c417a645390abae65c95ac5dedb5c8fca6e4d5d64f8a6cade85ed";
 
 fn catalogue() -> &'static Catalogue {
     Catalogue::builtin().expect("builtin catalogue loads")
@@ -88,9 +88,9 @@ fn every_file_entry_loads() {
         total += entries.len();
     }
     assert_eq!(total, c.entries().len());
-    assert_eq!(c.entries().len(), 133);
+    assert_eq!(c.entries().len(), 138);
     assert_eq!(c.entries_by_vendor(Vendor::Siemens).count(), 61);
-    assert_eq!(c.entries_by_vendor(Vendor::Rockwell).count(), 51);
+    assert_eq!(c.entries_by_vendor(Vendor::Rockwell).count(), 56);
     assert_eq!(c.entries_by_vendor(Vendor::Generic).count(), 21);
 }
 

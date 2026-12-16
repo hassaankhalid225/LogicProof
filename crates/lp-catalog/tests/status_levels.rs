@@ -102,6 +102,13 @@ const SPEC: &[Row] = &[
     ("rockwell.cmp.limit", "§3.6", OBS, SUNV, false),
     ("rockwell.cmp.meq", "§3.6", OBS, SUNV, false),
     ("rockwell.cmp.cmp", "§3.6", OBS, SUNV, false),
+    // Catalogue 2026.12.2 (M3, lp-l5x): proposed §3.6 rows, encoding observed in public MIT
+    // samples (see the entries' sources), semantics UNVERIFIED; the spec rows are pending.
+    ("rockwell.cmp.neq", "§3.6", OBS, SUNV, false),
+    ("rockwell.add", "§3.6", OBS, SUNV, false),
+    ("rockwell.sub", "§3.6", OBS, SUNV, false),
+    ("rockwell.mul", "§3.6", OBS, SUNV, false),
+    ("rockwell.div", "§3.6", OBS, SUNV, false),
     // §3.7 program control
     ("siemens.jump", "§3.7", OBS, RES, false),
     ("siemens.sd.jump-if-not", "§3.7", OBS, SUNV, false),

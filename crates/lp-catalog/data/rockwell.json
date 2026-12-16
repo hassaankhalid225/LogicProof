@@ -996,6 +996,175 @@
       ]
     },
     {
+      "id": "rockwell.cmp.neq",
+      "title": "L5X compare NEQ",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "NEQ", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "operands", "dir": "in", "status": "observed", "variadic": true},
+        {"name": "rung-out", "dir": "power-out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "rung-out", "from": ["operands", "rung-in"]}]},
+      "semantics": {
+        "named": {
+          "kind": "compare",
+          "description": "rung-out = rung-in AND comparison of the two operands (not-equal by name); exact over operands. Comparison semantics (mixed types, REAL NaN) UNVERIFIED."
+        }
+      },
+      "lowers_to": "expression",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"url": "https://github.com/reh3376/acd-l5x-tool-lib/blob/45d3b7bca55a2870dbe491670e3ffbe5ccb4f193/docs/exports/Analog_Input_AOI.L5X#L1020", "accessed": "2026-12-16"}],
+      "notes": [
+        "Encoding observed in a public MIT-licensed export (reh3376/acd-l5x-tool-lib, Analog_Input_AOI.L5X line 1020: `NEQ(HMI_OOSResetHR,0)`).",
+        "Rockwell instruction reference (publication 1756-RM003, Logix 5000 Controllers General Instructions) not read: literature.rockwellautomation.com and rockwellautomation.com returned HTTP 403 on 2026-12-16 (blocked, needs manual review by the founder); semantics UNVERIFIED (VB-7).",
+        "Added in catalogue 2026.12.2 (M3, lp-l5x); the INSTRUCTION_SEMANTICS §3.6 row is to be added by the lead."
+      ]
+    },
+    {
+      "id": "rockwell.add",
+      "title": "L5X add (ADD)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "ADD", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "source-a", "dir": "in", "status": "observed"},
+        {"name": "source-b", "dir": "in", "status": "observed"},
+        {"name": "dest", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "dest+ depends on rung-in, source-a and source-b (dest is the last operand in the observed samples). Result, overflow and status flags UNVERIFIED."
+        }
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"url": "https://github.com/reh3376/acd-l5x-tool-lib/blob/45d3b7bca55a2870dbe491670e3ffbe5ccb4f193/docs/exports/MashCooler_DeviceLogic_Program.L5X#L17978", "accessed": "2026-12-16"}],
+      "notes": [
+        "Encoding observed in a public MIT-licensed export (reh3376/acd-l5x-tool-lib, MashCooler_DeviceLogic_Program.L5X line 17978: `ADD(MashCooler.SP_Logic[1],FIT_2038:I1.Process_variables_Totalizer_value_2,MashCooler.SP_Logic[49])`).",
+        "Rockwell instruction reference (publication 1756-RM003, Logix 5000 Controllers General Instructions) not read: literature.rockwellautomation.com and rockwellautomation.com returned HTTP 403 on 2026-12-16 (blocked, needs manual review by the founder); semantics UNVERIFIED (VB-7).",
+        "Added in catalogue 2026.12.2 (M3, lp-l5x); the INSTRUCTION_SEMANTICS §3.6 row is to be added by the lead."
+      ]
+    },
+    {
+      "id": "rockwell.sub",
+      "title": "L5X subtract (SUB)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "SUB", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "source-a", "dir": "in", "status": "observed"},
+        {"name": "source-b", "dir": "in", "status": "observed"},
+        {"name": "dest", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "dest+ depends on rung-in, source-a and source-b (dest is the last operand in the observed samples). Result, overflow and status flags UNVERIFIED."
+        }
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"url": "https://github.com/reh3376/acd-l5x-tool-lib/blob/45d3b7bca55a2870dbe491670e3ffbe5ccb4f193/docs/exports/Analog_Input_AOI.L5X#L1020", "accessed": "2026-12-16"}],
+      "notes": [
+        "Encoding observed in a public MIT-licensed export (reh3376/acd-l5x-tool-lib, Analog_Input_AOI.L5X line 1020: `SUB(L_AlmOOSTime.PRE,L_AlmOOSTime.ACC,Sts_OOSOutRemaining)`).",
+        "Rockwell instruction reference (publication 1756-RM003, Logix 5000 Controllers General Instructions) not read: literature.rockwellautomation.com and rockwellautomation.com returned HTTP 403 on 2026-12-16 (blocked, needs manual review by the founder); semantics UNVERIFIED (VB-7).",
+        "Added in catalogue 2026.12.2 (M3, lp-l5x); the INSTRUCTION_SEMANTICS §3.6 row is to be added by the lead."
+      ]
+    },
+    {
+      "id": "rockwell.mul",
+      "title": "L5X multiply (MUL)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "MUL", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "source-a", "dir": "in", "status": "observed"},
+        {"name": "source-b", "dir": "in", "status": "observed"},
+        {"name": "dest", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "dest+ depends on rung-in, source-a and source-b (dest is the last operand in the observed samples). Result, overflow and status flags UNVERIFIED."
+        }
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"url": "https://github.com/reh3376/acd-l5x-tool-lib/blob/45d3b7bca55a2870dbe491670e3ffbe5ccb4f193/docs/exports/Analog_Input_AOI.L5X#L1020", "accessed": "2026-12-16"}],
+      "notes": [
+        "Encoding observed in a public MIT-licensed export (reh3376/acd-l5x-tool-lib, Analog_Input_AOI.L5X line 1020: `MUL(HMI_OOSResetHR,3600000,L_AlmOOSTime.PRE)`).",
+        "Rockwell instruction reference (publication 1756-RM003, Logix 5000 Controllers General Instructions) not read: literature.rockwellautomation.com and rockwellautomation.com returned HTTP 403 on 2026-12-16 (blocked, needs manual review by the founder); semantics UNVERIFIED (VB-7).",
+        "Added in catalogue 2026.12.2 (M3, lp-l5x); the INSTRUCTION_SEMANTICS §3.6 row is to be added by the lead."
+      ]
+    },
+    {
+      "id": "rockwell.div",
+      "title": "L5X divide (DIV)",
+      "vendor": "rockwell",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "l5x", "name": "DIV", "status": "observed"}],
+      "pins": [
+        {"name": "rung-in", "dir": "power-in", "status": "observed"},
+        {"name": "source-a", "dir": "in", "status": "observed"},
+        {"name": "source-b", "dir": "in", "status": "observed"},
+        {"name": "dest", "dir": "out", "status": "observed"}
+      ],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "dest+ depends on rung-in, source-a and source-b (dest is the last operand in the observed samples). Result, overflow and status flags UNVERIFIED."
+        }
+      },
+      "lowers_to": "box",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-OBS",
+      "semantics_status": "S-UNV",
+      "treatment": "coarse",
+      "sources": [{"url": "https://github.com/reh3376/acd-l5x-tool-lib/blob/45d3b7bca55a2870dbe491670e3ffbe5ccb4f193/docs/exports/Analog_Input_AOI.L5X#L1020", "accessed": "2026-12-16"}],
+      "notes": [
+        "Encoding observed in a public MIT-licensed export (reh3376/acd-l5x-tool-lib, Analog_Input_AOI.L5X line 1020: `DIV(L_AlmOOSTime.ACC,3600000,L_OOSTimeAcc)`; division by zero UNVERIFIED).",
+        "Rockwell instruction reference (publication 1756-RM003, Logix 5000 Controllers General Instructions) not read: literature.rockwellautomation.com and rockwellautomation.com returned HTTP 403 on 2026-12-16 (blocked, needs manual review by the founder); semantics UNVERIFIED (VB-7).",
+        "Added in catalogue 2026.12.2 (M3, lp-l5x); the INSTRUCTION_SEMANTICS §3.6 row is to be added by the lead."
+      ]
+    },
+    {
       "id": "rockwell.jmp",
       "title": "L5X jump (JMP)",
       "vendor": "rockwell",

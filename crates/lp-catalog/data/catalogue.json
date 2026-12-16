@@ -1,6 +1,6 @@
 {
   "schema": "lp-catalogue/1",
-  "version": "2026.12.1",
+  "version": "2026.12.2",
   "spec": "docs/architecture/INSTRUCTION_SEMANTICS.md, catalogue 2026.12.1-draft (2026-12-16)",
   "temps_initialized": false,
   "files": ["fallback.json", "siemens.json", "siemens-fsystem.json", "st-operators.json", "rockwell.json"],
