@@ -1,0 +1,51 @@
+unit GLOBAL_DB Flags (dev:cpu0/unit:Hall1%2EPress::Flags)
+  language=DATA protection=none
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_Version = 0.1 (presentation)
+  var db_member Ready: Bool
+unit FB Guard (dev:cpu0/unit:Hall1%2EPress::Guard)
+  language=LAD protection=none
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_PreferredLanguage = LAD (presentation)
+  attr S7_Version = 0.1 (presentation)
+  var input Closed: Bool
+  network 1 graph
+    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:Hall1%2EPress::Flags], #Closed] writes[db[dev:cpu0/unit:Hall1%2EPress::Flags], #Closed] state=<state:sd-graphical:d003df804791d0f8> {sd-graphical-provisional} @18:1
+  diag info sd.graphical-provisional @14:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+unit FB Guard (dev:cpu0/unit:Hall1%2ESaw::Guard)
+  language=FBD protection=none
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_PreferredLanguage = FBD (presentation)
+  attr S7_Version = 0.1 (presentation)
+  var input Closed: Bool
+  network 1 graph
+    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:Hall1%2EPress::Flags], #Closed] writes[db[dev:cpu0/unit:Hall1%2EPress::Flags], #Closed] state=<state:sd-graphical:eb3c969540e8e011> {sd-graphical-provisional} @34:1
+  network 2 text
+    entry B0
+    B0 -> []
+      op0: <unresolved:"Flags">.Ready := BOOL#FALSE {unresolved-symbol} @42:5
+  diag info sd.graphical-provisional @30:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+lossless true
+sd-unit dev:cpu0/unit:Hall1%2EPress::Flags safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+sd-unit dev:cpu0/unit:Hall1%2EPress::Guard safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+sd-unit dev:cpu0/unit:Hall1%2ESaw::Guard safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
+sd-network dev:cpu0/unit:Hall1%2EPress::Guard 1 graphical lang=LAD digest=d003df804791d0f8
+  node r1.1 operand LocalVariable:Closed
+  node r1.0 instr Contact
+  node r1.3 operand GlobalVariable:Flags.Ready
+  node r1.2 instr Coil
+  wire powerrail -> r1.0.$in
+  wire r1.1 -> r1.0.$arg1
+  wire r1.3 -> r1.2.$arg1
+  wire r1.0.$out -> r1.2.$in
+sd-network dev:cpu0/unit:Hall1%2ESaw::Guard 1 graphical lang=FBD digest=eb3c969540e8e011
+  node r1.0 operand LocalVariable:Closed
+  node r1.2 operand GlobalVariable:Hall1.Press.Flags.Ready
+  node r1.1 instr Coil
+  wire r1.0 -> r1.1.$in
+  wire r1.2 -> r1.1.$arg1
+sd-network dev:cpu0/unit:Hall1%2ESaw::Guard 2 scl lang=SCL digest=-
+# unit.sem
+f28252e6f0ca641b29a8ad0c34b15a62a9888aac01baf73c48c1831c16727007  dev:cpu0/unit:Hall1%2EPress::Flags
+42f0baf95c9b8a34cb58dbb5b610f3f4eaa2400c5beb69ca298001055fb71512  dev:cpu0/unit:Hall1%2EPress::Guard
+8b04bf6e75fa29af7946c9d63a27f4c232b19be1e62fa737bd729df1df1d227d  dev:cpu0/unit:Hall1%2ESaw::Guard

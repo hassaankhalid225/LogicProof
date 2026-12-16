@@ -1,0 +1,16 @@
+// Synthetic fixture (self-authored): an explicit root type reference `_.Name` inside a
+// NAMESPACE block is not resolved in the own namespace (fails closed, SD-18).
+NAMESPACE Hall2
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "LAD"; S7_Version := "0.1" }
+FUNCTION_BLOCK "Holder"
+VAR
+    Settings : _.UDT_Settings;
+END_VAR
+{ S7_Language := "LAD" }
+NETWORK
+RUNG wire#powerrail
+    Coil( #Settings.Enable )
+END_RUNG
+END_NETWORK
+END_FUNCTION_BLOCK
+END_NAMESPACE

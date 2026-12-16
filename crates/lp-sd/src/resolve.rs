@@ -6,6 +6,7 @@
 //! a local, `"x"` is a global tag or data block, an unquoted name is local then global.
 
 use lp_ir::{Location, PseudoKind, Root, Scope, Sik, Type, UnitKind};
+use lp_lower::namespace::NamespacedScope;
 use lp_model::scope::{GlobalKind, GlobalScope, LocalSymbol, UnitScope};
 
 /// What a global name denotes, as far as SD operands are concerned.
@@ -23,19 +24,27 @@ pub(crate) enum GlobalRef {
     Missing,
 }
 
-/// Resolves names against one unit interface and the global symbols.
+/// Resolves names against one unit interface and the global symbols, seen from the unit's
+/// namespace (`lp_lower::namespace`, `DESIGN_NOTES.md` SD-18).
 pub(crate) struct Resolver<'a> {
     locals: UnitScope,
     globals: &'a GlobalScope,
+    view: NamespacedScope<'a>,
     device: Sik,
 }
 
 impl<'a> Resolver<'a> {
-    pub fn new(interface: &[lp_ir::Declaration], globals: &'a GlobalScope, device: Sik) -> Self {
+    pub fn new(
+        interface: &[lp_ir::Declaration],
+        globals: &'a GlobalScope,
+        namespace: &str,
+        device: Sik,
+    ) -> Self {
         let (locals, _) = UnitScope::from_interface(interface);
         Self {
             locals,
             globals,
+            view: NamespacedScope::new(vec![globals], namespace),
             device,
         }
     }
@@ -45,7 +54,7 @@ impl<'a> Resolver<'a> {
     }
 
     pub fn global(&self, name: &str) -> GlobalRef {
-        if let Some(t) = self.globals.tags.lookup(name).found()
+        if let Some(t) = self.view.tag(name).found()
             && let GlobalKind::Tag { constant, .. } = t.kind
         {
             return GlobalRef::Tag {
@@ -53,14 +62,14 @@ impl<'a> Resolver<'a> {
                 constant,
             };
         }
-        if let Some(b) = self.globals.blocks.lookup(name).found() {
+        if let Some(b) = self.view.block(name).found() {
             return match &b.kind {
                 GlobalKind::DataBlock { .. } => GlobalRef::Db { sik: b.sik.clone() },
                 GlobalKind::Block { kind, .. } => GlobalRef::Block { kind: *kind },
                 _ => GlobalRef::Missing,
             };
         }
-        if self.globals.types.lookup(name).found().is_some() {
+        if self.view.ty(name).found().is_some() {
             return GlobalRef::Type;
         }
         GlobalRef::Missing

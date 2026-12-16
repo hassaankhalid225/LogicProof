@@ -86,10 +86,24 @@ pub(crate) enum Part {
     },
 }
 
+/// The `NAMESPACE` a block is written in (`DESIGN_NOTES.md` SD-18).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum BlockNs {
+    /// Outside any namespace block.
+    Root,
+    /// Inside `NAMESPACE <path>`.
+    Named(String),
+    /// Inside a namespace block whose path is malformed or that is nested in another one
+    /// (`lp-lower` does not lower such blocks).
+    Unusable,
+}
+
 /// One block of the file.
 #[derive(Debug, Clone)]
 pub(crate) struct Block {
     pub kw: BlockKw,
+    /// The namespace block around it.
+    pub ns: BlockNs,
     /// Token index of the block keyword.
     pub kw_tok: usize,
     /// The block name as written after the keyword (quotes removed), when present.
@@ -112,6 +126,10 @@ pub(crate) struct Scan {
     pub errors: Vec<SdError>,
     /// Byte offsets of `_.` root-namespace prefixes removed from type references.
     pub root_ns: Vec<usize>,
+    /// Byte offsets of `_.` prefixes inside a namespace block (kept, not read; SD-18).
+    pub root_ns_in_namespace: Vec<usize>,
+    /// Byte ranges of namespace blocks (`NAMESPACE` to `END_NAMESPACE` or end of text).
+    pub ns_regions: Vec<(usize, usize)>,
 }
 
 fn is_var_start(t: &Toks<'_>, i: usize) -> bool {
@@ -146,13 +164,63 @@ fn starts_block(t: &Toks<'_>, i: usize) -> bool {
         && (i == 0 || !matches!(t.kind(i - 1), SyntaxKind::DOT | SyntaxKind::HASH))
 }
 
+/// `true` if token `i` is the contextual word `word` at item level (not a member `.word` or a
+/// local `#word`).
+fn is_item_word(t: &Toks<'_>, i: usize, word: &str) -> bool {
+    t.kind(i) == SyntaxKind::IDENT
+        && t.text_of(i).eq_ignore_ascii_case(word)
+        && (i == 0 || !matches!(t.kind(i - 1), SyntaxKind::DOT | SyntaxKind::HASH))
+}
+
+/// The path after `NAMESPACE` at token `i`: `Ident { . Ident }` on the same line, as `lp-st`
+/// reads it. Returns the path (or `None` if malformed) and the next token index.
+fn namespace_path(t: &Toks<'_>, i: usize) -> (Option<String>, usize) {
+    let mut j = i + 1;
+    if t.kind(j) != SyntaxKind::IDENT || !t.same_line(i, j) {
+        return (None, j);
+    }
+    let mut path = t.text_of(j).to_owned();
+    j += 1;
+    while t.kind(j) == SyntaxKind::DOT && t.same_line(i, j) {
+        if t.kind(j + 1) != SyntaxKind::IDENT || !t.same_line(i, j + 1) {
+            return (None, j + 1);
+        }
+        path.push('.');
+        path.push_str(t.text_of(j + 1));
+        j += 2;
+    }
+    (Some(path), j)
+}
+
 /// Scans the file.
 pub(crate) fn scan(t: &Toks<'_>, limits: SdLimits) -> Scan {
     let mut s = Scan::default();
     let mut i = 0;
     let mut pending: Option<Pragma> = None;
+    // Open namespace blocks: (state, start byte). `lp-st` does not support nesting, so blocks
+    // inside an inner namespace are `Unusable`.
+    let mut open: Vec<(BlockNs, usize)> = Vec::new();
     while i < t.len() {
         let kind = t.kind(i);
+        if is_item_word(t, i, "NAMESPACE") {
+            pending = None;
+            let (path, next) = namespace_path(t, i);
+            let state = match path {
+                Some(p) if open.is_empty() => BlockNs::Named(p),
+                _ => BlockNs::Unusable,
+            };
+            open.push((state, t.start(i)));
+            i = next;
+            continue;
+        }
+        if is_item_word(t, i, "END_NAMESPACE") {
+            pending = None;
+            if let Some((_, start)) = open.pop() {
+                s.ns_regions.push((start, t.end(i)));
+            }
+            i += 1;
+            continue;
+        }
         if kind == SyntaxKind::LBRACE {
             match pragma::parse(t, i, limits.max_pragma_entries()) {
                 Ok((p, next)) => {
@@ -176,7 +244,12 @@ pub(crate) fn scan(t: &Toks<'_>, limits: SdLimits) -> Scan {
                 s.blanks.push((p.start, p.end));
             }
             let header = pending.take();
-            let (block, next) = block(t, i, kw, header, limits, &mut s);
+            let (mut block, next) = block(t, i, kw, header, limits, &mut s);
+            block.ns = match open.as_slice() {
+                [] => BlockNs::Root,
+                [(ns, _)] => ns.clone(),
+                _ => BlockNs::Unusable,
+            };
             s.blocks.push(block);
             i = next;
             continue;
@@ -184,13 +257,19 @@ pub(crate) fn scan(t: &Toks<'_>, limits: SdLimits) -> Scan {
         pending = None;
         i += 1;
     }
+    while let Some((_, start)) = open.pop() {
+        s.ns_regions.push((start, t.text.len()));
+    }
+    s.ns_regions.sort_unstable();
     root_namespace(t, &mut s);
     s
 }
 
 /// Type references written `_.Name` (`Settings : _.UDT_X;`, `Array[1..2] of _.UDT_X`). The `_`
 /// is read as the root namespace (UNVERIFIED, `DESIGN_NOTES.md` SD-12) and removed in the
-/// skeleton so that the name resolves like a plain SCL type name.
+/// skeleton so that the name resolves like a plain SCL type name. Inside a namespace block the
+/// prefix is kept (an explicit root reference must not be resolved in the own namespace; the
+/// parse then fails closed, SD-18).
 fn root_namespace(t: &Toks<'_>, s: &mut Scan) {
     for i in 1..t.len() {
         let in_type_position = matches!(t.kind(i - 1), SyntaxKind::COLON | SyntaxKind::OF_KW);
@@ -206,8 +285,13 @@ fn root_namespace(t: &Toks<'_>, s: &mut Scan) {
                 .iter()
                 .any(|&(a, b)| a <= t.start(i) && t.start(i) < b)
         {
-            s.blanks.push((t.start(i), t.end(i + 1)));
-            s.root_ns.push(t.start(i));
+            let at = t.start(i);
+            if s.ns_regions.iter().any(|&(a, b)| a <= at && at < b) {
+                s.root_ns_in_namespace.push(at);
+                continue;
+            }
+            s.blanks.push((at, t.end(i + 1)));
+            s.root_ns.push(at);
         }
     }
 }
@@ -228,6 +312,7 @@ fn block(
     };
     let mut b = Block {
         kw,
+        ns: BlockNs::Root,
         kw_tok,
         name,
         header,

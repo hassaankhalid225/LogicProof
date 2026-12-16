@@ -18,7 +18,7 @@ use crate::error::SdError;
 use crate::graph;
 use crate::pragma::Pragma;
 use crate::resolve::{GlobalRef, Resolver};
-use crate::structure::{self, Block, NetSlice, Part};
+use crate::structure::{self, Block, BlockNs, NetSlice, Part};
 use crate::tokens::{Toks, unquote};
 use crate::{NetworkKind, SdFile, SdNetwork, SdOptions};
 
@@ -132,13 +132,8 @@ fn rejected(bytes: &[u8], path: &str, code: &str, message: &str) -> SdFile {
 
 /// Global scope: the file's own symbols first, then `externals`.
 fn global_scope(lowered: &LoweredFile, externals: &GlobalScope) -> GlobalScope {
-    let mut g = GlobalScope::new();
-    for u in &lowered.units {
-        g.add_unit(u);
-    }
-    for (sik, d) in &lowered.tags {
-        g.add_tag(sik.clone(), d);
-    }
+    // Namespaced units under their qualified names (lp-lower L-17, SD-18).
+    let mut g = lowered.global_scope();
     for s in externals.blocks.iter() {
         g.blocks.insert(s.clone());
     }
@@ -218,12 +213,26 @@ pub(crate) fn read(
             None,
         ));
     }
+    if let Some(&first) = scan.root_ns_in_namespace.first() {
+        lowered.diagnostics.push(src.diag(
+            "sd.root-namespace-in-namespace",
+            Severity::Blocking,
+            format!(
+                "{} type reference(s) written `_.Name` inside a NAMESPACE block are not read \
+                 (an explicit root reference must not resolve in the own namespace; UNVERIFIED)",
+                scan.root_ns_in_namespace.len()
+            ),
+            (first, first + 2),
+            None,
+            None,
+        ));
+    }
     let globals = global_scope(&lowered, externals);
     let device = Sik::device(&options.device);
     let mut networks = Vec::new();
     let mut used: BTreeSet<usize> = BTreeSet::new();
     for block in &scan.blocks {
-        let Some(idx) = find_unit(&lowered.units, block, &used) else {
+        let Some(idx) = find_unit(&lowered.units, block, &options.namespace, &used) else {
             if block.parts.iter().any(|p| matches!(p, Part::Network(_))) {
                 let (start, end) = block_range(&toks, block);
                 lowered.diagnostics.push(src.diag(
@@ -333,15 +342,21 @@ fn toks_text(t: &Toks<'_>, b: &Block) -> String {
     s
 }
 
-fn find_unit(units: &[Unit], b: &Block, used: &BTreeSet<usize>) -> Option<usize> {
+fn find_unit(units: &[Unit], b: &Block, default_ns: &str, used: &BTreeSet<usize>) -> Option<usize> {
     let name = b.name.as_deref()?;
     let code = b.kw.is_code();
+    // A block is matched only with a unit of its own namespace (SD-18).
+    let ns = match &b.ns {
+        BlockNs::Root => default_ns,
+        BlockNs::Named(n) => n.as_str(),
+        BlockNs::Unusable => return None,
+    };
     let fits = |u: &Unit| {
         let is_code = matches!(
             u.kind,
             UnitKind::Fb | UnitKind::Fc | UnitKind::Ob | UnitKind::Program | UnitKind::Function
         );
-        is_code == code
+        is_code == code && u.namespace.as_deref().unwrap_or("") == ns
     };
     let pick = |exact: bool| {
         units.iter().enumerate().find_map(|(i, u)| {
@@ -600,7 +615,12 @@ fn token_operands(t: &Toks<'_>, from: usize, to: usize, r: &Resolver<'_>) -> BTr
 
 impl UnitBuild<'_, '_> {
     fn body(&mut self, unit: &mut Unit, block: &Block, header: &HeaderInfo) {
-        let resolver = Resolver::new(&unit.interface, self.globals, self.device.clone());
+        let resolver = Resolver::new(
+            &unit.interface,
+            self.globals,
+            unit.namespace.as_deref().unwrap_or(""),
+            self.device.clone(),
+        );
         let snapshot = unit.clone();
         let mut nets: Vec<Network> = Vec::new();
         // Text before the first network (lowered by lp-lower from the skeleton).

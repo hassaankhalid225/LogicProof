@@ -222,3 +222,58 @@ fn every_op_has_provenance_when_the_block_end_is_missing() {
         }
     }
 }
+
+#[test]
+fn broken_namespace_blocks_are_never_lowered_with_a_guessed_namespace() {
+    let block = lad("RUNG wire#powerrail Coil( #a ) END_RUNG");
+    for (text, what) in [
+        (
+            format!("NAMESPACE A\nNAMESPACE B\n{block}END_NAMESPACE\nEND_NAMESPACE\n"),
+            "nested",
+        ),
+        (
+            format!("NAMESPACE A.\n{block}END_NAMESPACE\n"),
+            "malformed path",
+        ),
+        (format!("NAMESPACE\n{block}END_NAMESPACE\n"), "missing path"),
+    ] {
+        let f = read(&text);
+        assert!(f.lowered.has_blocking(), "{what}");
+        assert!(f.lowered.units.is_empty(), "{what}: {:?}", f.lowered.units);
+        // The networks are an unparsed region: of the block (`sd.block-not-lowered`) or of the
+        // whole namespace (`lower.unparsed`; after `A.` the keyword reads as a member name).
+        assert!(
+            codes(&f)
+                .iter()
+                .any(|c| c == "sd.block-not-lowered" || c == "lower.unparsed"),
+            "{what}: {:?}",
+            codes(&f)
+        );
+        assert!(!f.lowered.unparsed.is_empty(), "{what}");
+    }
+    // Unterminated: the block is lowered in its namespace, the file is blocking.
+    let f = read(&format!("NAMESPACE A\n{block}"));
+    assert!(f.lowered.has_blocking());
+    assert_eq!(f.lowered.units[0].namespace.as_deref(), Some("A"));
+}
+
+#[test]
+fn a_block_matches_only_the_unit_of_its_namespace() {
+    let block = lad("RUNG wire#powerrail Coil( #a ) END_RUNG");
+    let f = read(&format!(
+        "NAMESPACE A\n{block}END_NAMESPACE\nNAMESPACE B\n{block}END_NAMESPACE\n{block}"
+    ));
+    assert!(!f.lowered.has_blocking(), "{:?}", codes(&f));
+    let keys: Vec<_> = f.lowered.units.iter().map(|u| u.sik.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "dev:cpu0/unit:A::P",
+            "dev:cpu0/unit:B::P",
+            "dev:cpu0/unit:::P"
+        ]
+    );
+    assert_eq!(f.networks.len(), 3);
+    let owners: Vec<_> = f.networks.iter().map(|n| n.unit.as_str()).collect();
+    assert_eq!(owners, keys);
+}

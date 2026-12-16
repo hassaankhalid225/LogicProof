@@ -157,7 +157,41 @@ warning `sd.know-how-protected`. The fixture `khp.s7dcl` uses an invented pragma
 Samples write UDT and FB types as `_.UDT_X` (`Settings : _.UDT_X;`, `Array[1..2] of _.UDT_X`).
 `_` is read as the root namespace and removed (only directly after `:` or `OF`), so the name
 resolves like a plain SCL type; info `sd.root-namespace` counts them. Other namespace prefixes
-are left as written (they stay unresolved types).
+are left as written (they stay unresolved types). Inside a `NAMESPACE` block `_.` is not
+removed (SD-18).
+
+## SD-18 `NAMESPACE` blocks (UNVERIFIED, conservative)
+Public SD sources for TIA Portal software units (222 sparkz/TIA_MCP `.s7dcl` files, Apache-2.0,
+accessed 2026-12-15; not committed) write `NAMESPACE Unit.Part` before the header pragma and
+`END_NAMESPACE` after the block. Before this change they were blocked by `ST0202`.
+- `lp-st` parses the block (SCL dialect only) and `lp-lower` lowers its items with namespace
+  `Unit.Part` (`crates/lp-lower/DESIGN_NOTES.md` L-17): unit SIK
+  `dev:<d>/unit:Unit%2EPart::<name>`, the key the SimaticML reader gives a block whose export
+  has `<Namespace>Unit.Part</Namespace>` (observed in SimaticML files of the same repository),
+  and `Unit::namespace = "Unit.Part"`.
+- The structure scan records the namespace of every block (`structure::BlockNs`) and matches a
+  block only with the unit of that namespace, so two blocks of one name in different namespaces
+  of one file keep their own networks. Blocks in a nested or malformed namespace are not
+  matched (`sd.block-not-lowered` or the namespace's unparsed region): no guessed namespace.
+- Graphical operands and SCL networks resolve names from the block's namespace
+  (`lp_lower::namespace::NamespacedScope`): `"Db".x` inside `Unit.Part` is `Unit.Part.Db` or the
+  root `Db` if exactly one exists, ambiguous (unresolved) if both exist; qualified
+  `"Unit.Part.Db".x` resolves as written. Parent namespaces are not searched.
+- The file's global scope registers namespaced units under qualified names
+  (`LoweredFile::global_scope`), so the operands of two namespaces never resolve to one
+  symbol.
+- `_.Name` (SD-12, "root namespace") inside a `NAMESPACE` block is **not** stripped: an explicit
+  root reference must not resolve in the own namespace, and the combination is unobserved.
+  Blocking `sd.root-namespace-in-namespace`; the type stays unresolved.
+- Local measurement (2026-12-16, `logicproof ir`, samples fetched with
+  `crates/lp-simaticml/tests/fetch_public_samples.py`, not committed): the 222 namespaced
+  `.s7dcl` files went from 222 blocking (`ST0202`, `lower.unparsed`, `sd.block-not-lowered`)
+  to 0 blocking: 304 units (300 FB, 4 FC; two files hold 42 blocks each), 304 provisional
+  graphical networks, no warnings. The 27 namespaced `.scl` files of the same repository went
+  from 27 blocking to 0. Over all 1,398 `.xml`/`.s7dcl`/`.scl` files of the six fetched
+  repositories, every other file has the same exit code and the same `unit.sem` hashes and
+  SIKs as before (`--hashes` compared line by line); `.xml`/`.s7dcl` blocking files 288 → 66
+  (the 66 are non-SimaticML XML and S7-GRAPH, unchanged).
 
 ## SD-13 Limits (tighten-only, like `lp-xml`)
 `SdLimits`: input 16 MiB, 10,000 networks per block, 100,000 graph elements per network, 1,000
@@ -170,7 +204,7 @@ silently. Parsing is iterative except value nesting, which the depth limit bound
 Blocking: `sd.too-large`, `sd.invalid-utf8`, `sd.limit`, `sd.pragma-unterminated`,
 `sd.pragma-syntax`, `sd.rung-syntax`, `sd.rung-unterminated`, `sd.duplicate-pin`,
 `sd.wire-undefined`, `sd.wire-powerrail`, `sd.wire-cycle`, `sd.network-unterminated`,
-`sd.stray-content`, `sd.block-not-lowered`; `sdres.too-large`, `sdres.invalid-utf8`,
+`sd.stray-content`, `sd.block-not-lowered`, `sd.root-namespace-in-namespace`; `sdres.too-large`, `sdres.invalid-utf8`,
 `sdres.limit`, `sdres.unsupported`, `sdres.xml-unsupported`, `sdres.xml-error`.
 Warning: `sd.language-unsupported`, `sd.safety-inferred`, `sd.know-how-protected`,
 `sd.block-number`, `sd.text-before-networks`, `sd.negated-junction`, `sd.dangling-pragma`;
@@ -196,6 +230,8 @@ only when `--res` names it (no implicit sibling lookup).
 - `lp-cli`: `logicproof ir` dispatches on `.s7dcl`/`.s7res`, new `--res`; JSON gains an `sd`
   member (network summary); dependency on `lp-sd`.
 - Workspace `Cargo.toml`: `lp-sd` path dependency. `fuzz/`: target `sd_reader`.
+- `NAMESPACE` (SD-18): `lp-st` grammar, `lp-lower` keys and lookup (L-17), `lp-ir`
+  `Sik::namespaced_type` (D-20).
 
 ## SD-17 Local measurement (2026-12-15; samples not committed)
 Public SD samples from four repositories with verified permissive licences (two MIT, two
@@ -230,3 +266,6 @@ YAML subset and the XML variant; F-instruction names in SD; `F_LAD`/`F_FBD` in S
 - Q-7 `lp-st`: keywords as member names (`.Type`) after `.` — fixed by the lead 2026-12-15 (member references; bare keyword member *declarations* remain unsupported, UNVERIFIED how TIA writes them).
 - Q-8 `Node::Call` has no negated pins/template values (spec gap, §4.11).
 - Q-9 `S7_MLC` member texts: id or free text?
+- Q-10 `NAMESPACE` (SD-18): vendor lookup rules for unqualified names (own namespace, parent,
+  root, software-unit relations), whether `_.` is the root inside a namespace, nesting, and
+  whether tags belong to a namespace. All UNVERIFIED; the reader widens.
