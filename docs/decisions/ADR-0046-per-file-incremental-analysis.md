@@ -1,6 +1,6 @@
 # ADR-0046: Impact analysis at scale first; per-file incremental stages deferred
 
-- **Status:** Proposed (incremental analysis wave-2 agent, 2026-12-16; lead to accept)
+- **Status:** Accepted by the lead 2026-12-16 (delegated per ADR-0021); proposed by the incremental analysis wave-2 agent
 - **Date:** 2026-12-16
 - **Deciders:** lead; proposed by the incremental analysis wave-2 agent
 - **Related:** ADR-0019 (incremental computation), ADR-0042 (result cache; IN-10, IN-11),
@@ -164,6 +164,25 @@ four graph builds ≈ 17 s, per-function loop ≈ 25 s (tiers 10 s, not-coarse a
    POUs, ESTIMATE) to approach the 2 GB aim? Needs an API change in those crates.
 3. NFR-002 at 2,000 POUs needs reuse inside the per-function loop and the trace builder;
    design not started.
+
+### Lead decisions (2026-12-16)
+
+Lead re-check before accepting: own reference binary built from `6bdd2bf`; S-03 600 modules
+`impact --json --no-cache` 51.1 s / 1,065 MiB → 19.2 s / 968 MiB, output SHA-256 identical;
+own comparison script over every open, holdout and holdout2 pair in three modes (JSON,
+`is` + rules + revalidation, `ci` text): 4,602 comparisons, 0 differences in exit code,
+stdout and stderr. `just ci` 1110 Rust + 122 web, `just e2e` 35/35.
+
+1. **Accepted:** IN-11 stops at stage 0. The measured ceiling (≈ 15 %, ESTIMATE) does not
+   justify new readers of derived customer data in the cache.
+2. **Yes, as a follow-up work item:** remove the duplicate unit copies in `lp-intake` /
+   `lp-model`, with the same byte-identical evidence (reference binary over every eval pair)
+   and the 2 GB aim measured, not estimated.
+3. **NFR-002 stays open at 2,000 POUs** (met at 600 modules). Per-function reuse keyed by
+   slice content needs its own ADR before any code; correctness argument first.
+4. Residuals to close in the follow-up: a test case that separates `not_coarse` from
+   `unmerged` (oracle mutation gap), and the reference-binary comparison as a committed,
+   opt-in script instead of a scratch file.
 
 ## UNVERIFIED / ESTIMATE
 
