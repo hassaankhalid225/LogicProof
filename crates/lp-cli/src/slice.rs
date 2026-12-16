@@ -294,7 +294,8 @@ fn each_slice(
 }
 
 /// Canonical JSON written piece by piece: the bytes equal `to_canonical_string` of the
-/// object `{feeders?, incompleteness, mode, notes, project_sem, slices}` (member names in
+/// object `{analysis_version, feeders?, incompleteness, mode, notes, project_sem, slices}`
+/// (member names in
 /// canonical order, no whitespace), followed by a newline.
 fn stream_json(
     h: &Head<'_>,
@@ -309,6 +310,11 @@ fn stream_json(
         out.write_all(b",")
     };
     out.write_all(b"{")?;
+    member(
+        out,
+        "analysis_version",
+        &Value::from(lp_ir::ANALYSIS_VERSION),
+    )?;
     if let Some(t) = h.feeders {
         member(out, "feeders", &t.to_value())?;
     }
@@ -341,8 +347,10 @@ fn stream_text(
     out: &mut dyn Write,
 ) -> Result<bool, Failure> {
     let mut s = format!(
-        "project.sem {}\nmode {} (ci graph: {} nodes, {} edges, {} widened nodes)\nproject {}\n",
+        "project.sem {}\nanalysis {}\nmode {} (ci graph: {} nodes, {} edges, {} widened nodes)\n\
+         project {}\n",
         h.project_sem,
+        lp_ir::ANALYSIS_VERSION,
         h.mode.as_str(),
         h.coverage.nodes,
         h.coverage.edges,
@@ -454,6 +462,7 @@ mod tests {
         assert!(reports.len() >= 2);
         let graph = slicer.graph(Mode::Ci).unwrap();
         let mut doc = lp_canon::Object::new();
+        doc.insert("analysis_version", lp_ir::ANALYSIS_VERSION);
         doc.insert(
             "project_sem",
             project.project_sem().unwrap().to_hex().as_str(),

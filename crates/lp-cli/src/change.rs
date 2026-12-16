@@ -188,7 +188,8 @@ pub(crate) fn diff(args: &[String], io: &Io<'_>) -> Outcome {
         to_canonical_string(&Value::Object(o))
     } else {
         format!(
-            "old project.sem {sem_old}\nnew project.sem {sem_new}\nchange-set hash {}\n\n{}",
+            "old project.sem {sem_old}\nnew project.sem {sem_new}\nanalysis {}\nchange-set hash {}\n\n{}",
+            lp_ir::ANALYSIS_VERSION,
             p.changes.hash(),
             p.changes.render_text()
         )
@@ -279,7 +280,8 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
         to_canonical_string(&Value::Object(o))
     } else {
         format!(
-            "old project.sem {sem_old}\nnew project.sem {sem_new}\nregister {}\nimpact hash {}\n\n{}",
+            "old project.sem {sem_old}\nnew project.sem {sem_new}\nanalysis {}\nregister {}\nimpact hash {}\n\n{}",
+            lp_ir::ANALYSIS_VERSION,
             register.hash().to_hex(),
             report.hash(),
             report.render_text()

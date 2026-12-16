@@ -170,6 +170,14 @@ can declare the same type name in two namespaces (`NAMESPACE A … TYPE "T"` and
 form of the unit key); root types keep `dev:<d>/type:<name>`, so no existing key changes. The
 namespace is one segment as written (`Unit%2EPart`), as for units. To be folded into §9.1.
 
+## D-21 Analysis version (ADR-0025 condition 8)
+`ANALYSIS_VERSION` (`lp-analysis/N`, in `version.rs`) names the semantics of lowering, model,
+graph, slice, diff and impact. **Bump it whenever a change to any of them changes hashes or
+results** (verdicts, slices, change records) for the same input, even when the canonical form
+(`CANON_VERSION`) is unchanged. It is a field of `ToolVersions` (canonical key `analysis`),
+`hashes_comparable` requires it to be equal, and the slice, diff and impact JSON outputs carry
+it as `analysis_version` (part of their hashes). Canonical vectors do not contain it.
+
 ## Open questions
 - **Q-1 (IQ-1, IR-23):** if TIA does evaluate independent sub-graphs in `Parts` order, the
   `doc_order` hint becomes semantic and `network.sem` must include it (new `canon` version).

@@ -83,7 +83,9 @@ pub use snapshot::{
 };
 pub use types::{ArrayDim, ElementaryKind, PinDir, PointerKind, StructField, SysMember, Type};
 pub use unit::{Protection, Unit, UnitKind};
-pub use version::{CANON_VERSION, ELEMENTARY_KIND_TABLE, HASH_ALG, LPIR_SCHEMA, ToolVersions};
+pub use version::{
+    ANALYSIS_VERSION, CANON_VERSION, ELEMENTARY_KIND_TABLE, HASH_ALG, LPIR_SCHEMA, ToolVersions,
+};
 
 /// Re-exported so callers need not depend on `lp-canon` for the hash and value types.
 pub use lp_canon::{HashKind, Sha256Digest, Value};
