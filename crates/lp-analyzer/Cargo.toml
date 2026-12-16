@@ -36,3 +36,7 @@ seccompiler = { version = "0.5.0", default-features = false }
 rlimit = "0.12.0"
 # System-call numbers and errno constants for the seccomp filter (constants only).
 libc = "0.2.191"
+
+# The sandbox regression test calls setsid, setpgid and fallocate through a safe API.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "process"] }
