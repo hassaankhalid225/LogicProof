@@ -2143,7 +2143,10 @@ async fn a_puppet_admin_cannot_fake_independence_under_the_two_admin_rule() {
         .await;
     assert_eq!(r.status, StatusCode::CREATED);
     assert_eq!(
-        (r.json()["admin"].clone(), r.json()["admin_requested_by"].clone()),
+        (
+            r.json()["admin"].clone(),
+            r.json()["admin_requested_by"].clone()
+        ),
         (json!(false), json!(first_admin))
     );
     let puppet_id = r.json()["actor_id"].as_str().unwrap().to_owned();
@@ -2940,6 +2943,46 @@ async fn an_analyzer_flooding_its_output_folder_is_stopped() {
     )
     .await;
     assert_eq!(e["code"], "analysis.output-too-large", "{e}");
+}
+
+/// M8 re-check N-02: space allocated without growing the file length
+/// (`fallocate --keep-size`) counts against the output cap, and so does the analyzer's
+/// standard-error file. Kept tiny (8 MiB against a 4 MiB cap).
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn allocated_blocks_count_against_the_output_cap() {
+    if !Path::new("/usr/bin/fallocate").exists() {
+        return;
+    }
+    for (name, target) in [
+        ("alloc-out", r#""$3/out.tmp/result.json""#),
+        ("alloc-err", r#""$3/analyzer.stderr""#),
+    ] {
+        let script = format!(
+            r#"mkdir -p "$3/out.tmp" && : >> {target} && /usr/bin/fallocate --keep-size -l 8MiB {target} && sleep 30"#
+        );
+        let e = failing_job(name, &script, |a| {
+            a.timeout_secs = 20;
+            a.max_output_mib = 1;
+        })
+        .await;
+        assert_eq!(e["code"], "analysis.output-too-large", "{name}: {e}");
+    }
+}
+
+/// M8 re-check N-03: a job folder tree deeper than `PATH_MAX` is still removed (the server
+/// walks it by descriptor, not by path or recursion).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_deep_tree_in_the_job_folder_is_removed() {
+    let e = failing_job(
+        "deep-tree",
+        // `cd` stops once the shell's own path gets too long; the tree is deeper by then.
+        r#"cd "$3" && i=0; while [ $i -lt 5000 ] && mkdir dd && cd dd 2>/dev/null; do i=$((i+1)); done; exit 1"#,
+        |a| a.timeout_secs = 60,
+    )
+    .await;
+    assert_eq!(e["code"], "analysis.crashed", "{e}");
 }
 
 /// M8 review F-09: the server's files are private whatever the umask.
