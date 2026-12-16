@@ -76,7 +76,7 @@ docs/                         STATUS, research, product, architecture, decisions
 ```
 
 ## Build / test
-Prereqs: rustup, Node 22+, pnpm 10, `cargo install just cargo-deny --locked`.
+Prereqs: rustup, Node 22+, pnpm 10, `cargo install just cargo-deny --locked`, `just secrets-install` (pinned gitleaks).
 - `just ci` runs everything CI runs: fmt-check, clippy, test-rust, determinism, deny, web-*.
 - `just fmt` / `just fmt-check`; `just clippy` (= `cargo clippy --workspace --all-targets --locked -- -D warnings`).
 - `just test` (= `cargo test --workspace --locked` + `pnpm --filter @logicproof/web test`).
@@ -85,7 +85,8 @@ Prereqs: rustup, Node 22+, pnpm 10, `cargo install just cargo-deny --locked`.
 - `just deny`, `just web-licenses`: licence/advisory gates. `just sbom`: cargo-cyclonedx.
 - `just web-install|web-lint|web-typecheck|web-test|web-build|web-dev`; `just e2e` (Playwright+axe, needs local Chromium).
 - `just test-pg` / `just e2e-pg`: lp-server tests / e2e on a throwaway PostgreSQL (`tools/pg-test/`, needs server binaries).
-- `just fuzz <target>`: xml_reader, canon_json, st_parser, st_lower, sd_reader, simaticml_reader, intake_link, l5x_reader (nightly + cargo-fuzz, Unix only; `fuzz-secs=600`).
+- `just fuzz <target>`: xml_reader, canon_json, st_parser, st_lower, sd_reader, simaticml_reader, intake_link, l5x_reader, oidc_http_response, oidc_jws, oidc_jwks, oidc_discovery (nightly + cargo-fuzz, Unix only; `fuzz-secs=600`); `just fuzz-campaign` (log in `docs/security/FUZZING.md`).
+- `just secrets` (gitleaks, in `just ci`), `just npm-audit`, `just determinism-100` (FR-042), `just backup-restore-test` (needs `just bundle`), `just tls-proxy-test` (Docker), `just aarch64-test` (qemu, limited evidence).
 - `just setup` enables the pre-commit hook (`just precommit`). CI: `.github/workflows/ci.yml`.
 
 ## Research doc format
