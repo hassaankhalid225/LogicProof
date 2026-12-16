@@ -60,6 +60,7 @@ body {
 .lp-controls {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--lp-space-6);
 }
 
@@ -776,4 +777,83 @@ a.lp-button {
 
 .lp-table td p {
   margin: 0 0 var(--lp-space-2);
+}
+
+/* Main navigation */
+.lp-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lp-space-2) var(--lp-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lp-target-min);
+  padding: 0 var(--lp-space-2);
+  color: var(--lp-text);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.lp-nav a:hover {
+  text-decoration: underline;
+}
+
+.lp-nav a[aria-current="page"] {
+  font-weight: 600;
+  border-bottom-color: var(--lp-accent);
+}
+
+/* Dashboard stat tiles (plain definition list, no chart library) */
+.lp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: var(--lp-space-4);
+  margin: var(--lp-space-5) 0 0;
+}
+
+.lp-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--lp-space-1);
+  padding: var(--lp-space-5);
+  background: var(--lp-bg-subtle);
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius-sm);
+}
+
+.lp-stats dt {
+  font-size: var(--lp-text-sm);
+  color: var(--lp-text-muted);
+}
+
+.lp-stats dd {
+  margin: 0;
+  font-size: var(--lp-text-2xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Role checkboxes */
+.lp-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lp-fieldset legend {
+  font-weight: 500;
+  margin-bottom: var(--lp-space-3);
+}
+
+.lp-fieldset .lp-check {
+  margin-bottom: var(--lp-space-3);
+}
+
+.lp-subsection {
+  margin-top: var(--lp-space-8);
 }

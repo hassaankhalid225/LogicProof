@@ -16,6 +16,10 @@ logout = Sign out
 loading = Loading…
 not-found-heading = Page not found
 back-to-projects = Back to projects
+nav-main = Main
+nav-dashboard = Dashboard
+nav-projects = Projects
+nav-users = Users
 home-disclaimer = Decision support only. LogicProof does not perform the acceptance of changes; a qualified person reviews and approves every result.
 
 ## Verdicts, statuses, roles
@@ -76,6 +80,56 @@ col-verdicts = Verdicts
 col-author = Author
 col-created = Created
 
+## Dashboard
+
+dashboard-heading = Dashboard
+dashboard-intro = Your projects at a glance: analyses by status, reviews waiting for your decision and the latest flagged safety functions.
+dashboard-empty = You are not a member of any project yet. Ask an administrator to add you.
+dashboard-empty-admin = There are no projects yet. Create one on the projects page.
+dashboard-admin-note = As an administrator you see the number of analyses only. Analysis content is visible to project members.
+dashboard-counts = Analyses by status
+dashboard-waiting = Waiting for your decision
+dashboard-waiting-none = No review is waiting for your decision.
+dashboard-flags = Recently flagged safety functions
+dashboard-flags-intro = Affected and unknown verdicts from the newest analyses.
+dashboard-flags-none = No affected or unknown verdicts.
+col-function = Safety function
+col-verdict = Verdict
+
+## Members and accounts (administrators)
+
+members-heading = Members
+members-none = This project has no members yet.
+col-member = Person
+col-username = Username
+col-roles = Roles
+members-edit-heading = Set roles
+members-edit-intro = Choose a person and the roles they hold in this project. Clearing all roles removes the person from the project. Every change is written to the audit log.
+members-person = Person
+members-choose = Choose a person
+members-roles = Roles
+members-save = Save roles
+members-saved = Roles of { $name } saved.
+members-no-users = There are no accounts that can be added. Create accounts on the users page first.
+users-heading = Users
+users-intro = Local accounts on this server. Administrators create accounts and assign project roles; they cannot author, review or approve analyses.
+users-caption = Accounts
+col-display-name = Display name
+col-admin = Administrator
+yes = Yes
+no = No
+user-create-heading = Add a user
+user-create-username = Username
+user-create-username-help = Letters, digits, dot, underscore and hyphen; at most 64 characters.
+user-create-display-name = Display name
+user-create-password = Initial password
+user-create-password-help = At least 12 characters and not the username. Give it to the person through a secure channel; it is not shown again.
+user-create-password-confirm = Repeat the password
+user-create-admin = Administrator account (manages projects, accounts and roles; cannot review)
+user-create-submit = Add user
+user-create-busy = Adding…
+user-created = Account { $username } added. The password is not shown again.
+
 ## New analysis
 
 new-analysis-heading = New change analysis
@@ -86,6 +140,10 @@ new-analysis-new-path = New version folder
 new-analysis-register-path = Safety-function register (JSON)
 new-analysis-hints-path = Model hints (JSON)
 new-analysis-paths-help = Use forward slashes, for example press/old. Paths outside { $root } and symbolic links are refused.
+new-analysis-vendor-heading = Vendor compare list (optional)
+new-analysis-vendor-intro = If you transcribed the vendor compare result into a logicproof.vendor-compare/1 file, LogicProof reconciles it with its own findings. The file, its content hash and who typed it are bound into the signed change record.
+new-analysis-vendor-compare-path = Vendor compare list (JSON)
+new-analysis-vendor-compare-typed-by = Typed by (name or id of the person who transcribed the list)
 new-analysis-busy = Analysing…
 new-analysis-submit = Run analysis
 
@@ -107,6 +165,8 @@ meta-files = { $n ->
 meta-register = Register
 meta-hints = hints
 meta-mode = Analysis mode
+meta-vendor-compare = Vendor compare list
+meta-typed-by = typed by { $name }
 meta-impact-hash = Impact hash
 meta-record-hash = Record hash
 banner-blocking = Some input files could not be read completely
@@ -247,9 +307,11 @@ approval-policy = Policy
 approval-file-hash = File SHA-256
 approval-key = Signing key
 approval-download-record = Download change record
+approval-download-approval = Download approval statement
 approval-download-key = Download public key
+approval-file-note = The approval statement is signed separately by the server. It names the authenticated approver and refers to the change record by its file hash and record hash.
 verify-heading = Verify the record offline
-verify-intro = Run the command on a computer with the same input folders. It recomputes the analysis and checks the signature; it uses no network.
+verify-intro = Run the command on a computer with the same input folders. It recomputes the analysis and checks the signatures of the record and the approval statement; it uses no network.
 history-heading = History
 history-created = Created
 history-submit = Sent to review
@@ -300,3 +362,12 @@ error-reason-invalid = The reason contains characters that are not allowed or is
 error-reauth-failed = The password is not correct.
 error-reauth-missing = Enter your password.
 error-statement-unconfirmed = Confirm the approval statement.
+error-approval-not-found = No signed approval statement exists for this analysis.
+error-input-username = Enter a username: 1 to 64 letters, digits, dots, underscores or hyphens.
+error-input-display-name = Enter a display name (1 to 120 characters, no control characters).
+error-input-password = The password does not meet the rules: at least 12 characters, no control characters, not the username.
+error-input-password-mismatch = The two passwords are not the same.
+error-user-exists = An account with this username already exists.
+error-input-vendor-compare-invalid = The vendor compare list could not be read. Check that it is a valid logicproof.vendor-compare/1 file.
+error-input-vendor-compare-path = Give the vendor compare list together with who typed it, or leave both empty.
+error-input-vendor-compare-typed-by = Enter who typed the vendor compare list (1 to 200 characters, no control characters).

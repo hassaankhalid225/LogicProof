@@ -29,11 +29,27 @@ describe("App shell", () => {
     const stub = fetchStub({
       "GET /api/v1/session": UNAUTHORIZED,
       "POST /api/v1/session": { status: 200, body: ENGINEER },
-      "GET /api/v1/projects": {
+      "GET /api/v1/dashboard": {
         status: 200,
-        body: [
-          { id: "P-0001", name: "Press line", my_roles: ["author"], analyses: 2, in_review: 1 },
-        ],
+        body: {
+          projects: [
+            {
+              id: "P-0001",
+              name: "Press line",
+              my_roles: ["author"],
+              can_read: true,
+              status_counts: {
+                draft: 1,
+                in_review: 1,
+                approved: 0,
+                rejected: 0,
+                needs_analysis: 0,
+              },
+              waiting_for_me: [],
+              recent_flags: [],
+            },
+          ],
+        },
       },
     });
     vi.stubGlobal("fetch", vi.fn(stub.impl));
@@ -47,7 +63,12 @@ describe("App shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("link", { name: "Press line" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "Dashboard" })).toBeDefined();
     expect(screen.getByText("Erik Engineer")).toBeDefined();
+    // Main navigation: the current section is marked; no admin link for an engineer.
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(nav.querySelector("[aria-current=page]")?.textContent).toBe("Dashboard");
+    expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
     const login = stub.calls.find((c) => c.method === "POST");
     expect(login?.body).toEqual({ username: "eng", password: "pw" });
   });
@@ -82,7 +103,7 @@ describe("App shell", () => {
   it("sends the CSRF token with state-changing requests", async () => {
     const stub = fetchStub({
       "GET /api/v1/session": { status: 200, body: ENGINEER },
-      "GET /api/v1/projects": { status: 200, body: [] },
+      "GET /api/v1/dashboard": { status: 200, body: { projects: [] } },
       "DELETE /api/v1/session": { status: 204 },
     });
     vi.stubGlobal("fetch", vi.fn(stub.impl));
@@ -114,6 +135,7 @@ describe("i18n", () => {
     const codes = [
       "analysis.internal",
       "analysis.not-found",
+      "approval.not-found",
       "api.not-found",
       "auth.expired",
       "auth.invalid",
@@ -122,12 +144,19 @@ describe("i18n", () => {
       "csrf.invalid",
       "four-eyes.author",
       "four-eyes.reviewer",
+      "input.display-name",
       "input.folder",
       "input.hints-invalid",
       "input.missing",
       "input.name",
+      "input.password",
+      "input.password-mismatch",
       "input.register-invalid",
       "input.title",
+      "input.username",
+      "input.vendor-compare-invalid",
+      "input.vendor-compare-path",
+      "input.vendor-compare-typed-by",
       "inputs.changed",
       "login.missing",
       "network.unreachable",
@@ -148,6 +177,7 @@ describe("i18n", () => {
       "record.not-found",
       "server.internal",
       "statement.unconfirmed",
+      "user.exists",
       "user.not-found",
       "workflow.not-author",
       "workflow.status",

@@ -266,12 +266,15 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
   const notSuggested = reval.tests.filter((x) => !x.suggested);
   const reviewedSteps = ["draft", "in-review", "decision"] as const;
   const stepIndex = summary.status === "draft" ? 0 : summary.status === "in-review" ? 1 : 2;
+  const vendorPath = inputs.vendor_compare_path ?? null;
   const verifyCmd = [
     "logicproof verify --pubkey logicproof-server.pub",
     `--old <${inputs.old_path}>`,
     `--new <${inputs.new_path}>`,
     `--register <${inputs.register_path}>`,
     ...(inputs.hints_path !== null ? [`--hints <${inputs.hints_path}>`] : []),
+    ...(vendorPath ? [`--vendor-compare <${vendorPath}>`] : []),
+    ...(approval?.approval_sha256 ? [`--approval ${summary.id}.approval.json`] : []),
     `${summary.id}.record.json`,
   ].join(" \\\n    ");
 
@@ -344,6 +347,15 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
             )}
           </dd>
         </div>
+        {vendorPath !== null && (
+          <div>
+            <dt>{t("meta-vendor-compare")}</dt>
+            <dd>
+              <code className="lp-code">{vendorPath}</code> ·{" "}
+              {t("meta-typed-by", { name: inputs.vendor_compare_typed_by ?? "" })}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t("meta-mode")}</dt>
           <dd>
@@ -646,10 +658,20 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
                 >
                   {t("approval-download-record")}
                 </a>
+                {approval.approval_sha256 && (
+                  <a
+                    className="lp-button lp-button--primary"
+                    href={downloads.approval(pid, summary.id)}
+                    download
+                  >
+                    {t("approval-download-approval")}
+                  </a>
+                )}
                 <a className="lp-button" href={downloads.publicKey()} download>
                   {t("approval-download-key")}
                 </a>
               </p>
+              {approval.approval_sha256 && <p className="lp-note">{t("approval-file-note")}</p>}
               <h4>{t("verify-heading")}</h4>
               <p className="lp-note">{t("verify-intro")}</p>
               <pre className="lp-code lp-pre">{verifyCmd}</pre>

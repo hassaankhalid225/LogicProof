@@ -2,18 +2,22 @@
 import { useEffect, useState } from "react";
 
 export type Route =
+  | { name: "dashboard" }
   | { name: "projects" }
+  | { name: "users" }
   | { name: "project"; pid: string }
   | { name: "analysis"; pid: string; aid: string }
   | { name: "not-found" };
 
 const ID = /^[A-Za-z0-9-]{1,32}$/;
 
-/** Parses `#/projects/P-0001/analyses/CA-0001` and friends. */
+/** Parses `#/projects/P-0001/analyses/CA-0001` and friends; the home page is the dashboard. */
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts.length === 0) return { name: "projects" };
+  if (parts.length === 0) return { name: "dashboard" };
   const [a, pid, b, aid] = parts;
+  if (a === "dashboard" && parts.length === 1) return { name: "dashboard" };
+  if (a === "admin" && pid === "users" && parts.length === 2) return { name: "users" };
   if (a !== "projects") return { name: "not-found" };
   if (pid === undefined) return { name: "projects" };
   if (!ID.test(pid)) return { name: "not-found" };
@@ -27,14 +31,18 @@ export function parseHash(hash: string): Route {
 /** The hash link of a route. */
 export function href(route: Route): string {
   switch (route.name) {
+    case "dashboard":
+      return "#/dashboard";
     case "projects":
       return "#/projects";
+    case "users":
+      return "#/admin/users";
     case "project":
       return `#/projects/${route.pid}`;
     case "analysis":
       return `#/projects/${route.pid}/analyses/${route.aid}`;
     default:
-      return "#/projects";
+      return "#/dashboard";
   }
 }
 

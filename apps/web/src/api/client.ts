@@ -2,11 +2,15 @@
 import type {
   AnalysisDetail,
   CreateAnalysis,
+  CreateUser,
+  Dashboard,
   DecisionRequest,
   KeyInfo,
   ProjectDetail,
   ProjectSummary,
+  Role,
   SessionInfo,
+  UserInfo,
 } from "./types";
 
 /** An API error: the stable `code` selects the Fluent message `error-<code>`. */
@@ -100,12 +104,19 @@ export const api = {
       `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/decisions`,
       body,
     ),
+  dashboard: () => request<Dashboard>("GET", `${base}/dashboard`),
+  users: () => request<UserInfo[]>("GET", `${base}/users`),
+  createUser: (body: CreateUser) => request<UserInfo>("POST", `${base}/users`, body),
+  setMemberRoles: (pid: string, username: string, roles: Role[]) =>
+    request<void>("PUT", `${base}/projects/${enc(pid)}/members/${enc(username)}`, { roles }),
   serverKey: () => request<KeyInfo>("GET", `${base}/keys/server`),
 };
 
 /** Download URLs (plain links: the browser sends the session cookie; GET needs no CSRF). */
 export const downloads = {
   record: (pid: string, aid: string) => `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/record`,
+  approval: (pid: string, aid: string) =>
+    `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/approval`,
   result: (pid: string, aid: string) => `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/result`,
   publicKey: () => `${base}/keys/server.pem`,
 };

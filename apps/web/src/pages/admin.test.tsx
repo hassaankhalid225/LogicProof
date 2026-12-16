@@ -1,0 +1,271 @@
+import { LocalizationProvider } from "@fluent/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ProjectDetail, UserInfo } from "../api/types";
+import { createLocalization } from "../i18n";
+import { ENGINEER, fetchStub } from "../test/fixtures";
+import { AdminUsersPage } from "./AdminUsersPage";
+import { DashboardPage } from "./DashboardPage";
+import { ProjectPage } from "./ProjectPage";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const ADMIN: UserInfo = {
+  actor_id: "person-00000000000000aa",
+  username: "admin",
+  display_name: "Ada Admin",
+  admin: true,
+};
+const RITA: UserInfo = {
+  actor_id: "person-00000000000000bb",
+  username: "rita",
+  display_name: "Rita Reviewer",
+  admin: false,
+};
+
+function wrap(node: React.ReactNode) {
+  return render(
+    <LocalizationProvider l10n={createLocalization("en")}>{node}</LocalizationProvider>,
+  );
+}
+
+describe("AdminUsersPage", () => {
+  it("adds a user, clears both password fields and never shows the password", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/users": { status: 200, body: [ADMIN] },
+      "POST /api/v1/users": { status: 201, body: RITA },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<AdminUsersPage />);
+    expect(await screen.findByRole("cell", { name: "Ada Admin" })).toBeDefined();
+    const pw = screen.getByLabelText(/^Initial password/) as HTMLInputElement;
+    const confirm = screen.getByLabelText(/^Repeat the password/) as HTMLInputElement;
+    expect(pw.type).toBe("password");
+    expect(pw.autocomplete).toBe("new-password");
+    fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: "rita" } });
+    fireEvent.change(screen.getByLabelText(/^Display name/), {
+      target: { value: "Rita Reviewer" },
+    });
+    // Mismatch: refused locally, both fields cleared, nothing sent.
+    fireEvent.change(pw, { target: { value: "a-long-secret-1" } });
+    fireEvent.change(confirm, { target: { value: "a-long-secret-2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add user" }));
+    expect(await screen.findByText("The two passwords are not the same.")).toBeDefined();
+    expect(pw.value).toBe("");
+    expect(confirm.value).toBe("");
+    expect(stub.calls.filter((c) => c.method === "POST")).toEqual([]);
+
+    fireEvent.change(pw, { target: { value: "a-long-secret-1" } });
+    fireEvent.change(confirm, { target: { value: "a-long-secret-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add user" }));
+    expect(
+      await screen.findAllByText("Account rita added. The password is not shown again."),
+    ).toHaveLength(2);
+    const post = stub.calls.find((c) => c.method === "POST");
+    expect(post?.body).toEqual({
+      username: "rita",
+      display_name: "Rita Reviewer",
+      password: "a-long-secret-1",
+      admin: false,
+    });
+    expect(pw.value).toBe("");
+    expect(confirm.value).toBe("");
+    expect(document.body.textContent).not.toContain("a-long-secret-1");
+  });
+
+  it("shows the server's reason when the account is refused", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/users": { status: 200, body: [ADMIN] },
+      "POST /api/v1/users": {
+        status: 409,
+        body: { type: "about:blank", title: "", status: 409, code: "user.exists", detail: "" },
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<AdminUsersPage />);
+    await screen.findByRole("cell", { name: "Ada Admin" });
+    fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: "admin" } });
+    fireEvent.change(screen.getByLabelText(/^Display name/), { target: { value: "X" } });
+    fireEvent.change(screen.getByLabelText(/^Initial password/), {
+      target: { value: "a-long-secret-1" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Repeat the password/), {
+      target: { value: "a-long-secret-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add user" }));
+    expect(await screen.findByText("An account with this username already exists.")).toBeDefined();
+    expect((screen.getByLabelText(/^Initial password/) as HTMLInputElement).value).toBe("");
+  });
+});
+
+function project(over: Partial<ProjectDetail> = {}): ProjectDetail {
+  return {
+    id: "P-0001",
+    name: "Press line",
+    my_roles: [],
+    members: [
+      {
+        person: { actor_id: ENGINEER.user.actor_id, display_name: "Erik Engineer" },
+        username: "eng",
+        roles: ["author"],
+      },
+    ],
+    analyses: [],
+    can_create_analysis: false,
+    input_root_label: "inputs",
+    ...over,
+  };
+}
+
+describe("ProjectPage members", () => {
+  it("lets an administrator set a person's roles", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/projects/P-0001": { status: 200, body: project() },
+      "GET /api/v1/users": { status: 200, body: [ADMIN, ENGINEER.user, RITA] },
+      "PUT /api/v1/projects/P-0001/members/rita": { status: 204 },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<ProjectPage pid="P-0001" user={ADMIN} />);
+    expect(await screen.findByRole("rowheader", { name: "Erik Engineer" })).toBeDefined();
+    const person = (await screen.findByLabelText("Person")) as HTMLSelectElement;
+    // Administrators are not offered (they cannot hold project roles that review).
+    await waitFor(() => expect(person.options).toHaveLength(3));
+    // Choosing a member pre-selects the current roles.
+    fireEvent.change(person, { target: { value: "eng" } });
+    expect((screen.getByLabelText("Author") as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(person, { target: { value: "rita" } });
+    const roles = screen.getByRole("group", { name: "Roles" });
+    fireEvent.click(within(roles).getByLabelText("Safety reviewer"));
+    fireEvent.click(within(roles).getByLabelText("Safety approver"));
+    fireEvent.click(screen.getByRole("button", { name: "Save roles" }));
+    expect(await screen.findAllByText("Roles of Rita Reviewer saved.")).toHaveLength(2);
+    const put = stub.calls.find((c) => c.method === "PUT");
+    expect(put?.body).toEqual({ roles: ["safety-reviewer", "safety-approver"] });
+    expect(put?.headers["X-CSRF-Token"]).toBeDefined();
+  });
+
+  it("shows members read-only to non-administrators and offers the vendor list fields", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/projects/P-0001": {
+        status: 200,
+        body: project({ my_roles: ["author"], can_create_analysis: true }),
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<ProjectPage pid="P-0001" user={ENGINEER.user} />);
+    expect(await screen.findByRole("rowheader", { name: "Erik Engineer" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Save roles" })).toBeNull();
+    expect(stub.calls.some((c) => c.url === "/api/v1/users")).toBe(false);
+    const vendor = screen.getByRole("group", { name: "Vendor compare list (optional)" });
+    // Only one of the two vendor fields: refused locally.
+    for (const [label, value] of [
+      [/^Title/, "t"],
+      [/^Old version folder/, "press/old"],
+      [/^New version folder/, "press/new"],
+      [/^Safety-function register/, "press/register.json"],
+    ] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    fireEvent.change(within(vendor).getByLabelText(/^Vendor compare list \(JSON\)/), {
+      target: { value: "press/vc.json" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Run analysis" }));
+    expect(
+      await screen.findByText(
+        "Give the vendor compare list together with who typed it, or leave both empty.",
+      ),
+    ).toBeDefined();
+    expect(stub.calls.filter((c) => c.method === "POST")).toEqual([]);
+  });
+});
+
+describe("DashboardPage", () => {
+  it("shows counts, reviews waiting for me and flagged verdicts", async () => {
+    const summary = {
+      id: "CA-0001",
+      project_id: "P-0001",
+      title: "Release AND to OR",
+      status: "in-review" as const,
+      author: { actor_id: ENGINEER.user.actor_id, display_name: "Erik Engineer" },
+      created_at: "2026-12-16T09:30:00Z",
+      counts: { affected: 1, not_affected: 1, unknown: 0 },
+      unresolved_calls: 0,
+    };
+    const stub = fetchStub({
+      "GET /api/v1/dashboard": {
+        status: 200,
+        body: {
+          projects: [
+            {
+              id: "P-0001",
+              name: "Press line",
+              my_roles: ["safety-approver"],
+              can_read: true,
+              status_counts: {
+                draft: 2,
+                in_review: 1,
+                approved: 0,
+                rejected: 0,
+                needs_analysis: 0,
+              },
+              waiting_for_me: [summary],
+              recent_flags: [
+                {
+                  analysis: summary,
+                  function_id: "SF-03",
+                  function_name: "Two-hand control",
+                  verdict: "affected",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<DashboardPage user={RITA} />);
+    const counts = await screen.findByRole("heading", { name: "Analyses by status" });
+    const list = counts.nextElementSibling as HTMLElement;
+    expect(within(list).getByText("Draft").nextElementSibling?.textContent).toBe("2");
+    expect(within(list).getByText("In review").nextElementSibling?.textContent).toBe("1");
+    const waiting = screen.getByRole("table", { name: "Waiting for your decision" });
+    expect(within(waiting).getByRole("link", { name: "CA-0001 Release AND to OR" })).toBeDefined();
+    const flags = screen.getByRole("table", { name: "Recently flagged safety functions" });
+    expect(within(flags).getByText("Affected")).toBeDefined();
+    expect(within(flags).getByRole("rowheader").textContent).toBe("SF-03 Two-hand control");
+  });
+
+  it("tells administrators that they see counts only", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/dashboard": {
+        status: 200,
+        body: {
+          projects: [
+            {
+              id: "P-0001",
+              name: "Press line",
+              my_roles: [],
+              can_read: false,
+              status_counts: {
+                draft: 0,
+                in_review: 1,
+                approved: 0,
+                rejected: 0,
+                needs_analysis: 0,
+              },
+              waiting_for_me: [],
+              recent_flags: [],
+            },
+          ],
+        },
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<DashboardPage user={ADMIN} />);
+    expect(await screen.findByText(/you see the number of analyses only/)).toBeDefined();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});

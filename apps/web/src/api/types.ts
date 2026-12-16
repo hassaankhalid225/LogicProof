@@ -1,4 +1,4 @@
-// Hand-written mirror of services/api/crates/lp-api-types (first M7 slice). Generating this
+// Hand-written mirror of services/api/crates/lp-api-types (M7). Generating this
 // file from an OpenAPI document is a follow-up (services/api/DESIGN_NOTES.md API-03).
 
 export type Role =
@@ -73,6 +73,8 @@ export interface CreateAnalysis {
   new_path: string;
   register_path: string;
   hints_path: string | null;
+  vendor_compare_path?: string | null;
+  vendor_compare_typed_by?: string | null;
 }
 
 export interface AnalysisInputs {
@@ -80,6 +82,8 @@ export interface AnalysisInputs {
   new_path: string;
   register_path: string;
   hints_path: string | null;
+  vendor_compare_path?: string | null;
+  vendor_compare_typed_by?: string | null;
   old_snapshot: string;
   new_snapshot: string;
   old_files: number;
@@ -129,6 +133,8 @@ export interface ApprovalInfo {
   record_sha256: string;
   key_id: string;
   policy: string;
+  /** SHA-256 of the signed approval statement (approval/v1); absent on older approvals. */
+  approval_sha256?: string | null;
 }
 
 export interface AnalysisDetail {
@@ -148,6 +154,42 @@ export interface DecisionRequest {
   reason?: string;
   password?: string;
   statement_confirmed?: boolean;
+}
+
+export interface CreateUser {
+  username: string;
+  display_name: string;
+  password: string;
+  admin: boolean;
+}
+
+export interface StatusCounts {
+  draft: number;
+  in_review: number;
+  approved: number;
+  rejected: number;
+  needs_analysis: number;
+}
+
+export interface FlaggedVerdict {
+  analysis: AnalysisSummary;
+  function_id: string;
+  function_name: string;
+  verdict: Verdict;
+}
+
+export interface ProjectDashboard {
+  id: string;
+  name: string;
+  my_roles: Role[];
+  can_read: boolean;
+  status_counts: StatusCounts;
+  waiting_for_me: AnalysisSummary[];
+  recent_flags: FlaggedVerdict[];
+}
+
+export interface Dashboard {
+  projects: ProjectDashboard[];
 }
 
 export interface KeyInfo {

@@ -5,7 +5,7 @@ import { Banner } from "../components/Banner";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 
-/** Project list (dashboard entry). Admins can create projects; roles are assigned via API. */
+/** Project list. Admins create projects here and assign roles on the project page. */
 export function ProjectsPage({ user }: { user: UserInfo }) {
   const t = useT();
   const errorText = useErrorText();

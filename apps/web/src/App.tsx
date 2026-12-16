@@ -4,7 +4,9 @@ import { api, setCsrfToken, UNAUTHORIZED_EVENT } from "./api/client";
 import type { SessionInfo, UserInfo } from "./api/types";
 import { createLocalization, type Locale, SUPPORTED_LOCALES } from "./i18n";
 import { useT } from "./i18n/useT";
+import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AnalysisPage } from "./pages/AnalysisPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -80,7 +82,9 @@ function Shell({
   // Per-route title (WCAG 2.4.2); pages with a loaded subject refine it.
   useEffect(() => {
     const titles: Record<Route["name"], string> = {
+      dashboard: t("dashboard-heading"),
       projects: t("projects-heading"),
+      users: t("users-heading"),
       project: t("project-heading-fallback"),
       analysis: t("analysis-title-suffix"),
       "not-found": t("not-found-heading"),
@@ -120,10 +124,11 @@ function Shell({
       <header className="lp-topbar">
         <div>
           <h1 className="lp-brand">
-            <a href={href({ name: "projects" })}>{t("app-name")}</a>
+            <a href={href({ name: "dashboard" })}>{t("app-name")}</a>
           </h1>
           <p className="lp-tagline">{t("app-tagline")}</p>
         </div>
+        {session.kind === "user" && <MainNav route={route} user={session.user} />}
         <div className="lp-controls">
           <fieldset className="lp-segmented">
             <legend>{t("nav-language")}</legend>
@@ -182,23 +187,56 @@ function Shell({
   );
 }
 
-function Page({ route, user }: { route: Route; user: UserInfo }) {
+/** Main navigation; the link of the current section carries `aria-current="page"`. */
+function MainNav({ route, user }: { route: Route; user: UserInfo }) {
   const t = useT();
+  const section =
+    route.name === "project" || route.name === "analysis" ? "projects" : (route.name as string);
+  const items: { name: "dashboard" | "projects" | "users"; label: string }[] = [
+    { name: "dashboard", label: t("nav-dashboard") },
+    { name: "projects", label: t("nav-projects") },
+    ...(user.admin ? [{ name: "users" as const, label: t("nav-users") }] : []),
+  ];
+  return (
+    <nav className="lp-nav" aria-label={t("nav-main")}>
+      <ul>
+        {items.map((i) => (
+          <li key={i.name}>
+            <a href={href({ name: i.name })} aria-current={section === i.name ? "page" : undefined}>
+              {i.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function Page({ route, user }: { route: Route; user: UserInfo }) {
   switch (route.name) {
+    case "dashboard":
+      return <DashboardPage user={user} />;
     case "projects":
       return <ProjectsPage user={user} />;
+    case "users":
+      return user.admin ? <AdminUsersPage /> : <NotFound />;
     case "project":
-      return <ProjectPage key={route.pid} pid={route.pid} />;
+      return <ProjectPage key={route.pid} pid={route.pid} user={user} />;
     case "analysis":
       return <AnalysisPage key={`${route.pid}/${route.aid}`} pid={route.pid} aid={route.aid} />;
     default:
-      return (
-        <main className="lp-main" id="main" tabIndex={-1}>
-          <h2>{t("not-found-heading")}</h2>
-          <p>
-            <a href={href({ name: "projects" })}>{t("back-to-projects")}</a>
-          </p>
-        </main>
-      );
+      return <NotFound />;
   }
+}
+
+function NotFound() {
+  const t = useT();
+  return (
+    <main className="lp-main" id="main" tabIndex={-1}>
+      <h2>{t("not-found-heading")}</h2>
+      <p>
+        <a href={href({ name: "projects" })}>{t("back-to-projects")}</a>
+      </p>
+    </main>
+  );
 }

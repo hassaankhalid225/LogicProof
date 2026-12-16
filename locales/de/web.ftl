@@ -16,6 +16,10 @@ logout = Abmelden
 loading = Wird geladen…
 not-found-heading = Seite nicht gefunden
 back-to-projects = Zurück zu den Projekten
+nav-main = Hauptnavigation
+nav-dashboard = Übersicht
+nav-projects = Projekte
+nav-users = Benutzer
 home-disclaimer = Nur Entscheidungsunterstützung. LogicProof führt keine Abnahme von Änderungen durch; eine qualifizierte Person prüft und gibt jedes Ergebnis frei.
 
 ## Bewertungen, Status, Rollen
@@ -76,6 +80,56 @@ col-verdicts = Bewertungen
 col-author = Autor
 col-created = Erstellt
 
+## Übersicht
+
+dashboard-heading = Übersicht
+dashboard-intro = Ihre Projekte auf einen Blick: Analysen nach Status, Prüfungen, die auf Ihre Entscheidung warten, und die zuletzt markierten Sicherheitsfunktionen.
+dashboard-empty = Sie sind noch in keinem Projekt Mitglied. Bitten Sie einen Administrator, Sie hinzuzufügen.
+dashboard-empty-admin = Es gibt noch keine Projekte. Legen Sie eines auf der Projektseite an.
+dashboard-admin-note = Als Administrator sehen Sie nur die Anzahl der Analysen. Inhalte von Analysen sehen Projektmitglieder.
+dashboard-counts = Analysen nach Status
+dashboard-waiting = Wartet auf Ihre Entscheidung
+dashboard-waiting-none = Keine Prüfung wartet auf Ihre Entscheidung.
+dashboard-flags = Zuletzt markierte Sicherheitsfunktionen
+dashboard-flags-intro = Bewertungen „Betroffen“ und „Unbestimmt“ aus den neuesten Analysen.
+dashboard-flags-none = Keine Bewertung „Betroffen“ oder „Unbestimmt“.
+col-function = Sicherheitsfunktion
+col-verdict = Bewertung
+
+## Mitglieder und Konten (Administratoren)
+
+members-heading = Mitglieder
+members-none = Dieses Projekt hat noch keine Mitglieder.
+col-member = Person
+col-username = Benutzername
+col-roles = Rollen
+members-edit-heading = Rollen festlegen
+members-edit-intro = Wählen Sie eine Person und die Rollen, die sie in diesem Projekt hat. Ohne Rollen wird die Person aus dem Projekt entfernt. Jede Änderung wird im Audit-Protokoll festgehalten.
+members-person = Person
+members-choose = Person auswählen
+members-roles = Rollen
+members-save = Rollen speichern
+members-saved = Rollen von { $name } gespeichert.
+members-no-users = Es gibt keine Konten, die hinzugefügt werden können. Legen Sie zuerst auf der Benutzerseite Konten an.
+users-heading = Benutzer
+users-intro = Lokale Konten auf diesem Server. Administratoren legen Konten an und vergeben Projektrollen; sie können Analysen weder erstellen noch prüfen oder freigeben.
+users-caption = Konten
+col-display-name = Anzeigename
+col-admin = Administrator
+yes = Ja
+no = Nein
+user-create-heading = Benutzer hinzufügen
+user-create-username = Benutzername
+user-create-username-help = Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich; höchstens 64 Zeichen.
+user-create-display-name = Anzeigename
+user-create-password = Erstes Passwort
+user-create-password-help = Mindestens 12 Zeichen und nicht der Benutzername. Geben Sie es der Person über einen sicheren Weg weiter; es wird nicht noch einmal angezeigt.
+user-create-password-confirm = Passwort wiederholen
+user-create-admin = Administratorkonto (verwaltet Projekte, Konten und Rollen; kann nicht prüfen)
+user-create-submit = Benutzer hinzufügen
+user-create-busy = Wird hinzugefügt…
+user-created = Konto { $username } hinzugefügt. Das Passwort wird nicht noch einmal angezeigt.
+
 ## Neue Analyse
 
 new-analysis-heading = Neue Änderungsanalyse
@@ -86,6 +140,10 @@ new-analysis-new-path = Ordner der neuen Version
 new-analysis-register-path = Register der Sicherheitsfunktionen (JSON)
 new-analysis-hints-path = Modellhinweise (JSON)
 new-analysis-paths-help = Schrägstriche verwenden, zum Beispiel press/old. Pfade außerhalb von { $root } und symbolische Links werden abgewiesen.
+new-analysis-vendor-heading = Liste aus dem Herstellervergleich (optional)
+new-analysis-vendor-intro = Wenn Sie das Ergebnis des Herstellervergleichs in eine Datei logicproof.vendor-compare/1 übertragen haben, gleicht LogicProof sie mit den eigenen Befunden ab. Die Datei, ihr Inhalts-Hash und wer sie erfasst hat, werden in den signierten Änderungsnachweis eingebunden.
+new-analysis-vendor-compare-path = Liste aus dem Herstellervergleich (JSON)
+new-analysis-vendor-compare-typed-by = Erfasst von (Name oder Kennung der Person, die die Liste übertragen hat)
 new-analysis-busy = Analyse läuft…
 new-analysis-submit = Analyse starten
 
@@ -107,6 +165,8 @@ meta-files = { $n ->
 meta-register = Register
 meta-hints = Hinweise
 meta-mode = Analysemodus
+meta-vendor-compare = Liste aus dem Herstellervergleich
+meta-typed-by = erfasst von { $name }
 meta-impact-hash = Hash der Auswirkungsanalyse
 meta-record-hash = Hash des Änderungsnachweises
 banner-blocking = Einige Eingabedateien konnten nicht vollständig gelesen werden
@@ -247,9 +307,11 @@ approval-policy = Richtlinie
 approval-file-hash = SHA-256 der Datei
 approval-key = Signaturschlüssel
 approval-download-record = Änderungsnachweis herunterladen
+approval-download-approval = Freigabeerklärung herunterladen
 approval-download-key = Öffentlichen Schlüssel herunterladen
+approval-file-note = Die Freigabeerklärung wird vom Server getrennt signiert. Sie nennt die angemeldete freigebende Person und verweist über Datei-Hash und Nachweis-Hash auf den Änderungsnachweis.
 verify-heading = Nachweis offline prüfen
-verify-intro = Führen Sie den Befehl auf einem Rechner mit denselben Eingabeordnern aus. Er berechnet die Analyse neu und prüft die Signatur; er nutzt kein Netzwerk.
+verify-intro = Führen Sie den Befehl auf einem Rechner mit denselben Eingabeordnern aus. Er berechnet die Analyse neu und prüft die Signaturen des Nachweises und der Freigabeerklärung; er nutzt kein Netzwerk.
 history-heading = Verlauf
 history-created = Erstellt
 history-submit = Zur Prüfung gesendet
@@ -300,3 +362,12 @@ error-reason-invalid = Die Begründung enthält unzulässige Zeichen oder ist zu
 error-reauth-failed = Das Passwort ist falsch.
 error-reauth-missing = Geben Sie Ihr Passwort ein.
 error-statement-unconfirmed = Bestätigen Sie die Freigabeerklärung.
+error-approval-not-found = Für diese Analyse gibt es keine signierte Freigabeerklärung.
+error-input-username = Geben Sie einen Benutzernamen ein: 1 bis 64 Buchstaben, Ziffern, Punkte, Unterstriche oder Bindestriche.
+error-input-display-name = Geben Sie einen Anzeigenamen ein (1 bis 120 Zeichen, keine Steuerzeichen).
+error-input-password = Das Passwort erfüllt die Regeln nicht: mindestens 12 Zeichen, keine Steuerzeichen, nicht der Benutzername.
+error-input-password-mismatch = Die beiden Passwörter stimmen nicht überein.
+error-user-exists = Ein Konto mit diesem Benutzernamen gibt es bereits.
+error-input-vendor-compare-invalid = Die Liste aus dem Herstellervergleich konnte nicht gelesen werden. Prüfen Sie, ob sie eine gültige Datei logicproof.vendor-compare/1 ist.
+error-input-vendor-compare-path = Geben Sie die Liste aus dem Herstellervergleich zusammen mit der erfassenden Person an oder lassen Sie beides leer.
+error-input-vendor-compare-typed-by = Geben Sie an, wer die Liste aus dem Herstellervergleich erfasst hat (1 bis 200 Zeichen, keine Steuerzeichen).

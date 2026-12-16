@@ -1,16 +1,34 @@
 import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { ApiError, api } from "../api/client";
-import type { ProjectDetail } from "../api/types";
+import type { ProjectDetail, Role, UserInfo } from "../api/types";
 import { StatusBadge, VerdictCountsView } from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { useErrorText, useT } from "../i18n/useT";
 import { href, navigate } from "../router";
 
-type Field = "title" | "old_path" | "new_path" | "register_path" | "hints_path";
+type Field =
+  | "title"
+  | "old_path"
+  | "new_path"
+  | "register_path"
+  | "hints_path"
+  | "vendor_compare_path"
+  | "vendor_compare_typed_by";
 const FIELDS: readonly Field[] = ["title", "old_path", "new_path", "register_path", "hints_path"];
+const VENDOR_FIELDS: readonly Field[] = ["vendor_compare_path", "vendor_compare_typed_by"];
+const OPTIONAL: ReadonlySet<Field> = new Set(["hints_path", ...VENDOR_FIELDS]);
 
-/** A project: its change analyses and, for authors, the form to run a new one. */
-export function ProjectPage({ pid }: { pid: string }) {
+export const ROLES: readonly Role[] = [
+  "viewer",
+  "author",
+  "safety-reviewer",
+  "safety-approver",
+  "release-manager",
+  "auditor",
+];
+
+/** A project: members, change analyses and, for authors, the form to run a new one. */
+export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
   const t = useT();
   const errorText = useErrorText();
   const [project, setProject] = useState<ProjectDetail | null>(null);
@@ -21,6 +39,8 @@ export function ProjectPage({ pid }: { pid: string }) {
     new_path: "",
     register_path: "",
     hints_path: "",
+    vendor_compare_path: "",
+    vendor_compare_typed_by: "",
   });
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -42,9 +62,14 @@ export function ProjectPage({ pid }: { pid: string }) {
 
   async function run(e: FormEvent) {
     e.preventDefault();
-    const missing = FIELDS.filter((f) => f !== "hints_path" && form[f].trim() === "");
+    const missing = FIELDS.filter((f) => !OPTIONAL.has(f) && form[f].trim() === "");
     if (missing.length > 0) {
       setFormError(errorText("input.missing"));
+      return;
+    }
+    const opt = (f: Field) => (form[f].trim() === "" ? null : form[f].trim());
+    if ((opt("vendor_compare_path") === null) !== (opt("vendor_compare_typed_by") === null)) {
+      setFormError(errorText("input.vendor-compare-path"));
       return;
     }
     setBusy(true);
@@ -55,7 +80,9 @@ export function ProjectPage({ pid }: { pid: string }) {
         old_path: form.old_path.trim(),
         new_path: form.new_path.trim(),
         register_path: form.register_path.trim(),
-        hints_path: form.hints_path.trim() === "" ? null : form.hints_path.trim(),
+        hints_path: opt("hints_path"),
+        vendor_compare_path: opt("vendor_compare_path"),
+        vendor_compare_typed_by: opt("vendor_compare_typed_by"),
       });
       navigate({ name: "analysis", pid, aid: d.summary.id });
     } catch (err) {
@@ -63,6 +90,32 @@ export function ProjectPage({ pid }: { pid: string }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function field(f: Field) {
+    const path = f !== "title" && f !== "vendor_compare_typed_by";
+    const help = [
+      ...(path ? [`${baseId}-paths-help`] : []),
+      ...(VENDOR_FIELDS.includes(f) ? [`${baseId}-vendor-help`] : []),
+    ];
+    return (
+      <div className="lp-field" key={f}>
+        <label htmlFor={`${baseId}-${f}`}>
+          {t(`new-analysis-${f.replaceAll("_", "-")}`)}
+          {OPTIONAL.has(f) ? ` ${t("optional")}` : ` ${t("required")}`}
+        </label>
+        <input
+          id={`${baseId}-${f}`}
+          name={f}
+          className={path ? "lp-input lp-code" : "lp-input"}
+          value={form[f]}
+          onChange={(e) => setForm({ ...form, [f]: e.target.value })}
+          aria-describedby={help.length === 0 ? undefined : help.join(" ")}
+          spellCheck={false}
+          autoComplete="off"
+        />
+      </div>
+    );
   }
 
   if (error !== null) {
@@ -99,6 +152,8 @@ export function ProjectPage({ pid }: { pid: string }) {
               : project.my_roles.map((r) => t(`role-${r}`)).join(", "),
         })}
       </p>
+
+      <Members project={project} admin={user.admin} onChange={load} />
 
       <section className="lp-card" aria-labelledby="analyses-title">
         <h3 id="analyses-title">{t("analyses-heading")}</h3>
@@ -149,27 +204,17 @@ export function ProjectPage({ pid }: { pid: string }) {
           <p className="lp-prose">{t("new-analysis-intro", { root: project.input_root_label })}</p>
           {formError !== null && <Banner kind="danger" title={formError} live />}
           <form className="lp-form" onSubmit={run} noValidate>
-            {FIELDS.map((f) => (
-              <div className="lp-field" key={f}>
-                <label htmlFor={`${baseId}-${f}`}>
-                  {t(`new-analysis-${f.replace("_", "-")}`)}
-                  {f === "hints_path" ? ` ${t("optional")}` : ` ${t("required")}`}
-                </label>
-                <input
-                  id={`${baseId}-${f}`}
-                  name={f}
-                  className={f === "title" ? "lp-input" : "lp-input lp-code"}
-                  value={form[f]}
-                  onChange={(e) => setForm({ ...form, [f]: e.target.value })}
-                  aria-describedby={f === "title" ? undefined : `${baseId}-paths-help`}
-                  spellCheck={false}
-                  autoComplete="off"
-                />
-              </div>
-            ))}
+            {FIELDS.map((f) => field(f))}
             <p id={`${baseId}-paths-help`} className="lp-note">
               {t("new-analysis-paths-help", { root: project.input_root_label })}
             </p>
+            <fieldset className="lp-fieldset">
+              <legend>{t("new-analysis-vendor-heading")}</legend>
+              <p className="lp-note" id={`${baseId}-vendor-help`}>
+                {t("new-analysis-vendor-intro")}
+              </p>
+              {VENDOR_FIELDS.map((f) => field(f))}
+            </fieldset>
             <button type="submit" className="lp-button lp-button--primary" aria-busy={busy}>
               {busy ? t("new-analysis-busy") : t("new-analysis-submit")}
             </button>
@@ -180,5 +225,150 @@ export function ProjectPage({ pid }: { pid: string }) {
         </section>
       )}
     </main>
+  );
+}
+
+/** Members table; for administrators also the form to set a person's roles. */
+function Members({
+  project,
+  admin,
+  onChange,
+}: {
+  project: ProjectDetail;
+  admin: boolean;
+  onChange: () => void;
+}) {
+  const t = useT();
+  const errorText = useErrorText();
+  const id = useId();
+  const [users, setUsers] = useState<UserInfo[] | null>(null);
+  const [username, setUsername] = useState("");
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!admin) return;
+    api
+      .users()
+      .then((us) => setUsers(us.filter((u) => !u.admin)))
+      .catch((e: unknown) =>
+        setError(errorText(e instanceof ApiError ? e.code : "server.internal")),
+      );
+  }, [admin, errorText]);
+
+  function choose(name: string) {
+    setUsername(name);
+    setSaved(null);
+    setRoles(project.members.find((m) => m.username === name)?.roles ?? []);
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (username === "") {
+      setError(errorText("input.missing"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setSaved(null);
+    try {
+      await api.setMemberRoles(project.id, username, roles);
+      const who = users?.find((u) => u.username === username)?.display_name ?? username;
+      setSaved(t("members-saved", { name: who }));
+      onChange();
+    } catch (err) {
+      setError(errorText(err instanceof ApiError ? err.code : "server.internal"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="lp-card" aria-labelledby={`${id}-members`}>
+      <h3 id={`${id}-members`}>{t("members-heading")}</h3>
+      {project.members.length === 0 ? (
+        <p className="lp-prose">{t("members-none")}</p>
+      ) : (
+        <div className="lp-table-wrap">
+          <table className="lp-table" aria-labelledby={`${id}-members`}>
+            <thead>
+              <tr>
+                <th scope="col">{t("col-member")}</th>
+                <th scope="col">{t("col-username")}</th>
+                <th scope="col">{t("col-roles")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {project.members.map((m) => (
+                <tr key={m.person.actor_id}>
+                  <th scope="row">{m.person.display_name}</th>
+                  <td>
+                    <span className="lp-code">{m.username}</span>
+                  </td>
+                  <td>{m.roles.map((r) => t(`role-${r}`)).join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {admin && (
+        <div className="lp-subsection">
+          <h4 id={`${id}-edit`}>{t("members-edit-heading")}</h4>
+          <p className="lp-note">{t("members-edit-intro")}</p>
+          {error !== null && <Banner kind="danger" title={error} live />}
+          <p className="lp-visually-hidden" aria-live="polite">
+            {saved ?? ""}
+          </p>
+          {saved !== null && <Banner kind="success" title={saved} />}
+          {users !== null && users.length === 0 ? (
+            <p className="lp-prose">{t("members-no-users")}</p>
+          ) : (
+            <form className="lp-form" onSubmit={save} aria-labelledby={`${id}-edit`} noValidate>
+              <div className="lp-field">
+                <label htmlFor={`${id}-person`}>{t("members-person")}</label>
+                <select
+                  id={`${id}-person`}
+                  className="lp-input"
+                  value={username}
+                  onChange={(e) => choose(e.target.value)}
+                >
+                  <option value="">{t("members-choose")}</option>
+                  {(users ?? []).map((u) => (
+                    <option key={u.actor_id} value={u.username}>
+                      {u.display_name} ({u.username})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <fieldset className="lp-fieldset">
+                <legend>{t("members-roles")}</legend>
+                {ROLES.map((r) => (
+                  <div className="lp-check" key={r}>
+                    <input
+                      id={`${id}-role-${r}`}
+                      type="checkbox"
+                      checked={roles.includes(r)}
+                      disabled={username === ""}
+                      onChange={(e) =>
+                        setRoles(e.target.checked ? [...roles, r] : roles.filter((x) => x !== r))
+                      }
+                    />
+                    <label htmlFor={`${id}-role-${r}`}>{t(`role-${r}`)}</label>
+                  </div>
+                ))}
+              </fieldset>
+              <p>
+                <button type="submit" className="lp-button lp-button--primary" aria-busy={busy}>
+                  {t("members-save")}
+                </button>
+              </p>
+            </form>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
