@@ -4,25 +4,37 @@ Playwright drives headless Chromium against a **real `lp-server`** serving the *
 app**. `global-setup.ts` builds `lp-server`, `lp-cli` and `apps/web`, then creates a fresh
 temp folder with synthetic inputs (the press fixture from `crates/lp-safety/tests` as the old
 version, and a copy with `AND` changed to `OR` in the SF-03 release interlock as the new
-version), generates a signing key with `logicproof keygen`, adds three accounts, starts the
-server on a free loopback port and assigns roles through the API.
+version), writes a typed vendor-compare list, generates a signing key with `logicproof keygen`, adds
+only the administrator account (offline `lp-server user-add`) and starts the server on a free
+loopback port.
 
 `journey.spec.ts` covers the M7 acceptance journey:
 
 1. Login page in EN and DE, localised error on a wrong password.
-2. The engineer (Author + Safety approver) creates an analysis through the UI; a `..` path is
-   refused; SF-03 is Affected (rule V2, evidence path), SF-01 Not affected, VT-03 suggested;
-   the analysis is sent to review; the four-eyes explanation replaces the approve form, and
-   the API answers `403` with `four-eyes.author`.
-3. A different reviewer approves with reason, statement and password; the signed record and
-   the public key download.
-4. `logicproof verify` re-runs the analysis on the input folders and checks the downloaded
-   record: exit code 0.
+2. The administrator adds the accounts `eng` and `rev` on the Users page (a weak password is
+   refused; password fields are cleared and the password appears nowhere), creates the
+   project and sets roles on the project page.
+3. The engineer (Author + Safety approver) creates an analysis with a typed vendor-compare
+   list through the UI; a `..` path is refused; SF-03 is Affected (rule V2, evidence path),
+   SF-01 Not affected, VT-03 suggested; the analysis is sent to review; the four-eyes
+   explanation replaces the approve form, and the API answers `403` with `four-eyes.author`.
+   A second analysis (no list) is sent to review.
+4. The reviewer's dashboard shows both reviews waiting and the flagged SF-03 verdicts.
+5. The reviewer approves the first analysis with reason, statement and password; the signed
+   record, the signed approval statement and the public key download.
+6. Keyboard only (Tab, Enter, Space, typing): the reviewer signs in, opens the second review
+   from the dashboard, approves it and downloads both files; each control reached shows a
+   focus indicator.
+7. `logicproof verify --vendor-compare … --approval …` re-runs the analysis and checks both
+   records and approval statements: exit code 0; an approval against the other record fails.
+8. Reflow at 320 CSS px (400 % zoom): no horizontal scrolling on the main pages.
 
 Each screen is scanned with axe-core (`@axe-core/playwright`, MPL-2.0, unmodified) for the
-WCAG 2.0/2.1/2.2 A and AA rule tags, in English and German. Animations are disabled
+WCAG 2.0/2.1/2.2 A and AA rule tags in the light and the dark theme, in English and German
+where shown. Animations are disabled
 (`reducedMotion: "reduce"`) so contrast is measured on final colours. Automated rules cover
-only part of WCAG 2.2 AA; manual checks (screen reader, zoom, keyboard order) remain.
+only part of WCAG 2.2 AA; the manual checks that remain are listed in
+`apps/web/DESIGN_NOTES.md` (WEB-08).
 
 ## Running
 
