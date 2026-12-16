@@ -140,9 +140,8 @@ same bytes (property-tested). RFC 4648 §10 vectors pass.
 hashes then come from one run of this tool on the given files, and nothing in the record is
 taken on trust from another file. The impact report is the canonical `logicproof.impact/1`
 JSON; `--report-out` writes exactly the bytes whose SHA-256 is the `impact-report` subject
-and whose `analysis` hash is the analysis output hash. The ~40-line pipeline (`analyse` in
-`lp-cli/src/evidence.rs`) repeats `change.rs` (kept separate because `change.rs` was being
-changed concurrently; candidate for a shared helper). `record` exits 0 once the record is
+and whose `analysis` hash is the analysis output hash. The pipeline is the shared `lp-pipeline`
+crate (M7), also used by `impact` and lp-server, so all three produce the same hashes. `record` exits 0 once the record is
 written, whatever the verdicts: the verdicts are in the record and its output.
 
 **EV-09 Subjects = the snapshot.** The input subjects are every file that intake read and
@@ -214,6 +213,40 @@ detected as a broken chain at the next verify.
 recorded analysis version, canon version and catalogue content hash equal this tool's (IR-35:
 hashes from different versions are never compared); otherwise it is skipped with the reason.
 
+**EV-17 Record binding schema 2: the vendor-compare list (ADR-0026 condition 1).** When an
+analysis used a typed `logicproof.vendor-compare/1` list, the binding is
+`logicproof.record-binding/2` and carries `vendor_compare: {schema, sha256, content_hash,
+typed_by}`: the plain SHA-256 of the list file, the `lp-canon` content hash of the parsed list
+(`VendorCompareList::hash`, so a re-formatted file with the same content is recognisable) and
+the person who typed it (free text, at most `MAX_TYPED_BY_CHARS` = 200, no control characters;
+**stated, not authenticated** -- the verify check says so). The list is also a subject
+(`vendor-compare`, between `hints` and `impact-report`). Without a list the binding stays
+schema 1, byte for byte, so every existing record and pinned hash is unchanged. The parser
+accepts both: schema 1 must not have the member, schema 2 must; the subject is cross-checked.
+`logicproof verify --vendor-compare <file>` compares both hashes and re-runs the analysis with
+the list; a schema-2 record without `--vendor-compare` skips those checks (and the re-run),
+a schema-1 record given a list fails. `logicproof impact --vendor-compare` output is not
+evidence-bound and says so.
+
+**EV-18 `approval/v1` (ADR-0009 decision 2, EV-01).** A separate DSSE/in-toto statement,
+predicate type `<base>/approval/v1`, schema `logicproof.approval/1`, signed by the server on
+approval. Subject: `change-record` = SHA-256 of the signed record file. Predicate:
+`decision: "approved"`, `record_hash`, `reviewer {id, display_name, role}`,
+`reviewer_authenticated: true`, `reauthentication: "password"`, `policy {id, version}`,
+`reason`, `at` and a notice (decision support; the approval states who approved, not that
+the analysis is correct). The change record itself is unchanged (`reviewer_authenticated:
+false` stays its meaning for CLI records): M6-lite CLI records stay valid and need no
+approval. `verify_approval` checks envelope, payload type, signature, statement, form
+(re-serialisation), reviewer fields, the record file digest, the record hash and that the
+record's decision names the same reviewer, reason and time. CLI: `verify --approval <file>`
+(checks named `approval.*`, appended to the record checks). The display name is personal
+data inside a signed file that cannot be redacted later: see Q-EV-6.
+
+**EV-19 Audit action codes.** `ACTIONS` gains `project-create` (server: project created,
+details `{project}`) and `user-create` (server: account created through the API, details
+`{person, admin}`; no name, no password). Member-role changes keep `role-change`, already
+logged. Accounts added offline with `lp-server user-add` are not logged (Q-EV-7).
+
 ## Verification checks
 
 | Check | Recomputes | Needs |
@@ -281,9 +314,9 @@ statements in §B4) are used. The duties in MR Annex III 1.1.9 ¶4–5 and 1.2.1
 - Server signing module and instance key (encrypted PKCS#8, passphrase file; ADR-0009 d4,
   ADR-0021 D-01/D-04), PKCS#11/HSM, customer PKI certificates (X.509 chain in packs), ECDSA
   P-256 alternative, key registry and rotation/revocation statements (NFR-025).
-- Authenticated approvals (`approval/v1`), four-eyes policy, re-authentication, stale-approval
-  check (FR-053, FR-054); dispositions, validation plan, final scope, classification answers in
-  the binding (EV-02).
+- Dispositions, validation plan, final scope, classification answers in the binding (EV-02).
+  (Authenticated approvals, four-eyes policy, re-authentication and the stale-approval check
+  are in lp-server since M7: EV-18, services/api API-07/08.)
 - PostgreSQL audit log with INSERT-only role, transactional appends, scheduled checkpoints,
   retention enforcement, identity register (ADR-0010 decisions 2–9); RFC 3161 time stamps.
 - Pack encryption (not by default, ADR-0021 D-05); fuzz target for the verifier (T-095).
@@ -298,5 +331,10 @@ statements in §B4) are used. The duties in MR Annex III 1.1.9 ¶4–5 and 1.2.1
   today no check is made there.
 - **Q-EV-4** Should `record` also append an audit entry automatically (needs an actor id and a
   log path)? Today the user runs `audit append --action record --object-hash <record hash>`.
+- **Q-EV-6** `approval/v1` carries the approver's display name so an auditor can read the file
+  without the identity register. It is personal data in a signed, non-redactable file
+  (D-02 / L-31). Alternative: id only, name resolved from the register at audit time.
+- **Q-EV-7** Should offline `lp-server user-add` also write `user-create` (it needs the audit
+  log while the server is stopped and an actor id for "local operator")?
 - **Q-EV-5** Reviewer identity in a CLI record: free text today; v1 uses pseudonymous person
   ids from the identity register (PD-1). Retention of names: D-02 / L-31 (counsel).

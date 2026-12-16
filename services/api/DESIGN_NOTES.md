@@ -1,4 +1,4 @@
-# lp-server — design notes (M7 first slice)
+# lp-server — design notes (M7 first and second slice)
 
 Decisions taken while building the first M7 slice: review and approval workflow, local
 accounts with RBAC, and the web screens. The lead moves accepted items into `docs/` (ADRs,
@@ -33,13 +33,17 @@ it by hand. Rules: v1 changes are additive only; enums are kebab-case strings; e
 RFC 9457-style problem objects with a stable `code` (and `violations` for workflow refusals).
 **Follow-up:** generate `schemas/openapi/v1.json` from the Rust types and the TS types from it.
 
-## API-04 Third copy of the analysis pipeline
+## API-04 Shared analysis pipeline (resolved, EV-08)
 
-`src/analysis.rs` repeats the pipeline of `logicproof impact --json --revalidation` and the
-`Binding` of `logicproof record` (same options: `ci+refine`, kills on; same tool version) so
-that `logicproof verify` re-runs the analysis and gets the same hashes. The stored result is
-byte-identical to the CLI output (`tests/api.rs::stored_results_are_deterministic`).
-**Follow-up (EV-08):** one shared helper crate used by lp-cli, lp-server and lp-analyzer.
+`src/analysis.rs` calls `lp-pipeline` (`ingest`, `Pair`, `analyse`, `Analysis::binding`), the
+same code as `logicproof impact --json --revalidation` and `logicproof record` (options
+`ci+refine`, kills on; same tool version), so `logicproof verify` re-runs the analysis and
+gets the same hashes. The stored result is byte-identical to the CLI output
+(`tests/api.rs::stored_results_are_deterministic`). An analysis may name a vendor-compare list
+(`vendor_compare_path`, `vendor_compare_typed_by`, both or neither; codes
+`input.vendor-compare-path`, `input.vendor-compare-typed-by`, `input.vendor-compare-invalid`);
+it is then bound into the record (record-binding/2, lp-evidence EV-17). lp-analyzer is still a
+skeleton and will use the same crate.
 
 ## API-05 Synchronous analysis request
 
@@ -76,27 +80,36 @@ Before signing, the server re-runs the analysis on the current files and refuses
 On approval the server builds the same `Binding` as `logicproof record` and signs a
 `ChangeRecord` with the server key (`signing_key`, Ed25519 PKCS#8 PEM from
 `logicproof keygen`; refused if group/other can read it). `reviewer` is the pseudonymous
-actor id. `lp-evidence` v1 fixes `reviewer_authenticated: false` and does not carry the policy;
-this slice does not change lp-evidence. Instead the audit entry of the approval records the
-policy label, acting role, reason, record SHA-256, key id and `reauthenticated: true`.
-**Open question for the lead:** an `approval/v1` predicate (or record v2) that carries
-authentication and policy inside the signed record.
+actor id; the record keeps `reviewer_authenticated: false`. The server then signs an
+`approval/v1` statement (lp-evidence EV-18) that references the record by file SHA-256 and
+record hash and carries the authenticated reviewer (id, display name), acting role, policy id
+and version, reason, time, `reviewer_authenticated: true` and `reauthentication: "password"`.
+Both files are stored in the object store; `GET …/approval` downloads `<aid>.approval.json`
+(audited as `export`, `404 approval.not-found` for approvals made before this slice). The
+audit entry of the approval also records `approval_sha256`.
+`logicproof verify --approval <file> <record>` checks the pair offline.
 
 ## API-09 Audit log
 
 `lp-audit` keeps a hash-chained JSON-lines file built on `lp_evidence::audit`; the chain is
 verified on start, and an append refuses if the file length changed outside the server.
-Actions used: `role-change`, `import` (analysis created), `decision` (submit, reject,
-needs-analysis), `approval`, `export` (record or result downloaded). Actor ids are
-pseudonymous; names and passwords never enter the log. The entry is appended (and synced)
-before `state.json` is saved, so a crash can leave an audit entry without a state change but
-never the reverse. Project creation has no fitting action code yet and is not logged.
+Actions used: `project-create`, `user-create`, `role-change`, `import` (analysis created; with
+`vendor_compare_sha256` when a list is used), `decision` (submit, reject, needs-analysis),
+`approval`, `export` (record, approval or result downloaded). Actor ids are pseudonymous;
+names and passwords never enter the log. The entry is appended (and synced) before
+`state.json` is saved, so a crash can leave an audit entry without a state change but never
+the reverse. Offline `lp-server user-add` is not logged (lp-evidence Q-EV-7).
 `logicproof audit verify data/audit.log` checks the file offline.
 
 ## API-10 Accounts, sessions, CSRF
 
-- Local accounts only, created with `lp-server user-add` (password on stdin, never argv)
-  while the server is stopped. Membership and roles are set through the API by an Admin.
+- Local accounts only. The first administrator is created with `lp-server user-add`
+  (password on stdin, never argv) while the server is stopped; further accounts by an Admin
+  through `POST /api/v1/users` (`{username, display_name, password, admin}`, unknown members
+  refused; same rules as `user-add`; codes `input.username`, `input.display-name`,
+  `input.password`, `user.exists`; `201` with the account, never the password or hash; hashing
+  runs off the async runtime and the password is zeroised). `GET /api/v1/users` lists accounts
+  (Admin only). Membership and roles are set by an Admin (`PUT …/members/{username}`).
 - Passwords: Argon2id via the RustCrypto `argon2` 0.6 crate (pure Rust, MIT OR Apache-2.0,
   passes `cargo deny`), library defaults (m = 19 MiB, t = 2, p = 1), PHC strings; only
   `$argon2id$` hashes verify. Rules: at least 12 characters, at most 1024
@@ -120,10 +133,21 @@ Responses carry CSP (same as `apps/web/index.html` plus `frame-ancestors 'none'`
 COOP/CORP same-origin; `/api/` responses are `Cache-Control: no-store`. The SPA is served
 from `web_dist` through the same path checks as inputs.
 
+## API-13 Dashboard
+
+`GET /api/v1/dashboard` answers, per project the caller can see, the counts of analyses by
+status, the in-review analyses the caller may decide (approve, reject or send back under the
+policy, so the author never sees their own analysis there) and the newest affected/unknown
+verdicts (at most 10, newest analysis first, from `flagged` stored with each analysis).
+Admins without a project role get counts only (`can_read: false`); others only see projects
+they are members of.
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie
 and lockout, RBAC denials, path allowlist (`..`, absolute, symlinks, symlink inside a folder),
 four-eyes and signed record (verified with `verify_record`, audit sequence checked),
-send-back reviewer cannot approve, `inputs.changed`, determinism of stored results. End-to-end
+send-back reviewer cannot approve, `inputs.changed`, determinism of stored results; approval
+statement download verified with `verify_approval`; account creation (rules, CSRF, admin only,
+audit); dashboard counts and visibility; vendor-compare list bound into the record. End-to-end
 in a browser: `tests/e2e` (`just e2e`).
