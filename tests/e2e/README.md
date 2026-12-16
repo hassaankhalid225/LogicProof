@@ -59,6 +59,16 @@ To keep the evidence (`report.json`, `aria/*.yaml`, screenshots), set
 `LP_E2E_A11Y_REPORT_ONLY=1`. Results and what still needs a human are in
 `docs/user-guide/ACCESSIBILITY_REVIEW.md`.
 
+`sso.spec.ts` is the single sign-on journey (ADR-0041). It starts the **test-only** mock
+OpenID Connect provider (`lp-oidc-mock`, 127.0.0.1, a throwaway TLS CA and test keys; the
+browser context ignores the throwaway certificate, lp-server trusts only that CA) and a second
+`lp-server` with an `sso` section, then: an unknown identity signs in and is told to wait for an
+administrator; the administrator creates the account from the request on the Users page; the
+person signs in with the provider, the approval form asks for a fresh sign-in at the provider
+in a new tab (`prompt=login`) instead of a password, the approval succeeds and the signed
+approval names `oidc`; signing out continues to the provider's logout page. Each LogicProof
+screen on the way is scanned with axe-core (light theme).
+
 Each screen is scanned with axe-core (`@axe-core/playwright`, MPL-2.0, unmodified) for the
 WCAG 2.0/2.1/2.2 A and AA rule tags in the light and the dark theme, in English and German
 where shown. Animations are disabled

@@ -247,9 +247,9 @@ describe("SsoRequests", () => {
     expect(await screen.findByText("248289761001")).toBeDefined();
     const username = screen.getByLabelText(/^Username for the new account/) as HTMLInputElement;
     expect(username.value).toBe("carol");
-    expect((screen.getByLabelText(/^Display name/) as HTMLInputElement).value).toBe(
-      "Carol Example",
-    );
+    expect(
+      (screen.getByLabelText(/^Display name for the new account/) as HTMLInputElement).value,
+    ).toBe("Carol Example");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByText(/Account carol created and linked/)).toBeDefined();
     expect(onCreated).toHaveBeenCalled();
