@@ -292,7 +292,9 @@ impl Analysis {
     /// The result document of `logicproof impact --json` (and of the server): project.sem of
     /// both versions, register hash, impact report and hash, and, when present, the
     /// reconciliation and the revalidation scope with their hashes. Without them the document
-    /// is the same as before those options existed.
+    /// is the same as before those options existed. It always carries the traceability graphs
+    /// (`trace`, `logicproof.trace/1`, bound to `impact_hash`) and their hash (`trace_hash`;
+    /// FR-055, IM-23); they are not part of the impact report, its hash or any record.
     ///
     /// # Errors
     /// A hash cannot be computed (an internal error).
@@ -303,7 +305,10 @@ impl Analysis {
         o.insert("new_project_sem", sem_new.to_hex());
         o.insert("register_hash", self.register.hash().to_hex());
         o.insert("impact", self.report.to_value());
-        o.insert("impact_hash", self.report.hash());
+        let impact_hash = self.report.hash();
+        o.insert("trace", self.report.trace.to_value(&impact_hash));
+        o.insert("trace_hash", self.report.trace.hash(&impact_hash));
+        o.insert("impact_hash", impact_hash);
         if let Some(r) = &self.reconciliation {
             o.insert("vendor_compare", r.to_value());
             o.insert("vendor_compare_hash", r.hash());
