@@ -1,0 +1,418 @@
+//! The change-analysis pipeline, implemented once (`lp-evidence` EV-08; `services/api`
+//! API-04) and used by `logicproof diff|impact|record|verify` and by `lp-server`:
+//!
+//! intake of both folders (`lp-intake` safe walk, model linking) → semantic diff (`lp-diff`)
+//! → optional reconciliation with a typed vendor-compare list (`lp-impact::reconcile`, §i,
+//! before §g so that its established unchanged status reaches rule V4, RC-07) → impact
+//! verdicts (`lp-impact`) → optional revalidation-scope suggestion (`lp-impact::scope`) →
+//! the result document (the JSON of `logicproof impact --json`) and the record [`Binding`]
+//! (`lp-evidence`).
+//!
+//! Deterministic: no clock, no environment, no network, no randomness. Callers open the
+//! folders (the CLI through its injected I/O, the server under its input root) and parse the
+//! register, hints and vendor-compare files, because each reports those errors its own way.
+//! Analysis behaviour lives in the analysis crates; this crate only wires them together with
+//! the options every caller must use the same way.
+#![forbid(unsafe_code)]
+
+use lp_canon::{HashKind, Object, Sha256Digest, Value, semantic_hash, sha256, to_canonical_bytes};
+use lp_catalog::Catalogue;
+use lp_diff::{ChangeSet, DiffOptions};
+use lp_evidence::{Binding, FunctionVerdict, InputVersion, VendorCompareBinding};
+use lp_impact::reconcile::{Reconciliation, VendorCompare};
+use lp_impact::scope::{RevalidationScope, ValidationPlan};
+use lp_impact::{ImpactOptions, ImpactReport, Verdict};
+use lp_intake::{IngestOptions, Ingested, Source};
+use lp_safety::{Hints, Register};
+use lp_slice::SliceMode;
+
+/// Version of the tool that builds records (the workspace version, as `logicproof --version`
+/// prints it).
+pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// An internal error of the pipeline (a graph or diff that cannot be built, an inconsistent
+/// binding). Input errors are reported by the callers before the pipeline runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PipelineError(pub String);
+
+impl std::fmt::Display for PipelineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for PipelineError {}
+
+fn err(e: impl std::fmt::Display) -> PipelineError {
+    PipelineError(e.to_string())
+}
+
+/// The analysis options a record binds (`binding.options`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    /// Slicing mode (default `ci+refine`).
+    pub mode: SliceMode,
+    /// Analysis option `analysis.kills` (default on).
+    pub kills: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            mode: SliceMode::CiRefine,
+            kills: true,
+        }
+    }
+}
+
+/// The built-in instruction catalogue.
+///
+/// # Errors
+/// The catalogue does not load (an internal error).
+pub fn catalogue() -> Result<&'static Catalogue, PipelineError> {
+    Catalogue::builtin().map_err(err)
+}
+
+/// Ingests one folder with the hints (both versions use the same hints, so
+/// `ANALYSIS_SPEC.md` §f.1 holds by construction).
+pub fn ingest(source: &dyn Source, hints: &Hints) -> Ingested {
+    let options = IngestOptions {
+        hints: hints.model_hints(),
+        ..IngestOptions::default()
+    };
+    lp_intake::ingest(source, &options)
+}
+
+/// Both versions and the change set between them.
+#[derive(Debug)]
+pub struct Pair {
+    /// The old version.
+    pub old: Ingested,
+    /// The new version.
+    pub new: Ingested,
+    /// Semantic changes old → new.
+    pub changes: ChangeSet,
+}
+
+impl Pair {
+    /// Diffs two ingested versions.
+    ///
+    /// # Errors
+    /// The diff cannot be built (an internal error).
+    pub fn new(old: Ingested, new: Ingested) -> Result<Self, PipelineError> {
+        let changes = lp_diff::diff(
+            &old.model,
+            &new.model,
+            catalogue()?,
+            &DiffOptions::default(),
+        )
+        .map_err(err)?;
+        Ok(Self { old, new, changes })
+    }
+
+    /// `project.sem` of both versions.
+    ///
+    /// # Errors
+    /// A hash cannot be computed (an internal error).
+    pub fn project_sems(&self) -> Result<(Sha256Digest, Sha256Digest), PipelineError> {
+        Ok((
+            self.old.project_sem().map_err(PipelineError)?,
+            self.new.project_sem().map_err(PipelineError)?,
+        ))
+    }
+
+    /// Either version has blocking diagnostics.
+    pub fn has_blocking(&self) -> bool {
+        self.old.has_blocking() || self.new.has_blocking()
+    }
+}
+
+/// Verdict counts over the confirmed functions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Counts {
+    /// Affected.
+    pub affected: usize,
+    /// Not affected.
+    pub not_affected: usize,
+    /// Unknown.
+    pub unknown: usize,
+}
+
+/// One run of the impact analysis.
+#[derive(Debug)]
+pub struct Analysis {
+    /// Both versions and the change set.
+    pub pair: Pair,
+    /// The register.
+    pub register: Register,
+    /// The typed vendor-compare list, if one was given.
+    pub vendor_compare: Option<VendorCompare>,
+    /// The reconciliation with it.
+    pub reconciliation: Option<Reconciliation>,
+    /// The impact report.
+    pub report: ImpactReport,
+    /// The options used.
+    pub options: Options,
+    /// Catalogue version.
+    pub catalogue_version: String,
+    /// Catalogue content hash.
+    pub catalogue_hash: Sha256Digest,
+}
+
+/// The files a record binds besides the input folders: their exact bytes.
+#[derive(Debug, Clone, Copy)]
+pub struct BoundFiles<'a> {
+    /// Register file bytes.
+    pub register: &'a [u8],
+    /// Hints file bytes, if hints were used.
+    pub hints: Option<&'a [u8]>,
+    /// The vendor-compare list file bytes and who typed it, if a list was used.
+    pub vendor_compare: Option<(&'a [u8], &'a str)>,
+}
+
+/// Runs reconciliation (if a list is given) and the impact analysis on a diffed pair.
+///
+/// # Errors
+/// A graph cannot be built (an internal error).
+pub fn analyse(
+    pair: Pair,
+    register: Register,
+    vendor_compare: Option<VendorCompare>,
+    options: Options,
+) -> Result<Analysis, PipelineError> {
+    let catalog = catalogue()?;
+    // §i before §g: a protected block the vendor list does not name, within the compare
+    // scope, has an established unchanged status (§g.3 V4, lp-impact RC-07).
+    let reconciliation = vendor_compare.as_ref().map(|v| {
+        lp_impact::reconcile::reconcile(
+            &pair.old.model,
+            &pair.new.model,
+            &pair.changes,
+            v,
+            &std::collections::BTreeSet::new(),
+        )
+    });
+    let opts = ImpactOptions {
+        mode: options.mode,
+        graph: lp_graph::GraphOptions {
+            kills: options.kills,
+            ..lp_graph::GraphOptions::default()
+        },
+        unchanged_evidence: reconciliation
+            .as_ref()
+            .map(Reconciliation::established_unchanged)
+            .unwrap_or_default(),
+        ..ImpactOptions::default()
+    };
+    let report = lp_impact::impact(
+        &pair.old.model,
+        &pair.new.model,
+        &pair.changes,
+        &register,
+        catalog,
+        &opts,
+    )
+    .map_err(err)?;
+    Ok(Analysis {
+        pair,
+        register,
+        vendor_compare,
+        reconciliation,
+        report,
+        options,
+        catalogue_version: catalog.version().to_owned(),
+        catalogue_hash: catalog.content_hash(),
+    })
+}
+
+fn input_version(i: &Ingested) -> Result<InputVersion, PipelineError> {
+    let snapshot_id = i.inventory.snapshot_id.ok_or_else(|| {
+        PipelineError("a folder has no snapshot id (see `logicproof inventory`)".to_owned())
+    })?;
+    Ok(InputVersion {
+        files: files_of(i),
+        snapshot_id,
+        project_sem: i.project_sem().map_err(PipelineError)?,
+        blocking: i.has_blocking(),
+    })
+}
+
+/// Every file intake read and hashed, as (path, SHA-256), in inventory order.
+pub fn files_of(i: &Ingested) -> Vec<(String, Sha256Digest)> {
+    i.inventory
+        .entries
+        .iter()
+        .filter_map(|e| e.sha256.map(|h| (e.path.clone(), h)))
+        .collect()
+}
+
+fn digest(s: &str) -> Result<Sha256Digest, PipelineError> {
+    s.parse()
+        .map_err(|_| PipelineError(format!("not a SHA-256 hex digest: {s:?}")))
+}
+
+impl Analysis {
+    /// The revalidation-scope suggestion for the register's validation plan (§h).
+    pub fn revalidation(&self) -> RevalidationScope {
+        lp_impact::scope::suggest(&self.report, &ValidationPlan::from_register(&self.register))
+    }
+
+    /// The canonical bytes of the impact report (the `impact-report` subject of a record).
+    pub fn report_bytes(&self) -> Vec<u8> {
+        to_canonical_bytes(&self.report.to_value())
+    }
+
+    /// The result document of `logicproof impact --json` (and of the server): project.sem of
+    /// both versions, register hash, impact report and hash, and, when present, the
+    /// reconciliation and the revalidation scope with their hashes. Without them the document
+    /// is the same as before those options existed.
+    ///
+    /// # Errors
+    /// A hash cannot be computed (an internal error).
+    pub fn result_value(&self, scope: Option<&RevalidationScope>) -> Result<Value, PipelineError> {
+        let (sem_old, sem_new) = self.pair.project_sems()?;
+        let mut o = Object::new();
+        o.insert("old_project_sem", sem_old.to_hex());
+        o.insert("new_project_sem", sem_new.to_hex());
+        o.insert("register_hash", self.register.hash().to_hex());
+        o.insert("impact", self.report.to_value());
+        o.insert("impact_hash", self.report.hash());
+        if let Some(r) = &self.reconciliation {
+            o.insert("vendor_compare", r.to_value());
+            o.insert("vendor_compare_hash", r.hash());
+        }
+        if let Some(sc) = scope {
+            o.insert("revalidation", sc.to_value());
+            o.insert("revalidation_hash", sc.hash());
+        }
+        Ok(Value::Object(o))
+    }
+
+    /// The result document as canonical JSON bytes.
+    ///
+    /// # Errors
+    /// See [`Analysis::result_value`].
+    pub fn result_bytes(
+        &self,
+        scope: Option<&RevalidationScope>,
+    ) -> Result<Vec<u8>, PipelineError> {
+        Ok(to_canonical_bytes(&self.result_value(scope)?))
+    }
+
+    /// Findings to review (`logicproof impact` exit code 1): blocking diagnostics, calls of
+    /// unknown code, any verdict other than not affected, a reconciliation finding, or a
+    /// suggested test or check or flagged function.
+    pub fn has_findings(&self, scope: Option<&RevalidationScope>) -> bool {
+        self.pair.has_blocking()
+            || self.report.unresolved_calls() > 0
+            || self
+                .report
+                .functions
+                .iter()
+                .any(|f| f.verdict != Verdict::NotAffected)
+            || self
+                .reconciliation
+                .as_ref()
+                .is_some_and(Reconciliation::blocking)
+            || scope.is_some_and(RevalidationScope::has_findings)
+    }
+
+    /// Verdict counts.
+    pub fn counts(&self) -> Counts {
+        let n = |v: Verdict| {
+            self.report
+                .functions
+                .iter()
+                .filter(|f| f.verdict == v)
+                .count()
+        };
+        Counts {
+            affected: n(Verdict::Affected),
+            not_affected: n(Verdict::NotAffected),
+            unknown: n(Verdict::Unknown),
+        }
+    }
+
+    /// The record binding (`lp-evidence` EV-02, EV-17): what `logicproof record` and the
+    /// server's approval sign. Schema 1 without a vendor-compare list, schema 2 with one.
+    ///
+    /// # Errors
+    /// The versions were read with different tool versions, a folder has no snapshot id, the
+    /// vendor-compare list was given to the analysis but not here (or the reverse), or the
+    /// binding is inconsistent.
+    pub fn binding(&self, files: &BoundFiles<'_>) -> Result<Binding, PipelineError> {
+        let (old, new) = (&self.pair.old, &self.pair.new);
+        if old.tool_versions != new.tool_versions {
+            return Err(PipelineError(
+                "the two versions were read with different tool versions".to_owned(),
+            ));
+        }
+        let vendor_compare = match (&self.vendor_compare, files.vendor_compare) {
+            (None, None) => None,
+            (Some(list), Some((bytes, typed_by))) => Some(VendorCompareBinding {
+                sha256: sha256(bytes),
+                content_hash: digest(&list.hash())?,
+                typed_by: typed_by.to_owned(),
+            }),
+            _ => {
+                return Err(PipelineError(
+                    "the vendor-compare list must be given to both the analysis and the binding"
+                        .to_owned(),
+                ));
+            }
+        };
+        let rbytes = self.report_bytes();
+        let binding = Binding {
+            tool_version: TOOL_VERSION.to_owned(),
+            tool_versions: old.tool_versions.clone(),
+            catalogue_version: self.catalogue_version.clone(),
+            catalogue_hash: self.catalogue_hash,
+            mode: self.options.mode.as_str().to_owned(),
+            kills: self.options.kills,
+            old: input_version(old)?,
+            new: input_version(new)?,
+            register_sha256: sha256(files.register),
+            register_hash: self.register.hash(),
+            hints_sha256: files.hints.map(sha256),
+            diff_hash: digest(&self.pair.changes.hash())?,
+            impact_schema: lp_impact::SCHEMA.to_owned(),
+            impact_sha256: sha256(&rbytes),
+            impact_hash: semantic_hash(HashKind::Analysis, &rbytes),
+            functions: self
+                .report
+                .functions
+                .iter()
+                .map(|f| FunctionVerdict {
+                    id: f.id.clone(),
+                    verdict: f.verdict.as_str().to_owned(),
+                })
+                .collect(),
+            unresolved_calls: u64::try_from(self.report.unresolved_calls()).unwrap_or(u64::MAX),
+            vendor_compare,
+        };
+        binding
+            .check()
+            .map_err(|e| PipelineError(format!("binding: {}", e.join("; "))))?;
+        Ok(binding)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bound_vendor_compare_schema_is_the_list_format() {
+        assert_eq!(
+            lp_evidence::VENDOR_COMPARE_SCHEMA,
+            lp_impact::reconcile::INPUT_SCHEMA
+        );
+    }
+
+    #[test]
+    fn default_options_are_the_cli_defaults() {
+        let o = Options::default();
+        assert_eq!(o.mode, SliceMode::CiRefine);
+        assert!(o.kills);
+    }
+}

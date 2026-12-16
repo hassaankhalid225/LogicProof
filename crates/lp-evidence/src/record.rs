@@ -17,8 +17,18 @@ use crate::time::check_rfc3339;
 
 /// `schema` of the predicate.
 pub const RECORD_SCHEMA: &str = "logicproof.change-record/1";
-/// `schema` of the binding document (what the `record` hash covers).
+/// `schema` of the binding document (what the `record` hash covers) when no vendor-compare
+/// list was used. Records of this schema stay valid and are still written in that case, so
+/// their bytes and hashes do not change (EV-17).
 pub const BINDING_SCHEMA: &str = "logicproof.record-binding/1";
+/// `schema` of the binding document when a typed vendor-compare list was used: schema 1 plus
+/// the member `vendor_compare` (ADR-0026 condition 1, EV-17).
+pub const BINDING_SCHEMA_V2: &str = "logicproof.record-binding/2";
+/// `schema` of the vendor-compare list format bound by a schema-2 binding (a LogicProof file a
+/// person types from the vendor compare; not a vendor format).
+pub const VENDOR_COMPARE_SCHEMA: &str = "logicproof.vendor-compare/1";
+/// Subject name of the vendor-compare list file.
+pub const SUBJECT_VENDOR_COMPARE: &str = "vendor-compare";
 /// Subject name of the safety-function register file.
 pub const SUBJECT_REGISTER: &str = "register";
 /// Subject name of the hints file.
@@ -32,6 +42,8 @@ pub const NOTICE: &str = "This record is evidence for a review by a qualified pe
 
 /// Maximum length of the reviewer field, in characters.
 pub const MAX_REVIEWER_CHARS: usize = 200;
+/// Maximum length of the `typed_by` field of a vendor-compare list, in characters.
+pub const MAX_TYPED_BY_CHARS: usize = 200;
 /// Maximum length of the reason field, in characters.
 pub const MAX_REASON_CHARS: usize = 4000;
 
@@ -60,6 +72,18 @@ pub struct FunctionVerdict {
     pub id: String,
     /// Verdict as spelled in the impact report.
     pub verdict: String,
+}
+
+/// The typed vendor-compare list an analysis used (ADR-0026 condition 1, EV-17).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VendorCompareBinding {
+    /// Plain SHA-256 of the list file.
+    pub sha256: Sha256Digest,
+    /// Hash of the canonical form of the list (`analysis` kind, as `lp-impact` computes it).
+    pub content_hash: Sha256Digest,
+    /// Who typed the list from the vendor compare, as stated (a pseudonymous person id is
+    /// recommended); not authenticated by the record.
+    pub typed_by: String,
 }
 
 /// Everything the `record` hash covers (EV-02).
@@ -99,6 +123,8 @@ pub struct Binding {
     pub functions: Vec<FunctionVerdict>,
     /// Number of calls of unknown code that limit verdicts.
     pub unresolved_calls: u64,
+    /// The vendor-compare list, if the analysis used one (then the binding is schema 2).
+    pub vendor_compare: Option<VendorCompareBinding>,
 }
 
 /// The human decision on the record (EV-04). Supplied by the caller; the CLI does not
@@ -171,7 +197,13 @@ impl Decision {
     }
 }
 
-fn text_field(errors: &mut Vec<String>, name: &str, v: &str, max: usize, newlines: bool) {
+pub(crate) fn text_field(
+    errors: &mut Vec<String>,
+    name: &str,
+    v: &str,
+    max: usize,
+    newlines: bool,
+) {
     if v.trim().is_empty() {
         errors.push(format!("{name}: must not be empty"));
     }
@@ -261,10 +293,20 @@ fn version_value(v: &InputVersion) -> Value {
 }
 
 impl Binding {
+    /// The binding schema: [`BINDING_SCHEMA`], or [`BINDING_SCHEMA_V2`] with a vendor-compare
+    /// list.
+    pub const fn schema(&self) -> &'static str {
+        if self.vendor_compare.is_some() {
+            BINDING_SCHEMA_V2
+        } else {
+            BINDING_SCHEMA
+        }
+    }
+
     /// The binding document (canonical JSON value). The `record` hash is taken over it.
     pub fn to_value(&self) -> Value {
         let mut o = Object::new();
-        o.insert("schema", BINDING_SCHEMA);
+        o.insert("schema", self.schema());
         let mut tool = Object::new();
         tool.insert("name", "logicproof");
         tool.insert("version", self.tool_version.as_str());
@@ -293,6 +335,14 @@ impl Binding {
             hints.insert("sha256", digest_value(h));
         }
         o.insert("hints", Value::Object(hints));
+        if let Some(vc) = &self.vendor_compare {
+            let mut v = Object::new();
+            v.insert("schema", VENDOR_COMPARE_SCHEMA);
+            v.insert("sha256", digest_value(&vc.sha256));
+            v.insert("content_hash", digest_value(&vc.content_hash));
+            v.insert("typed_by", vc.typed_by.as_str());
+            o.insert("vendor_compare", Value::Object(v));
+        }
         o.insert("diff_hash", digest_value(&self.diff_hash));
         let mut imp = Object::new();
         imp.insert("schema", self.impact_schema.as_str());
@@ -350,6 +400,15 @@ impl Binding {
         if lp_canon::Int::try_from(self.unresolved_calls).is_err() {
             errors.push("impact.unresolved_calls: out of range".to_owned());
         }
+        if let Some(vc) = &self.vendor_compare {
+            text_field(
+                &mut errors,
+                "vendor_compare.typed_by",
+                &vc.typed_by,
+                MAX_TYPED_BY_CHARS,
+                false,
+            );
+        }
         let mut ids = BTreeSet::new();
         for f in &self.functions {
             if !ids.insert(f.id.as_str()) {
@@ -384,8 +443,8 @@ pub fn snapshot_of(files: &[(String, Sha256Digest)]) -> Result<Sha256Digest, Str
 }
 
 impl ChangeRecord {
-    /// The subjects: input files (`old/…`, `new/…`), the register, the hints file (if any) and
-    /// the impact report, in that order.
+    /// The subjects: input files (`old/…`, `new/…`), the register, the hints file (if any), the
+    /// vendor-compare list (if any) and the impact report, in that order.
     pub fn subjects(&self) -> Vec<Subject> {
         let b = &self.binding;
         let mut out = Vec::new();
@@ -405,6 +464,12 @@ impl ChangeRecord {
             out.push(Subject {
                 name: SUBJECT_HINTS.to_owned(),
                 sha256: h,
+            });
+        }
+        if let Some(vc) = &b.vendor_compare {
+            out.push(Subject {
+                name: SUBJECT_VENDOR_COMPARE.to_owned(),
+                sha256: vc.sha256,
             });
         }
         out.push(Subject {
@@ -545,15 +610,69 @@ fn subject(subjects: &[Subject], name: &str) -> Option<Sha256Digest> {
     subjects.iter().find(|s| s.name == name).map(|s| s.sha256)
 }
 
+fn parse_vendor_compare(v: &Value) -> Result<VendorCompareBinding, EvidenceError> {
+    let mut vc = Fields::new(v, "binding.vendor_compare")?;
+    let vs = vc.str("schema")?;
+    if vs != VENDOR_COMPARE_SCHEMA {
+        return Err(EvidenceError::Format(format!(
+            "binding.vendor_compare.schema {vs:?}, expected {VENDOR_COMPARE_SCHEMA:?}"
+        )));
+    }
+    let out = VendorCompareBinding {
+        sha256: vc.digest("sha256")?,
+        content_hash: vc.digest("content_hash")?,
+        typed_by: vc.str("typed_by")?.to_owned(),
+    };
+    vc.done()?;
+    Ok(out)
+}
+
+type ImpactParts = (
+    String,
+    Sha256Digest,
+    Sha256Digest,
+    u64,
+    Vec<FunctionVerdict>,
+);
+
+fn parse_impact(v: &Value) -> Result<ImpactParts, EvidenceError> {
+    let mut imp = Fields::new(v, "binding.impact")?;
+    let impact_schema = imp.str("schema")?.to_owned();
+    let impact_sha256 = imp.digest("sha256")?;
+    let impact_hash = imp.digest("analysis_hash")?;
+    let unresolved_calls = imp.uint("unresolved_calls")?;
+    let mut functions = Vec::new();
+    for (i, x) in imp.array("functions")?.iter().enumerate() {
+        let mut g = Fields::new(x, &format!("binding.impact.functions[{i}]"))?;
+        functions.push(FunctionVerdict {
+            id: g.str("id")?.to_owned(),
+            verdict: g.str("verdict")?.to_owned(),
+        });
+        g.done()?;
+    }
+    imp.done()?;
+    Ok((
+        impact_schema,
+        impact_sha256,
+        impact_hash,
+        unresolved_calls,
+        functions,
+    ))
+}
+
 fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceError> {
     let fmt = |m: String| EvidenceError::Format(m);
     let mut f = Fields::new(v, "binding")?;
     let schema = f.str("schema")?;
-    if schema != BINDING_SCHEMA {
-        return Err(fmt(format!(
-            "binding.schema {schema:?}, expected {BINDING_SCHEMA:?}"
-        )));
-    }
+    let v2 = match schema {
+        BINDING_SCHEMA => false,
+        BINDING_SCHEMA_V2 => true,
+        _ => {
+            return Err(fmt(format!(
+                "binding.schema {schema:?}, expected {BINDING_SCHEMA:?} or {BINDING_SCHEMA_V2:?}"
+            )));
+        }
+    };
     let mut tool = Fields::new(f.get("tool")?, "binding.tool")?;
     if tool.str("name")? != "logicproof" {
         return Err(fmt("binding.tool.name: expected \"logicproof\"".to_owned()));
@@ -589,28 +708,25 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
         None
     };
     hints.done()?;
+    // Schema 1 has no `vendor_compare` member (`done` refuses one); schema 2 needs it.
+    let vendor_compare = if v2 {
+        Some(parse_vendor_compare(f.get("vendor_compare")?)?)
+    } else {
+        None
+    };
     let diff_hash = f.digest("diff_hash")?;
-    let mut imp = Fields::new(f.get("impact")?, "binding.impact")?;
-    let impact_schema = imp.str("schema")?.to_owned();
-    let impact_sha256 = imp.digest("sha256")?;
-    let impact_hash = imp.digest("analysis_hash")?;
-    let unresolved_calls = imp.uint("unresolved_calls")?;
-    let mut functions = Vec::new();
-    for (i, x) in imp.array("functions")?.iter().enumerate() {
-        let mut g = Fields::new(x, &format!("binding.impact.functions[{i}]"))?;
-        functions.push(FunctionVerdict {
-            id: g.str("id")?.to_owned(),
-            verdict: g.str("verdict")?.to_owned(),
-        });
-        g.done()?;
-    }
-    imp.done()?;
+    let (impact_schema, impact_sha256, impact_hash, unresolved_calls, functions) =
+        parse_impact(f.get("impact")?)?;
     f.done()?;
     // Subjects must be exactly what the binding implies (checked by re-serialisation in
     // `verify`); here only the named subjects are cross-checked.
     for (name, want) in [
         (SUBJECT_REGISTER, Some(register_sha256)),
         (SUBJECT_HINTS, hints_sha256),
+        (
+            SUBJECT_VENDOR_COMPARE,
+            vendor_compare.as_ref().map(|v| v.sha256),
+        ),
         (SUBJECT_REPORT, Some(impact_sha256)),
     ] {
         if subject(subjects, name) != want {
@@ -635,5 +751,6 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
         impact_hash,
         functions,
         unresolved_calls,
+        vendor_compare,
     })
 }

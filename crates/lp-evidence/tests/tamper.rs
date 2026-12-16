@@ -13,8 +13,9 @@
 use lp_canon::{Object, Sha256Digest, Value, sha256, to_canonical_bytes};
 use lp_evidence::audit::{AuditEntry, EntryInput, sign_checkpoint, verify_chain, verify_log};
 use lp_evidence::{
-    Binding, ChangeRecord, Decision, DecisionKind, Envelope, FileSigner, FunctionVerdict,
-    InputVersion, Signer, Statement, Status, check_files, snapshot_of, verify_record,
+    Approval, Binding, ChangeRecord, Decision, DecisionKind, Envelope, FileSigner, FunctionVerdict,
+    InputVersion, Reviewer, Signer, Statement, Status, VendorCompareBinding, check_files,
+    snapshot_of, verify_approval, verify_record,
 };
 use proptest::prelude::*;
 
@@ -66,6 +67,7 @@ fn record() -> ChangeRecord {
                 },
             ],
             unresolved_calls: 0,
+            vendor_compare: None,
         },
         decision: Decision {
             reviewer: "person-7f3a".to_owned(),
@@ -283,6 +285,227 @@ fn invalid_records_are_not_signed() {
     let mut r = record();
     r.binding.old.snapshot_id = sha256(b"x");
     assert!(r.sign(&k).is_err());
+}
+
+// ---------------------------------------------------------------- binding schema 2
+
+/// A record whose analysis used a typed vendor-compare list (ADR-0026 condition 1).
+fn record_v2() -> ChangeRecord {
+    let mut r = record();
+    r.binding.vendor_compare = Some(VendorCompareBinding {
+        sha256: sha256(b"vendor compare file"),
+        content_hash: sha256(b"vendor compare content"),
+        typed_by: "person-2b1c".to_owned(),
+    });
+    r
+}
+
+#[test]
+fn schema_2_binds_the_vendor_compare_list_and_who_typed_it() {
+    let k = key(1);
+    let r = record_v2();
+    assert_eq!(r.binding.schema(), lp_evidence::BINDING_SCHEMA_V2);
+    assert_eq!(record().binding.schema(), lp_evidence::BINDING_SCHEMA);
+    let bytes = r.sign(&k).unwrap();
+    let (v, back) = verify_record(&bytes, &k.public_key());
+    assert!(v.passed(), "{}", v.render_text());
+    assert_eq!(back.unwrap(), r);
+    assert!(v.checks.iter().any(|c| c.name == "vendor-compare"));
+    let st = r.statement();
+    assert!(st.subjects.iter().any(|s| s.name == "vendor-compare"));
+    // The record hash covers the list file, its content and the person who typed it.
+    let h = r.binding.record_hash();
+    assert_ne!(h, record().binding.record_hash());
+    for f in [
+        |b: &mut VendorCompareBinding| b.sha256 = sha256(b"x"),
+        |b: &mut VendorCompareBinding| b.content_hash = sha256(b"x"),
+        |b: &mut VendorCompareBinding| b.typed_by = "person-9999".to_owned(),
+    ] {
+        let mut o = record_v2();
+        f(o.binding.vendor_compare.as_mut().unwrap());
+        assert_ne!(o.binding.record_hash(), h);
+    }
+    // A blank typed_by is refused before signing.
+    let mut o = record_v2();
+    o.binding.vendor_compare.as_mut().unwrap().typed_by = " ".to_owned();
+    assert!(o.sign(&k).is_err());
+}
+
+#[test]
+fn every_byte_and_every_signed_field_of_a_schema_2_record_is_tamper_evident() {
+    let k = key(1);
+    let bytes = record_v2().sign(&k).unwrap();
+    for i in 0..bytes.len() {
+        let mut t = bytes.clone();
+        t[i] ^= 0x01;
+        assert!(!passes(&t, &k), "byte {i} not detected");
+    }
+    let env = Envelope::parse(&bytes).unwrap();
+    let doc = Statement::parse(&env.payload).unwrap().to_value();
+    let mut paths = Vec::new();
+    leaves(&doc, &mut Vec::new(), &mut paths);
+    assert!(
+        paths
+            .iter()
+            .any(|p| p.iter().any(|x| x == "vendor_compare"))
+    );
+    for p in &paths {
+        let mut t = env.clone();
+        t.payload = to_canonical_bytes(&alter(&doc, p));
+        assert!(
+            !verify_record(&t.to_bytes(), &k.public_key()).0.passed(),
+            "change of {p:?} not detected"
+        );
+    }
+}
+
+#[test]
+fn schema_1_and_2_cannot_be_mixed_even_when_validly_signed() {
+    let k = key(1);
+    let resign = |st: &Statement| {
+        Envelope::sign(lp_evidence::PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &k)
+            .unwrap()
+            .to_bytes()
+    };
+    // Schema 2 statement without its vendor-compare subject.
+    let mut st = record_v2().statement();
+    st.subjects.retain(|s| s.name != "vendor-compare");
+    assert!(!verify_record(&resign(&st), &k.public_key()).0.passed());
+    // Schema 1 statement that names a vendor-compare subject.
+    let mut st = record().statement();
+    st.subjects.insert(
+        st.subjects.len() - 1,
+        lp_evidence::Subject {
+            name: "vendor-compare".to_owned(),
+            sha256: sha256(b"v"),
+        },
+    );
+    assert!(!verify_record(&resign(&st), &k.public_key()).0.passed());
+    // Schema 2 relabelled as schema 1 (and the reverse).
+    for (from, to) in [
+        (record_v2(), lp_evidence::BINDING_SCHEMA),
+        (record(), lp_evidence::BINDING_SCHEMA_V2),
+    ] {
+        let mut st = from.statement();
+        if let Value::Object(p) = &mut st.predicate
+            && let Some(Value::Object(b)) = p.get("binding").cloned().as_mut()
+        {
+            b.insert("schema", to);
+            p.insert("binding", Value::Object(b.clone()));
+        }
+        assert!(!verify_record(&resign(&st), &k.public_key()).0.passed());
+    }
+}
+
+// ---------------------------------------------------------------- approval/v1
+
+fn approval_for(record_file: &[u8], r: &ChangeRecord) -> Approval {
+    Approval {
+        record_sha256: sha256(record_file),
+        record_hash: r.binding.record_hash(),
+        reviewer: Reviewer {
+            id: r.decision.reviewer.clone(),
+            display_name: "Rita Reviewer".to_owned(),
+            role: "safety-approver".to_owned(),
+        },
+        reauthentication: "password".to_owned(),
+        policy_id: "lp.four-eyes.default".to_owned(),
+        policy_version: 1,
+        reason: r.decision.reason.clone(),
+        at: r.decision.at.clone(),
+    }
+}
+
+#[test]
+fn approval_binds_the_record_file_and_record_hash() {
+    let k = key(1);
+    let r = record();
+    let rec = r.sign(&k).unwrap();
+    let ap = approval_for(&rec, &r);
+    let bytes = ap.sign(&k).unwrap();
+    assert_eq!(bytes, ap.sign(&k).unwrap());
+    let (v, back) = verify_approval(&bytes, &k.public_key(), &rec, Some(&r));
+    assert!(v.passed(), "{}", v.render_text());
+    assert_eq!(back.unwrap(), ap);
+    // Another record (one bit of the decision changed and re-signed) is not this approval's.
+    let mut other = record();
+    other.decision.reason.push('.');
+    let other_file = other.sign(&k).unwrap();
+    let (v, _) = verify_approval(&bytes, &k.public_key(), &other_file, Some(&other));
+    assert!(!v.passed());
+    // Same file bytes claimed, but a record whose binding differs: record hash check fails.
+    let mut changed = record();
+    changed.binding.kills = false;
+    let (v, _) = verify_approval(&bytes, &k.public_key(), &rec, Some(&changed));
+    let c = v
+        .checks
+        .iter()
+        .find(|c| c.name == "approval.record-hash")
+        .unwrap();
+    assert_eq!(c.status, Status::Failed);
+    // A record whose decision is not this approval (other reviewer, or rejected).
+    for f in [
+        |d: &mut Decision| d.reviewer = "person-0000".to_owned(),
+        |d: &mut Decision| d.decision = DecisionKind::Rejected,
+        |d: &mut Decision| d.at = "2026-12-16T09:31:00Z".to_owned(),
+    ] {
+        let mut x = record();
+        f(&mut x.decision);
+        let (v, _) = verify_approval(&bytes, &k.public_key(), &rec, Some(&x));
+        assert!(
+            v.checks
+                .iter()
+                .any(|c| c.name == "approval.decision" && c.status == Status::Failed)
+        );
+    }
+    // Wrong key.
+    assert!(
+        !verify_approval(&bytes, &key(2).public_key(), &rec, Some(&r))
+            .0
+            .passed()
+    );
+}
+
+#[test]
+fn every_byte_and_every_signed_field_of_an_approval_is_tamper_evident() {
+    let k = key(1);
+    let r = record();
+    let rec = r.sign(&k).unwrap();
+    let bytes = approval_for(&rec, &r).sign(&k).unwrap();
+    for i in 0..bytes.len() {
+        for mask in [0x01_u8, 0x80] {
+            let mut t = bytes.clone();
+            t[i] ^= mask;
+            assert!(
+                !verify_approval(&t, &k.public_key(), &rec, Some(&r))
+                    .0
+                    .passed(),
+                "byte {i} ^ {mask:#04x} not detected"
+            );
+        }
+    }
+    let env = Envelope::parse(&bytes).unwrap();
+    let doc = Statement::parse(&env.payload).unwrap().to_value();
+    let mut paths = Vec::new();
+    leaves(&doc, &mut Vec::new(), &mut paths);
+    assert!(paths.len() > 12, "{}", paths.len());
+    for p in &paths {
+        let mut t = env.clone();
+        t.payload = to_canonical_bytes(&alter(&doc, p));
+        let (v, _) = verify_approval(&t.to_bytes(), &k.public_key(), &rec, Some(&r));
+        assert!(!v.passed(), "change of {p:?} not detected");
+    }
+    // Validly signed but claiming an unauthenticated reviewer: refused.
+    let mut st = approval_for(&rec, &r).statement();
+    st.predicate = alter(&st.predicate, &["reviewer_authenticated".to_owned()]);
+    let forged = Envelope::sign(lp_evidence::PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &k)
+        .unwrap()
+        .to_bytes();
+    assert!(
+        !verify_approval(&forged, &k.public_key(), &rec, Some(&r))
+            .0
+            .passed()
+    );
 }
 
 proptest! {

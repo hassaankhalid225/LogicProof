@@ -433,3 +433,246 @@ fn audit_log_append_verify_checkpoint_and_tampering() {
     ]);
     assert_eq!(bad.status.code(), Some(2));
 }
+
+/// A `logicproof.vendor-compare/1` list for the fixture (the person states that `Main` was
+/// shown as changed by the vendor compare, filter `all`).
+const VENDOR: &str = r#"{"schema":"logicproof.vendor-compare/1","filter":"all","source":"typed from the compare editor (test)","changed":[{"name":"Main"}]}"#;
+
+fn verify_vendor(d: &Dir, record: &str, vendor: Option<&str>) -> Output {
+    let mut a = vec![
+        "verify".to_owned(),
+        "--pubkey".to_owned(),
+        d.p("k.pub"),
+        "--old".to_owned(),
+        d.p("old"),
+        "--new".to_owned(),
+        d.p("new"),
+        "--register".to_owned(),
+        d.p("register.json"),
+        "--hints".to_owned(),
+        d.p("hints.json"),
+    ];
+    if let Some(v) = vendor {
+        a.extend(["--vendor-compare".to_owned(), d.p(v)]);
+    }
+    a.push(d.p(record));
+    run_owned(&a)
+}
+
+fn check_line<'a>(text: &'a str, name: &str) -> &'a str {
+    text.lines()
+        .find(|l| l.split_whitespace().nth(1) == Some(name))
+        .unwrap_or_else(|| panic!("no check {name}:\n{text}"))
+}
+
+#[test]
+fn record_binds_the_vendor_compare_list_and_verify_recomputes_it() {
+    let d = Dir::project("vendor");
+    d.write("vc.json", VENDOR);
+    // Both options or neither.
+    let o = d.record("x.dsse.json", &["--vendor-compare", &d.p("vc.json")]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    let o = d.record("x.dsse.json", &["--vendor-compare-typed-by", "person-7f3a"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(!Path::new(&d.p("x.dsse.json")).exists());
+
+    let o = d.record(
+        "r.dsse.json",
+        &[
+            "--vendor-compare",
+            &d.p("vc.json"),
+            "--vendor-compare-typed-by",
+            "person-7f3a",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(
+        stdout(&o).contains("logicproof.record-binding/2"),
+        "{}",
+        stdout(&o)
+    );
+    let rec = std::fs::read_to_string(d.p("r.dsse.json")).unwrap();
+    // Without a list the record stays schema 1 (unchanged format).
+    let o = d.record("plain.dsse.json", &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_ne!(
+        rec.as_bytes(),
+        std::fs::read(d.p("plain.dsse.json")).unwrap()
+    );
+
+    // Full verification with the list: every check passes, including the re-run.
+    let v = verify_vendor(&d, "r.dsse.json", Some("vc.json"));
+    assert_eq!(v.status.code(), Some(0), "{}", stdout(&v));
+    let text = stdout(&v);
+    for name in [
+        "vendor-compare",
+        "vendor-compare.file",
+        "vendor-compare.content",
+        "analysis.rerun",
+        "analysis.impact-hash",
+    ] {
+        assert!(check_line(&text, name).starts_with("ok"), "{name}:\n{text}");
+    }
+    assert!(
+        check_line(&text, "vendor-compare").contains("person-7f3a"),
+        "{text}"
+    );
+
+    // Without the list: the binding checks are skipped, nothing fails.
+    let v = verify_vendor(&d, "r.dsse.json", None);
+    assert_eq!(v.status.code(), Some(0), "{}", stdout(&v));
+    assert!(check_line(&stdout(&v), "vendor-compare.file").starts_with("skipped"));
+
+    // A changed list (other bytes, same content) fails the file check only; other content
+    // fails both.
+    d.write("vc2.json", &format!("{VENDOR}\n"));
+    let v = verify_vendor(&d, "r.dsse.json", Some("vc2.json"));
+    assert_eq!(v.status.code(), Some(1), "{}", stdout(&v));
+    let text = stdout(&v);
+    assert!(check_line(&text, "vendor-compare.file").starts_with("FAILED"));
+    assert!(check_line(&text, "vendor-compare.content").starts_with("ok"));
+    d.write("vc3.json", &VENDOR.replace("\"Main\"", "\"Other\""));
+    let v = verify_vendor(&d, "r.dsse.json", Some("vc3.json"));
+    assert_eq!(v.status.code(), Some(1), "{}", stdout(&v));
+    assert!(check_line(&stdout(&v), "vendor-compare.content").starts_with("FAILED"));
+
+    // A schema-1 record given a list: the list is not part of that record.
+    let v = verify_vendor(&d, "plain.dsse.json", Some("vc.json"));
+    assert_eq!(v.status.code(), Some(1), "{}", stdout(&v));
+
+    // Who typed the list is signed: changing it in the payload breaks the signature.
+    let mut env = lp_evidence::Envelope::parse(rec.as_bytes()).unwrap();
+    let payload = String::from_utf8(env.payload.clone()).unwrap();
+    assert_eq!(payload.matches(r#""typed_by":"person-7f3a""#).count(), 1);
+    env.payload = payload
+        .replace(r#""typed_by":"person-7f3a""#, r#""typed_by":"person-0000""#)
+        .into_bytes();
+    std::fs::write(d.p("t.dsse.json"), env.to_bytes()).unwrap();
+    let v = verify_vendor(&d, "t.dsse.json", Some("vc.json"));
+    assert_eq!(v.status.code(), Some(1), "{}", stdout(&v));
+}
+
+#[test]
+fn impact_with_a_vendor_list_says_it_is_not_bound_as_evidence() {
+    let d = Dir::project("vendor-impact");
+    d.write("vc.json", VENDOR);
+    let o = run(&[
+        "impact",
+        "--register",
+        &d.p("register.json"),
+        "--hints",
+        &d.p("hints.json"),
+        "--vendor-compare",
+        &d.p("vc.json"),
+        &d.p("old"),
+        &d.p("new"),
+    ]);
+    assert!(matches!(o.status.code(), Some(0 | 1)), "{}", stderr(&o));
+    assert!(
+        stdout(&o).contains("This reconciliation is not bound as evidence"),
+        "{}",
+        stdout(&o)
+    );
+}
+
+#[test]
+fn verify_checks_an_approval_statement_against_the_record() {
+    use lp_evidence::{Approval, FileSigner, Reviewer, Signer as _, verify_record};
+    let d = Dir::project("approval");
+    let o = d.record("r.dsse.json", &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let rec_bytes = std::fs::read(d.p("r.dsse.json")).unwrap();
+    let signer = FileSigner::from_pem(&std::fs::read_to_string(d.p("k.key")).unwrap()).unwrap();
+    let (_, rec) = verify_record(&rec_bytes, &signer.public_key());
+    let rec = rec.unwrap();
+    let approval = |rec_file: &[u8]| Approval {
+        record_sha256: lp_canon::sha256(rec_file),
+        record_hash: rec.binding.record_hash(),
+        reviewer: Reviewer {
+            id: rec.decision.reviewer.clone(),
+            display_name: "Rita Reviewer".to_owned(),
+            role: "safety-approver".to_owned(),
+        },
+        reauthentication: "password".to_owned(),
+        policy_id: "lp.four-eyes.default".to_owned(),
+        policy_version: 1,
+        reason: rec.decision.reason.clone(),
+        at: rec.decision.at.clone(),
+    };
+    let ap = approval(&rec_bytes).sign(&signer).unwrap();
+    std::fs::write(d.p("a.json"), &ap).unwrap();
+    let verify = |record: &str, approval: &str| {
+        run(&[
+            "verify",
+            "--pubkey",
+            &d.p("k.pub"),
+            "--approval",
+            &d.p(approval),
+            &d.p(record),
+        ])
+    };
+    let v = verify("r.dsse.json", "a.json");
+    assert_eq!(v.status.code(), Some(0), "{}", stdout(&v));
+    let text = stdout(&v);
+    for name in [
+        "approval.signature",
+        "approval.reviewer",
+        "approval.record-file",
+        "approval.record-hash",
+        "approval.decision",
+    ] {
+        assert!(check_line(&text, name).starts_with("ok"), "{name}:\n{text}");
+    }
+    assert!(text.contains("Rita Reviewer"), "{text}");
+
+    // Any byte of the approval (sampled).
+    let mut positions: Vec<usize> = (0..ap.len()).step_by(11).collect();
+    positions.push(ap.len() - 1);
+    for i in positions {
+        let mut t = ap.clone();
+        t[i] ^= 0x01;
+        std::fs::write(d.p("t.json"), &t).unwrap();
+        let v = verify("r.dsse.json", "t.json");
+        assert_eq!(v.status.code(), Some(1), "byte {i}: {}", stdout(&v));
+    }
+    // Another record (same inputs, other reason): the approval is not for it.
+    let o = run_owned(
+        &[
+            "record",
+            "--register",
+            &d.p("register.json"),
+            "--hints",
+            &d.p("hints.json"),
+            "--reviewer",
+            "person-7f3a",
+            "--decision",
+            "approved",
+            "--reason",
+            "SF-1 retest planned and done",
+            "--at",
+            AT,
+            "--key",
+            &d.p("k.key"),
+            "--out",
+            &d.p("other.dsse.json"),
+            &d.p("old"),
+            &d.p("new"),
+        ]
+        .map(str::to_owned),
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let v = verify("other.dsse.json", "a.json");
+    assert_eq!(v.status.code(), Some(1), "{}", stdout(&v));
+    let text = stdout(&v);
+    assert!(check_line(&text, "approval.record-file").starts_with("FAILED"));
+    assert!(check_line(&text, "approval.decision").starts_with("FAILED"));
+    // Signed by another key.
+    let other = FileSigner::from_seed(&[9; 32]);
+    std::fs::write(d.p("o.json"), approval(&rec_bytes).sign(&other).unwrap()).unwrap();
+    let v = verify("r.dsse.json", "o.json");
+    assert_eq!(v.status.code(), Some(1), "{}", stdout(&v));
+    assert!(check_line(&stdout(&v), "approval.signature").starts_with("FAILED"));
+    // A missing approval file is a usage/I-O error.
+    let v = verify("r.dsse.json", "missing.json");
+    assert_eq!(v.status.code(), Some(2), "{}", stdout(&v));
+}

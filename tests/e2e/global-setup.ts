@@ -1,6 +1,9 @@
 // Starts a real lp-server with the built web app on a free loopback port, with synthetic
 // inputs in a fresh temp folder: the press fixture as "old" and a copy with one changed
-// operator as "new". No network access beyond 127.0.0.1; keys are generated per run.
+// operator as "new", plus a typed vendor-compare list. Only the administrator account is
+// created here (offline `lp-server user-add`); the journey adds the other accounts, the
+// project and the roles through the UI. No network access beyond 127.0.0.1; keys are
+// generated per run.
 import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -19,6 +22,9 @@ import { fileURLToPath } from "node:url";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const PASSWORD = "correct horse battery staple";
+/** Synthetic vendor-compare list as a person would type it from the vendor compare editor. */
+export const VENDOR_LIST =
+  '{"schema":"logicproof.vendor-compare/1","filter":"f-blocks","source":"typed from the compare editor (E2E)","changed":[{"name":"SafetyMain"}]}\n';
 
 function run(cmd: string, args: string[], input?: string): string {
   const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", input, stdio: "pipe" });
@@ -51,36 +57,6 @@ async function waitForHealth(base: string): Promise<void> {
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error("lp-server did not become healthy within 30 s");
-}
-
-/** Signs in through the API and returns the cookie and CSRF token. */
-async function signIn(base: string, username: string) {
-  const r = await fetch(`${base}/api/v1/session`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password: PASSWORD }),
-  });
-  if (!r.ok) throw new Error(`login ${username}: ${r.status} ${await r.text()}`);
-  const cookie = (r.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-  const body = (await r.json()) as { csrf_token: string };
-  return { cookie, csrf: body.csrf_token };
-}
-
-async function call(
-  base: string,
-  auth: { cookie: string; csrf: string },
-  method: string,
-  path: string,
-  body: unknown,
-) {
-  const r = await fetch(`${base}${path}`, {
-    method,
-    headers: { "Content-Type": "application/json", Cookie: auth.cookie, "X-CSRF-Token": auth.csrf },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
-  const text = await r.text();
-  return (text === "" ? {} : JSON.parse(text)) as Record<string, unknown>;
 }
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
@@ -116,6 +92,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     join(press, "hints.json"),
   );
 
+  writeFileSync(join(press, "vc.json"), VENDOR_LIST);
+
   mkdirSync(join(tmp, "keys"));
   run(logicproof, ["keygen", "--out", join(tmp, "keys/server")]);
 
@@ -133,31 +111,25 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       web_dist: join(ROOT, "apps/web/dist"),
     }),
   );
-  const users: [string, string, boolean][] = [
-    ["admin", "Ada Admin", true],
-    ["eng", "Erik Engineer", false],
-    ["rev", "Rita Reviewer", false],
-  ];
-  for (const [username, name, admin] of users) {
-    const args = ["user-add", "--config", config, "--username", username, "--display-name", name];
-    run(server, admin ? [...args, "--admin"] : args, `${PASSWORD}\n`);
-  }
+  run(
+    server,
+    [
+      "user-add",
+      "--config",
+      config,
+      "--username",
+      "admin",
+      "--display-name",
+      "Ada Admin",
+      "--admin",
+    ],
+    `${PASSWORD}\n`,
+  );
 
   const log = openSync(join(tmp, "server.log"), "a");
   const child = spawn(server, ["serve", "--config", config], { stdio: ["ignore", log, log] });
-  let pid: string;
   try {
     await waitForHealth(base);
-    const admin = await signIn(base, "admin");
-    const project = await call(base, admin, "POST", "/api/v1/projects", { name: "Press line 7" });
-    pid = String(project.id);
-    // The engineer may also approve in general, so the refusal below is the four-eyes rule.
-    await call(base, admin, "PUT", `/api/v1/projects/${pid}/members/eng`, {
-      roles: ["author", "safety-approver"],
-    });
-    await call(base, admin, "PUT", `/api/v1/projects/${pid}/members/rev`, {
-      roles: ["safety-approver"],
-    });
   } catch (e) {
     child.kill("SIGTERM");
     throw e;
@@ -165,7 +137,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   process.env.LP_E2E_BASE_URL = base;
   process.env.LP_E2E_TMP = tmp;
-  process.env.LP_E2E_PROJECT = pid;
   process.env.LP_E2E_LOGICPROOF = logicproof;
 
   return async () => {

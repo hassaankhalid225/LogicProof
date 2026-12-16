@@ -192,8 +192,79 @@ impl AppState {
     }
 }
 
+/// Why a new local account was refused. [`NewUserError::code`] is stable (API error code).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewUserError {
+    /// The user name breaks the rules.
+    Username,
+    /// The display name breaks the rules.
+    DisplayName,
+    /// The password breaks the rules (which rule).
+    Password(String),
+    /// A user with this name exists (case-insensitive).
+    Exists,
+}
+
+impl NewUserError {
+    /// Stable code.
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Username => "input.username",
+            Self::DisplayName => "input.display-name",
+            Self::Password(_) => "input.password",
+            Self::Exists => "user.exists",
+        }
+    }
+
+    /// English detail.
+    pub fn detail(&self) -> String {
+        match self {
+            Self::Username => {
+                "username: 1 to 64 characters a-z, A-Z, 0-9, '.', '_', '-'".to_owned()
+            }
+            Self::DisplayName => {
+                "display name: 1 to 120 characters without control characters".to_owned()
+            }
+            Self::Password(e) => e.clone(),
+            Self::Exists => "a user with this name exists already".to_owned(),
+        }
+    }
+}
+
+/// Checks a new account against the rules and the existing users; returns the trimmed
+/// display name. The password itself is never part of an error message.
+///
+/// # Errors
+/// The first rule broken.
+pub(crate) fn check_new_user(
+    state: &State,
+    username: &str,
+    display_name: &str,
+    password: &str,
+) -> Result<String, NewUserError> {
+    let name_ok = !username.is_empty()
+        && username.len() <= 64
+        && username
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if !name_ok {
+        return Err(NewUserError::Username);
+    }
+    let dn = display_name.trim();
+    if dn.is_empty() || dn.chars().count() > 120 || dn.chars().any(char::is_control) {
+        return Err(NewUserError::DisplayName);
+    }
+    lp_auth::check_new_password(username, password)
+        .map_err(|e| NewUserError::Password(e.to_string()))?;
+    if state.user_by_name(username).is_some() {
+        return Err(NewUserError::Exists);
+    }
+    Ok(dn.to_owned())
+}
+
 /// Adds a local account to the state file of `data_dir` (CLI `lp-server user-add`; run it
-/// while the server is stopped). Returns the new person id.
+/// while the server is stopped). Returns the new person id. Accounts can also be added by an
+/// administrator through the API (`POST /api/v1/users`), which also logs `user-create`.
 ///
 /// # Errors
 /// Invalid name or password, duplicate name, I/O.
@@ -204,24 +275,12 @@ pub fn add_user(
     password: &str,
     admin: bool,
 ) -> Result<String, String> {
-    let name_ok = !username.is_empty()
-        && username.len() <= 64
-        && username
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
-    if !name_ok {
-        return Err("username: 1 to 64 characters a-z, A-Z, 0-9, '.', '_', '-'".to_owned());
-    }
-    let dn = display_name.trim();
-    if dn.is_empty() || dn.chars().count() > 120 || dn.chars().any(char::is_control) {
-        return Err("display name: 1 to 120 characters without control characters".to_owned());
-    }
-    lp_auth::check_new_password(username, password).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
     let mut state = State::load(data_dir)?;
-    if state.user_by_name(username).is_some() {
-        return Err(format!("user {username:?} exists already"));
-    }
+    let dn = check_new_user(&state, username, display_name, password).map_err(|e| match e {
+        NewUserError::Exists => format!("user {username:?} exists already"),
+        other => other.detail(),
+    })?;
     let actor_id = lp_auth::new_actor_id().map_err(|e| e.to_string())?;
     let password_hash = Argon2idHasher.hash(password).map_err(|e| e.to_string())?;
     state.users.insert(
@@ -229,7 +288,7 @@ pub fn add_user(
         store::User {
             username: username.to_owned(),
             actor_id: actor_id.clone(),
-            display_name: dn.to_owned(),
+            display_name: dn,
             password_hash,
             admin,
         },

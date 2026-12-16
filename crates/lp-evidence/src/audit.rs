@@ -19,8 +19,10 @@ use crate::statement::{PREDICATE_BASE, Statement, Subject};
 use crate::time::check_rfc3339;
 use crate::verify::Verification;
 
-/// Stable action codes (ADR-0010 decision 1: "enum, stable codes").
-pub const ACTIONS: [&str; 13] = [
+/// Stable action codes (ADR-0010 decision 1: "enum, stable codes"). Codes are only ever
+/// added. `project-create` and `user-create` were added with the second M7 slice (EV-19);
+/// member-role changes use `role-change`.
+pub const ACTIONS: [&str; 15] = [
     "genesis",
     "import",
     "mapping",
@@ -34,6 +36,8 @@ pub const ACTIONS: [&str; 13] = [
     "role-change",
     "checkpoint",
     "restore",
+    "project-create",
+    "user-create",
 ];
 
 /// `prev_hash` of the genesis entry.

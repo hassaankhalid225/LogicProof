@@ -1,4 +1,4 @@
-# Web app — design notes (M7 first slice)
+# Web app — design notes (M7 first and second slice)
 
 Decisions for the first M7 screens. The lead moves accepted items into `docs/`.
 
@@ -61,14 +61,54 @@ Audit-Protokoll); it is a working translation pending native safety-engineer rev
 
 ## WEB-08 Accessibility checks
 
-Automated: axe-core in `tests/e2e` for WCAG 2.0/2.1/2.2 A and AA tags on every screen, EN and
-DE, before and after approval. Built in: skip link, landmarks, one `h1` (product) and an `h2`
-per page, labelled form controls, visible focus ring from the tokens, tables with captions
-and header scopes, the verify command wraps instead of scrolling. Not yet done: manual
-screen-reader pass, 400 % zoom review, dark-theme axe run.
+Automated (`tests/e2e`): axe-core for WCAG 2.0/2.1/2.2 A and AA tags on every screen in the
+light **and** the dark theme (switched with the theme buttons), EN and DE where shown; a
+reflow check at 320 CSS px (400 % zoom of 1280 px: no horizontal scrolling of the document or
+the main region; data tables may scroll inside their wrapper, a WCAG 1.4.10 exception) on
+login, dashboard, projects, project (reviewer and admin), analysis (light and dark) and
+users; a keyboard-only journey (Tab/Enter/Space only: sign in, open the waiting review from
+the dashboard, reason, statement, password, approve, both downloads), which also checks that
+each reached control shows a focus indicator and that focus moves to `#main` after
+navigation. Built in: skip link, landmarks, one `h1` (product) and an `h2` per page, main
+navigation with `aria-current`, labelled form controls, role checkboxes in a fieldset with a
+legend, success messages in a polite live region, errors as `role=alert`, tables with
+captions or `aria-labelledby` and header scopes, the verify command wraps.
+
+**Still needs a manual pass (not automatable here):** screen reader (NVDA + Firefox, JAWS +
+Chrome, VoiceOver + Safari) on the dashboard stat tiles (`dl` read as term/value pairs),
+the live announcements "Account … added" and "Roles of … saved", the role checkboxes after a
+person is chosen (states are pre-set from the current roles), the approval form and its
+error summary, and the German pages; real 400 % browser zoom and text-spacing (WCAG 1.4.12)
+on Windows; Windows high-contrast / forced-colors mode; focus order review of the analysis
+page side panel at narrow widths.
 
 ## WEB-09 Not in this slice
 
-Member and role management UI (API only), analysis comparison across versions, dashboards,
-pagination, SSO sign-in button (the stub reports "not configured"), live progress for long
-analyses.
+Analysis comparison across versions, pagination, SSO sign-in button (the stub reports "not
+configured"), live progress for long analyses, display of the vendor-compare reconciliation
+inside the analysis page (it is in the downloadable result), disabling or deleting accounts,
+password change.
+
+## WEB-10 Dashboard (second slice)
+
+Home page (`#/`, `#/dashboard`). Per project: analyses by status as stat tiles (a plain `dl`,
+number above its label visually, label first in reading order; no chart library: nothing
+here needs one), reviews waiting for my decision and recently flagged (affected/unknown)
+safety functions, both as tables. The server decides what is "waiting for me" (API-13).
+
+## WEB-11 Accounts and roles (administrators)
+
+`#/admin/users` (main navigation shows "Users" to administrators only; other users get "Page
+not found"). The initial password is typed twice in `type=password autocomplete=new-password`
+fields, compared locally (`input.password-mismatch`), removed from component state before the
+request is sent and cleared after every attempt; it is never rendered, and the server never
+returns it. Roles: project page → Members; administrators choose a person (administrators are
+not offered) and tick roles; saving none removes the person. Every change is audited by the
+server.
+
+## WEB-12 Approval statement download
+
+Next to the change record the approval card offers "Download approval statement"
+(`<aid>.approval.json`) when the server stored one; the verify command then adds
+`--approval <aid>.approval.json` (and `--vendor-compare <path>` when the analysis bound a
+list).

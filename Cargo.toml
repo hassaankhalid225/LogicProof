@@ -35,6 +35,7 @@ lp-slice = { path = "crates/lp-slice" }
 lp-diff = { path = "crates/lp-diff" }
 lp-impact = { path = "crates/lp-impact" }
 lp-evidence = { path = "crates/lp-evidence" }
+lp-pipeline = { path = "crates/lp-pipeline" }
 lp-api-types = { path = "services/api/crates/lp-api-types" }
 lp-auth = { path = "services/api/crates/lp-auth" }
 lp-workflow = { path = "services/api/crates/lp-workflow" }

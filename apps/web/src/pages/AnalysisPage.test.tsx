@@ -87,5 +87,39 @@ describe("AnalysisPage", () => {
     expect(link.getAttribute("href")).toBe("/api/v1/projects/P-0001/analyses/CA-0001/record");
     expect(screen.getByText(/logicproof verify --pubkey/)).toBeDefined();
     expect(screen.getByText("Rita Reviewer (Safety approver)")).toBeDefined();
+    // Approvals from before approval/v1 have no approval statement to download.
+    expect(screen.queryByRole("link", { name: "Download approval statement" })).toBeNull();
+    expect(screen.getByText(/logicproof verify --pubkey/).textContent).not.toContain("--approval");
+  });
+
+  it("offers the approval statement and binds the vendor list in the verify command", async () => {
+    const base = analysisDetail();
+    setup(
+      analysisDetail({
+        summary: { ...base.summary, status: "approved" },
+        inputs: {
+          ...base.inputs,
+          vendor_compare_path: "press/vc.json",
+          vendor_compare_typed_by: "Erik Engineer",
+        },
+        approval: {
+          approver: { actor_id: "person-2", display_name: "Rita Reviewer" },
+          role: "safety-approver",
+          at: "2026-12-16T10:00:00Z",
+          reason: "Evidence path checked; VT-03 planned.",
+          record_hash: base.record_hash,
+          record_sha256: "9".repeat(64),
+          key_id: "8".repeat(64),
+          policy: "lp.four-eyes.default@1",
+          approval_sha256: "7".repeat(64),
+        },
+      }),
+    );
+    const link = await screen.findByRole("link", { name: "Download approval statement" });
+    expect(link.getAttribute("href")).toBe("/api/v1/projects/P-0001/analyses/CA-0001/approval");
+    const cmd = screen.getByText(/logicproof verify --pubkey/).textContent ?? "";
+    expect(cmd).toContain("--vendor-compare <press/vc.json>");
+    expect(cmd).toContain("--approval CA-0001.approval.json");
+    expect(screen.getByText("typed by Erik Engineer", { exact: false })).toBeDefined();
   });
 });

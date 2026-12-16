@@ -1,0 +1,23 @@
+[package]
+name = "lp-pipeline"
+description = "The change-analysis pipeline shared by lp-cli and lp-server: intake, model, diff, impact, revalidation, vendor-compare reconciliation and the record binding."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[dependencies]
+lp-canon = { workspace = true }
+lp-catalog = { workspace = true }
+lp-diff = { workspace = true }
+lp-evidence = { workspace = true }
+lp-graph = { workspace = true }
+lp-impact = { workspace = true }
+lp-intake = { workspace = true }
+lp-safety = { workspace = true }
+lp-slice = { workspace = true }
+
+[lints]
+workspace = true
