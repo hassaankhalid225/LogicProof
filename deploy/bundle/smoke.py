@@ -2,9 +2,10 @@
 """Smoke journey against an installed lp-server (fresh-install-test.sh, clean-vm-check.sh).
 
 Standard library only, loopback only. Steps: health, admin login, project, member roles,
-analysis job on the press fixture (polled), submit by the author, approval by a second user
-(re-authentication + reason), record and server public key download. Writes the record and
-the key into --out for `logicproof verify`. Prints one line per step with its duration.
+analysis job on the press fixture (polled), a disposition for every finding, submit by the
+author, approval by a second user (re-authentication + reason), record and server public key
+download. Writes the record and the key into --out for `logicproof verify`. Prints one line
+per step with its duration.
 """
 import argparse
 import http.cookiejar
@@ -125,6 +126,23 @@ def main():
     st, d = alice.call("GET", f"/api/v1/projects/{pid}/analyses/{aid}")
     expect(st == 200, f"analysis detail: {st}")
     step("author: analysis job done", t)
+
+    # ADR-0034: every blocking finding needs a disposition before submission. As in the e2e
+    # journey: "Change confirmed" where the finding accepts it, otherwise "Not relevant"; a
+    # justification where one is required.
+    t = time.monotonic()
+    n = 0
+    for f in d.get("findings", []):
+        if f.get("disposition") is not None:
+            continue
+        kind = "confirmed" if "confirmed" in f["allowed"] else "not-relevant"
+        body = {"kind": kind}
+        if kind in f["justification_required"]:
+            body["justification"] = "Smoke test: the flagged change is the intended release logic edit."
+        st, b = alice.call("PUT", f"/api/v1/projects/{pid}/analyses/{aid}/findings/{f['id']}/disposition", body)
+        expect(st == 200, f"disposition {f['id']}: {st} {b}")
+        n += 1
+    step(f"author: {n} dispositions", t)
 
     t = time.monotonic()
     st, b = alice.call("POST", f"/api/v1/projects/{pid}/analyses/{aid}/decisions", {"action": "submit"})
