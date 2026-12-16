@@ -1,6 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/client";
-import { fetchTrace, impactOf, type TracePath, type TraceResponse } from "../api/trace";
+import {
+  fetchTrace,
+  impactOf,
+  type TracePath,
+  type TraceResponse,
+  type TraceTruncated,
+} from "../api/trace";
 import { Hash, VerdictBadge } from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { layout as computeLayout, type Layout } from "../components/trace/layout";
@@ -18,11 +24,48 @@ import {
   pathSteps,
   versionsText,
 } from "../components/trace/text";
+import type { Translate } from "../i18n";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 import "../styles/trace.css";
 
 type View = "graph" | "table";
+
+/**
+ * A large graph is shown in part (ADR-0045): say how much, what is not shown by impact state,
+ * and where the whole graph is. Shown above both views, in words (never silent).
+ */
+function TruncatedNote({ tr, t }: { tr: TraceTruncated; t: Translate }) {
+  return (
+    <div data-testid="trace-truncated">
+      <Banner
+        kind="warning"
+        title={t("trace-truncated", {
+          shown: tr.nodes_shown,
+          total: tr.nodes_total,
+          eshown: tr.edges_shown,
+          etotal: tr.edges_total,
+        })}
+      >
+        <p>
+          {t("trace-truncated-hidden", {
+            affected: tr.hidden_nodes.affected,
+            unknown: tr.hidden_nodes.unknown,
+            none: tr.hidden_nodes.none,
+          })}
+        </p>
+        <p>
+          {t("trace-truncated-hidden-edges", {
+            affected: tr.hidden_edges.affected,
+            unknown: tr.hidden_edges.unknown,
+            none: tr.hidden_edges.none,
+          })}
+        </p>
+        <p>{t("trace-truncated-kept")}</p>
+      </Banner>
+    </div>
+  );
+}
 
 /** `x` toggles the view unless the user is typing (DESIGN_SYSTEM §7.3). */
 function isTyping(target: EventTarget | null): boolean {
@@ -188,6 +231,8 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
         </fieldset>
         <p className="lp-muted">{t("trace-keys")}</p>
       </div>
+
+      {data.truncated !== undefined && <TruncatedNote tr={data.truncated} t={t} />}
 
       {fn.nodes.length === 0 ? (
         <Banner kind="info" title={t("trace-empty", { reason: fn.notes.join("; ") || fn.rule })} />

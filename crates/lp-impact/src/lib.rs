@@ -17,6 +17,13 @@
     reason = "graph code follows the spec notation (g, n, e, r)"
 )]
 
+// The oracle tests share the integration tests' helpers, which name this crate.
+#[cfg(test)]
+extern crate self as lp_impact;
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;
+
 mod analyse;
 mod map;
 pub mod reconcile;
@@ -937,6 +944,18 @@ pub fn impact(
         f.notes.sort();
         f.notes.dedup();
         functions.push(f);
+        // Keep only what the passes after this loop read (memory, NFR-003; ADR-0045): the
+        // ops and inputs of the slice are compared above, and the witness tree is read again
+        // only for a function that a change reaches (§g.4, unchanged but affected).
+        for side in [Side::Old, Side::New] {
+            if let Some(d) = done.get_mut(&(sf.id.clone(), side)) {
+                d.r.back_ops = BTreeSet::new();
+                d.r.inputs = BTreeMap::new();
+                if d.r.affected.is_empty() {
+                    d.r.tree = None;
+                }
+            }
+        }
     }
 
     // §g.4: unchanged but affected; F-units reached, no mapped output.
@@ -1024,7 +1043,7 @@ pub fn impact(
                 lines = lp_slice::render(g, start, &h);
                 nodes = trace::line_nodes(g, start, &h);
             }
-            if let Some(h) = d.r.tree.path(g, n) {
+            if let Some(h) = d.r.tree.as_ref().and_then(|t| t.path(g, n)) {
                 let back = lp_slice::render(g, n, &h);
                 let back_nodes = trace::line_nodes(g, n, &h);
                 if lines.is_empty() {
@@ -1263,7 +1282,7 @@ fn traceability(
             .or_default()
             .push(trace::ReportUaPath { unit, name, path });
     }
-    let mut out = Vec::new();
+    let mut out = trace::Builder::new();
     for fi in functions {
         let Some(sf) = cx.register.safety_functions.iter().find(|s| s.id == fi.id) else {
             continue;
@@ -1280,6 +1299,7 @@ fn traceability(
             let (g, seeds) = v.graph(d.mode);
             sides.push(trace::SideInput {
                 side,
+                mode: d.mode,
                 g,
                 model: v.model,
                 seeds,
@@ -1291,7 +1311,7 @@ fn traceability(
                 renames: (side == Side::Old).then_some(&cx.changes.renames),
             });
         }
-        out.push(trace::function_trace(&trace::FunctionInput {
+        out.add(&trace::FunctionInput {
             sf,
             impact: fi,
             sides,
@@ -1303,9 +1323,9 @@ fn traceability(
                 .collect(),
             ua_paths: ua_by_sf.remove(&fi.id).unwrap_or_default(),
             changes: cx.changes,
-        }));
+        });
     }
-    trace::TraceSet { functions: out }
+    out.finish()
 }
 
 /// The safety rule checks on the new version (IM-21): the ci graph the verdicts used, the
@@ -1444,7 +1464,7 @@ impl ImpactReport {
         self.incomplete.len()
     }
 
-    /// The traceability graphs as canonical JSON (`logicproof.trace/1`), bound to this
+    /// The traceability graphs as canonical JSON (`logicproof.trace/2`), bound to this
     /// report's hash (FR-055, IM-23).
     pub fn trace_value(&self) -> Value {
         self.trace.to_value(&self.hash())

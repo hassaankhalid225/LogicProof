@@ -58,8 +58,9 @@ pub struct SideResult {
     pub inputs: BTreeMap<String, (String, BTreeSet<&'static str>)>,
     /// Criterion locations with no node.
     pub unmatched: Vec<String>,
-    /// The witness tree (for paths through unchanged units).
-    pub tree: WitnessTree,
+    /// The witness tree (for paths through unchanged units); dropped (`None`) once the
+    /// function is assessed and no change reaches it.
+    pub tree: Option<WitnessTree>,
 }
 
 /// Backward reachability from the criterion seeds over edges without `W` and `K` flags
@@ -229,7 +230,7 @@ pub fn analyse(
         invisible,
         inputs,
         unmatched: cs.unmatched,
-        tree,
+        tree: Some(tree),
     }
 }
 

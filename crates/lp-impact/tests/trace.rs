@@ -1,15 +1,18 @@
-//! Traceability graph (FR-055, `DESIGN_NOTES.md` IM-23) on SYNTHETIC fixtures (self-authored
-//! SCL and the lp-safety `press` project; not vendor exports):
+//! Traceability graph (FR-055, `DESIGN_NOTES.md` IM-23, IM-24) on SYNTHETIC fixtures
+//! (self-authored SCL and the lp-safety `press` project; not vendor exports):
 //!
-//! - golden graph of the press project (one logic edit in the safety program), pinned as a
-//!   file and by hash;
+//! - golden graphs of the press project (one logic edit in the safety program): the stored
+//!   `logicproof.trace/2` form pinned as a file and by hash, and its expansion, which must stay
+//!   byte-identical to the `logicproof.trace/1` golden file of the first version;
 //! - chain collapsing, call glue, the path's last step at the actuator, a widened (V3) path;
 //! - properties over random multi-block programs: the graph is a pure function of the inputs
 //!   (byte-identical across runs and file orders), every hop of every explanation path and of
 //!   every "unchanged but affected" path in the report maps onto the graph in order, ids are
 //!   unique and edges name existing nodes, a *not affected* function has no impacted element,
-//!   the report's own JSON and hash do not depend on the graph, and every document matches
-//!   `schemas/trace/logicproof.trace-1.schema.json`.
+//!   the report's own JSON and hash do not depend on the graph, every stored document matches
+//!   `schemas/trace/logicproof.trace-2.schema.json` and every expansion
+//!   `schemas/trace/logicproof.trace-1.schema.json`. (The equality with the first version's
+//!   builder on random projects is checked by the oracle unit tests, `src/trace/oracle_tests.rs`.)
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -37,12 +40,17 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn schema() -> &'static serde_json::Value {
-    static S: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
-    S.get_or_init(|| {
-        let t =
-            std::fs::read_to_string(repo().join("schemas/trace/logicproof.trace-1.schema.json"))
-                .unwrap();
+/// The schema of the stored form (`logicproof.trace/2`) or of the expansion (`/1`).
+fn schema(v2: bool) -> &'static serde_json::Value {
+    static S1: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    static S2: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    let (cell, name) = if v2 {
+        (&S2, "logicproof.trace-2.schema.json")
+    } else {
+        (&S1, "logicproof.trace-1.schema.json")
+    };
+    cell.get_or_init(|| {
+        let t = std::fs::read_to_string(repo().join("schemas/trace").join(name)).unwrap();
         serde_json::from_str(&t).unwrap()
     })
 }
@@ -50,11 +58,17 @@ fn schema() -> &'static serde_json::Value {
 /// A checker for the JSON-Schema subset the trace schema uses: `type`, `enum`, `required`,
 /// `properties`, `additionalProperties: false`, `items`, `$ref` to `#/$defs/…`, `minimum` and
 /// the one `pattern` (64 lowercase hex digits).
-fn check(v: &serde_json::Value, s: &serde_json::Value, at: &str, errors: &mut Vec<String>) {
+fn check(
+    v: &serde_json::Value,
+    s: &serde_json::Value,
+    root: &serde_json::Value,
+    at: &str,
+    errors: &mut Vec<String>,
+) {
     use serde_json::Value as J;
     if let Some(r) = s.get("$ref").and_then(J::as_str) {
         let name = r.trim_start_matches("#/$defs/");
-        check(v, &schema()["$defs"][name], at, errors);
+        check(v, &root["$defs"][name], root, at, errors);
         return;
     }
     if let Some(t) = s.get("type").and_then(J::as_str) {
@@ -107,7 +121,7 @@ fn check(v: &serde_json::Value, s: &serde_json::Value, at: &str, errors: &mut Ve
         }
         for (k, x) in o {
             match props.and_then(|p| p.get(k)) {
-                Some(ps) => check(x, ps, &format!("{at}.{k}"), errors),
+                Some(ps) => check(x, ps, root, &format!("{at}.{k}"), errors),
                 None if s.get("additionalProperties") == Some(&J::Bool(false)) => {
                     errors.push(format!("{at}: unexpected member {k}"));
                 }
@@ -117,13 +131,22 @@ fn check(v: &serde_json::Value, s: &serde_json::Value, at: &str, errors: &mut Ve
     }
     if let (Some(a), Some(items)) = (v.as_array(), s.get("items")) {
         for (i, x) in a.iter().enumerate() {
-            check(x, items, &format!("{at}[{i}]"), errors);
+            check(x, items, root, &format!("{at}[{i}]"), errors);
         }
     }
 }
 
+/// The stored form (`logicproof.trace/2`).
 fn trace_json(r: &ImpactReport) -> serde_json::Value {
     serde_json::from_str(&lp_canon::to_canonical_string(&r.trace_value())).unwrap()
+}
+
+/// The expanded form (`logicproof.trace/1`, one full graph per function).
+fn expanded_json(r: &ImpactReport) -> serde_json::Value {
+    serde_json::from_str(&lp_canon::to_canonical_string(
+        &r.trace.expanded_value(&r.hash()),
+    ))
+    .unwrap()
 }
 
 // ---------------------------------------------------------------- invariants
@@ -173,13 +196,27 @@ fn path_maps(
     Ok(())
 }
 
+/// The stored document matches the `/2` schema and its expansion the `/1` schema.
+fn schemas_match(r: &ImpactReport) -> Result<(), String> {
+    let mut errors = Vec::new();
+    check(&trace_json(r), schema(true), schema(true), "$", &mut errors);
+    check(
+        &expanded_json(r),
+        schema(false),
+        schema(false),
+        "$",
+        &mut errors,
+    );
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
 /// The properties every traceability graph has (module documentation).
 fn invariants(r: &ImpactReport) -> Result<(), String> {
-    let mut errors = Vec::new();
-    check(&trace_json(r), schema(), "$", &mut errors);
-    if !errors.is_empty() {
-        return Err(errors.join("\n"));
-    }
+    schemas_match(r)?;
     // The report's own JSON and hash do not contain or depend on the graph.
     let mut bare = r.clone();
     bare.trace = lp_impact::trace::TraceSet::default();
@@ -187,7 +224,7 @@ fn invariants(r: &ImpactReport) -> Result<(), String> {
         return Err("the impact report depends on the traceability graph".to_owned());
     }
     let ids: Vec<&str> = r.functions.iter().map(|f| f.id.as_str()).collect();
-    let tids: Vec<&str> = r.trace.functions.iter().map(|f| f.id.as_str()).collect();
+    let tids: Vec<&str> = r.trace.function_ids().collect();
     if ids != tids {
         return Err(format!("functions {ids:?} vs graphs {tids:?}"));
     }
@@ -223,7 +260,7 @@ fn invariants(r: &ImpactReport) -> Result<(), String> {
                 if *side != p.version {
                     return Err(format!("{}: path version", f.id));
                 }
-                path_maps(f, p, hops, true)?;
+                path_maps(&f, p, hops, true)?;
                 let want = match fi.verdict {
                     Verdict::Affected => Impact::Affected,
                     _ => Impact::Unknown,
@@ -257,9 +294,8 @@ fn invariants(r: &ImpactReport) -> Result<(), String> {
             }
         }
         if let Some((side, hops)) = &u.path {
-            let found: Vec<_> = r
-                .trace
-                .functions
+            let all: Vec<FunctionTrace> = r.trace.functions().collect();
+            let found: Vec<_> = all
                 .iter()
                 .flat_map(|f| f.unchanged_paths.iter().map(move |p| (f, p)))
                 .filter(|(_, p)| p.node == id)
@@ -355,21 +391,21 @@ fn press(reverse: bool) -> ImpactReport {
     .unwrap()
 }
 
-/// Hash of the press traceability JSON (`analysis` kind). Re-pin only together with an
-/// intended change of the graph form or of the analysis (`DESIGN_NOTES.md` IM-23), and
-/// re-bless `tests/golden/press-trace.json` with it.
-const PRESS_TRACE_HASH: &str = "a9e309f7a0a464653fb3affca227d88c2a03ab1e85a2a74c8cfc8f1bee41fe70";
+/// Hash of the press traceability JSON (`logicproof.trace/2`, `analysis` kind). Re-pin only
+/// together with an intended change of the graph form or of the analysis (`DESIGN_NOTES.md`
+/// IM-23, IM-24), and re-bless `tests/golden/press-trace-v2.json` with it.
+const PRESS_TRACE_HASH: &str = "e97f3a11879def5a9aeaba56f9c6927867af21bdec3d153ef0c535dd8f5fc13a";
 
-#[test]
-fn press_trace_matches_the_golden_file() {
-    let r = press(false);
-    invariants(&r).unwrap();
-    let actual = trace_json(&r);
-    let pretty = serde_json::to_string_pretty(&actual).unwrap() + "\n";
-    let golden_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/press-trace.json");
+/// Compares `actual` (pretty JSON) with the golden file `name`; on a difference writes the
+/// new form next to the test binary and fails.
+fn golden(name: &str, actual: &serde_json::Value) {
+    let pretty = serde_json::to_string_pretty(actual).unwrap() + "\n";
+    let golden_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name);
     let golden = std::fs::read_to_string(&golden_path).unwrap_or_default();
     if golden != pretty {
-        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("press-trace.json");
+        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
         std::fs::write(&out, &pretty).unwrap();
         panic!(
             "traceability graph differs from {}; the new form is in {} (copy it over only for an intended change)",
@@ -377,13 +413,28 @@ fn press_trace_matches_the_golden_file() {
             out.display()
         );
     }
+}
+
+#[test]
+fn press_trace_matches_the_golden_files() {
+    let r = press(false);
+    invariants(&r).unwrap();
+    // The stored form (ADR-0045).
+    golden("press-trace-v2.json", &trace_json(&r));
     assert_eq!(r.trace.hash(&r.hash()), PRESS_TRACE_HASH);
+    // Its expansion is byte for byte the first version's golden file (ADR-0039): the same
+    // graph of every function.
+    golden("press-trace.json", &expanded_json(&r));
     // Same graph for another file order (pure function of the inputs).
     let again = press(true);
     assert_eq!(
         lp_canon::to_canonical_string(&again.trace_value()),
         lp_canon::to_canonical_string(&r.trace_value())
     );
+    // The functions share rows: the tables hold fewer rows than the functions together.
+    let (tn, te) = r.trace.table_sizes();
+    let (en, ee) = r.trace.expanded_sizes();
+    assert!(tn < en && te < ee, "tables {tn}/{te}, expanded {en}/{ee}");
 }
 
 #[test]
@@ -702,7 +753,7 @@ proptest! {
         // An unchanged project: nothing impacted, no path.
         let same = run(&ingest_prog(&a, false), &ingest_prog(&a, false), &reg, mode);
         prop_assert!(invariants(&same).is_ok());
-        for f in &same.trace.functions {
+        for f in same.trace.functions() {
             prop_assert!(f.path.is_none());
             prop_assert!(f.nodes.iter().all(|n| n.impact == Impact::None && n.changes.is_empty()));
         }

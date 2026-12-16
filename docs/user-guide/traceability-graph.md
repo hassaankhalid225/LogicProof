@@ -74,3 +74,9 @@ the versions it exists in.
   Run the analysis again.
 - Large functions give large graphs. There is no zoom yet; use the table view or scroll the
   graph region.
+- Very large graphs are cut for display: the page shows at most 250 elements and 1,000
+  connections. A warning then says how many elements and connections are shown, and how many
+  affected, unknown and not-impacted ones are hidden. Elements that are evidence (affected,
+  steps of the change path, changed, unchanged but affected, declared in the register) are
+  always shown, even above the limit. Hidden unknown elements still need your review: download
+  the analysis result (JSON), which holds every graph whole (ADR-0045).

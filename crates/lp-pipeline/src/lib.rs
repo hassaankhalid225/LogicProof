@@ -310,8 +310,9 @@ impl Analysis {
     /// both versions, register hash, impact report and hash, and, when present, the
     /// reconciliation and the revalidation scope with their hashes. Without them the document
     /// is the same as before those options existed. It always carries the traceability graphs
-    /// (`trace`, `logicproof.trace/1`, bound to `impact_hash`) and their hash (`trace_hash`;
-    /// FR-055, IM-23); they are not part of the impact report, its hash or any record.
+    /// (`trace`, `logicproof.trace/2`: shared tables, ADR-0045; bound to `impact_hash`) and
+    /// their hash (`trace_hash`; FR-055, IM-23); they are not part of the impact report, its
+    /// hash or any record.
     ///
     /// # Errors
     /// A hash cannot be computed (an internal error).

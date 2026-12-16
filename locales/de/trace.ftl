@@ -114,6 +114,11 @@ trace-col-to = Nach
 trace-col-how = Wie
 trace-col-via = Über
 
+trace-truncated = Dieser Graph ist groß: Angezeigt werden { $shown } von { $total } Elementen und { $eshown } von { $etotal } Verbindungen.
+trace-truncated-hidden = Nicht angezeigte Elemente: { $affected } betroffen, { $unknown } unbekannt, { $none } nicht auf einem Änderungspfad.
+trace-truncated-hidden-edges = Nicht angezeigte Verbindungen: { $affected } betroffen, { $unknown } unbekannt, { $none } nicht auf einem Änderungspfad.
+trace-truncated-kept = Immer angezeigt: jedes Element auf dem Änderungspfad oder auf einem Pfad durch einen unveränderten Baustein, jedes geänderte oder betroffene Element und jedes Signal aus dem Register, mit den Verbindungen des Änderungspfads. Unbekannte Elemente werden vor Elementen angezeigt, die nicht auf einem Änderungspfad liegen. Das Analyseergebnis enthält den ganzen Graphen („Analyseergebnis herunterladen (JSON)“ auf der Analyseseite).
+
 trace-hash-graph = Graph-Hash
 trace-hash-impact = gebunden an den Auswirkungsbericht
 trace-notes = Hinweise der Analyse
