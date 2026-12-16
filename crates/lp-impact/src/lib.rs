@@ -1,8 +1,1131 @@
-//! Impact verdicts: affected / not affected / unknown, revalidation scope.
+//! Impact verdicts per confirmed safety function: affected / not affected / unknown
+//! (`ANALYSIS_SPEC.md` §g; FR-035..FR-037).
 //!
-//! Unknown never collapses to not affected. Includes unchanged-but-affected detection and
-//! vendor-compare reconciliation.
+//! Inputs: both project models, the change set of `lp-diff`, the confirmed register and the
+//! slicing mode (default `ci+refine`). For each version the change seeds (§f.7) are mapped to
+//! ScanDG nodes and the backward slice of each function's outputs is searched for them
+//! (rules V1..V5, §g.3). **Unknown is never reported as not affected** (AN-08).
 //!
-//! Status: skeleton (Phase 3). Implementation is planned in the milestones; see
-//! `docs/architecture/ARCHITECTURE.md` §5 and `ANALYSIS_SPEC`.
+//! The report also lists unchanged units on a path from a change to a function (§g.4),
+//! F-units reached by a change but by no mapped output, input-set changes (§g.6) and, once,
+//! the calls of unknown code that limit verdicts (ADR-0024 condition 3a). LogicProof is
+//! decision support: the report flags and explains, a person reviews the evidence. Design
+//! decisions are in `DESIGN_NOTES.md` (IM-xx).
 #![forbid(unsafe_code)]
+#![allow(
+    clippy::many_single_char_names,
+    reason = "graph code follows the spec notation (g, n, e, r)"
+)]
+
+mod analyse;
+mod map;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+
+use lp_canon::{HashKind, Object, Value, hash_value, to_canonical_string};
+use lp_catalog::Catalogue;
+use lp_diff::{ChangeSet, Renames, Tag, UnitStatus};
+use lp_graph::{BitSet, GraphError, GraphOptions, Mode, NodeKind, ScanDg};
+use lp_ir::{Body, ContentStatus, Location, Root, Sik};
+use lp_model::ProjectModel;
+use lp_model::calls::Target;
+use lp_safety::refs::Resolver;
+use lp_safety::register::{Register, Status};
+use lp_slice::{Criterion, CriterionKind, SliceMode, WitnessTree};
+
+use analyse::{SideResult, analyse, forward};
+pub use map::{SeedMap, Side, map_seeds, seed_text};
+
+/// Schema identifier of the impact JSON.
+pub const SCHEMA: &str = "logicproof.impact/1";
+
+/// Options.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImpactOptions {
+    /// Slicing mode (default `ci+refine`).
+    pub mode: SliceMode,
+    /// Graph construction options (the mode field is set per graph).
+    pub graph: GraphOptions,
+    /// Invisible-content units whose unchanged status a person attested (V4 hook,
+    /// `DESIGN_NOTES.md` IM-07), by SIK or name.
+    pub attested_unchanged: BTreeSet<String>,
+}
+
+impl Default for ImpactOptions {
+    fn default() -> Self {
+        Self {
+            mode: SliceMode::CiRefine,
+            graph: GraphOptions::default(),
+            attested_unchanged: BTreeSet::new(),
+        }
+    }
+}
+
+/// Errors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImpactError {
+    /// Graph construction failed (fails closed).
+    Graph {
+        /// Version.
+        side: Side,
+        /// The error.
+        error: GraphError,
+    },
+}
+
+impl std::fmt::Display for ImpactError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Graph { side, error } => write!(f, "{} version: {error}", side.as_str()),
+        }
+    }
+}
+
+impl std::error::Error for ImpactError {}
+
+/// Verdict (`ANALYSIS_SPEC.md` §g.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Verdict {
+    /// A path from a change to the function's outputs exists that is not widened.
+    Affected,
+    /// The analysis cannot decide; never shown as not affected.
+    Unknown,
+    /// No path from any change to the function's outputs.
+    NotAffected,
+}
+
+impl Verdict {
+    /// The canonical spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Affected => "affected",
+            Self::Unknown => "unknown",
+            Self::NotAffected => "not affected",
+        }
+    }
+}
+
+/// Qualifier of an *affected* verdict (§g.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Qualifier {
+    /// Only start values / retain flags changed on every path.
+    RestartOnly,
+    /// Only a timer preset changed on every path.
+    Timing,
+    /// Every path merges call contexts (`ci` mode).
+    ContextMerged,
+    /// Every path goes through an instruction whose pin-level semantics is `UNVERIFIED`.
+    Coarse,
+}
+
+impl Qualifier {
+    /// The canonical spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::RestartOnly => "restart-only",
+            Self::Timing => "timing",
+            Self::ContextMerged => "context-merged",
+            Self::Coarse => "coarse",
+        }
+    }
+}
+
+/// The verdict of one safety function.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionImpact {
+    /// Function id.
+    pub id: String,
+    /// Function name.
+    pub name: String,
+    /// Verdict.
+    pub verdict: Verdict,
+    /// Qualifiers (affected only).
+    pub qualifiers: BTreeSet<Qualifier>,
+    /// The rule that decided (`V1` .. `V5`, `device`), with a short code.
+    pub rule: String,
+    /// Explanation text.
+    pub reason: String,
+    /// Ids of the change records on a decisive path.
+    pub changes: Vec<String>,
+    /// Explanation path: version and rendered hops.
+    pub path: Option<(Side, Vec<String>)>,
+    /// Graph mode used per version (`ci`, `is`).
+    pub modes: BTreeMap<Side, &'static str>,
+    /// Inputs that reach the function only in the new version (§g.6).
+    pub inputs_added: Vec<String>,
+    /// Inputs that reach the function only in the old version (§g.6).
+    pub inputs_removed: Vec<String>,
+    /// Notes (unmatched criterion locations, refinement fallbacks).
+    pub notes: Vec<String>,
+}
+
+/// An unchanged unit on a path from a change to a function (§g.4, FR-037).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnchangedAffected {
+    /// Unit SIK (new version).
+    pub unit: Sik,
+    /// Unit name.
+    pub name: String,
+    /// F-unit.
+    pub f_unit: bool,
+    /// Functions whose chop contains the unit.
+    pub functions: BTreeSet<String>,
+    /// One explanation path through the unit: version and rendered hops.
+    pub path: Option<(Side, Vec<String>)>,
+}
+
+/// The impact report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImpactReport {
+    /// Mode requested.
+    pub mode: SliceMode,
+    /// The change set.
+    pub changes: ChangeSet,
+    /// Verdicts of the confirmed functions, by id.
+    pub functions: Vec<FunctionImpact>,
+    /// Functions not analysed (draft, rejected), as `id (status)`.
+    pub not_analysed: Vec<String>,
+    /// Unchanged but affected units; F-units first.
+    pub unchanged_affected: Vec<UnchangedAffected>,
+    /// F-units reached by a change but reaching no mapped output (possible mapping gap).
+    pub reached_no_output: Vec<String>,
+    /// Calls of unknown code (ADR-0024 condition 3a): text → versions.
+    pub incomplete: BTreeMap<String, BTreeSet<Side>>,
+    /// Seeds that map to no graph node.
+    pub unmapped_seeds: BTreeSet<String>,
+}
+
+/// Resolution of one function's outputs in one version.
+fn resolve(
+    register: &Register,
+    model: &ProjectModel,
+) -> BTreeMap<String, Result<Vec<Location>, String>> {
+    let r = Resolver::new(model);
+    let mut out = BTreeMap::new();
+    for sf in register
+        .safety_functions
+        .iter()
+        .filter(|s| s.status == Status::Confirmed)
+    {
+        let mut locs = BTreeSet::new();
+        let mut errors = Vec::new();
+        for s in &sf.outputs {
+            match r.resolve_text(&s.reference) {
+                Ok(x) => {
+                    locs.insert(x.location);
+                }
+                Err(e) => errors.push(format!("{} ({})", s.reference, e.message())),
+            }
+        }
+        let v = if !errors.is_empty() {
+            Err(errors.join("; "))
+        } else if locs.is_empty() {
+            Err("no outputs in the register".to_owned())
+        } else {
+            Ok(locs.into_iter().collect())
+        };
+        out.insert(sf.id.clone(), v);
+    }
+    out
+}
+
+/// Maps an old location to the new version's names (renames), and back.
+fn inverse(r: &Renames) -> Renames {
+    let mut inv = Renames::default();
+    for (a, b) in &r.units {
+        inv.units.insert(b.clone(), a.clone());
+    }
+    for (a, b) in &r.tags {
+        inv.tags.insert(b.clone(), a.clone());
+    }
+    for (u, m) in &r.members {
+        let nu = r.unit(u);
+        let e = inv.members.entry(nu).or_default();
+        for (a, b) in m {
+            e.insert(b.clone(), a.clone());
+        }
+    }
+    inv
+}
+
+/// `true` if the root of `l` exists in the model's device.
+fn root_exists(model: &ProjectModel, l: &Location) -> bool {
+    let Some(dev) = model.project.devices.get(&model.device) else {
+        return false;
+    };
+    match &l.root {
+        Root::Decl { sik } => dev.tags.contains_key(sik),
+        Root::Db { sik } => dev.units.contains_key(sik),
+        _ => true,
+    }
+}
+
+/// Graphs and seeds of one version.
+struct Version<'a> {
+    side: Side,
+    model: &'a ProjectModel,
+    extra: Vec<Location>,
+    ci: ScanDg,
+    ci_seeds: SeedMap,
+    is: Option<(ScanDg, SeedMap)>,
+    invisible: BTreeSet<Sik>,
+}
+
+impl<'a> Version<'a> {
+    fn new(
+        side: Side,
+        model: &'a ProjectModel,
+        extra: Vec<Location>,
+        catalog: &Catalogue,
+        changes: &ChangeSet,
+        opts: &ImpactOptions,
+    ) -> Result<Self, ImpactError> {
+        let g = GraphOptions {
+            mode: Mode::Ci,
+            ..opts.graph.clone()
+        };
+        let ci = ScanDg::build(model, catalog, &g, &extra)
+            .map_err(|error| ImpactError::Graph { side, error })?;
+        let ci_seeds = map_seeds(&ci, changes, side);
+        let mut invisible = BTreeSet::new();
+        if let Some(dev) = model.project.devices.get(&model.device) {
+            for (sik, u) in &dev.units {
+                if let Some(Body::Opaque(o)) = &u.body
+                    && o.content_status == ContentStatus::Invisible
+                    && !opts.attested_unchanged.contains(sik.as_str())
+                    && !opts.attested_unchanged.contains(&u.name)
+                {
+                    invisible.insert(sik.clone());
+                }
+            }
+        }
+        Ok(Self {
+            side,
+            model,
+            extra,
+            ci,
+            ci_seeds,
+            is: None,
+            invisible,
+        })
+    }
+
+    fn ensure_is(
+        &mut self,
+        catalog: &Catalogue,
+        changes: &ChangeSet,
+        opts: &ImpactOptions,
+    ) -> Result<(), ImpactError> {
+        if self.is.is_none() {
+            let g = GraphOptions {
+                mode: Mode::Is,
+                ..opts.graph.clone()
+            };
+            let side = self.side;
+            let is = ScanDg::build(self.model, catalog, &g, &self.extra)
+                .map_err(|error| ImpactError::Graph { side, error })?;
+            let seeds = map_seeds(&is, changes, side);
+            self.is = Some((is, seeds));
+        }
+        Ok(())
+    }
+
+    fn graph(&self, mode: Mode) -> (&ScanDg, &SeedMap) {
+        match (mode, &self.is) {
+            (Mode::Is, Some((g, s))) => (g, s),
+            _ => (&self.ci, &self.ci_seeds),
+        }
+    }
+}
+
+/// One function in one version: the result and the graph mode it came from.
+struct Done {
+    mode: Mode,
+    r: SideResult,
+}
+
+fn analyse_side(
+    v: &mut Version<'_>,
+    crit: &Criterion,
+    catalog: &Catalogue,
+    changes: &ChangeSet,
+    opts: &ImpactOptions,
+    renames: Option<&Renames>,
+    notes: &mut Vec<String>,
+) -> Result<Done, ImpactError> {
+    if opts.mode == SliceMode::Is {
+        v.ensure_is(catalog, changes, opts)?;
+        let (g, s) = v.graph(Mode::Is);
+        return Ok(Done {
+            mode: Mode::Is,
+            r: analyse(g, crit, s, &v.invisible, renames),
+        });
+    }
+    let (g, s) = v.graph(Mode::Ci);
+    let r = analyse(g, crit, s, &v.invisible, renames);
+    let merged = !r.affected.is_empty() && !r.unmerged;
+    let widened_only = r.affected.is_empty() && !r.widened.is_empty();
+    if opts.mode == SliceMode::Ci || !(merged || widened_only) {
+        return Ok(Done { mode: Mode::Ci, r });
+    }
+    // ci+refine (ADR-0021 D-08): the instance-sensitive graph decides when the ci result
+    // depends on merged contexts or on widened paths only.
+    v.ensure_is(catalog, changes, opts)?;
+    let (gi, si) = v.graph(Mode::Is);
+    let ri = analyse(gi, crit, si, &v.invisible, renames);
+    if ri.back_ops.is_subset(&r.back_ops) {
+        Ok(Done {
+            mode: Mode::Is,
+            r: ri,
+        })
+    } else {
+        // AN-03 does not hold (internal error): keep the larger ci result.
+        notes.push(format!(
+            "{} version: instance-sensitive slice is not contained in the ci slice (AN-03); \
+             the ci result is kept",
+            v.side.as_str()
+        ));
+        Ok(Done { mode: Mode::Ci, r })
+    }
+}
+
+fn record_ids(changes: &ChangeSet, seeds: &SeedMap, nodes: &BTreeSet<u32>) -> BTreeSet<usize> {
+    let _ = changes;
+    nodes
+        .iter()
+        .filter_map(|n| seeds.nodes.get(n))
+        .flatten()
+        .copied()
+        .collect()
+}
+
+fn mode_str(m: Mode) -> &'static str {
+    match m {
+        Mode::Ci => "ci",
+        Mode::Is => "is",
+    }
+}
+
+/// Computes the impact of `changes` on the confirmed functions of `register`.
+///
+/// # Errors
+/// [`ImpactError`] when a graph cannot be built (fails closed).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the rules V1..V5 and the report sections in specification order"
+)]
+pub fn impact(
+    old: &ProjectModel,
+    new: &ProjectModel,
+    changes: &ChangeSet,
+    register: &Register,
+    catalog: &Catalogue,
+    opts: &ImpactOptions,
+) -> Result<ImpactReport, ImpactError> {
+    // Criteria per version; an unresolved output is mapped from the other version through
+    // the matched renames (§g.1).
+    let mut res_old = resolve(register, old);
+    let mut res_new = resolve(register, new);
+    let inv = inverse(&changes.renames);
+    for (id, ro) in &mut res_old {
+        let Some(rn) = res_new.get_mut(id) else {
+            continue;
+        };
+        match (&*ro, &*rn) {
+            (Err(_), Ok(n)) => {
+                let mapped: Vec<Location> = n.iter().map(|l| inv.loc(l, None)).collect();
+                if mapped.iter().all(|l| root_exists(old, l)) {
+                    *ro = Ok(mapped);
+                }
+            }
+            (Ok(o), Err(_)) => {
+                let mapped: Vec<Location> =
+                    o.iter().map(|l| changes.renames.loc(l, None)).collect();
+                if mapped.iter().all(|l| root_exists(new, l)) {
+                    *rn = Ok(mapped);
+                }
+            }
+            _ => {}
+        }
+    }
+    let extra = |res: &BTreeMap<String, Result<Vec<Location>, String>>, side: Side| {
+        let mut e: BTreeSet<Location> = res
+            .values()
+            .filter_map(|r| r.as_ref().ok())
+            .flatten()
+            .cloned()
+            .collect();
+        e.extend(map::seed_locations(changes, side));
+        e.into_iter().collect::<Vec<_>>()
+    };
+    let mut vo = Version::new(
+        Side::Old,
+        old,
+        extra(&res_old, Side::Old),
+        catalog,
+        changes,
+        opts,
+    )?;
+    let mut vn = Version::new(
+        Side::New,
+        new,
+        extra(&res_new, Side::New),
+        catalog,
+        changes,
+        opts,
+    )?;
+
+    let mut functions = Vec::new();
+    let mut done: BTreeMap<(String, Side), Done> = BTreeMap::new();
+    let mut sfs: Vec<_> = register
+        .safety_functions
+        .iter()
+        .filter(|s| s.status == Status::Confirmed)
+        .collect();
+    sfs.sort_by(|a, b| a.id.cmp(&b.id));
+    for sf in sfs {
+        let mut f = FunctionImpact {
+            id: sf.id.clone(),
+            name: sf.name.clone(),
+            verdict: Verdict::NotAffected,
+            qualifiers: BTreeSet::new(),
+            rule: String::new(),
+            reason: String::new(),
+            changes: Vec::new(),
+            path: None,
+            modes: BTreeMap::new(),
+            inputs_added: Vec::new(),
+            inputs_removed: Vec::new(),
+            notes: Vec::new(),
+        };
+        // V1.
+        let crits: Vec<(Side, Result<&Vec<Location>, &String>)> = vec![
+            (Side::Old, res_old[&sf.id].as_ref()),
+            (Side::New, res_new[&sf.id].as_ref()),
+        ];
+        let failed: Vec<String> = crits
+            .iter()
+            .filter_map(|(s, r)| r.err().map(|e| format!("{} version: {e}", s.as_str())))
+            .collect();
+        if !failed.is_empty() {
+            f.verdict = Verdict::Unknown;
+            f.rule = String::from("V1 mapping");
+            f.reason = format!(
+                "an output of the function cannot be resolved in both versions: {}",
+                failed.join("; ")
+            );
+            functions.push(f);
+            continue;
+        }
+        for (side, r) in crits {
+            let Ok(locs) = r else { continue };
+            let crit = Criterion {
+                id: sf.id.clone(),
+                locations: locs.clone(),
+                kind: CriterionKind::SafetyOutput,
+            };
+            let (v, ren) = match side {
+                Side::Old => (&mut vo, Some(&changes.renames)),
+                Side::New => (&mut vn, None),
+            };
+            let d = analyse_side(v, &crit, catalog, changes, opts, ren, &mut f.notes)?;
+            f.modes.insert(side, mode_str(d.mode));
+            for u in &d.r.unmatched {
+                f.notes.push(format!(
+                    "{} version: output {u} is not written by any analysed code",
+                    side.as_str()
+                ));
+            }
+            done.insert((sf.id.clone(), side), d);
+        }
+        let get = |s: Side| &done[&(sf.id.clone(), s)];
+        let (dold, dnew) = (get(Side::Old), get(Side::New));
+        let seeds_of = |s: Side, d: &Done| match s {
+            Side::Old => vo.graph(d.mode).1,
+            Side::New => vn.graph(d.mode).1,
+        };
+        // §g.6.
+        let show = |label: &String, kinds: &BTreeSet<&str>| {
+            format!(
+                "{label} ({})",
+                kinds.iter().copied().collect::<Vec<_>>().join(", ")
+            )
+        };
+        for (k, (label, kinds)) in &dnew.r.inputs {
+            if !dold.r.inputs.contains_key(k) {
+                f.inputs_added.push(show(label, kinds));
+            }
+        }
+        for (k, (label, kinds)) in &dold.r.inputs {
+            if !dnew.r.inputs.contains_key(k) {
+                f.inputs_removed.push(show(label, kinds));
+            }
+        }
+        let best_path = |pick: &dyn Fn(&SideResult) -> bool| -> Option<(Side, analyse::Path)> {
+            let o = dold
+                .r
+                .path
+                .as_ref()
+                .filter(|_| pick(&dold.r))
+                .map(|p| (Side::Old, p.clone()));
+            let n = dnew
+                .r
+                .path
+                .as_ref()
+                .filter(|_| pick(&dnew.r))
+                .map(|p| (Side::New, p.clone()));
+            match (o, n) {
+                (Some(a), Some(b)) => Some(if a.1.cost < b.1.cost { a } else { b }),
+                (a, b) => b.or(a),
+            }
+        };
+        let any_affected = !dold.r.affected.is_empty() || !dnew.r.affected.is_empty();
+        let any_widened = !dold.r.widened.is_empty() || !dnew.r.widened.is_empty();
+        let device: BTreeSet<usize> = vo
+            .ci_seeds
+            .device
+            .union(&vn.ci_seeds.device)
+            .copied()
+            .collect();
+        let mut recs: BTreeSet<usize> = BTreeSet::new();
+        if any_affected {
+            // V2.
+            f.verdict = Verdict::Affected;
+            f.rule = String::from("V2");
+            for (s, d) in [(Side::Old, dold), (Side::New, dnew)] {
+                recs.extend(record_ids(changes, seeds_of(s, d), &d.r.affected));
+            }
+            let all_tag = |t: Tag| recs.iter().all(|i| changes.records[*i].tags.contains(&t));
+            if all_tag(Tag::RestartOnly) {
+                f.qualifiers.insert(Qualifier::RestartOnly);
+            }
+            if all_tag(Tag::Timing) {
+                f.qualifiers.insert(Qualifier::Timing);
+            }
+            let aff = [dold, dnew]
+                .into_iter()
+                .filter(|d| !d.r.affected.is_empty());
+            if aff.clone().all(|d| !d.r.unmerged) {
+                f.qualifiers.insert(Qualifier::ContextMerged);
+            }
+            if aff.clone().all(|d| !d.r.not_coarse) {
+                f.qualifiers.insert(Qualifier::Coarse);
+            }
+            let p = best_path(&|r: &SideResult| !r.affected.is_empty());
+            f.reason = String::from(
+                "a change reaches an output of the function on a path that is not widened",
+            );
+            f.path = p.map(|(s, p)| (s, p.lines));
+        } else if any_widened {
+            // V3.
+            f.verdict = Verdict::Unknown;
+            for (s, d) in [(Side::Old, dold), (Side::New, dnew)] {
+                recs.extend(record_ids(changes, seeds_of(s, d), &d.r.widened));
+            }
+            let p = best_path(&|r: &SideResult| !r.widened.is_empty());
+            let top = p.as_ref().is_some_and(|(_, p)| p.top);
+            let hidden: BTreeSet<&Sik> = p
+                .as_ref()
+                .map(|(s, p)| {
+                    let inv = match s {
+                        Side::Old => &vo.invisible,
+                        Side::New => &vn.invisible,
+                    };
+                    p.units.iter().filter(|u| inv.contains(*u)).collect()
+                })
+                .unwrap_or_default();
+            if !hidden.is_empty() {
+                f.rule = String::from("V3 content-not-visible");
+                f.reason = format!(
+                    "a change reaches the function only through units whose content is not \
+                     visible, so their operands are unknown: {}",
+                    hidden
+                        .iter()
+                        .map(|u| lp_diff::sik_name(u.as_str()))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            } else if top {
+                f.rule = String::from("V3 incomplete-project");
+                f.reason = String::from(
+                    "a change reaches the function only through unknown code (calls listed \
+                     under \"incomplete project\")",
+                );
+            } else {
+                f.rule = String::from("V3 widened");
+                f.reason = String::from("a change reaches the function only on widened paths");
+            }
+            f.path = p.map(|(s, p)| (s, p.lines));
+        } else if !device.is_empty() {
+            f.verdict = Verdict::Unknown;
+            f.rule = String::from("device");
+            f.reason = String::from(
+                "a device-level setting changed; its effect on the function is not \
+                        modelled",
+            );
+            recs.extend(device);
+        } else {
+            let invisible: BTreeSet<&Sik> =
+                dold.r.invisible.iter().chain(&dnew.r.invisible).collect();
+            if invisible.is_empty() {
+                f.rule = String::from("V5");
+                f.reason = String::from("no change reaches an output of the function");
+            } else {
+                // V4.
+                f.verdict = Verdict::Unknown;
+                f.rule = String::from("V4 content-not-visible");
+                f.reason = format!(
+                    "the function depends on units whose content is not visible and whose \
+                     unchanged status is not established: {}",
+                    invisible
+                        .iter()
+                        .map(|s| lp_diff::sik_name(s.as_str()))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
+        }
+        let mut ids: Vec<String> = recs
+            .iter()
+            .map(|i| changes.records[*i].id.clone())
+            .collect();
+        ids.sort();
+        ids.dedup();
+        f.changes = ids;
+        f.notes.sort();
+        f.notes.dedup();
+        functions.push(f);
+    }
+
+    // §g.4: unchanged but affected; F-units reached, no mapped output.
+    let unchanged: BTreeMap<Side, BTreeMap<Sik, Sik>> = [Side::Old, Side::New]
+        .into_iter()
+        .map(|s| {
+            let m: BTreeMap<Sik, Sik> = changes
+                .units
+                .iter()
+                .filter(|m| matches!(m.status, UnitStatus::Unchanged | UnitStatus::Renamed))
+                .filter_map(|m| {
+                    let key = match s {
+                        Side::Old => m.old.clone()?,
+                        Side::New => m.new.clone()?,
+                    };
+                    Some((key, m.new.clone()?))
+                })
+                .collect();
+            (s, m)
+        })
+        .collect();
+    let mut ua: BTreeMap<Sik, UnchangedAffected> = BTreeMap::new();
+    let mut fwd: BTreeMap<(Side, Mode), (BitSet, WitnessTree)> = BTreeMap::new();
+    let mut union_back: BTreeMap<Side, BitSet> = BTreeMap::new();
+    for ((sf, side), d) in &done {
+        let v = match side {
+            Side::Old => &vo,
+            Side::New => &vn,
+        };
+        if d.mode == Mode::Ci {
+            union_back
+                .entry(*side)
+                .or_insert_with(|| BitSet::new(v.ci.node_count()))
+                .union_with(&d.r.back_all);
+        }
+        if d.r.affected.is_empty() {
+            continue;
+        }
+        let (g, seeds) = v.graph(d.mode);
+        let (reach, tree) = fwd
+            .entry((*side, d.mode))
+            .or_insert_with(|| forward(g, seeds));
+        let mut chop = reach.clone();
+        chop.intersect_with(&d.r.back_unwidened);
+        let mut best: BTreeMap<Sik, ([u32; 7], u32)> = BTreeMap::new();
+        for n in chop.iter().filter_map(|n| u32::try_from(n).ok()) {
+            let Some(info) = g.node(n) else { continue };
+            if !info.kind.is_code() {
+                continue;
+            }
+            let Some(fr) = g.frame_of(n) else { continue };
+            let Some(new_sik) = unchanged[side].get(&fr.unit) else {
+                continue;
+            };
+            let e = ua
+                .entry(new_sik.clone())
+                .or_insert_with(|| UnchangedAffected {
+                    unit: new_sik.clone(),
+                    name: fr.unit_name.clone(),
+                    f_unit: fr.f_unit,
+                    functions: BTreeSet::new(),
+                    path: None,
+                });
+            e.f_unit |= fr.f_unit;
+            e.functions.insert(sf.clone());
+            let c = tree.cost(n).unwrap_or([u32::MAX; 7]);
+            let slot = best.entry(new_sik.clone()).or_insert((c, n));
+            if (c, n) < *slot {
+                *slot = (c, n);
+            }
+        }
+        for (u, (_, n)) in best {
+            let e = ua.get_mut(&u);
+            let Some(e) = e else { continue };
+            if e.path.is_some() {
+                continue;
+            }
+            let mut lines = Vec::new();
+            if let Some(h) = tree.path(g, n) {
+                let start = h.first().map_or(n, |x| x.src);
+                lines = lp_slice::render(g, start, &h);
+            }
+            if let Some(h) = d.r.tree.path(g, n) {
+                let back = lp_slice::render(g, n, &h);
+                if lines.is_empty() {
+                    lines = back;
+                } else {
+                    lines.extend(back.into_iter().skip(1));
+                }
+            }
+            e.path = Some((*side, lines));
+        }
+    }
+    let mut unchanged_affected: Vec<UnchangedAffected> = ua.into_values().collect();
+    unchanged_affected
+        .sort_by(|a, b| (!a.f_unit, &a.name, &a.unit).cmp(&(!b.f_unit, &b.name, &b.unit)));
+
+    let mut reached_no_output: BTreeSet<String> = BTreeSet::new();
+    for v in [&vo, &vn] {
+        let g = &v.ci;
+        let (reach, _) = fwd
+            .remove(&(v.side, Mode::Ci))
+            .unwrap_or_else(|| forward(g, &v.ci_seeds));
+        let empty = BitSet::new(g.node_count());
+        let back = union_back.get(&v.side).unwrap_or(&empty);
+        let mut hit: BTreeMap<u32, bool> = BTreeMap::new();
+        for n in reach.iter().filter_map(|n| u32::try_from(n).ok()) {
+            let Some(info) = g.node(n) else { continue };
+            let Some(f) = info.kind.frame() else { continue };
+            if !g.frames().get(f as usize).is_some_and(|x| x.f_unit) {
+                continue;
+            }
+            hit.entry(f).or_insert(false);
+        }
+        for (f, slot) in &mut hit {
+            let in_back = g
+                .nodes()
+                .iter()
+                .enumerate()
+                .any(|(n, x)| x.kind.frame() == Some(*f) && back.contains(n));
+            *slot = in_back;
+        }
+        for (f, reached_output) in hit {
+            if !reached_output && let Some(fr) = g.frames().get(f as usize) {
+                reached_no_output.insert(fr.unit_name.clone());
+            }
+        }
+    }
+
+    // ADR-0024 condition 3a: calls of unknown code, once.
+    let mut incomplete: BTreeMap<String, BTreeSet<Side>> = BTreeMap::new();
+    for (side, m) in [(Side::Old, old), (Side::New, new)] {
+        for e in &m.calls.edges {
+            if let Target::Unknown(reason) = &e.target {
+                let site = if e.site.network == 0 {
+                    format!("{} (body)", lp_diff::sik_name(e.site.unit.as_str()))
+                } else {
+                    format!(
+                        "{} network {} op {}",
+                        lp_diff::sik_name(e.site.unit.as_str()),
+                        e.site.network,
+                        e.site.index
+                    )
+                };
+                incomplete
+                    .entry(format!("{site}: {reason} ({})", e.via.as_str()))
+                    .or_default()
+                    .insert(side);
+            }
+        }
+    }
+    let mut unmapped_seeds: BTreeSet<String> = BTreeSet::new();
+    for v in [&vo, &vn] {
+        for s in &v.ci_seeds.unmapped {
+            unmapped_seeds.insert(format!("{} version: {s}", v.side.as_str()));
+        }
+    }
+    let mut not_analysed: Vec<String> = register
+        .safety_functions
+        .iter()
+        .filter(|s| s.status != Status::Confirmed)
+        .map(|s| format!("{} ({})", s.id, s.status.as_str()))
+        .collect();
+    not_analysed.sort();
+    // Never report less for missing nodes: an unmapped seed of a removed or added element is
+    // expected; others are listed for review.
+    Ok(ImpactReport {
+        mode: opts.mode,
+        changes: changes.clone(),
+        functions,
+        not_analysed,
+        unchanged_affected,
+        reached_no_output: reached_no_output.into_iter().collect(),
+        incomplete,
+        unmapped_seeds,
+    })
+}
+
+fn strs<'a>(v: impl IntoIterator<Item = &'a String>) -> Value {
+    Value::Array(v.into_iter().map(|s| Value::from(s.as_str())).collect())
+}
+
+fn path_value(p: Option<&(Side, Vec<String>)>) -> Option<Value> {
+    p.map(|(s, lines)| {
+        let mut o = Object::new();
+        o.insert("version", s.as_str());
+        o.insert("hops", strs(lines));
+        Value::Object(o)
+    })
+}
+
+impl ImpactReport {
+    /// Number of unresolved calls (both versions).
+    pub fn unresolved_calls(&self) -> usize {
+        self.incomplete.len()
+    }
+
+    /// The canonical JSON value.
+    pub fn to_value(&self) -> Value {
+        let mut o = Object::new();
+        o.insert("schema", SCHEMA);
+        o.insert("mode", self.mode.as_str());
+        o.insert("diff", self.changes.to_value());
+        o.insert("diff_hash", self.changes.hash());
+        let fs: Vec<Value> = self
+            .functions
+            .iter()
+            .map(|f| {
+                let mut x = Object::new();
+                x.insert("id", f.id.as_str());
+                x.insert("name", f.name.as_str());
+                x.insert("verdict", f.verdict.as_str());
+                x.insert(
+                    "qualifiers",
+                    Value::Array(
+                        f.qualifiers
+                            .iter()
+                            .map(|q| Value::from(q.as_str()))
+                            .collect(),
+                    ),
+                );
+                x.insert("rule", f.rule.as_str());
+                x.insert("reason", f.reason.as_str());
+                x.insert("changes", strs(&f.changes));
+                if let Some(p) = path_value(f.path.as_ref()) {
+                    x.insert("path", p);
+                }
+                let mut m = Object::new();
+                for (s, v) in &f.modes {
+                    m.insert(s.as_str(), *v);
+                }
+                x.insert("modes", Value::Object(m));
+                x.insert("inputs_added", strs(&f.inputs_added));
+                x.insert("inputs_removed", strs(&f.inputs_removed));
+                x.insert("notes", strs(&f.notes));
+                Value::Object(x)
+            })
+            .collect();
+        o.insert("functions", Value::Array(fs));
+        o.insert("not_analysed", strs(&self.not_analysed));
+        let ua: Vec<Value> = self
+            .unchanged_affected
+            .iter()
+            .map(|u| {
+                let mut x = Object::new();
+                x.insert("unit", u.unit.as_str());
+                x.insert("name", u.name.as_str());
+                x.insert("f_unit", u.f_unit);
+                x.insert("functions", strs(&u.functions));
+                if let Some(p) = path_value(u.path.as_ref()) {
+                    x.insert("path", p);
+                }
+                Value::Object(x)
+            })
+            .collect();
+        o.insert("unchanged_affected", Value::Array(ua));
+        o.insert("reached_no_output", strs(&self.reached_no_output));
+        let inc: Vec<Value> = self
+            .incomplete
+            .iter()
+            .map(|(t, s)| {
+                let mut x = Object::new();
+                x.insert("call", t.as_str());
+                x.insert(
+                    "versions",
+                    Value::Array(s.iter().map(|v| Value::from(v.as_str())).collect()),
+                );
+                Value::Object(x)
+            })
+            .collect();
+        let mut i = Object::new();
+        i.insert(
+            "unresolved_calls",
+            u32::try_from(self.incomplete.len()).unwrap_or(u32::MAX),
+        );
+        i.insert("calls", Value::Array(inc));
+        o.insert("incomplete", Value::Object(i));
+        o.insert("unmapped_seeds", strs(&self.unmapped_seeds));
+        let mut s = Object::new();
+        for v in [Verdict::Affected, Verdict::Unknown, Verdict::NotAffected] {
+            s.insert(
+                v.as_str(),
+                u32::try_from(self.functions.iter().filter(|f| f.verdict == v).count())
+                    .unwrap_or(u32::MAX),
+            );
+        }
+        o.insert("summary", Value::Object(s));
+        Value::Object(o)
+    }
+
+    /// Canonical JSON text (RFC 8785).
+    pub fn to_json(&self) -> String {
+        to_canonical_string(&self.to_value())
+    }
+
+    /// Hash of the canonical JSON (`analysis` kind), hex.
+    pub fn hash(&self) -> String {
+        hash_value(HashKind::Analysis, &self.to_value()).to_hex()
+    }
+
+    /// The verdict of one function.
+    pub fn function(&self, id: &str) -> Option<&FunctionImpact> {
+        self.functions.iter().find(|f| f.id == id)
+    }
+
+    /// Human-readable text.
+    #[allow(clippy::too_many_lines, reason = "one section per part of the report")]
+    pub fn render_text(&self) -> String {
+        let mut s = String::new();
+        let n = self.changes.semantic().count();
+        let _ = writeln!(
+            s,
+            "Impact of the changes on the confirmed safety functions (decision support: \
+             LogicProof flags and explains; a person reviews the evidence)."
+        );
+        let _ = writeln!(
+            s,
+            "Mode: {}. Semantic changes: {n}. Change-set hash: {}.",
+            self.mode.as_str(),
+            self.changes.hash()
+        );
+        if !self.incomplete.is_empty() {
+            let _ = writeln!(
+                s,
+                "\nIncomplete project: {} unresolved calls; verdicts that depend on them are \
+                 limited to unknown.",
+                self.incomplete.len()
+            );
+            for (c, v) in &self.incomplete {
+                let vs: Vec<&str> = v.iter().map(|x| x.as_str()).collect();
+                let _ = writeln!(s, "  - {c} [{}]", vs.join(", "));
+            }
+        }
+        for f in &self.functions {
+            let q: Vec<&str> = f.qualifiers.iter().map(|x| x.as_str()).collect();
+            let _ = write!(s, "\n{} {}: {}", f.id, f.name, f.verdict.as_str());
+            if !q.is_empty() {
+                let _ = write!(s, " ({})", q.join(", "));
+            }
+            let _ = writeln!(s);
+            let _ = writeln!(s, "  rule {}: {}", f.rule, f.reason);
+            let modes: Vec<String> = f
+                .modes
+                .iter()
+                .map(|(k, v)| format!("{} {v}", k.as_str()))
+                .collect();
+            if !modes.is_empty() {
+                let _ = writeln!(s, "  graphs: {}", modes.join(", "));
+            }
+            for id in &f.changes {
+                if let Some(r) = self.changes.records.iter().find(|r| &r.id == id) {
+                    let el = r
+                        .element_new
+                        .as_ref()
+                        .or(r.element_old.as_ref())
+                        .map(lp_diff::ElementRef::label)
+                        .unwrap_or_default();
+                    let cats: Vec<&str> = r.categories.iter().map(|c| c.as_str()).collect();
+                    let _ = writeln!(
+                        s,
+                        "  change {}: {el} [{}]",
+                        &id[..12.min(id.len())],
+                        cats.join(", ")
+                    );
+                }
+            }
+            if let Some((side, lines)) = &f.path {
+                let _ = writeln!(s, "  path ({} version):", side.as_str());
+                for l in lines {
+                    let _ = writeln!(s, "    {l}");
+                }
+            }
+            for i in &f.inputs_added {
+                let _ = writeln!(s, "  new input reaches the function: {i}");
+            }
+            for i in &f.inputs_removed {
+                let _ = writeln!(s, "  input no longer reaches the function: {i}");
+            }
+            for nt in &f.notes {
+                let _ = writeln!(s, "  note: {nt}");
+            }
+        }
+        if self.functions.is_empty() {
+            let _ = writeln!(s, "\nNo confirmed safety functions in the register.");
+        }
+        if !self.not_analysed.is_empty() {
+            let _ = writeln!(
+                s,
+                "\nNot analysed (not confirmed): {}",
+                self.not_analysed.join(", ")
+            );
+        }
+        if !self.unchanged_affected.is_empty() {
+            let _ = writeln!(s, "\nUnchanged but affected units:");
+            for u in &self.unchanged_affected {
+                let fs: Vec<&str> = u.functions.iter().map(String::as_str).collect();
+                let _ = writeln!(
+                    s,
+                    "  {}{} -> {}",
+                    u.name,
+                    if u.f_unit { " (F-unit)" } else { "" },
+                    fs.join(", ")
+                );
+                if let Some((side, lines)) = &u.path {
+                    let _ = writeln!(s, "    path ({} version):", side.as_str());
+                    for l in lines {
+                        let _ = writeln!(s, "      {l}");
+                    }
+                }
+            }
+        }
+        if !self.reached_no_output.is_empty() {
+            let _ = writeln!(
+                s,
+                "\nF-units reached by a change, but reaching no mapped output (possible \
+                 mapping gap): {}",
+                self.reached_no_output.join(", ")
+            );
+        }
+        if !self.unmapped_seeds.is_empty() {
+            let _ = writeln!(s, "\nChange seeds with no graph node:");
+            for u in &self.unmapped_seeds {
+                let _ = writeln!(s, "  - {u}");
+            }
+        }
+        s
+    }
+}
+
+/// Node kinds that stand for unknown code (used by tests and the CLI).
+pub fn is_top(kind: &NodeKind) -> bool {
+    matches!(kind, NodeKind::TopIn | NodeKind::TopOut)
+}

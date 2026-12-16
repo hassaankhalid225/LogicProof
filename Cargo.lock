@@ -433,6 +433,18 @@ version = "0.1.0"
 [[package]]
 name = "lp-impact"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-diff",
+ "lp-graph",
+ "lp-intake",
+ "lp-ir",
+ "lp-model",
+ "lp-safety",
+ "lp-slice",
+ "proptest",
+]
 
 [[package]]
 name = "lp-incr"

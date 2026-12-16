@@ -8,5 +8,19 @@ license.workspace = true
 publish.workspace = true
 authors.workspace = true
 
+[dependencies]
+lp-canon = { workspace = true }
+lp-catalog = { workspace = true }
+lp-diff = { workspace = true }
+lp-graph = { workspace = true }
+lp-ir = { workspace = true }
+lp-model = { workspace = true }
+lp-safety = { workspace = true }
+lp-slice = { workspace = true }
+
+[dev-dependencies]
+lp-intake = { workspace = true }
+proptest = { workspace = true }
+
 [lints]
 workspace = true
