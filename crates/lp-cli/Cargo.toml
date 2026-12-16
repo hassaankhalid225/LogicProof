@@ -14,12 +14,15 @@ path = "src/main.rs"
 
 [dependencies]
 lp-canon = { workspace = true }
+lp-catalog = { workspace = true }
+lp-graph = { workspace = true }
 lp-intake = { workspace = true }
 lp-ir = { workspace = true }
 lp-lower = { workspace = true }
 lp-model = { workspace = true }
 lp-safety = { workspace = true }
 lp-sd = { workspace = true }
+lp-slice = { workspace = true }
 lp-simaticml = { workspace = true }
 lp-st = { workspace = true }
 

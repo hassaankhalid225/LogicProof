@@ -9,12 +9,13 @@
 //!
 //! Status: `--version`, `--help`, `ir` (lower one ST/SCL file to IR, M1; SimaticML and
 //! SIMATIC SD `.s7dcl`/`.s7res`, M2; a folder as one linked project), `inventory` and
-//! `safety boundary|suggest|check` (M4) exist.
+//! `safety boundary|suggest|check` and `slice` (M4) exist.
 #![forbid(unsafe_code)]
 
 mod ir;
 mod project;
 mod safety;
+mod slice;
 
 use std::process::ExitCode;
 
@@ -32,6 +33,10 @@ USAGE:
     logicproof safety boundary|suggest|check [OPTIONS] <folder>
                                        safety boundary, draft safety-function suggestions,
                                        register check (see `logicproof safety --help`)
+    logicproof slice [OPTIONS] <folder>
+                                       slices of criteria, witness paths and the
+                                       standard-to-safety feeder trace (see
+                                       `logicproof slice --help`)
 
 Status: early. Analysis commands arrive with milestones M1-M6.";
 
@@ -65,6 +70,7 @@ fn run(args: &[String], io: &Io<'_>) -> Outcome {
         },
         Some("inventory") => project::inventory(args.get(1..).unwrap_or_default(), io),
         Some("safety") => safety::run(args.get(1..).unwrap_or_default(), io),
+        Some("slice") => slice::run(args.get(1..).unwrap_or_default(), io),
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }
