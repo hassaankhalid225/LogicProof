@@ -97,8 +97,10 @@
 
 - 2026-12-16: M8 part A merged: `lp-analyzer` worker process per analysis job + `lp-spool` job protocol (inputs copied, empty env, timeout and Linux memory kill, output caps, strict import; lp-server links no parser), 202 jobs polled by the web app, `approval/2` without display name, offline `user-add` audited, server binds the authenticated author as vendor-list typist. Lead re-ran: `just ci` 671 Rust tests (+8 ignored), `just e2e` 8/8. ADR-0029 accepts the child-process boundary for v0.5 (amends ADR-0006) and closes ADR-0027 conditions 3 and 4.
 
+- 2026-12-16: M8 part B merged: in-analyzer sandbox on Linux (rlimits, no-new-privs, Landlock fs/net/scope, seccomp; `required` by default, server refuses to start without it; Windows not implemented → best-effort only), signed reproducible offline bundle (`just bundle`, DSSE manifest, `logicproof verify-bundle`), idempotent `install.sh`/`uninstall.sh`, hardened systemd unit (`systemd-analyze security` 1.2 OK), CycloneDX SBOMs, OpenVEX skeleton, `deploy/README.md` operator guide. Lead re-ran: `just ci` 683 Rust tests (+8 ignored), `just e2e` 8/8, `just bundle`, `just fresh-install-test` 1.3 s (empty prefix, env -i, loopback-only netns; not a different distro or systemd as PID 1); one byte changed in the bundle → verify-bundle FAILED, install.sh refused.
+
 ## In progress (parallel agents)
-- M8 part B: in-analyzer OS sandboxing (Landlock/seccomp, Windows Job Objects), installer/packaging, offline bundle, SBOM, operator docs, fresh-install test
+- M8: independent security review (read-only; report + findings) for the M8 gate
 - Fresh `lp-eval` hold-out by a new independent evaluator (incl. L5X cases)
 
 ## Next steps

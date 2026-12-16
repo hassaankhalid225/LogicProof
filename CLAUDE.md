@@ -59,7 +59,7 @@ crates/lp-canon               canonical JSON (RFC 8785, no floats) + SHA-256 has
 crates/lp-xml                 hardened quick-xml reader (REAL)
 crates/lp-{st,ir,lower,model,intake,simaticml,sd,catalog,safety,graph,slice,diff,impact,evidence,pipeline,l5x}  REAL (M1–M7, M3 L5X); lp-eval = independent evaluation
 crates/lp-*                   remaining core crates: documented skeletons (ARCHITECTURE §5, §21)
-crates/lp-cli, lp-analyzer    binaries `logicproof`, `lp-analyzer` (skeletons)
+crates/lp-cli, lp-analyzer    binaries `logicproof` and `lp-analyzer` (sandboxed worker: Landlock, seccomp, rlimits); lp-spool job protocol
 services/api                  lp-server (axum; review workflow, four-eyes, signed records, audit) + crates/lp-{api-types,auth,workflow,audit}
 apps/web                      React + TS + Vite SPA (login, projects, analysis review; Fluent EN/DE, Biome, Vitest)
 tests/e2e                     Playwright + axe journeys against lp-server (`just e2e`; local only)
@@ -68,7 +68,8 @@ fuzz/                         cargo-fuzz targets (own workspace, nightly)
 tests/determinism/            golden canonical-hash vectors
 tools/license-check/          npm licence allow-list check
 agents/tia-export/            README only until L-02
-schemas/ rulesets/ bench/ deploy/ tests/malicious/ tools/*  empty placeholders
+deploy/                       offline Linux bundle, install/uninstall, hardened systemd unit, operator guide (`just bundle`, `just fresh-install-test`)
+schemas/ rulesets/ bench/ tests/malicious/ tools/*  empty placeholders
 corpus/                       corpus metadata only (corpus is a separate private repo)
 docs/                         STATUS, research, product, architecture, decisions, security,
                               legal, validation, user-guide
