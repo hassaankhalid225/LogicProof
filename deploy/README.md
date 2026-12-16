@@ -332,47 +332,33 @@ journal is operational logging, not the evidence record.
 
 ## Backup and restore
 
-Back up these two folders together. They belong together because records are signed with
-the key in `/etc` and the audit log names that key:
+Use the bundled tools in `/opt/logicproof/current/backup/` (procedure, checks and limits:
+[`backup/README.md`](backup/README.md)). In short:
 
-- `/var/lib/logicproof/data/`: `state.json` and `state.seal` (users, projects, analyses,
-  decisions), `objects/` (content-addressed results and signed change records),
-  `audit.log` and `audit.checkpoint`;
-- `/etc/logicproof/`: `server.json` and `keys/` (the private signing key; see [Keys](#keys)).
+- `lp-backup.sh --dest <folder>` takes a **consistent backup while the server runs**: it
+  copies `data/` (state, seal, audit log, checkpoint, objects) and `/etc/logicproof`
+  (configuration and the private signing key), retries until the seal names the last copied
+  audit entry, and writes the archive only after `logicproof audit verify` (chain, signed
+  checkpoint, sealed head), an object check and a start check of `lp-server` on a scratch copy
+  have passed. The last line names the audit head; keep it off the host.
+- `logicproof-backup.service` + `logicproof-backup.timer` run it daily at about 02:17, which
+  gives the default RPO of at most 24 hours (NFR-042) as long as each run succeeds; alert on
+  a failed run.
+- `lp-restore.sh --archive <file>` (service stopped, same LogicProof version installed) checks
+  the archive and the backup the same way, moves the current data folder and keys aside, puts
+  the backup in place with the right owners and modes, and verifies the audit log again. The
+  restored folder keeps its seal, so `lp-server` starts with every check and no reseal. It
+  warns when `audit_checkpoint_copy` holds a newer checkpoint (the restore cut the log; record
+  it and move that file aside before starting).
 
-Consistent backup:
+The archive contains the private key and customer-derived results: encrypt it and keep
+copies off the host. Test a restore at least once before relying on the backups.
 
-```sh
-sudo systemctl stop logicproof
-sudo -u logicproof /opt/logicproof/current/bin/logicproof audit verify /var/lib/logicproof/data/audit.log
-sudo tar -C / -czf /backup/logicproof-$(date -u +%Y%m%dT%H%M%SZ).tar.gz var/lib/logicproof/data etc/logicproof
-sudo systemctl start logicproof
-```
-
-The server writes `state.json` atomically and the audit log append-only, so a file-system
-snapshot of a running server is usually usable. A stopped server is the safe choice.
-Encrypt the backup (it contains the private key and customer-derived results) and keep
-copies off the host. To detect truncation later, an optional signed checkpoint of the
-audit-log head can be stored with each backup:
-`logicproof audit checkpoint <audit.log> --key <server.key> --at <RFC 3339 time> --out <file>`.
-
-Restore on the same or a new host:
-
-1. Install the same LogicProof version (`install.sh`). It keeps any existing configuration.
-2. Stop the service, then extract the backup over `/var/lib/logicproof/data` and
-   `/etc/logicproof`. Restore owners (`chown -R logicproof:logicproof
-   /var/lib/logicproof/data`, `chown logicproof:logicproof /etc/logicproof/keys/server.key
-   /etc/logicproof/keys/server.pub`) and modes (`chmod 0600
-   /etc/logicproof/keys/server.key`); then run `install.sh` again, which checks the folders
-   and sets their owners.
-3. Run `logicproof audit verify` on the restored `audit.log` (with `--checkpoint` and
-   `--pubkey /etc/logicproof/keys/server.pub` if you stored one). Then start the service.
-   If `audit_checkpoint_copy` holds a checkpoint newer than the backup, the server refuses
-   to start: the restore did cut the log. Record the restore in your change management,
-   move that checkpoint file aside (keep it), and start again.
-4. Optionally spot-check a downloaded change record with `logicproof verify`.
-
-Test a restore at least once before relying on the backup.
+Without the tools, a stopped server can be backed up by hand: `systemctl stop logicproof`;
+`logicproof audit verify` on `audit.log`; `tar` of `/var/lib/logicproof/data` and
+`/etc/logicproof`; `systemctl start logicproof`. Restore by hand: same version installed,
+service stopped, extract over both folders, restore owners (`logicproof`) and modes
+(`server.key` 0600), run `install.sh` again, `logicproof audit verify`, start.
 
 ## Keys
 

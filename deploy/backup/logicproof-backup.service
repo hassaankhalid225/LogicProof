@@ -1,0 +1,49 @@
+# Daily LogicProof backup (deploy/backup/README.md; PRD FR-084, NFR-042: RPO <= 24 h by default).
+# Started by logicproof-backup.timer. Runs as the service user while the server keeps running:
+# lp-backup copies a consistent snapshot, verifies it (audit chain, checkpoint, sealed head,
+# objects, and a start check of lp-server on a scratch copy) and only then writes the archive.
+#
+# Install (as root), after choosing the backup folder (here /var/backups/logicproof, owned by
+# the service user, mode 0700, ideally another disk; copy archives off the host from there):
+#   install -d -o logicproof -g logicproof -m 0700 /var/backups/logicproof
+#   install -m 0644 logicproof-backup.service logicproof-backup.timer /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now logicproof-backup.timer
+# Check: systemctl list-timers logicproof-backup.timer; journalctl -u logicproof-backup
+[Unit]
+Description=LogicProof verified backup (data folder, audit log, keys)
+Documentation=file:/opt/logicproof/current/backup/README.md
+After=logicproof.service
+
+[Service]
+Type=oneshot
+User=logicproof
+Group=logicproof
+UMask=0077
+ExecStart=/opt/logicproof/current/backup/lp-backup.sh --dest /var/backups/logicproof --keep 14
+Nice=10
+IOSchedulingClass=idle
+
+# Reads the data folder and /etc/logicproof; writes only the backup folder and its private /tmp
+# (the start check's scratch copy).
+ProtectSystem=strict
+ReadWritePaths=/var/backups/logicproof
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# The start check runs lp-server on loopback, port chosen by the kernel; nothing else.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallArchitectures=native
