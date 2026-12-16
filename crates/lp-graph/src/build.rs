@@ -543,12 +543,16 @@ impl<'a> Builder<'a> {
             }
         }
         // Step 2: REF/MOD over frames (globals only), SCCs callees first.
-        let mut direct_ref: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
-        let mut direct_mod: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
-        // Globals a frame accesses only through IR-19 aliasing with several call sites
-        // (`alias_merged`), versus by name.
-        let mut direct_alias: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
-        let mut direct_plain: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        //
+        // A global a frame touches only through IR-19 aliasing of a formal with several call
+        // sites (`alias_merged`) is accessed by name in the caller that binds it (the actual of
+        // the call op), so it enters REF/MOD there. It is linked only at the call sites that
+        // bind it: at any other site it is a merge artefact with no real flow, and linking it
+        // at every site makes linkage quadratic in the number of call sites (S-03 scale run).
+        let mut ref_p: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        let mut mod_p: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        let mut ref_a: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        let mut mod_a: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut succ: Vec<Vec<u32>> = vec![Vec::new(); nf];
         for (f, b) in bodies.iter().enumerate() {
             for op in &b.ops {
@@ -558,21 +562,19 @@ impl<'a> Builder<'a> {
                 for s in &op.steps {
                     for u in &s.uses {
                         if self.locs.key(u.loc).is_some_and(|k| k.frame.is_none()) {
-                            direct_ref[f].insert(u.loc);
                             if u.alias_merged {
-                                direct_alias[f].insert(u.loc);
+                                ref_a[f].insert(u.loc);
                             } else {
-                                direct_plain[f].insert(u.loc);
+                                ref_p[f].insert(u.loc);
                             }
                         }
                     }
                     for d in &s.defs {
                         if self.locs.key(d.loc).is_some_and(|k| k.frame.is_none()) {
-                            direct_mod[f].insert(d.loc);
                             if d.alias_merged {
-                                direct_alias[f].insert(d.loc);
+                                mod_a[f].insert(d.loc);
                             } else {
-                                direct_plain[f].insert(d.loc);
+                                mod_p[f].insert(d.loc);
                             }
                         }
                     }
@@ -583,41 +585,24 @@ impl<'a> Builder<'a> {
         }
         let mut refs: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut mods: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
-        let mut alias_cl: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
-        let mut plain_cl: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         for comp in sccs(nf, &succ) {
             let mut r = BTreeSet::new();
             let mut m = BTreeSet::new();
-            let mut a = BTreeSet::new();
-            let mut pl = BTreeSet::new();
             for &f in &comp {
-                r.extend(direct_ref[f as usize].iter().copied());
-                m.extend(direct_mod[f as usize].iter().copied());
-                a.extend(direct_alias[f as usize].iter().copied());
-                pl.extend(direct_plain[f as usize].iter().copied());
+                r.extend(ref_p[f as usize].iter().copied());
+                m.extend(mod_p[f as usize].iter().copied());
                 for &c in &succ[f as usize] {
                     if !comp.contains(&c) {
                         r.extend(refs[c as usize].iter().copied());
                         m.extend(mods[c as usize].iter().copied());
-                        a.extend(alias_cl[c as usize].iter().copied());
-                        pl.extend(plain_cl[c as usize].iter().copied());
                     }
                 }
             }
             for &f in &comp {
                 refs[f as usize].clone_from(&r);
                 mods[f as usize].clone_from(&m);
-                alias_cl[f as usize].clone_from(&a);
-                plain_cl[f as usize].clone_from(&pl);
             }
         }
-        // `alias_only[f]`: in REF ∪ MOD of `f` only because some call site binds it to a
-        // shared formal; at a call site that does not bind it, the linkage is merged.
-        let alias_only: Vec<BTreeSet<u32>> = alias_cl
-            .iter()
-            .zip(&plain_cl)
-            .map(|(a, p)| a.difference(p).copied().collect())
-            .collect();
         // Step 5a: linkage steps (Ai(c, g) for REF ∪ MOD, Ao(c, g) for MOD).
         for f in 0..nf {
             let fu = u32of(f);
@@ -629,22 +614,21 @@ impl<'a> Builder<'a> {
                 let (net, op) = (bodies[f].ops[oi].net, bodies[f].ops[oi].op);
                 let call_node = bodies[f].ops[oi].primary.unwrap_or(u32::MAX);
                 let callee = call.callee as usize;
-                let mut ins: BTreeSet<u32> = refs[callee].clone();
-                ins.extend(mods[callee].iter().copied());
                 let site = self.site_actuals.get(&(fu, net, op));
-                let foreign: BTreeSet<u32> = alias_only[callee]
-                    .iter()
-                    .copied()
-                    .filter(|&g| {
-                        let Some(k) = self.locs.key(g) else {
-                            return true;
-                        };
-                        !site.is_some_and(|acts| {
+                let bound = |g: &u32| {
+                    self.locs.key(*g).is_some_and(|k| {
+                        site.is_some_and(|acts| {
                             acts.iter()
                                 .any(|a| a.root == k.loc.root && k.loc.path.starts_with(&a.path))
                         })
                     })
-                    .collect();
+                };
+                let mut ins: BTreeSet<u32> = refs[callee].clone();
+                ins.extend(mods[callee].iter().copied());
+                ins.extend(ref_a[callee].iter().copied().filter(bound));
+                ins.extend(mod_a[callee].iter().copied().filter(bound));
+                let mut outs: BTreeSet<u32> = mods[callee].clone();
+                outs.extend(mod_a[callee].iter().copied().filter(bound));
                 let mut link_steps = Vec::new();
                 for g in ins {
                     let node = self.nodes.node(NodeKind::Link {
@@ -663,7 +647,7 @@ impl<'a> Builder<'a> {
                     s.uses.push(crate::steps::Use {
                         loc: g,
                         ctrl: false,
-                        alias_merged: foreign.contains(&g),
+                        alias_merged: false,
                     });
                     s.in_edges.push(crate::steps::InEdge {
                         src: call_node,
@@ -674,7 +658,7 @@ impl<'a> Builder<'a> {
                     });
                     link_steps.push(s);
                 }
-                for &g in &mods[callee] {
+                for g in outs {
                     let node = self.nodes.node(NodeKind::Link {
                         frame: fu,
                         net,
@@ -696,8 +680,8 @@ impl<'a> Builder<'a> {
                     };
                     s.defs.push(crate::steps::Def {
                         loc: g,
-                        must: call.sure && precise && !foreign.contains(&g),
-                        alias_merged: foreign.contains(&g),
+                        must: call.sure && precise,
+                        alias_merged: false,
                     });
                     s.in_edges.push(crate::steps::InEdge {
                         src: call_node,
