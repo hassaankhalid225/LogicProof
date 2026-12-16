@@ -76,13 +76,32 @@ struct Metrics {
     refine_failed: usize,
 }
 
+/// What the evaluation keeps of one SF's slice (so a scale run does not hold every report).
+struct Kept {
+    all: BTreeSet<(String, usize)>,
+    affected: BTreeSet<(String, usize)>,
+    refine: Option<lp_slice::Refine>,
+}
+
+fn keep(r: &SliceReport) -> Kept {
+    Kept {
+        all: lines(r, Tier::All),
+        affected: lines(r, Tier::Unwidened),
+        refine: r.refine,
+    }
+}
+
 fn evaluate(p: &Project, reports: &[SliceReport]) -> Metrics {
-    let all: Vec<BTreeSet<(String, usize)>> = reports.iter().map(|r| lines(r, Tier::All)).collect();
-    let aff: Vec<BTreeSet<(String, usize)>> =
-        reports.iter().map(|r| lines(r, Tier::Unwidened)).collect();
+    let kept: Vec<Kept> = reports.iter().map(keep).collect();
+    evaluate_kept(p, &kept)
+}
+
+fn evaluate_kept(p: &Project, kept: &[Kept]) -> Metrics {
+    let all: Vec<&BTreeSet<(String, usize)>> = kept.iter().map(|k| &k.all).collect();
+    let aff: Vec<&BTreeSet<(String, usize)>> = kept.iter().map(|k| &k.affected).collect();
     let mut m = Metrics::default();
-    for r in reports {
-        if let Some(rf) = r.refine {
+    for k in kept {
+        if let Some(rf) = k.refine {
             m.refine_triggered += usize::from(rf.triggered);
             m.refine_failed += usize::from(!rf.projection_ok);
         }
@@ -273,7 +292,10 @@ fn scale(params: Params) {
         vm_hwm_kib()
     );
     let t3 = Instant::now();
-    let reports: Vec<SliceReport> = cs.iter().map(|c| s.slice(c).expect("slice")).collect();
+    let kept: Vec<Kept> = cs
+        .iter()
+        .map(|c| keep(&s.slice(c).expect("slice")))
+        .collect();
     let t_slices = t3.elapsed();
     let is_size = s
         .graph(Mode::Is)
@@ -305,7 +327,7 @@ fn scale(params: Params) {
     }
     let t_wit = t4.elapsed();
     let total = t_ingest + t_ci + t_slices;
-    let m = evaluate(&p, &reports);
+    let m = evaluate_kept(&p, &kept);
     eprintln!(
         "scale: {} POUs ({} modules, {} FB types, {} SFs), {} files, {:.1} MiB source",
         params.pous(),

@@ -151,27 +151,38 @@ impl SliceReport {
             }
         }
         // Ops.
-        let mut ops: BTreeMap<OpRef, OpLine> = BTreeMap::new();
+        let mut ops: BTreeMap<OpRef, (OpLine, BTreeSet<&str>)> = BTreeMap::new();
         for n in nodes.iter() {
             let n32 = u32::try_from(n).unwrap_or(u32::MAX);
             let Some(op) = g.op_ref(n32) else { continue };
             let tier = best[n].unwrap_or(Tier::All);
-            let fr = g.frame_of(n32);
-            let src = g.node(n32).map(|x| x.source.clone()).unwrap_or_default();
-            let line = ops.entry(op.clone()).or_insert_with(|| OpLine {
-                op,
-                unit_name: fr.map(|f| f.unit_name.clone()).unwrap_or_default(),
-                tier,
-                f_unit: fr.is_some_and(|f| f.f_unit),
-                source: Vec::new(),
+            let (line, src) = ops.entry(op).or_insert_with_key(|op| {
+                let fr = g.frame_of(n32);
+                (
+                    OpLine {
+                        op: op.clone(),
+                        unit_name: fr.map(|f| f.unit_name.clone()).unwrap_or_default(),
+                        tier,
+                        f_unit: fr.is_some_and(|f| f.f_unit),
+                        source: Vec::new(),
+                    },
+                    BTreeSet::new(),
+                )
             });
             if tier > line.tier {
                 line.tier = tier;
             }
-            line.source.extend(src);
-            line.source.sort();
-            line.source.dedup();
+            if let Some(x) = g.node(n32) {
+                src.extend(x.source.iter().map(String::as_str));
+            }
         }
+        let ops: BTreeMap<OpRef, OpLine> = ops
+            .into_iter()
+            .map(|(k, (mut line, src))| {
+                line.source = src.into_iter().map(str::to_owned).collect();
+                (k, line)
+            })
+            .collect();
         // Flags on edges inside the slice.
         let mut flags: BTreeMap<String, usize> = BTreeMap::new();
         for e in g.edges() {

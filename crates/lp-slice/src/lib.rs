@@ -191,6 +191,25 @@ pub fn ops_of(g: &ScanDg, set: &BitSet) -> BTreeSet<OpRef> {
         .collect()
 }
 
+/// The ops of a criterion's slice with the best tier on which any of their nodes is reached.
+pub fn op_tiers(g: &ScanDg, c: &Criterion) -> BTreeMap<OpRef, Tier> {
+    let seed = seeds(g, c);
+    let best = tiers(g, &seed.seeds, direction(c.kind));
+    let mut out: BTreeMap<OpRef, Tier> = BTreeMap::new();
+    for (node, tier) in best.iter().enumerate() {
+        let (Some(tier), Ok(node)) = (tier, u32::try_from(node)) else {
+            continue;
+        };
+        if let Some(op) = g.op_ref(node) {
+            let slot = out.entry(op).or_insert(*tier);
+            if *tier > *slot {
+                *slot = *tier;
+            }
+        }
+    }
+    out
+}
+
 /// Builds graphs on demand and slices criteria.
 #[derive(Debug)]
 pub struct Slicer<'a> {
@@ -260,41 +279,33 @@ impl<'a> Slicer<'a> {
             SliceMode::Ci => Ok(SliceReport::compute(self.graph(Mode::Ci)?, c, "ci")),
             SliceMode::Is => Ok(SliceReport::compute(self.graph(Mode::Is)?, c, "is")),
             SliceMode::CiRefine => {
-                let ci = SliceReport::compute(self.graph(Mode::Ci)?, c, "ci+refine");
-                let depends_on_m = ci.ops.iter().any(|o| o.tier == Tier::Unwidened);
-                if !depends_on_m {
-                    let mut r = ci;
-                    r.refine = Some(Refine {
-                        triggered: false,
-                        ci_ops: r.ops.len(),
-                        is_ops: r.ops.len(),
-                        projection_ok: true,
-                    });
+                // Decide on op tiers first; build the full report (witness tree, sources)
+                // only for the graph whose slice is returned.
+                let ci_tiers = op_tiers(self.graph(Mode::Ci)?, c);
+                let ci_ops: BTreeSet<OpRef> = ci_tiers.keys().cloned().collect();
+                let refine = |triggered: bool, is_ops: usize, projection_ok: bool| Refine {
+                    triggered,
+                    ci_ops: ci_ops.len(),
+                    is_ops,
+                    projection_ok,
+                };
+                if !ci_tiers.values().any(|t| *t == Tier::Unwidened) {
+                    let mut r = SliceReport::compute(self.graph(Mode::Ci)?, c, "ci+refine");
+                    r.refine = Some(refine(false, ci_ops.len(), true));
                     return Ok(r);
                 }
-                let ci_ops: BTreeSet<OpRef> = ci.ops.iter().map(|o| o.op.clone()).collect();
-                let mut is = SliceReport::compute(self.graph(Mode::Is)?, c, "ci+refine");
-                let is_ops: BTreeSet<OpRef> = is.ops.iter().map(|o| o.op.clone()).collect();
+                let is_ops: BTreeSet<OpRef> =
+                    op_tiers(self.graph(Mode::Is)?, c).into_keys().collect();
                 // AN-03: π(Slice_is) ⊆ Slice_ci. If it does not hold (an internal error), keep
                 // the larger ci slice: never report less because of a refinement.
-                let projection_ok = is_ops.is_subset(&ci_ops);
-                if !projection_ok {
-                    let mut r = ci;
-                    r.refine = Some(Refine {
-                        triggered: true,
-                        ci_ops: ci_ops.len(),
-                        is_ops: is_ops.len(),
-                        projection_ok: false,
-                    });
+                if !is_ops.is_subset(&ci_ops) {
+                    let mut r = SliceReport::compute(self.graph(Mode::Ci)?, c, "ci+refine");
+                    r.refine = Some(refine(true, is_ops.len(), false));
                     return Ok(r);
                 }
-                is.refine = Some(Refine {
-                    triggered: true,
-                    ci_ops: ci_ops.len(),
-                    is_ops: is_ops.len(),
-                    projection_ok: true,
-                });
-                Ok(is)
+                let mut r = SliceReport::compute(self.graph(Mode::Is)?, c, "ci+refine");
+                r.refine = Some(refine(true, is_ops.len(), true));
+                Ok(r)
             }
         }
     }
