@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnalysisDetail, AnalysisSandbox, NotificationList } from "../api/types";
 import { createLocalization, type Locale } from "../i18n";
 import { AnalysisPage } from "../pages/AnalysisPage";
-import { analysisWithFindings, fetchStub } from "../test/fixtures";
+import { analysisWithFindings, analysisWithRuleFinding, fetchStub, RC03 } from "../test/fixtures";
 import { Notifications } from "./Notifications";
 
 afterEach(() => {
@@ -409,5 +409,169 @@ describe("Notifications (FR-056)", () => {
     );
     await waitFor(() => expect(stub.calls.length).toBe(1));
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("Rule findings in review (ADR-0038)", () => {
+  it("shows the rule finding with severity, location, message and evidence path", async () => {
+    setup(analysisWithRuleFinding());
+    const c = await card("SafeData");
+    expect(
+      within(c).getByText("Safety output or safety data written outside the safety program"),
+    ).toBeDefined();
+    expect(
+      within(c).getByText(
+        '"SafeData".release is written by standard code (Line), outside the safety program.',
+      ),
+    ).toBeDefined();
+    // Severity as glyph plus text, never colour alone.
+    expect(within(c).getByText("High")).toBeDefined();
+    expect(within(c).getByText("RF-7c851d3e81238956")).toBeDefined();
+    expect(within(c).getByText("F-DB member (ProgrammingLanguage F_DB)")).toBeDefined();
+    // The engine's English text (as hashed) stays visible and marked as English.
+    const engine = within(c).getByText(
+      '"SafeData".release is written by standard code (Line), outside the safety program',
+    );
+    expect(engine.getAttribute("lang")).toBe("en");
+    // The evidence path is a labelled ordered list.
+    const path = within(c).getByRole("group", { name: /Evidence path from "SafeData".release/ });
+    expect(within(path).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("shows every rule's check status, so not checked is never hidden", async () => {
+    setup(analysisWithRuleFinding());
+    const table = await screen.findByRole("table", { name: /Check status per rule/ });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(5);
+    const rc01 = within(table).getByRole("rowheader", { name: /RC-01/ }).closest("tr");
+    expect(within(rc01 as HTMLElement).getByText("Not checked")).toBeDefined();
+    expect(within(rc01 as HTMLElement).getByText(/no writability facts/)).toBeDefined();
+    const rc04 = within(table).getByRole("rowheader", { name: /RC-04/ }).closest("tr");
+    expect(within(rc04 as HTMLElement).getByText("Partly checked")).toBeDefined();
+    expect(within(rc04 as HTMLElement).getByText("T_Guard.PT")).toBeDefined();
+    expect(screen.getByText(/2 rules were not fully checked/)).toBeDefined();
+  });
+
+  it("offers accepted deviation and needs a sentence for it", async () => {
+    const stub = setup(analysisWithRuleFinding(), {
+      [`PUT ${PATH}/findings/${RC03}/disposition`]: {
+        status: 200,
+        body: analysisWithRuleFinding(),
+      },
+    });
+    const c = await card("SafeData");
+    const radio = within(c).getByRole("radio", { name: /Accepted deviation/ });
+    expect(within(c).queryByRole("radio", { name: /^Change confirmed/ })).toBeNull();
+    fireEvent.click(radio);
+    expect(within(c).getByLabelText(/Justification \(required\)/)).toBeDefined();
+    fireEvent.click(within(c).getByRole("button", { name: "Record disposition" }));
+    expect(await within(c).findByText("Enter a justification for this disposition.")).toBeDefined();
+    expect(stub.calls.some((x) => x.method === "PUT")).toBe(false);
+    fireEvent.change(within(c).getByLabelText(/Justification/), {
+      target: { value: "The release bit is set by the standard sequence by design." },
+    });
+    fireEvent.click(within(c).getByRole("button", { name: "Record disposition" }));
+    await waitFor(() => expect(stub.calls.some((x) => x.method === "PUT")).toBe(true));
+    const put = stub.calls.find((x) => x.method === "PUT");
+    expect(put?.body).toEqual({
+      kind: "confirmed",
+      justification: "The release bit is set by the standard sequence by design.",
+    });
+  });
+
+  it("maps the review terms and states the four-eyes policy per disposition", async () => {
+    setup(analysisWithRuleFinding());
+    expect(await screen.findByText("How these choices map to the review steps")).toBeDefined();
+    expect(screen.getByText(/"Needs analysis" is not a disposition/)).toBeDefined();
+    expect(
+      screen.getByText(/the approver may not have recorded or last changed the disposition/),
+    ).toBeDefined();
+  });
+
+  it("warns when the server runs another rule set, or the checks did not run", async () => {
+    const base = analysisWithRuleFinding();
+    setup(
+      analysisWithRuleFinding({
+        rule_set: { ...(base.rule_set as NonNullable<AnalysisDetail["rule_set"]>), current: false },
+      }),
+    );
+    expect(
+      await screen.findByText(/The server now runs another safety rule set than this analysis/),
+    ).toBeDefined();
+    cleanup();
+    setup(analysisWithFindings({ rule_set: null }));
+    expect(
+      await screen.findByText(/The safety rule checks did not run for this analysis/),
+    ).toBeDefined();
+  });
+
+  it("says why an approval was withdrawn after a rule-set change", async () => {
+    const base = analysisWithRuleFinding();
+    const approval = {
+      approver: { actor_id: "person-2", display_name: "Rita Reviewer" },
+      role: "safety-approver" as const,
+      at: "2026-12-16T10:00:00Z",
+      reason: "Evidence path checked; VT-03 planned.",
+      record_hash: base.record_hash,
+      record_sha256: "9".repeat(64),
+      key_id: "8".repeat(64),
+      policy: "lp.four-eyes.default@2",
+      approval_sha256: "7".repeat(64),
+      statement_version: 3,
+      dispositions_sha256: "6".repeat(64),
+      invalidated: {
+        at: "2027-01-10T08:00:00Z",
+        by: { actor_id: "lp-server", display_name: "lp-server" },
+        change: "rule-set",
+        finding_id: null,
+        audit_seq: 41,
+      },
+    };
+    setup(
+      analysisWithRuleFinding({
+        summary: { ...base.summary, status: "in-review" },
+        superseded_approvals: [approval],
+      }),
+    );
+    expect(
+      await screen.findByText(
+        /Withdrawn at 2027-01-10T08:00:00Z because the server now runs another safety rule set/,
+      ),
+    ).toBeDefined();
+  });
+
+  it("explains a four-eyes refusal per disposition", async () => {
+    const base = analysisWithRuleFinding();
+    setup(
+      analysisWithRuleFinding({
+        summary: { ...base.summary, status: "in-review" },
+        actions: {
+          ...base.actions,
+          approve: { allowed: false, reason: "four-eyes.disposition" },
+        },
+      }),
+    );
+    expect(
+      await screen.findByText(/you recorded or last changed the disposition of a blocking finding/),
+    ).toBeDefined();
+  });
+
+  it("speaks German", async () => {
+    setup(analysisWithRuleFinding(), {}, "de");
+    const section = (
+      await screen.findByRole("heading", { level: 3, name: "Befunde und Bewertungen" })
+    ).closest("section") as HTMLElement;
+    const c = within(section)
+      .getByRole("heading", { level: 4, name: /SafeData/ })
+      .closest("article") as HTMLElement;
+    expect(within(c).getByRole("radio", { name: /Akzeptierte Abweichung/ })).toBeDefined();
+    expect(within(c).getByText("Hoch")).toBeDefined();
+    expect(
+      within(c).getByText(
+        '"SafeData".release wird vom Standardprogramm (Line) geschrieben, außerhalb des Sicherheitsprogramms.',
+      ),
+    ).toBeDefined();
+    const table = screen.getByRole("table", { name: /Prüfstatus je Regel/ });
+    expect(within(table).getByText("Nicht geprüft")).toBeDefined();
   });
 });

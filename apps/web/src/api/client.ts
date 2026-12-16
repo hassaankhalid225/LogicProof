@@ -182,4 +182,7 @@ export const downloads = {
     `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/approval`,
   result: (pid: string, aid: string) => `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/result`,
   publicKey: () => `${base}/keys/server.pem`,
+  /** The audit log as JSON Lines, optionally one action only (Q-34-4: `product-defect`). */
+  auditExport: (action?: string) =>
+    `${base}/audit/export${action === undefined ? "" : `?action=${encodeURIComponent(action)}`}`,
 };

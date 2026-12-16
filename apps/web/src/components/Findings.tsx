@@ -5,6 +5,7 @@ import { useErrorText, useT } from "../i18n/useT";
 import { VerdictBadge } from "./Badges";
 import { Banner } from "./Banner";
 import { ReconBadge, type ReconStatus } from "./Reconciliation";
+import { RuleChecksStatus, RuleFindingDetails } from "./RuleChecks";
 
 const RECON: Record<string, ReconStatus> = {
   R1: "only-vendor",
@@ -24,6 +25,21 @@ export function focusFinding(id: string): void {
   // jsdom has no scrollIntoView.
   el?.scrollIntoView?.({ block: "start" });
   el?.focus();
+}
+
+/**
+ * Fluent id of a disposition label or help text. On a rule finding, `confirmed` reads
+ * "Accepted deviation" and the help texts speak of the rule (ADR-0038).
+ */
+export function dispositionMessageId(
+  what: "kind" | "help",
+  source: FindingInfo["source"],
+  kind: DispositionKind,
+): string {
+  if (source === "rule" && (what === "help" || kind === "confirmed")) {
+    return `disp-${what}-rule-${kind}`;
+  }
+  return `disp-${what}-${kind}`;
 }
 
 /** "N of M findings dispositioned" and what is still open (ADR-0034). */
@@ -217,9 +233,9 @@ function DispositionForm({
               aria-describedby={`${id}-kind-${n}-help`}
             />
             <label htmlFor={`${id}-kind-${n}`}>
-              {t(`disp-kind-${k}`)}
+              {t(dispositionMessageId("kind", f.source, k))}
               <span id={`${id}-kind-${n}-help`} className="lp-note lp-block">
-                {t(`disp-help-${k}`)}
+                {t(dispositionMessageId("help", f.source, k))}
               </span>
             </label>
           </div>
@@ -425,10 +441,14 @@ function FindingCard({
         {f.source === "rule" && <span className="lp-chip lp-chip--rule">{f.kind}</span>}
         {f.blocking && <span className="lp-chip">{t("finding-blocking")}</span>}
       </header>
-      <p className="lp-reason">
-        <span className="lp-muted">{t("finding-says")} </span>
-        <span lang="en">{f.text}</span>
-      </p>
+      {f.source === "rule" ? (
+        <RuleFindingDetails f={f} detail={detail} />
+      ) : (
+        <p className="lp-reason">
+          <span className="lp-muted">{t("finding-says")} </span>
+          <span lang="en">{f.text}</span>
+        </p>
+      )}
       <div className="lp-finding__disposition">
         <p>
           <strong>{t("disp-current")}:</strong>{" "}
@@ -442,11 +462,14 @@ function FindingCard({
               <span aria-hidden="true">✓ </span>
               {d.role !== null
                 ? t("disp-recorded-role", {
-                    kind: t(`disp-kind-${d.kind}`),
+                    kind: t(dispositionMessageId("kind", f.source, d.kind)),
                     name: d.by.display_name,
                     role: t(`role-${d.role}`),
                   })
-                : t("disp-recorded", { kind: t(`disp-kind-${d.kind}`), name: d.by.display_name })}
+                : t("disp-recorded", {
+                    kind: t(dispositionMessageId("kind", f.source, d.kind)),
+                    name: d.by.display_name,
+                  })}
               {" · "}
               <time dateTime={d.at}>{d.at}</time> · {t("history-audit", { seq: d.audit_seq })}
             </span>
@@ -479,9 +502,29 @@ function FindingCard({
 }
 
 /**
+ * How the dispositions map to the terms of the PRD review journey J3 (ADR-0034 addendum,
+ * Q-34-1): "Agree", "Not relevant (reason)", "Needs analysis".
+ */
+function J3Help() {
+  const t = useT();
+  return (
+    <details>
+      <summary>{t("findings-j3-summary")}</summary>
+      <ul className="lp-list">
+        <li>{t("findings-j3-agree")}</li>
+        <li>{t("findings-j3-not-relevant")}</li>
+        <li>{t("findings-j3-needs-analysis")}</li>
+        <li>{t("findings-j3-product-defect")}</li>
+      </ul>
+    </details>
+  );
+}
+
+/**
  * Findings that need a disposition (ADR-0034, FR-040, FR-052): blocking reconciliation
- * differences and safety-function verdicts. The server enforces every rule; the page shows
- * what the server allows and its error codes.
+ * differences, safety-function verdicts and rule findings (ADR-0038), with the check status
+ * of every rule. The server enforces every rule; the page shows what the server allows and
+ * its error codes.
  */
 export function FindingsSection({
   detail,
@@ -506,7 +549,9 @@ export function FindingsSection({
         {t("findings-heading")}
       </h3>
       <p className="lp-prose">{t("findings-intro")}</p>
+      <J3Help />
       <FindingsProgress detail={detail} />
+      <RuleChecksStatus detail={detail} />
       {status === "approved" && may?.allowed && (
         <Banner kind="warning" title={t("disp-approved-warning")} />
       )}

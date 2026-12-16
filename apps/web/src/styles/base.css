@@ -505,6 +505,23 @@ a.lp-button {
   font-family: var(--lp-font-mono);
 }
 
+/* Rule check status and severity (ADR-0038): glyph plus text; weight, not colour, marks the
+   statuses that need attention (WCAG 1.4.1). */
+.lp-rule-status,
+.lp-severity {
+  white-space: nowrap;
+}
+
+.lp-rule-status--not-checked,
+.lp-rule-status--partial,
+.lp-severity--high {
+  font-weight: 700;
+}
+
+.lp-rule-finding__title {
+  margin-bottom: var(--lp-space-2);
+}
+
 .lp-verdict--md {
   font-size: var(--lp-text-sm);
 }

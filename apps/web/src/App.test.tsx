@@ -158,6 +158,7 @@ describe("i18n", () => {
       "analysis.output-too-large",
       "analysis.timeout",
       "four-eyes.author",
+      "four-eyes.disposition",
       "four-eyes.reviewer",
       "four-eyes.same-admin",
       "input.display-name",
@@ -204,6 +205,10 @@ describe("i18n", () => {
       "user.self",
       "workflow.not-author",
       "workflow.status",
+      "rule-set.changed",
+      "audit.action-unknown",
+      "audit.query-invalid",
+      "audit.broken",
     ];
     const ids = new Set(messageIds(FTL_SOURCES.en));
     const missing = codes.map(errorMessageId).filter((id) => !ids.has(id));

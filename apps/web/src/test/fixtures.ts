@@ -219,3 +219,114 @@ export function analysisWithFindings(over: Partial<AnalysisDetail> = {}): Analys
     ...over,
   });
 }
+
+/** The press edit's RC-03 rule finding (`"SafeData".release`), as the server lists it. */
+export const RC03 = `f-${"c3".repeat(32)}`;
+
+/**
+ * An analysis with the two findings above plus an open rule finding (ADR-0038), and the rule
+ * report: RC-01 not checked, RC-02 and RC-03 checked, RC-04 partly checked.
+ */
+export function analysisWithRuleFinding(over: Partial<AnalysisDetail> = {}): AnalysisDetail {
+  const base = analysisWithFindings();
+  return analysisWithFindings({
+    result: {
+      ...base.result,
+      impact: {
+        ...base.result.impact,
+        rules: {
+          schema: "logicproof.rules/1",
+          rule_set: {
+            id: "logicproof.safety-rules",
+            version: "2026.1",
+            content_hash: "a9d3febc910547bcb573793fec6d969e9188b781b85bc6afa58bdafe7c70613a",
+          },
+          rules: [
+            {
+              id: "RC-01",
+              version: 1,
+              name: "external-write-on-safety-path",
+              status: "not-checked",
+              reason: "no writability facts: give external_access in the hints file",
+              not_checked: ['"HMI".bypass'],
+            },
+            {
+              id: "RC-02",
+              version: 1,
+              name: "bypass-written-in-standard-code",
+              status: "checked",
+              reason: "",
+              not_checked: [],
+            },
+            {
+              id: "RC-03",
+              version: 1,
+              name: "safety-data-written-by-standard-code",
+              status: "checked",
+              reason: "",
+              not_checked: [],
+            },
+            {
+              id: "RC-04",
+              version: 1,
+              name: "timer-preset-change-on-safety-path",
+              status: "partial",
+              reason: "a timer change has no node in the graph",
+              not_checked: ["T_Guard.PT"],
+            },
+          ],
+          findings: [
+            {
+              id: "RF-7c851d3e81238956",
+              source: "rule",
+              rule: "RC-03",
+              rule_version: 1,
+              severity: "high",
+              blocking: true,
+              location: '"SafeData".release',
+              op: { unit: "dev:cpu0/unit:::Line", unit_name: "Line", network: 0, op: 3 },
+              source_refs: ["blocks/Line.scl:11:2"],
+              path: { hops: ['"SafeData".release', "--D--> Op F_Main n1/op0"], widened: false },
+              evidence: { written: "F-DB member (ProgrammingLanguage F_DB)" },
+              message:
+                '"SafeData".release is written by standard code (Line), outside the safety program',
+            },
+          ],
+          summary: { findings: 1, blocking: 1, rules_not_fully_checked: 2 },
+        },
+      },
+    },
+    findings: [
+      ...(base.findings ?? []),
+      {
+        id: RC03,
+        source: "rule",
+        kind: "RC-03",
+        subject: '"SafeData".release',
+        text: '"SafeData".release is written by standard code (Line), outside the safety program',
+        candidates: [],
+        blocking: true,
+        allowed: ["confirmed", "not-relevant", "product-defect"],
+        justification_required: ["confirmed", "not-relevant", "product-defect"],
+        disposition: null,
+        comments: [],
+        rule_finding_id: "RF-7c851d3e81238956",
+      },
+    ],
+    findings_status: {
+      total: 3,
+      blocking: 3,
+      dispositioned: 1,
+      open_blocking: [`f-${"a1".repeat(32)}`, RC03],
+      dispositions_sha256: "5".repeat(64),
+    },
+    rule_set: {
+      id: "logicproof.safety-rules",
+      version: "2026.1",
+      content_hash: "a9d3febc910547bcb573793fec6d969e9188b781b85bc6afa58bdafe7c70613a",
+      current: true,
+    },
+    policy: { ...base.policy, version: 2, approver_may_disposition: false },
+    ...over,
+  });
+}

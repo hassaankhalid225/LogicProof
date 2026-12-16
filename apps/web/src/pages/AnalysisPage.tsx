@@ -827,11 +827,16 @@ export function AnalysisPage({
                     <p>{t("superseded-item", { name: a.approver.display_name, at: a.at })}</p>
                     {a.invalidated && (
                       <p className="lp-note">
-                        {t("superseded-why", {
-                          when: a.invalidated.at,
-                          by: a.invalidated.by.display_name,
-                          seq: a.invalidated.audit_seq,
-                        })}
+                        {t(
+                          a.invalidated.change === "rule-set"
+                            ? "superseded-why-rule-set"
+                            : "superseded-why",
+                          {
+                            when: a.invalidated.at,
+                            by: a.invalidated.by.display_name,
+                            seq: a.invalidated.audit_seq,
+                          },
+                        )}
                       </p>
                     )}
                     {a.approval_sha256 && (

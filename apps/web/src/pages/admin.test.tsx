@@ -102,6 +102,26 @@ describe("AdminUsersPage", () => {
   });
 });
 
+describe("audit export (ADR-0034 Q-34-4)", () => {
+  it("offers the product-defect entries as a file to send by hand", async () => {
+    const stub = fetchStub({ "GET /api/v1/users": { status: 200, body: [ADMIN] } });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<AdminUsersPage me={ADMIN} />);
+    await screen.findByRole("cell", { name: "Ada Admin" });
+    const region = screen.getByRole("region", { name: "Audit log export" });
+    const pd = within(region).getByRole("link", { name: "Download product-defect entries" });
+    expect(pd.getAttribute("href")).toBe("/api/v1/audit/export?action=product-defect");
+    expect(pd.hasAttribute("download")).toBe(true);
+    expect(
+      within(region)
+        .getByRole("link", { name: "Download the whole audit log" })
+        .getAttribute("href"),
+    ).toBe("/api/v1/audit/export");
+    // Nothing is sent by the page itself.
+    expect(stub.calls.every((c) => c.method === "GET" && c.url === "/api/v1/users")).toBe(true);
+  });
+});
+
 describe("account lifecycle (M8 review F-11)", () => {
   it("disables another account and offers no actions on one's own", async () => {
     const stub = fetchStub({

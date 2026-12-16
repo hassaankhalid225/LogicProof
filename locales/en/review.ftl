@@ -36,7 +36,16 @@ disp-kind-not-relevant = Not relevant
 disp-kind-product-defect = Product defect
 disp-help-confirmed = The finding is correct and the change it shows is intended; the review and the re-tests cover it.
 disp-help-not-relevant = The finding needs no action. Give a justification of at least one sentence.
-disp-help-product-defect = LogicProof is wrong here, for example it missed a change the vendor compare lists. The audit log records a product-defect entry for the vendor.
+disp-help-product-defect = LogicProof is wrong here, for example it missed a change the vendor compare lists. The audit log records a product-defect entry, which an administrator can export for the vendor.
+disp-kind-rule-confirmed = Accepted deviation
+disp-help-rule-confirmed = The rule flags correctly and the pattern is intended here. Give a justification of at least one sentence: why the deviation is acceptable and what covers it.
+disp-help-rule-not-relevant = The flag is correct but needs no action here. Give a justification of at least one sentence.
+disp-help-rule-product-defect = The rule flagged wrongly: LogicProof is wrong here. Say what is wrong. The audit log records a product-defect entry, which an administrator can export for the vendor.
+findings-j3-summary = How these choices map to the review steps
+findings-j3-agree = "Agree" is Change confirmed; on a rule finding it is Accepted deviation, with a justification of at least one sentence.
+findings-j3-not-relevant = "Not relevant (reason)" is Not relevant, with a justification of at least one sentence.
+findings-j3-needs-analysis = "Needs analysis" is not a disposition: send the analysis back with "Send back for more analysis" in the review panel.
+findings-j3-product-defect = Product defect means that LogicProof is wrong here. Nothing is sent anywhere; an administrator can export these entries from the audit log for the vendor.
 disp-legend = Disposition for { $subject }
 disp-justification = Justification
 disp-required = (required)
@@ -97,6 +106,7 @@ approval-dispositions = Dispositions bound
 superseded-heading = Withdrawn approvals
 superseded-item = Approved by { $name } at { $at }.
 superseded-why = Withdrawn at { $when } by { $by } after a disposition changed (audit entry { $seq }).
+superseded-why-rule-set = Withdrawn at { $when } because the server now runs another safety rule set than this analysis (audit entry { $seq }). Start a new analysis to check the change with the current rules.
 history-invalidated = Approval withdrawn
 
 ## API error codes (ADR-0034)
@@ -111,3 +121,45 @@ error-comment-invalid = The comment is too long (more than 2000 characters) or c
 error-comment-limit = This analysis has reached the maximum number of comments.
 error-finding-not-found = The finding does not exist in this analysis. Reload the page.
 error-dispositions-changed = The dispositions changed after you loaded the page. Reload the page and check them before you approve.
+error-four-eyes-disposition = Four-eyes rule: you recorded or last changed the disposition of a blocking finding in this analysis, so a different person must approve it.
+error-rule-set-changed = This analysis ran another safety rule set than the server runs now, or none. It cannot be approved: start a new analysis.
+error-audit-action-unknown = The audit export filter names an action the audit log does not know.
+error-audit-query-invalid = The audit export request is not valid. Use no filter or action=<code>.
+error-audit-broken = The audit log does not verify, so it is not exported. Run lp-server audit verify and see the operator guide.
+
+## Safety rule checks in review (ADR-0038)
+
+rules-heading = Safety rule checks
+rules-intro = The rule checks flag code patterns on safety paths that need a person's attention. Each rule finding is listed below with the other findings and needs a disposition. A rule that was not checked, or only partly checked, can have missed something there: no finding is not evidence that the pattern is absent.
+rules-not-run = The safety rule checks did not run for this analysis (it was made before they were part of every analysis). It cannot be approved on this server: start a new analysis.
+rules-set-changed = The server now runs another safety rule set than this analysis. The analysis cannot be approved: start a new analysis to check the change with the current rules.
+rules-not-full = { $n ->
+    [one] One rule was not fully checked: see its status and reason in the table.
+   *[other] { $n } rules were not fully checked: see their status and reason in the table.
+ }
+rules-caption = Check status per rule (rule set { $id }, version { $version })
+rules-col-rule = Rule
+rules-col-status = Status
+rules-col-findings = Findings
+rules-col-reason = Reason and what was not checked
+rules-not-checked-list = Not checked:
+rules-set-hash = Rule set content hash:
+rule-finding-missing = The rule report of this analysis does not contain this finding. Reload the page; if it stays, the analysis result cannot be read.
+rule-severity = Severity
+rule-function = Safety function
+rule-location = Location
+rule-block = Block
+rule-op = network { $network }, operation { $op }
+rule-source = Source
+rule-finding-id = Rule finding id
+rule-path-label = Evidence path from { $location } to the safety function
+review-policy-approver-dispositions = Under this policy the approver may not have recorded or last changed the disposition of any blocking finding.
+review-policy-approver-dispositions-allowed = This site allows an approver who recorded or changed dispositions of blocking findings to approve (administrator setting, shown in the signed approval).
+
+## Audit export for the vendor (Q-34-4)
+
+audit-export-heading = Audit log export
+audit-export-intro = Download the audit log as JSON Lines (one verified entry per line). Product-defect entries are where a reviewer said LogicProof is wrong. Nothing is sent automatically: review the file before you send it to the vendor, because it contains block names, people's ids and justifications.
+audit-export-product-defects = Download product-defect entries
+audit-export-all = Download the whole audit log
+audit-export-note = Each download is itself recorded in the audit log.
