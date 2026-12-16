@@ -206,7 +206,7 @@ impl Tree {
         })
     }
 
-    fn check(&self, side: &str) -> Result<(), JobError> {
+    pub(crate) fn check(&self, side: &str) -> Result<(), JobError> {
         if matches!(self.root, Listing::NotListed) {
             return Err(bad(format!("{side}: the root must be listed or failed")));
         }

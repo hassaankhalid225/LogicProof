@@ -31,8 +31,11 @@ use crate::verify::Verification;
 /// `retention` (refused deletion and archive moves, FR-066) were added with the release pack
 /// (ADR-0040). The
 /// `sso.*` codes (single sign-on: sign-in, link, unlink, re-authentication, refusal, sign-in
-/// request and its dismissal) were added with ADR-0041.
-pub const ACTIONS: [&str; 29] = [
+/// request and its dismissal) were added with ADR-0041. `store-import` (a file store copied
+/// into the `PostgreSQL` store, appended after the copied lines) and `store-migration` (a
+/// database schema migration, recorded by the import or at the next start) were added with
+/// ADR-0047 (ADR-0044 follow-up F-6).
+pub const ACTIONS: [&str; 31] = [
     "genesis",
     "import",
     "mapping",
@@ -62,6 +65,8 @@ pub const ACTIONS: [&str; 29] = [
     "sso.refused",
     "sso.request",
     "sso.request-dismiss",
+    "store-import",
+    "store-migration",
 ];
 
 /// `prev_hash` of the genesis entry.

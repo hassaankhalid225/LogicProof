@@ -35,9 +35,12 @@ User guide: `docs/user-guide/release-pack.md`.
   the record hash, not a new review status. The four-eyes workflow, its signed records and
   their verifiers stay as they are.
 - **Logic archive by source.** `logicproof pack` reads the final export folder and draws every
-  LAD/FBD network as SVG with `lp-render`. The server parses no vendor files (ADR-0029), so its
-  packs carry the export files as they are and say so on the EP-17 page. Use the CLI for
-  drawings.
+  LAD/FBD network as SVG with `lp-render` (`cli-rendered`). The server parses no vendor files
+  (ADR-0029); since ADR-0047 its packs carry the export files as they are plus the same
+  drawings, made by `lp-analyzer render` in the sandboxed worker (`server-rendered`). Releases
+  made before ADR-0047 keep `server-exports` (export files only) and rebuild byte for byte.
+  `server-rendered` is an added value of the EP-09 `logic_source` and EP-17 `source` enums
+  of `logicproof.pack-element/1` (additive: every earlier pack still validates).
 - **The pack key is the signing key of the producer** (the server key or the CLI `--key`). The
   verifier must get the public key from another source; `VERIFY.md` says so.
 - **Pack id and review history** (changed 2026-12-16). Up to `release-pack-input/1` the

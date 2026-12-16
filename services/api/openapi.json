@@ -1,0 +1,6890 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "LogicProof server API (lp-server)",
+    "version": "v1",
+    "summary": "The /api/v1 HTTP API of the on-premises LogicProof server.",
+    "description": "Hand-written from the Rust wire types (`services/api/crates/lp-api-types`, `services/api/src/{release,trace}.rs`); `services/api/tests/openapi.rs` checks that it lists exactly the server's routes and methods, that every problem code the server sends is catalogued, and validates real responses against these schemas. Members are only ever added within v1. Errors are RFC 9457 problem documents with a stable `code` (`x-problem-codes`). Request bodies that are not valid JSON for the type are refused by the framework with a plain-text 400/415/422 (not a problem document). The server makes decision-support evidence; it does not certify anything. See docs/user-guide/api.md."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "Default bind (loopback); behind TLS the operator's https origin."
+    }
+  ],
+  "tags": [
+    {
+      "name": "system"
+    },
+    {
+      "name": "session"
+    },
+    {
+      "name": "sso"
+    },
+    {
+      "name": "projects"
+    },
+    {
+      "name": "analyses"
+    },
+    {
+      "name": "review"
+    },
+    {
+      "name": "evidence"
+    },
+    {
+      "name": "releases"
+    },
+    {
+      "name": "users"
+    },
+    {
+      "name": "audit"
+    }
+  ],
+  "paths": {
+    "/api/v1/audit/export": {
+      "get": {
+        "operationId": "auditExport",
+        "summary": "The audit log as JSON lines (administrator or auditor; audited as `export`).",
+        "tags": [
+          "audit"
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only entries with this action code."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One audit entry per line (`logicproof audit verify` checks the file).",
+            "content": {
+              "application/jsonl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "audit.action-unknown",
+          "audit.broken",
+          "audit.query-invalid",
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "rbac.role",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/audit/status": {
+      "get": {
+        "operationId": "auditStatus",
+        "summary": "Walks the audit chain.",
+        "tags": [
+          "audit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "dashboard",
+        "summary": "The caller's projects with counts, waiting reviews and recent flags.",
+        "tags": [
+          "projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "Dashboard.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/keys/server": {
+      "get": {
+        "operationId": "keyInfo",
+        "summary": "The server's public signing key.",
+        "tags": [
+          "evidence"
+        ],
+        "responses": {
+          "200": {
+            "description": "Key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/keys/server.pem": {
+      "get": {
+        "operationId": "keyPem",
+        "summary": "The server's public signing key as a PEM file.",
+        "tags": [
+          "evidence"
+        ],
+        "responses": {
+          "200": {
+            "description": "PEM.",
+            "content": {
+              "application/x-pem-file": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "summary": "The caller's in-app notifications.",
+        "tags": [
+          "review"
+        ],
+        "responses": {
+          "200": {
+            "description": "Notifications.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/read": {
+      "post": {
+        "operationId": "markNotificationsRead",
+        "summary": "Mark notifications as read.",
+        "tags": [
+          "review"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkNotificationsRead"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Notifications.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "Projects the caller is a member of (all for administrators).",
+        "tags": [
+          "projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "Projects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createProject",
+        "summary": "Create a project (administrator).",
+        "tags": [
+          "projects"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "input.name",
+          "path.invalid",
+          "path.kind",
+          "path.not-found",
+          "path.outside-root",
+          "path.symlink",
+          "rbac.admin-only",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}": {
+      "get": {
+        "operationId": "getProject",
+        "summary": "A project with members and analyses.",
+        "tags": [
+          "projects"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses": {
+      "post": {
+        "operationId": "createAnalysis",
+        "summary": "Start a change analysis (author): a job in the sandboxed analyzer.",
+        "tags": [
+          "analyses"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAnalysis"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted; poll the job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisJob"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "The job's URL.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.internal",
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "input.missing",
+          "input.title",
+          "input.too-large",
+          "input.vendor-compare-typed-by",
+          "job.limit",
+          "path.invalid",
+          "path.kind",
+          "path.not-found",
+          "path.outside-root",
+          "path.symlink",
+          "project.not-found",
+          "rbac.admin",
+          "rbac.role",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}": {
+      "get": {
+        "operationId": "getAnalysis",
+        "summary": "A change analysis with its result, findings, history and actions.",
+        "tags": [
+          "analyses"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Analysis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/approval": {
+      "get": {
+        "operationId": "downloadApproval",
+        "summary": "The signed approval statement (download; audited as `export`).",
+        "tags": [
+          "evidence"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed approval statement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/json",
+                  "description": "The stored bytes, byte for byte (canonical JSON)."
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "approval.not-found",
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/decisions": {
+      "post": {
+        "operationId": "decide",
+        "summary": "Submit, approve (four-eyes, re-authentication, re-run), reject or ask for more analysis.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The analysis after the decision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.crashed",
+          "analysis.internal",
+          "analysis.memory",
+          "analysis.not-found",
+          "analysis.output-invalid",
+          "analysis.output-too-large",
+          "analysis.timeout",
+          "auth.expired",
+          "auth.locked",
+          "auth.required",
+          "csrf.invalid",
+          "disposition.missing",
+          "dispositions.changed",
+          "four-eyes.author",
+          "four-eyes.disposition",
+          "four-eyes.reviewer",
+          "four-eyes.same-admin",
+          "host.not-allowed",
+          "input.folder",
+          "input.hints-invalid",
+          "input.register-invalid",
+          "input.too-large",
+          "input.vendor-compare-invalid",
+          "inputs.changed",
+          "job.invalid",
+          "job.version",
+          "project.not-found",
+          "rbac.admin",
+          "rbac.role",
+          "reason.invalid",
+          "reason.missing",
+          "reason.too-short",
+          "reauth.failed",
+          "rule-set.changed",
+          "sandbox.unavailable",
+          "server.busy",
+          "server.internal",
+          "statement.unconfirmed",
+          "store.unavailable",
+          "workflow.not-author",
+          "workflow.status"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/findings/{fid}/comments": {
+      "post": {
+        "operationId": "postComment",
+        "summary": "Comment on a finding (FR-056; `@username` mentions notify).",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          },
+          {
+            "$ref": "#/components/parameters/fid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The analysis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "comment.empty",
+          "comment.invalid",
+          "comment.limit",
+          "csrf.invalid",
+          "finding.not-found",
+          "host.not-allowed",
+          "project.not-found",
+          "rbac.admin",
+          "rbac.role",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/findings/{fid}/disposition": {
+      "put": {
+        "operationId": "putDisposition",
+        "summary": "Record or change the disposition of a finding (ADR-0034).",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          },
+          {
+            "$ref": "#/components/parameters/fid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispositionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The analysis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "disposition.kind",
+          "finding.not-found",
+          "host.not-allowed",
+          "justification.invalid",
+          "justification.missing",
+          "justification.sentence",
+          "project.not-found",
+          "rbac.admin",
+          "rbac.role",
+          "server.internal",
+          "store.unavailable",
+          "workflow.status"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/record": {
+      "get": {
+        "operationId": "downloadRecord",
+        "summary": "The signed change record (download; audited as `export`).",
+        "tags": [
+          "evidence"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/json",
+                  "description": "The stored bytes, byte for byte (canonical JSON)."
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "record.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/report": {
+      "get": {
+        "operationId": "downloadReport",
+        "summary": "The change impact record (`lp-report`, ADR-0035): html (default), json, sarif downloads, or the diff views.",
+        "tags": [
+          "evidence"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "html",
+                "json",
+                "sarif",
+                "views",
+                "pdf"
+              ]
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "de"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "description": "json, sarif or views (open)."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "report.format",
+          "report.lang",
+          "report.pdf-unavailable",
+          "report.query",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/result": {
+      "get": {
+        "operationId": "downloadResult",
+        "summary": "The analysis result document (download).",
+        "tags": [
+          "evidence"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/json",
+                  "description": "The stored bytes, byte for byte (canonical JSON)."
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/tests": {
+      "put": {
+        "operationId": "recordTests",
+        "summary": "Record test-result references of an approved analysis (safety reviewer or approver).",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTestsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "project.not-found",
+          "rbac.role",
+          "server.internal",
+          "store.unavailable",
+          "tests.invalid",
+          "tests.not-approved",
+          "tests.released"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/analyses/{aid}/trace/{sf}": {
+      "get": {
+        "operationId": "getTrace",
+        "summary": "The traceability graph of one safety function (FR-055; display cap ADR-0045).",
+        "tags": [
+          "analyses"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/aid"
+          },
+          {
+            "$ref": "#/components/parameters/sf"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Graph.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "server.internal",
+          "store.unavailable",
+          "trace.function-not-found",
+          "trace.not-available"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/jobs/{jid}": {
+      "get": {
+        "operationId": "getJob",
+        "summary": "An analysis job.",
+        "tags": [
+          "analyses"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/jid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "job.not-found",
+          "project.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/members/{username}": {
+      "put": {
+        "operationId": "setMemberRoles",
+        "summary": "Set a member's roles (administrator; an empty list removes the member).",
+        "tags": [
+          "projects"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/username"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMemberRoles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Set."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "project.not-found",
+          "rbac.admin-only",
+          "server.internal",
+          "store.unavailable",
+          "user.not-found"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/releases": {
+      "get": {
+        "operationId": "listReleases",
+        "summary": "Releases and the analyses that can go into the next one.",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Releases.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasesView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createRelease",
+        "summary": "Create a release and its evidence pack (release manager; FR-061..FR-069, ADR-0040, ADR-0047).",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReleaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "analysis.not-found",
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "project.not-found",
+          "rbac.role",
+          "release.busy",
+          "release.changed",
+          "release.drawings",
+          "release.preconditions",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/releases/{rid}": {
+      "get": {
+        "operationId": "getRelease",
+        "summary": "A release.",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/rid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Release.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "release.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteRelease",
+        "summary": "Always refused (FR-066); the attempt is audited.",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/rid"
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "project.not-found",
+          "release.not-found",
+          "retention.active",
+          "retention.procedure",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/releases/{rid}/archive": {
+      "post": {
+        "operationId": "archiveRelease",
+        "summary": "Move a release's pack to the archive (administrator, with a reason).",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/rid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Archived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "project.not-found",
+          "rbac.admin-only",
+          "release.archived",
+          "release.not-found",
+          "retention.reason",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/releases/{rid}/pack": {
+      "get": {
+        "operationId": "downloadPack",
+        "summary": "The release evidence pack as a deterministic `.tar` (audited as `export`).",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/rid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pack.",
+            "content": {
+              "application/x-tar": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/x-tar"
+                }
+              }
+            },
+            "headers": {
+              "x-logicproof-pack-id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "release.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/releases/{rid}/serials": {
+      "post": {
+        "operationId": "assignSerials",
+        "summary": "Assign serial numbers (release manager; FR-064).",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/rid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignSerialsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assigned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "project.not-found",
+          "rbac.role",
+          "release.archived",
+          "release.not-found",
+          "serial.date",
+          "serial.invalid",
+          "serial.reason",
+          "serial.reason-required",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/serials": {
+      "get": {
+        "operationId": "listSerials",
+        "summary": "Serial numbers in force.",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Serials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Assignment"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/serials/{serial}": {
+      "get": {
+        "operationId": "serialTimeline",
+        "summary": "The timeline of one serial number (J6).",
+        "tags": [
+          "releases"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/pid"
+          },
+          {
+            "$ref": "#/components/parameters/serial"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Timeline.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerialView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "project.not-found",
+          "serial.invalid",
+          "serial.not-found",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "The signed-in session.",
+        "tags": [
+          "session"
+        ],
+        "responses": {
+          "200": {
+            "description": "Session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "login",
+        "summary": "Sign in with a local account.",
+        "tags": [
+          "session"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; the session cookie is set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "The session cookie (`lp_session`, or `__Host-lp_session` behind TLS): HttpOnly, SameSite=Strict.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.invalid",
+          "auth.locked",
+          "host.not-allowed",
+          "server.busy",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": []
+      },
+      "delete": {
+        "operationId": "logout",
+        "summary": "Sign out.",
+        "tags": [
+          "session"
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed out of an `sso` session; continue at the provider's logout page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutInfo"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "The session cookie (`lp_session`, or `__Host-lp_session` behind TLS): HttpOnly, SameSite=Strict.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Signed out; the cookie is cleared.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The session cookie (`lp_session`, or `__Host-lp_session` behind TLS): HttpOnly, SameSite=Strict.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session/password": {
+      "put": {
+        "operationId": "changePassword",
+        "summary": "Change the caller's own password (ends the other sessions).",
+        "tags": [
+          "session"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePassword"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.invalid",
+          "auth.locked",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "input.password",
+          "server.busy",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session/reauth": {
+      "get": {
+        "operationId": "getReauthStatus",
+        "summary": "Whether a fresh provider sign-in is held for the next approval (`sso` sessions).",
+        "tags": [
+          "sso"
+        ],
+        "responses": {
+          "200": {
+            "description": "State.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sso": {
+      "get": {
+        "operationId": "getSso",
+        "summary": "Whether single sign-on is configured.",
+        "tags": [
+          "sso"
+        ],
+        "responses": {
+          "200": {
+            "description": "Info.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SsoInfo"
+                }
+              }
+            }
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/sso/callback": {
+      "get": {
+        "operationId": "ssoCallback",
+        "summary": "Redirect target of the identity provider (authorisation code flow with PKCE).",
+        "tags": [
+          "sso"
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect (to the identity provider, or back to the web app with `?sso_error=<code>`).",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "host.not-allowed",
+          "server.internal",
+          "sso.not-configured",
+          "store.unavailable"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/sso/login": {
+      "get": {
+        "operationId": "ssoLogin",
+        "summary": "Start a sign-in, link or re-authentication at the identity provider.",
+        "tags": [
+          "sso"
+        ],
+        "parameters": [
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "login",
+                "link",
+                "reauth"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect (to the identity provider, or back to the web app with `?sso_error=<code>`).",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "input.purpose",
+          "server.internal",
+          "sso.not-configured",
+          "sso.reauth-not-sso",
+          "store.unavailable"
+        ],
+        "security": []
+      }
+    },
+    "/api/v1/sso/requests": {
+      "get": {
+        "operationId": "listSsoRequests",
+        "summary": "Sign-in requests waiting for an account (administrator).",
+        "tags": [
+          "sso"
+        ],
+        "responses": {
+          "200": {
+            "description": "Requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SsoRequestInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "rbac.admin-only",
+          "server.internal",
+          "sso.not-configured",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sso/requests/{id}": {
+      "delete": {
+        "operationId": "dismissSsoRequest",
+        "summary": "Dismiss a sign-in request (administrator).",
+        "tags": [
+          "sso"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dismissed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "rbac.admin-only",
+          "server.internal",
+          "sso.request-not-found",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sso/requests/{id}/account": {
+      "post": {
+        "operationId": "createSsoAccount",
+        "summary": "Create an account (no roles, no password) for a request's identity (administrator).",
+        "tags": [
+          "sso"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSsoAccount"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "input.display-name",
+          "input.username",
+          "rbac.admin-only",
+          "server.internal",
+          "sso.link-taken",
+          "sso.request-not-found",
+          "store.unavailable",
+          "user.exists"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "operationId": "listUsers",
+        "summary": "Accounts (administrator).",
+        "tags": [
+          "users"
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "rbac.admin-only",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createUser",
+        "summary": "Create a local account (administrator).",
+        "tags": [
+          "users"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUser"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "input.display-name",
+          "input.password",
+          "input.username",
+          "rbac.admin-only",
+          "server.busy",
+          "server.internal",
+          "store.unavailable",
+          "user.exists"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/{username}": {
+      "put": {
+        "operationId": "updateUser",
+        "summary": "Disable/enable an account or grant/revoke the administrator flag (administrator).",
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/username"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUser"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Recorded as pending: a second administrator must confirm (two-admin rule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "input.missing",
+          "rbac.admin-only",
+          "server.internal",
+          "store.unavailable",
+          "user.admin-confirm-same",
+          "user.not-found",
+          "user.self"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/{username}/password": {
+      "put": {
+        "operationId": "resetPassword",
+        "summary": "Set another account's password (administrator).",
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/username"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPassword"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Set."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "input.password",
+          "rbac.admin-only",
+          "server.busy",
+          "server.internal",
+          "store.unavailable",
+          "user.not-found",
+          "user.self"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/{username}/sso": {
+      "delete": {
+        "operationId": "unlinkSso",
+        "summary": "Unlink the identity of an account (administrator).",
+        "tags": [
+          "sso"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/username"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "rbac.admin-only",
+          "server.internal",
+          "sso.not-linked",
+          "store.unavailable",
+          "user.not-found"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "healthz",
+        "summary": "Liveness: the process answers requests.",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "Up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": []
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccountHistory": {
+        "type": "object",
+        "description": "Who set up an account (M8 review F-05).",
+        "properties": {
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "password_set_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roles_granted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "controlled_by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          }
+        },
+        "required": [
+          "created_by",
+          "password_set_by",
+          "roles_granted_by",
+          "controlled_by"
+        ],
+        "additionalProperties": false
+      },
+      "Action": {
+        "type": "string",
+        "enum": [
+          "submit",
+          "approve",
+          "reject",
+          "needs-analysis"
+        ]
+      },
+      "Allowed": {
+        "type": "object",
+        "description": "Whether the caller may do an action now, and if not, the stable code of the first reason.",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "allowed",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisActions": {
+        "type": "object",
+        "description": "What the caller may do on an analysis.",
+        "properties": {
+          "submit": {
+            "$ref": "#/components/schemas/Allowed"
+          },
+          "approve": {
+            "$ref": "#/components/schemas/Allowed"
+          },
+          "reject": {
+            "$ref": "#/components/schemas/Allowed"
+          },
+          "needs_analysis": {
+            "$ref": "#/components/schemas/Allowed"
+          },
+          "disposition": {
+            "$ref": "#/components/schemas/Allowed"
+          },
+          "comment": {
+            "$ref": "#/components/schemas/Allowed"
+          }
+        },
+        "required": [
+          "submit",
+          "approve",
+          "reject",
+          "needs_analysis",
+          "disposition",
+          "comment"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisDetail": {
+        "type": "object",
+        "description": "`GET …/analyses/{aid}`. `result` is the analysis result document (as `logicproof impact --json --revalidation --rules`); its own schemas are published with the analysis (not repeated here).",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/AnalysisSummary"
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/AnalysisInputs"
+          },
+          "result": {
+            "type": "object",
+            "description": "The analysis result document (open)."
+          },
+          "result_sha256": {
+            "type": "string"
+          },
+          "record_hash": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            }
+          },
+          "actions": {
+            "$ref": "#/components/schemas/AnalysisActions"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyInfo"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisSandbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingInfo"
+            }
+          },
+          "findings_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingsStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "superseded_approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalInfo"
+            }
+          },
+          "rule_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleSetInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "summary",
+          "inputs",
+          "result",
+          "result_sha256",
+          "record_hash",
+          "history",
+          "actions",
+          "policy",
+          "approval",
+          "sandbox",
+          "findings",
+          "findings_status",
+          "superseded_approvals",
+          "rule_set"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisInputs": {
+        "type": "object",
+        "description": "The inputs of an analysis, as analysed.",
+        "properties": {
+          "old_path": {
+            "type": "string"
+          },
+          "new_path": {
+            "type": "string"
+          },
+          "register_path": {
+            "type": "string"
+          },
+          "hints_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "old_snapshot": {
+            "type": "string"
+          },
+          "new_snapshot": {
+            "type": "string"
+          },
+          "old_files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "new_files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "old_blocking": {
+            "type": "boolean"
+          },
+          "new_blocking": {
+            "type": "boolean"
+          },
+          "vendor_compare_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vendor_compare_typed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vendor_compare_typist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vendor_compare_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "old_path",
+          "new_path",
+          "register_path",
+          "hints_path",
+          "old_snapshot",
+          "new_snapshot",
+          "old_files",
+          "new_files",
+          "old_blocking",
+          "new_blocking",
+          "vendor_compare_path",
+          "vendor_compare_typed_by",
+          "vendor_compare_typist",
+          "vendor_compare_sha256"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisJob": {
+        "type": "object",
+        "description": "An analysis job (in memory; lost on restart).",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "analysis_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "state",
+          "created_at",
+          "analysis_id",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisSandbox": {
+        "type": "object",
+        "description": "The analyzer sandbox of a job (self-attested) next to the server's own probe.",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/SandboxState"
+          },
+          "server_probe": {
+            "$ref": "#/components/schemas/SandboxState"
+          },
+          "server_probe_at": {
+            "type": "string"
+          },
+          "matches_probe": {
+            "type": "boolean"
+          },
+          "self_attested": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job",
+          "server_probe",
+          "server_probe_at",
+          "matches_probe",
+          "self_attested"
+        ],
+        "additionalProperties": false
+      },
+      "AnalysisSummary": {
+        "type": "object",
+        "description": "One change analysis in a list.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "author": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/VerdictCounts"
+          },
+          "unresolved_calls": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "title",
+          "status",
+          "author",
+          "created_at",
+          "counts",
+          "unresolved_calls"
+        ],
+        "additionalProperties": false
+      },
+      "ApprovalInfo": {
+        "type": "object",
+        "description": "An approval and its signed record.",
+        "properties": {
+          "approver": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "at": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "record_hash": {
+            "type": "string"
+          },
+          "record_sha256": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "approval_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "author_account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountHistory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approver_account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountHistory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisSandbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dispositions_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invalidated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Invalidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "approver",
+          "role",
+          "at",
+          "reason",
+          "record_hash",
+          "record_sha256",
+          "key_id",
+          "policy",
+          "approval_sha256",
+          "author_account",
+          "approver_account",
+          "sandbox",
+          "statement_version",
+          "dispositions_sha256",
+          "invalidated"
+        ],
+        "additionalProperties": false
+      },
+      "ArchiveRequest": {
+        "type": "object",
+        "description": "`POST …/releases/{rid}/archive` (administrator).",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "AssignResult": {
+        "type": "object",
+        "description": "Serials assigned and moved.",
+        "properties": {
+          "assigned": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "moved": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            }
+          }
+        },
+        "required": [
+          "assigned",
+          "moved"
+        ],
+        "additionalProperties": false
+      },
+      "AssignSerialsRequest": {
+        "type": "object",
+        "description": "`POST …/releases/{rid}/serials`: a list or a range, a date `YYYY-MM-DD`, a reason to move serials of another release.",
+        "properties": {
+          "serials": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "serials",
+          "date"
+        ],
+        "additionalProperties": false
+      },
+      "Assignment": {
+        "type": "object",
+        "description": "A serial number in force.",
+        "properties": {
+          "serial": {
+            "type": "string"
+          },
+          "release_id": {
+            "type": "string"
+          },
+          "release_label": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serial",
+          "release_id",
+          "release_label",
+          "date"
+        ],
+        "additionalProperties": false
+      },
+      "AuditStatus": {
+        "type": "object",
+        "description": "The result of walking the audit chain.",
+        "properties": {
+          "intact": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "head_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "intact",
+          "entries",
+          "head_hash",
+          "detail"
+        ],
+        "additionalProperties": false
+      },
+      "Candidate": {
+        "type": "object",
+        "description": "An approved analysis that can go into a release.",
+        "properties": {
+          "analysis_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "suggested_tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestedTest"
+            }
+          },
+          "tests": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "released_in": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "analysis_id",
+          "title",
+          "approved",
+          "suggested_tests",
+          "tests",
+          "released_in"
+        ],
+        "additionalProperties": false
+      },
+      "ChangePassword": {
+        "type": "object",
+        "description": "`PUT /api/v1/session/password`.",
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "additionalProperties": false
+      },
+      "ChangeRef": {
+        "type": "object",
+        "description": "A change of a release.",
+        "properties": {
+          "analysis_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "analysis_id",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "CommentInfo": {
+        "type": "object",
+        "description": "A comment on a finding (plain text).",
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "at": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          },
+          "audit_seq": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "by",
+          "at",
+          "text",
+          "mentions",
+          "audit_seq"
+        ],
+        "additionalProperties": false
+      },
+      "CommentRequest": {
+        "type": "object",
+        "description": "`POST …/findings/{fid}/comments`: plain text, 1 to 2000 characters.",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "Component": {
+        "type": "object",
+        "description": "A software component for the SBOM-style list.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "firmware",
+              "library",
+              "application",
+              "device"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "supplier": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "CreateAnalysis": {
+        "type": "object",
+        "description": "`POST …/analyses`: paths relative to the input root (and the project's input folder). `vendor_compare_typed_by` is refused when given (`input.vendor-compare-typed-by`).",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "old_path": {
+            "type": "string"
+          },
+          "new_path": {
+            "type": "string"
+          },
+          "register_path": {
+            "type": "string"
+          },
+          "hints_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vendor_compare_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vendor_compare_typed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "old_path",
+          "new_path",
+          "register_path"
+        ],
+        "additionalProperties": false
+      },
+      "CreateProject": {
+        "type": "object",
+        "description": "`POST /api/v1/projects` (administrator).",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "input_folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "CreateReleaseRequest": {
+        "type": "object",
+        "description": "`POST …/releases` (release manager).",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "machine_type": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "de"
+            ]
+          },
+          "export_method": {
+            "type": "string"
+          },
+          "engineering_tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signatures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignatureIn"
+            }
+          },
+          "printout_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "identification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdentItem"
+            }
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            }
+          },
+          "analyses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retention_years": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "manufacturer",
+          "machine_type",
+          "language",
+          "export_method",
+          "signatures",
+          "identification",
+          "analyses"
+        ],
+        "additionalProperties": false
+      },
+      "CreateSsoAccount": {
+        "type": "object",
+        "description": "`POST /api/v1/sso/requests/{id}/account`.",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "display_name"
+        ],
+        "additionalProperties": false
+      },
+      "CreateUser": {
+        "type": "object",
+        "description": "`POST /api/v1/users` (administrator). The password is never returned.",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "username",
+          "display_name",
+          "password"
+        ],
+        "additionalProperties": false
+      },
+      "Dashboard": {
+        "type": "object",
+        "description": "`GET /api/v1/dashboard`.",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectDashboard"
+            }
+          }
+        },
+        "required": [
+          "projects"
+        ],
+        "additionalProperties": false
+      },
+      "DecisionRequest": {
+        "type": "object",
+        "description": "`POST …/decisions`.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement_confirmed": {
+            "type": "boolean"
+          },
+          "dispositions_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "DispositionInfo": {
+        "type": "object",
+        "description": "A recorded disposition.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DispositionKind"
+          },
+          "justification": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "type": "string"
+          },
+          "audit_seq": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "kind",
+          "justification",
+          "by",
+          "role",
+          "at",
+          "audit_seq"
+        ],
+        "additionalProperties": false
+      },
+      "DispositionKind": {
+        "type": "string",
+        "enum": [
+          "confirmed",
+          "not-relevant",
+          "product-defect"
+        ]
+      },
+      "DispositionRequest": {
+        "type": "object",
+        "description": "`PUT …/findings/{fid}/disposition`.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DispositionKind"
+          },
+          "justification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "FindingInfo": {
+        "type": "object",
+        "description": "A finding that needs a disposition (ADR-0034).",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FindingSource"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "rule_finding_id": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocking": {
+            "type": "boolean"
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispositionKind"
+            }
+          },
+          "justification_required": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispositionKind"
+            }
+          },
+          "disposition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DispositionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentInfo"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "subject",
+          "text",
+          "candidates",
+          "blocking",
+          "allowed",
+          "justification_required",
+          "disposition",
+          "comments"
+        ],
+        "additionalProperties": false
+      },
+      "FindingSource": {
+        "type": "string",
+        "enum": [
+          "reconciliation",
+          "verdict",
+          "rule"
+        ]
+      },
+      "FindingsStatus": {
+        "type": "object",
+        "description": "How far the findings are dispositioned.",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blocking": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dispositioned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "open_blocking": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dispositions_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "blocking",
+          "dispositioned",
+          "open_blocking",
+          "dispositions_sha256"
+        ],
+        "additionalProperties": false
+      },
+      "FlaggedVerdict": {
+        "type": "object",
+        "description": "A function an analysis flags affected or unknown.",
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/AnalysisSummary"
+          },
+          "function_id": {
+            "type": "string"
+          },
+          "function_name": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "affected",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "analysis",
+          "function_id",
+          "function_name",
+          "verdict"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "description": "`GET /healthz`.",
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "HistoryEntry": {
+        "type": "object",
+        "description": "One step in the history of an analysis.",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "action": {
+            "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audit_seq": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "at",
+          "actor",
+          "action",
+          "role",
+          "status",
+          "reason",
+          "audit_seq"
+        ],
+        "additionalProperties": false
+      },
+      "IdentItem": {
+        "type": "object",
+        "description": "An identification item (FR-067).",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ImpactCounts": {
+        "type": "object",
+        "description": "Counts per impact state.",
+        "properties": {
+          "affected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "none": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "affected",
+          "unknown",
+          "none"
+        ],
+        "additionalProperties": false
+      },
+      "Invalidation": {
+        "type": "object",
+        "description": "Why an approval no longer stands (FR-054).",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "disposition",
+              "rule-set"
+            ]
+          },
+          "finding_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audit_seq": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "change",
+          "finding_id",
+          "audit_seq"
+        ],
+        "additionalProperties": false
+      },
+      "JobError": {
+        "type": "object",
+        "description": "Why an analysis job failed: a stable code and an English detail.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "additionalProperties": false
+      },
+      "JobState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "failed"
+        ]
+      },
+      "KeyInfo": {
+        "type": "object",
+        "description": "The public key that signs records, approvals and packs.",
+        "properties": {
+          "key_id": {
+            "type": "string"
+          },
+          "public_key_pem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "public_key_pem"
+        ],
+        "additionalProperties": false
+      },
+      "LoginRequest": {
+        "type": "object",
+        "description": "`POST /api/v1/session`.",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "additionalProperties": false
+      },
+      "LogoutInfo": {
+        "type": "object",
+        "description": "Logout of an `sso` session when the provider offers RP-initiated logout.",
+        "properties": {
+          "idp_logout_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "idp_logout_url"
+        ],
+        "additionalProperties": false
+      },
+      "MarkNotificationsRead": {
+        "type": "object",
+        "description": "`POST /api/v1/notifications/read`.",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "all": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "Member": {
+        "type": "object",
+        "description": "A member of a project.",
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "username": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          }
+        },
+        "required": [
+          "person",
+          "username",
+          "roles"
+        ],
+        "additionalProperties": false
+      },
+      "Notification": {
+        "type": "object",
+        "description": "An in-app notification.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "const": "mention"
+          },
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "analysis_id": {
+            "type": "string"
+          },
+          "finding_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "at",
+          "by",
+          "project_id",
+          "analysis_id",
+          "finding_id",
+          "excerpt",
+          "read"
+        ],
+        "additionalProperties": false
+      },
+      "NotificationList": {
+        "type": "object",
+        "description": "The caller's notifications, newest first.",
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          }
+        },
+        "required": [
+          "unread",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "Person": {
+        "type": "object",
+        "description": "A person: pseudonymous id and display name.",
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor_id",
+          "display_name"
+        ],
+        "additionalProperties": false
+      },
+      "PolicyInfo": {
+        "type": "object",
+        "description": "The four-eyes policy in force.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "approver_role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "reviewer_roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          "author_may_decide": {
+            "type": "boolean"
+          },
+          "reauthentication": {
+            "type": "boolean"
+          },
+          "min_reason_chars": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "approver_may_disposition": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "approver_role",
+          "reviewer_roles",
+          "author_may_decide",
+          "reauthentication",
+          "min_reason_chars",
+          "approver_may_disposition"
+        ],
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457 problem document (`application/problem+json`). `code` is stable (see `x-problem-codes`); the web app shows the Fluent message `error-<code>`.",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectDashboard": {
+        "type": "object",
+        "description": "One project on the dashboard.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "my_roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          "can_read": {
+            "type": "boolean"
+          },
+          "status_counts": {
+            "$ref": "#/components/schemas/StatusCounts"
+          },
+          "waiting_for_me": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisSummary"
+            }
+          },
+          "recent_flags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlaggedVerdict"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "my_roles",
+          "can_read",
+          "status_counts",
+          "waiting_for_me",
+          "recent_flags"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectDetail": {
+        "type": "object",
+        "description": "`GET /api/v1/projects/{pid}`.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "my_roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            }
+          },
+          "analyses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisSummary"
+            }
+          },
+          "can_create_analysis": {
+            "type": "boolean"
+          },
+          "input_root_label": {
+            "type": "string"
+          },
+          "input_folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "my_roles",
+          "members",
+          "analyses",
+          "can_create_analysis",
+          "input_root_label",
+          "input_folder"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectSummary": {
+        "type": "object",
+        "description": "One project in a list.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "my_roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          "analyses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "in_review": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "my_roles",
+          "analyses",
+          "in_review"
+        ],
+        "additionalProperties": false
+      },
+      "ReauthStatus": {
+        "type": "object",
+        "description": "`GET /api/v1/session/reauth`.",
+        "properties": {
+          "fresh": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fresh"
+        ],
+        "additionalProperties": false
+      },
+      "RecordTestsRequest": {
+        "type": "object",
+        "description": "`PUT …/analyses/{aid}/tests`.",
+        "properties": {
+          "acceptance_confirmed": {
+            "type": "boolean"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestEntryIn"
+            }
+          }
+        },
+        "required": [
+          "acceptance_confirmed",
+          "tests"
+        ],
+        "additionalProperties": false
+      },
+      "ReleaseInfo": {
+        "type": "object",
+        "description": "A release.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "released_at": {
+            "type": "string"
+          },
+          "released_by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "language": {
+            "type": "string"
+          },
+          "retention_years": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "retention_until": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeRef"
+            }
+          },
+          "pack_id": {
+            "type": "string"
+          },
+          "manifest_sha256": {
+            "type": "string"
+          },
+          "serials": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signatures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignatureOut"
+            }
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "released_at",
+          "released_by",
+          "language",
+          "retention_years",
+          "retention_until",
+          "changes",
+          "pack_id",
+          "manifest_sha256",
+          "serials",
+          "signatures",
+          "archived_at"
+        ],
+        "additionalProperties": false
+      },
+      "ReleasesView": {
+        "type": "object",
+        "description": "`GET …/releases`.",
+        "properties": {
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseInfo"
+            }
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          },
+          "can_release": {
+            "type": "boolean"
+          },
+          "can_record_tests": {
+            "type": "boolean"
+          },
+          "default_retention_years": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "releases",
+          "candidates",
+          "can_release",
+          "can_record_tests",
+          "default_retention_years"
+        ],
+        "additionalProperties": false
+      },
+      "ResetPassword": {
+        "type": "object",
+        "description": "`PUT /api/v1/users/{username}/password` (administrator).",
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "additionalProperties": false
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "viewer",
+          "author",
+          "safety-reviewer",
+          "safety-approver",
+          "release-manager",
+          "auditor"
+        ],
+        "description": "A role held on one project (FR-081). Administrator is a global flag, not a role."
+      },
+      "RuleSetInfo": {
+        "type": "object",
+        "description": "The safety rule set an analysis ran.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "content_hash",
+          "current"
+        ],
+        "additionalProperties": false
+      },
+      "SandboxLayerState": {
+        "type": "object",
+        "description": "One sandbox layer.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "SandboxState": {
+        "type": "object",
+        "description": "A sandbox report (shortened).",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "enforced": {
+            "type": "boolean"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SandboxLayerState"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kernel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "landlock_abi": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "platform",
+          "mode",
+          "enforced",
+          "layers",
+          "gaps",
+          "kernel",
+          "landlock_abi"
+        ],
+        "additionalProperties": false
+      },
+      "SerialView": {
+        "type": "object",
+        "description": "The timeline of one serial number (J6).",
+        "properties": {
+          "serial": {
+            "type": "string"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineOut"
+            }
+          }
+        },
+        "required": [
+          "serial",
+          "timeline"
+        ],
+        "additionalProperties": false
+      },
+      "SessionInfo": {
+        "type": "object",
+        "description": "The signed-in session.",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserInfo"
+          },
+          "csrf_token": {
+            "type": "string"
+          },
+          "idle_timeout_secs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "two_admin_rule": {
+            "type": "boolean"
+          },
+          "auth_method": {
+            "type": "string",
+            "enum": [
+              "password",
+              "sso"
+            ]
+          }
+        },
+        "required": [
+          "user",
+          "csrf_token",
+          "idle_timeout_secs",
+          "two_admin_rule",
+          "auth_method"
+        ],
+        "additionalProperties": false
+      },
+      "SetMemberRoles": {
+        "type": "object",
+        "description": "`PUT …/members/{username}` (administrator); an empty list removes the member.",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          }
+        },
+        "required": [
+          "roles"
+        ],
+        "additionalProperties": false
+      },
+      "SignatureIn": {
+        "type": "object",
+        "description": "A vendor signature (as shown by the engineering tool).",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "SignatureOut": {
+        "type": "object",
+        "description": "A vendor signature as confirmed.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "confirmed_by": {
+            "$ref": "#/components/schemas/Person"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "source",
+          "confirmed_by"
+        ],
+        "additionalProperties": false
+      },
+      "SsoInfo": {
+        "type": "object",
+        "description": "`GET /api/v1/sso`.",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "SsoRequestInfo": {
+        "type": "object",
+        "description": "A sign-in through the identity provider that no account is linked to.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "name_hint": {
+            "type": "string"
+          },
+          "username_hint": {
+            "type": "string"
+          },
+          "email_hint": {
+            "type": "string"
+          },
+          "first_at": {
+            "type": "string"
+          },
+          "last_at": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "issuer",
+          "subject",
+          "first_at",
+          "last_at",
+          "attempts"
+        ],
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "in-review",
+          "approved",
+          "rejected",
+          "needs-analysis"
+        ],
+        "description": "Workflow status of a change analysis."
+      },
+      "StatusCounts": {
+        "type": "object",
+        "description": "Analyses per status.",
+        "properties": {
+          "draft": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "in_review": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "approved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "needs_analysis": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "draft",
+          "in_review",
+          "approved",
+          "rejected",
+          "needs_analysis"
+        ],
+        "additionalProperties": false
+      },
+      "SuggestedTest": {
+        "type": "object",
+        "description": "A test the analysis suggests re-running.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "TestEntryIn": {
+        "type": "object",
+        "description": "One test result reference.",
+        "properties": {
+          "test_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TestOutcome"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "test_id",
+          "outcome",
+          "reference"
+        ],
+        "additionalProperties": false
+      },
+      "TestEntryOut": {
+        "type": "object",
+        "description": "A recorded test result reference.",
+        "properties": {
+          "test_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TestOutcome"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "test_id",
+          "outcome",
+          "reference",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "TestOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "not-run"
+        ]
+      },
+      "TestsOut": {
+        "type": "object",
+        "description": "Recorded tests of an approved analysis.",
+        "properties": {
+          "recorded_by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "recorded_at": {
+            "type": "string"
+          },
+          "acceptance_confirmed": {
+            "type": "boolean"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestEntryOut"
+            }
+          }
+        },
+        "required": [
+          "recorded_by",
+          "recorded_at",
+          "acceptance_confirmed",
+          "tests"
+        ],
+        "additionalProperties": false
+      },
+      "TimelineOut": {
+        "type": "object",
+        "description": "One assignment of a serial number.",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "release_id": {
+            "type": "string"
+          },
+          "release_label": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "moved_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "seq",
+          "release_id",
+          "release_label",
+          "date",
+          "at",
+          "by",
+          "reason",
+          "current",
+          "moved_from"
+        ],
+        "additionalProperties": false
+      },
+      "TraceResponse": {
+        "type": "object",
+        "description": "The traceability graph of one function (FR-055) with its bindings. `function` is `$defs/function` of `schemas/trace/logicproof.trace-1.schema.json` (the shown part when `truncated` is present).",
+        "properties": {
+          "analysis_id": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string",
+            "enum": [
+              "logicproof.trace/1",
+              "logicproof.trace/2"
+            ]
+          },
+          "analysis_version": {
+            "type": "string"
+          },
+          "impact_hash": {
+            "type": "string"
+          },
+          "trace_hash": {
+            "type": "string"
+          },
+          "result_sha256": {
+            "type": "string"
+          },
+          "function": {
+            "type": "object",
+            "description": "The function's graph (open here; see the trace schema)."
+          },
+          "truncated": {
+            "$ref": "#/components/schemas/Truncated"
+          }
+        },
+        "required": [
+          "analysis_id",
+          "schema",
+          "analysis_version",
+          "impact_hash",
+          "trace_hash",
+          "result_sha256",
+          "function"
+        ],
+        "additionalProperties": false
+      },
+      "Truncated": {
+        "type": "object",
+        "description": "What the display cap left out (ADR-0045).",
+        "properties": {
+          "node_limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "edge_limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nodes_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nodes_shown": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "edges_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "edges_shown": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hidden_nodes": {
+            "$ref": "#/components/schemas/ImpactCounts"
+          },
+          "hidden_edges": {
+            "$ref": "#/components/schemas/ImpactCounts"
+          }
+        },
+        "required": [
+          "node_limit",
+          "edge_limit",
+          "nodes_total",
+          "nodes_shown",
+          "edges_total",
+          "edges_shown",
+          "hidden_nodes",
+          "hidden_edges"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateUser": {
+        "type": "object",
+        "description": "`PUT /api/v1/users/{username}` (administrator).",
+        "properties": {
+          "disabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "admin": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "UserInfo": {
+        "type": "object",
+        "description": "An account (never the password).",
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "password_set_by_other": {
+            "type": "boolean"
+          },
+          "admin_requested_by": {
+            "type": "string"
+          },
+          "sso_linked": {
+            "type": "boolean"
+          },
+          "has_password": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor_id",
+          "username",
+          "display_name",
+          "admin",
+          "disabled",
+          "password_set_by_other",
+          "sso_linked",
+          "has_password"
+        ],
+        "additionalProperties": false
+      },
+      "VerdictCounts": {
+        "type": "object",
+        "description": "Verdict counts over the confirmed safety functions.",
+        "properties": {
+          "affected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_affected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "affected",
+          "not_affected",
+          "unknown"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "parameters": {
+      "pid": {
+        "name": "pid",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Project id (`P-0001`)."
+      },
+      "aid": {
+        "name": "aid",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Change analysis id (`CA-0001`)."
+      },
+      "jid": {
+        "name": "jid",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Job id."
+      },
+      "fid": {
+        "name": "fid",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Finding id (`f-` + SHA-256 hex)."
+      },
+      "sf": {
+        "name": "sf",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Safety function id from the register."
+      },
+      "rid": {
+        "name": "rid",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Release id (`rel-N`)."
+      },
+      "serial": {
+        "name": "serial",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Serial number."
+      },
+      "username": {
+        "name": "username",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Login name."
+      },
+      "id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Sign-in request id."
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "A problem document; `code` is one of the operation's `x-problem-codes`.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "lp_session",
+        "description": "Session cookie over plain loopback HTTP (HttpOnly, SameSite=Strict), set by `POST /api/v1/session` or the SSO callback."
+      },
+      "sessionTls": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-lp_session",
+        "description": "Session cookie behind TLS (`behind_tls`): `__Host-` prefix, Secure, Path=/."
+      },
+      "csrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token",
+        "description": "The session's `csrf_token` (from `SessionInfo`); required on every state-changing request (`403 csrf.invalid` otherwise)."
+      }
+    }
+  },
+  "x-problem-codes": {
+    "analysis.crashed": {
+      "status": [
+        500
+      ],
+      "description": "The analysis process ended abnormally."
+    },
+    "analysis.internal": {
+      "status": [
+        500
+      ],
+      "description": "Internal analysis error."
+    },
+    "analysis.memory": {
+      "status": [
+        500
+      ],
+      "description": "The analysis used more memory than the limit."
+    },
+    "analysis.not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such analysis in the project."
+    },
+    "analysis.output-invalid": {
+      "status": [
+        500
+      ],
+      "description": "The analysis output was refused."
+    },
+    "analysis.output-too-large": {
+      "status": [
+        500
+      ],
+      "description": "The analysis output is too large."
+    },
+    "analysis.timeout": {
+      "status": [
+        500
+      ],
+      "description": "The analysis took longer than the limit."
+    },
+    "api.not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such API resource."
+    },
+    "approval.not-found": {
+      "status": [
+        404
+      ],
+      "description": "The analysis has no stored approval statement."
+    },
+    "audit.action-unknown": {
+      "status": [
+        422
+      ],
+      "description": "`action` is not an audit action code."
+    },
+    "audit.broken": {
+      "status": [
+        409
+      ],
+      "description": "The audit chain does not verify; the export is refused."
+    },
+    "audit.query-invalid": {
+      "status": [
+        422
+      ],
+      "description": "The audit export accepts only `action=<code>`."
+    },
+    "auth.expired": {
+      "status": [
+        401
+      ],
+      "description": "The session expired (idle or absolute timeout)."
+    },
+    "auth.invalid": {
+      "status": [
+        401
+      ],
+      "description": "Wrong user name or password."
+    },
+    "auth.locked": {
+      "status": [
+        429
+      ],
+      "description": "Too many failed sign-ins; try again later."
+    },
+    "auth.required": {
+      "status": [
+        401
+      ],
+      "description": "No valid session cookie."
+    },
+    "comment.empty": {
+      "status": [
+        422
+      ],
+      "description": "Empty comment."
+    },
+    "comment.invalid": {
+      "status": [
+        422
+      ],
+      "description": "Invalid comment text."
+    },
+    "comment.limit": {
+      "status": [
+        409
+      ],
+      "description": "The finding has the maximum number of comments."
+    },
+    "csrf.invalid": {
+      "status": [
+        403
+      ],
+      "description": "State-changing request without the session's `X-CSRF-Token`."
+    },
+    "disposition.kind": {
+      "status": [
+        422
+      ],
+      "description": "The finding does not accept this disposition."
+    },
+    "disposition.missing": {
+      "status": [
+        409
+      ],
+      "description": "Blocking findings have no disposition; `findings` lists them."
+    },
+    "dispositions.changed": {
+      "status": [
+        409
+      ],
+      "description": "The dispositions changed since the approver saw them."
+    },
+    "finding.not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such finding in the analysis."
+    },
+    "four-eyes.author": {
+      "status": [
+        403
+      ],
+      "description": "The author cannot decide on their own analysis."
+    },
+    "four-eyes.disposition": {
+      "status": [
+        403
+      ],
+      "description": "The approver recorded a blocking disposition (ADR-0034)."
+    },
+    "four-eyes.reviewer": {
+      "status": [
+        403
+      ],
+      "description": "The caller's role cannot do this decision."
+    },
+    "four-eyes.same-admin": {
+      "status": [
+        403
+      ],
+      "description": "One administrator controls both accounts (M8 review F-05)."
+    },
+    "host.not-allowed": {
+      "status": [
+        421
+      ],
+      "description": "The request named a host this server does not answer to (`allowed_hosts`)."
+    },
+    "input.display-name": {
+      "status": [
+        422
+      ],
+      "description": "Invalid display name."
+    },
+    "input.folder": {
+      "status": [
+        422
+      ],
+      "description": "An input folder cannot be analysed (analysis refusal)."
+    },
+    "input.hints-invalid": {
+      "status": [
+        422
+      ],
+      "description": "The hints file is not valid (analysis refusal)."
+    },
+    "input.missing": {
+      "status": [
+        422
+      ],
+      "description": "A required input file or folder is missing."
+    },
+    "input.name": {
+      "status": [
+        422
+      ],
+      "description": "Invalid project name."
+    },
+    "input.password": {
+      "status": [
+        422
+      ],
+      "description": "Password rules not met (length, not the user name)."
+    },
+    "input.purpose": {
+      "status": [
+        400
+      ],
+      "description": "`purpose` must be login, link or reauth."
+    },
+    "input.register-invalid": {
+      "status": [
+        422
+      ],
+      "description": "The register file is not valid (analysis refusal)."
+    },
+    "input.title": {
+      "status": [
+        422
+      ],
+      "description": "Invalid title."
+    },
+    "input.too-large": {
+      "status": [
+        422
+      ],
+      "description": "An input folder is over the intake ceilings."
+    },
+    "input.username": {
+      "status": [
+        422
+      ],
+      "description": "Invalid user name."
+    },
+    "input.vendor-compare-invalid": {
+      "status": [
+        422
+      ],
+      "description": "The vendor-compare list is not valid (analysis refusal)."
+    },
+    "input.vendor-compare-typed-by": {
+      "status": [
+        422
+      ],
+      "description": "`vendor_compare_typed_by` is set by the server (the author)."
+    },
+    "inputs.changed": {
+      "status": [
+        409
+      ],
+      "description": "The inputs changed between the analysis and the approval re-run."
+    },
+    "job.invalid": {
+      "status": [
+        500
+      ],
+      "description": "The analyzer refused the job as malformed."
+    },
+    "job.limit": {
+      "status": [
+        429
+      ],
+      "description": "Too many analyses are waiting."
+    },
+    "job.not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such job (jobs do not survive a restart)."
+    },
+    "job.version": {
+      "status": [
+        500
+      ],
+      "description": "The analyzer is another version than the server."
+    },
+    "justification.invalid": {
+      "status": [
+        422
+      ],
+      "description": "Invalid justification text."
+    },
+    "justification.missing": {
+      "status": [
+        422
+      ],
+      "description": "A justification is required."
+    },
+    "justification.sentence": {
+      "status": [
+        422
+      ],
+      "description": "The justification needs at least one sentence."
+    },
+    "path.invalid": {
+      "status": [
+        422
+      ],
+      "description": "An input path is not a plain relative path."
+    },
+    "path.kind": {
+      "status": [
+        422
+      ],
+      "description": "An input path is a file where a folder is needed, or the reverse."
+    },
+    "path.not-found": {
+      "status": [
+        422
+      ],
+      "description": "An input path does not exist."
+    },
+    "path.outside-root": {
+      "status": [
+        422
+      ],
+      "description": "An input path leaves the input root or the project's folder."
+    },
+    "path.symlink": {
+      "status": [
+        422
+      ],
+      "description": "An input path goes through a symbolic link."
+    },
+    "project.not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such project, or no role on it."
+    },
+    "rbac.admin": {
+      "status": [
+        403
+      ],
+      "description": "Administrators cannot do this workflow action."
+    },
+    "rbac.admin-only": {
+      "status": [
+        403
+      ],
+      "description": "Only an administrator may do this."
+    },
+    "rbac.role": {
+      "status": [
+        403
+      ],
+      "description": "The caller lacks the project role for this."
+    },
+    "reason.invalid": {
+      "status": [
+        422
+      ],
+      "description": "The reason has control characters."
+    },
+    "reason.missing": {
+      "status": [
+        422
+      ],
+      "description": "A reason is required."
+    },
+    "reason.too-short": {
+      "status": [
+        422
+      ],
+      "description": "The reason is too short."
+    },
+    "reauth.failed": {
+      "status": [
+        403
+      ],
+      "description": "Re-authentication for the approval failed."
+    },
+    "record.not-found": {
+      "status": [
+        404
+      ],
+      "description": "The analysis has no signed record (not approved)."
+    },
+    "release.archived": {
+      "status": [
+        409
+      ],
+      "description": "The release is archived."
+    },
+    "release.busy": {
+      "status": [
+        409
+      ],
+      "description": "Other activity moved the audit log on while the pack was built; retry."
+    },
+    "release.changed": {
+      "status": [
+        409
+      ],
+      "description": "Something the release is made of changed while the pack was built; retry."
+    },
+    "release.drawings": {
+      "status": [
+        500
+      ],
+      "description": "The LAD/FBD drawings of the final version could not be made (ADR-0047); nothing was recorded."
+    },
+    "release.not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such release in the project."
+    },
+    "release.preconditions": {
+      "status": [
+        409
+      ],
+      "description": "Release preconditions not met (FR-062); `violations` lists every missing item."
+    },
+    "render.failed": {
+      "status": [
+        500
+      ],
+      "description": "Drawing a network failed (drawing jobs; reported as `release.drawings`)."
+    },
+    "report.format": {
+      "status": [
+        400
+      ],
+      "description": "`format` must be html, json, sarif or views."
+    },
+    "report.lang": {
+      "status": [
+        400
+      ],
+      "description": "`lang` must be en or de."
+    },
+    "report.pdf-unavailable": {
+      "status": [
+        501
+      ],
+      "description": "PDF reports are not produced (documented reason)."
+    },
+    "report.query": {
+      "status": [
+        400
+      ],
+      "description": "Unknown query parameter."
+    },
+    "retention.active": {
+      "status": [
+        409
+      ],
+      "description": "Deletion refused: the release is within its retention period."
+    },
+    "retention.procedure": {
+      "status": [
+        409
+      ],
+      "description": "Deletion refused: deletion after retention needs the documented procedure."
+    },
+    "retention.reason": {
+      "status": [
+        422
+      ],
+      "description": "An archive move needs a reason."
+    },
+    "rule-set.changed": {
+      "status": [
+        409
+      ],
+      "description": "The server's safety rule set is not the one the analysis ran."
+    },
+    "sandbox.unavailable": {
+      "status": [
+        500
+      ],
+      "description": "The required analyzer sandbox is not available."
+    },
+    "serial.date": {
+      "status": [
+        422
+      ],
+      "description": "Invalid date (`YYYY-MM-DD`)."
+    },
+    "serial.invalid": {
+      "status": [
+        400,
+        422
+      ],
+      "description": "Invalid serial list or range."
+    },
+    "serial.not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such serial number."
+    },
+    "serial.reason": {
+      "status": [
+        422
+      ],
+      "description": "Invalid reason for moving serials."
+    },
+    "serial.reason-required": {
+      "status": [
+        409
+      ],
+      "description": "A serial is assigned to another release; moving it needs a reason."
+    },
+    "server.busy": {
+      "status": [
+        503
+      ],
+      "description": "Too many password checks at once; try again."
+    },
+    "server.internal": {
+      "status": [
+        500
+      ],
+      "description": "Internal error (details in the server log only)."
+    },
+    "sso.link-taken": {
+      "status": [
+        409
+      ],
+      "description": "The identity is linked to another account."
+    },
+    "sso.not-configured": {
+      "status": [
+        404
+      ],
+      "description": "Single sign-on is not configured."
+    },
+    "sso.not-linked": {
+      "status": [
+        404
+      ],
+      "description": "No identity is linked to the account."
+    },
+    "sso.reauth-not-sso": {
+      "status": [
+        409
+      ],
+      "description": "Re-authentication at the provider is only for `sso` sessions."
+    },
+    "sso.request-not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such sign-in request."
+    },
+    "statement.unconfirmed": {
+      "status": [
+        422
+      ],
+      "description": "The approval statement was not confirmed."
+    },
+    "store.unavailable": {
+      "status": [
+        503
+      ],
+      "description": "The store (database) is unavailable or busy."
+    },
+    "tests.invalid": {
+      "status": [
+        422
+      ],
+      "description": "Invalid recorded tests."
+    },
+    "tests.not-approved": {
+      "status": [
+        409
+      ],
+      "description": "Tests can only be recorded for an approved analysis."
+    },
+    "tests.released": {
+      "status": [
+        409
+      ],
+      "description": "The analysis is part of a release; its tests can no longer change."
+    },
+    "trace.function-not-found": {
+      "status": [
+        404
+      ],
+      "description": "No traceability graph for this safety function in this analysis."
+    },
+    "trace.not-available": {
+      "status": [
+        404
+      ],
+      "description": "The analysis has no traceability graphs (stored before FR-055)."
+    },
+    "user.admin-confirm-same": {
+      "status": [
+        409
+      ],
+      "description": "Under the two-admin rule another administrator must confirm."
+    },
+    "user.exists": {
+      "status": [
+        409
+      ],
+      "description": "The user name is taken."
+    },
+    "user.not-found": {
+      "status": [
+        404
+      ],
+      "description": "No such account."
+    },
+    "user.self": {
+      "status": [
+        409
+      ],
+      "description": "Not for the caller's own account."
+    },
+    "workflow.not-author": {
+      "status": [
+        403
+      ],
+      "description": "Only the author may submit."
+    },
+    "workflow.status": {
+      "status": [
+        409
+      ],
+      "description": "The action is not possible in the analysis's status."
+    }
+  }
+}

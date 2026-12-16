@@ -30,6 +30,7 @@
 // call windows-sys (ADR-0029 decision 2). Every other module refuses `unsafe`.
 #![deny(unsafe_code)]
 
+pub mod render;
 pub mod sandbox;
 pub mod source;
 

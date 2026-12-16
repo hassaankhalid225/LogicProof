@@ -25,12 +25,26 @@ ADR-0044 this is the default `file` store behind the `StoreBackend` seam; an opt
 PostgreSQL store with a DB-level append-only audit table exists (API-21), and objects go
 through `lp-cas` (zstd at rest for new objects, old raw objects still read).
 
-## API-03 Hand-written TypeScript types, no OpenAPI document yet
+## API-03 Wire types, the OpenAPI 3.1 document (ADR-0047)
 
-`lp-api-types` is the single source of the wire contract; `apps/web/src/api/types.ts` mirrors
-it by hand. Rules: v1 changes are additive only; enums are kebab-case strings; errors are
-RFC 9457-style problem objects with a stable `code` (and `violations` for workflow refusals).
-**Follow-up:** generate `schemas/openapi/v1.json` from the Rust types and the TS types from it.
+`lp-api-types` (plus the release and trace response types in `src/release.rs`, `src/trace.rs`)
+is the source of the wire contract; `apps/web/src/api/types.ts` mirrors it by hand. Rules: v1
+changes are additive only; enums are kebab-case strings; errors are RFC 9457-style problem
+objects with a stable `code` (and `violations` for workflow refusals).
+
+`services/api/openapi.json` (OpenAPI 3.1.0, JSON Schema 2020-12) describes every route and
+method, path and query parameters, request and response bodies (closed objects:
+`additionalProperties: false`, except the analysis `result` and the trace `function`, which
+have their own schemas), the cookie session (`lp_session` / `__Host-lp_session`) and the
+`X-CSRF-Token` header as security schemes, and the problem codes: a catalogue
+`x-problem-codes` (code → statuses, description) and per operation the codes it can answer.
+It is hand-written, not generated: no OpenAPI or JSON Schema generator crate is in the lock
+file, and `deny.toml` is not widened for one. `tests/openapi.rs` keeps it honest: paths equal
+the router's (`api::Routes` records every path it registers; `testing::route_paths`), methods
+equal the router's (`Allow` of a `405`), every problem code the server can send is catalogued
+and every catalogued code exists in the sources, and 44 real responses of a fixture journey
+validate against the operation's schema (Python `jsonschema`; skipped with a message when
+missing). Integration notes for API users: `docs/user-guide/api.md`.
 
 ## API-04 Shared analysis pipeline (resolved, EV-08)
 
@@ -373,8 +387,8 @@ the caller may do. Routes:
 State: per analysis `dispositions` (by finding id), `comments`, `superseded_approvals`; global
 `notifications`, `next_notification`; all omitted when empty so older state files
 re-serialise byte-identically (the seal stays valid). Analyses already In review need
-dispositions before approval; approved ones are untouched. Not kept in sync: an OpenAPI
-document (`schemas/openapi` holds only `.gitkeep`; API-03).
+dispositions before approval; approved ones are untouched. The OpenAPI document
+(`services/api/openapi.json`, API-03) describes these routes.
 
 ## API-17 Safety rule checks in review, rule-set invalidation, audit export (ADR-0038)
 
@@ -466,7 +480,17 @@ codes are `test-record`, `release`, `serial-assign`, `retention` and `export`.
   read from the input root (project folder applied) and must have the SHA-256 the last record
   names; then `lp_pack::preconditions` (chain from the previous release of the project, tests,
   approvals, signatures, identification). The vendor signatures are stored as confirmed by the
-  caller at that time. On success: the register and logic files go into the object store, the
+  caller at that time. Then (ADR-0047) the LAD/FBD drawings of the final version are made:
+  with an analyzer slot (`analyzer.max_parallel`), `Analyzer::render` writes a drawing job
+  (exactly the checked files, the hints file the last record binds, read from the input root
+  and checked against `binding.hints_sha256` as a precondition, and the pack language) and
+  runs `lp-analyzer render` in the sandbox with the analysis limits; the output is checked
+  (`lp_spool::render::read_drawings`: SVG allow-list, files read = files given) and any
+  failure is `500 release.drawings` with the analyzer's code (nothing recorded). The drawings
+  are stored as `StoredLogic {origin: "<unit> network <n>", sha256, kind: "svg"}` after the
+  export files, and the release records `logic_source: "server-rendered"`; releases stored
+  before ADR-0047 have neither member and rebuild as `server-exports` packs, byte for byte.
+  On success: the register and logic files go into the object store, the
   audit entry `release` is written (object `release`, hash of the release definition) and its
   head becomes the pack's anchor (EP-15); the pack is built, signed with the server key and
   stored; `201` with the release.
@@ -599,9 +623,17 @@ Decisions taken here:
   connection (critical sections are serialised anyway); `pg_run!` sends a job and waits;
 - state rows are JSON documents of the same structs plus indexed columns, so the state
   bytes and the seal match the file store;
-- migrations and `store-import` are not audit entries (byte identity across stores); they
-  are in `lp_schema_migrations`, `lp_meta` and the server log (deviation from ADR-0010,
-  flagged for the founder);
+- migrations and `store-import` are audit entries since ADR-0047 (ADR-0044 F-6, lead
+  decision 1): the import appends `store-import` (actor `lp-server.local-operator`, object
+  hash = SHA-256 of the copied `audit.log`, details: entries, source head, state SHA-256)
+  and one `store-migration` per migration (actor `lp-server`, object `postgres/<version>`,
+  object hash = SHA-256 of the migration SQL, details: name, `applied_at` from
+  `lp_schema_migrations`) **after** the verbatim lines, so both stores are byte-identical up
+  to the source head. Migrations applied later are recorded at the next start (server or
+  offline command), inside the critical section (`StoreBackend::store_events`, so two
+  processes do not record one twice); a database of the previous version gets its entry at
+  its first start. The file store owes none. The equivalence test replays the two entries
+  onto the file store (`testing::replay_audit_lines`) and then compares byte for byte;
 - on PostgreSQL an unsaved change is rolled back from memory at guard drop; the file store
   keeps it in memory as before;
 - offline commands (`user-add`, `reseal`, `verify-store`, `store-import`) use `Offline`,

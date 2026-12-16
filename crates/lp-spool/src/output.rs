@@ -25,7 +25,7 @@ pub const SUMMARY_SCHEMA: &str = "logicproof.analyzer-summary/2";
 pub const REFUSAL_SCHEMA: &str = "logicproof.analyzer-refusal/1";
 
 /// Codes a refusal may carry; any other code is treated as invalid output.
-pub const REFUSAL_CODES: [&str; 8] = [
+pub const REFUSAL_CODES: [&str; 9] = [
     "input.register-invalid",
     "input.hints-invalid",
     "input.vendor-compare-invalid",
@@ -34,6 +34,8 @@ pub const REFUSAL_CODES: [&str; 8] = [
     "job.version",
     "analysis.internal",
     "sandbox.unavailable",
+    // A drawing job (`crate::render`): a network could not be drawn (ADR-0047).
+    "render.failed",
 ];
 
 /// Maximum characters of a refusal detail the server keeps.
@@ -281,12 +283,12 @@ impl std::fmt::Display for OutputError {
 
 impl std::error::Error for OutputError {}
 
-fn invalid(m: impl Into<String>) -> OutputError {
+pub(crate) fn invalid(m: impl Into<String>) -> OutputError {
     OutputError::Invalid(m.into())
 }
 
 /// Reads one output file: a regular file (not a link), at most `cap` bytes.
-fn read_capped(dir: &Path, name: &str, cap: u64) -> Result<Vec<u8>, OutputError> {
+pub(crate) fn read_capped(dir: &Path, name: &str, cap: u64) -> Result<Vec<u8>, OutputError> {
     let p = dir.join(name);
     let meta =
         std::fs::symlink_metadata(&p).map_err(|e| invalid(format!("{name}: {}", e.kind())))?;
@@ -310,7 +312,7 @@ fn read_capped(dir: &Path, name: &str, cap: u64) -> Result<Vec<u8>, OutputError>
     Ok(bytes)
 }
 
-fn canonical_value(name: &str, bytes: &[u8]) -> Result<Value, OutputError> {
+pub(crate) fn canonical_value(name: &str, bytes: &[u8]) -> Result<Value, OutputError> {
     let json: serde_json::Value =
         serde_json::from_slice(bytes).map_err(|e| invalid(format!("{name}: {e}")))?;
     let v = Value::from_json(&json).map_err(|e| invalid(format!("{name}: {e}")))?;
@@ -327,6 +329,40 @@ fn clean_detail(s: &str) -> String {
         .collect()
 }
 
+/// Reads and checks `<out>/error.json` of the job `job_sha256`: (code, cleaned detail).
+pub(crate) fn read_refusal(out: &Path, job_sha256: &str) -> Result<(String, String), OutputError> {
+    let bytes = read_capped(out, ERROR_FILE, 1024 * 1024)?;
+    canonical_value(ERROR_FILE, &bytes)?;
+    let r: Refusal =
+        serde_json::from_slice(&bytes).map_err(|e| invalid(format!("{ERROR_FILE}: {e}")))?;
+    if r.schema != REFUSAL_SCHEMA {
+        return Err(invalid(format!("{ERROR_FILE}: schema {:?}", r.schema)));
+    }
+    if r.job_sha256 != job_sha256 {
+        return Err(invalid(format!("{ERROR_FILE}: names another job")));
+    }
+    if !REFUSAL_CODES.contains(&r.code.as_str()) {
+        return Err(invalid(format!("{ERROR_FILE}: unknown code")));
+    }
+    Ok((r.code, clean_detail(&r.detail)))
+}
+
+/// The sorted names in `<job>/out/`.
+pub(crate) fn out_names(out: &Path) -> Result<Vec<String>, OutputError> {
+    let meta = std::fs::symlink_metadata(out)
+        .map_err(|_| OutputError::Missing("the analyzer wrote no out/ folder".to_owned()))?;
+    if !meta.file_type().is_dir() {
+        return Err(invalid("out/ is not a folder"));
+    }
+    let mut names: Vec<String> = std::fs::read_dir(out)
+        .map_err(|e| invalid(format!("out/: {}", e.kind())))?
+        .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
+        .collect::<Result<_, _>>()
+        .map_err(|e| invalid(format!("out/: {}", e.kind())))?;
+    names.sort();
+    Ok(names)
+}
+
 /// Server side: reads and checks `<job>/out/` against the job the server wrote.
 ///
 /// # Errors
@@ -338,35 +374,10 @@ pub fn read_output(
     cap: u64,
 ) -> Result<Produced, OutputError> {
     let out = job_dir.join(OUT_DIR);
-    let meta = std::fs::symlink_metadata(&out)
-        .map_err(|_| OutputError::Missing("the analyzer wrote no out/ folder".to_owned()))?;
-    if !meta.file_type().is_dir() {
-        return Err(invalid("out/ is not a folder"));
-    }
-    let mut names: Vec<String> = std::fs::read_dir(&out)
-        .map_err(|e| invalid(format!("out/: {}", e.kind())))?
-        .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
-        .collect::<Result<_, _>>()
-        .map_err(|e| invalid(format!("out/: {}", e.kind())))?;
-    names.sort();
+    let names = out_names(&out)?;
     if names == [ERROR_FILE] {
-        let bytes = read_capped(&out, ERROR_FILE, 1024 * 1024)?;
-        canonical_value(ERROR_FILE, &bytes)?;
-        let r: Refusal =
-            serde_json::from_slice(&bytes).map_err(|e| invalid(format!("{ERROR_FILE}: {e}")))?;
-        if r.schema != REFUSAL_SCHEMA {
-            return Err(invalid(format!("{ERROR_FILE}: schema {:?}", r.schema)));
-        }
-        if r.job_sha256 != job_sha256 {
-            return Err(invalid(format!("{ERROR_FILE}: names another job")));
-        }
-        if !REFUSAL_CODES.contains(&r.code.as_str()) {
-            return Err(invalid(format!("{ERROR_FILE}: unknown code")));
-        }
-        return Ok(Produced::Refused {
-            code: r.code,
-            detail: clean_detail(&r.detail),
-        });
+        let (code, detail) = read_refusal(&out, job_sha256)?;
+        return Ok(Produced::Refused { code, detail });
     }
     let mut expected = [BINDING_FILE, RESULT_FILE, SUMMARY_FILE];
     expected.sort_unstable();

@@ -14,7 +14,8 @@
 //! and trigger); a state row or audit row changed outside the server refuses the start; two
 //! server processes on one database serialise their changes; an unreachable or locked
 //! database answers `503 store.unavailable`. Without it they return at once (CI has no
-//! database).
+//! database). The fixture's results carry `logicproof.trace/1` graphs: they are still served
+//! from both stores (ADR-0045 follow-up, ADR-0047).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -284,9 +285,16 @@ async fn a_data_folder_of_the_previous_server_opens_byte_for_byte() {
     assert_eq!(st, StatusCode::OK);
     let status: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(status["intact"], true);
-    // The log only grew (the login), its first part unchanged.
+    // The log only grew (the login), its first part unchanged; the file store owes no
+    // `store-*` entry (ADR-0047: it has no migrations).
     let log_now = std::fs::read(config.data_dir.join("audit.log")).unwrap();
     assert!(log_now.starts_with(&log_before));
+    assert!(
+        lp_evidence::audit::verify_chain(&log_now)
+            .unwrap()
+            .iter()
+            .all(|e| !e.input.action.starts_with("store-"))
+    );
     // Objects: every analysis's result, record and approval statement read back intact.
     let st_json: Value = serde_json::from_slice(&state_before).unwrap();
     let analyses = st_json["analyses"].as_object().unwrap();
@@ -331,6 +339,85 @@ async fn a_data_folder_of_the_previous_server_opens_byte_for_byte() {
     assert_eq!(approved, 1);
 }
 
+/// ADR-0045 follow-up: results stored with `logicproof.trace/1` (the fixture predates
+/// `trace/2`) still show their traces: every function of every stored trace is served as
+/// stored, with the stored schema and bindings, no display cap; an unknown function is
+/// `404 trace.function-not-found`.
+async fn stored_v1_traces_are_served(app: &Router) {
+    let st: Value =
+        serde_json::from_slice(&std::fs::read(fixture().join("state.json")).unwrap()).unwrap();
+    let alice = login(app, "alice").await;
+    let mut served = 0;
+    for (aid, a) in st["analyses"].as_object().unwrap() {
+        let pid = a["project_id"].as_str().unwrap();
+        let key = a["result_sha256"].as_str().unwrap();
+        let (st, body, _) = call(
+            app,
+            Method::GET,
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/result"),
+            Some(&alice),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(lp_canon::sha256(&body).to_hex(), key);
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["trace"]["schema"], "logicproof.trace/1", "{aid}");
+        let functions = result["trace"]["functions"].as_array().unwrap();
+        assert!(!functions.is_empty());
+        for f in functions {
+            let sf = f["id"].as_str().unwrap();
+            let t = json_ok(
+                app,
+                Method::GET,
+                &format!("/api/v1/projects/{pid}/analyses/{aid}/trace/{sf}"),
+                &alice,
+                None,
+            )
+            .await;
+            assert_eq!(t["schema"], "logicproof.trace/1");
+            assert_eq!(t["analysis_id"], aid.as_str());
+            assert_eq!(t["result_sha256"], key);
+            assert_eq!(t["impact_hash"], result["impact_hash"]);
+            assert_eq!(t["trace_hash"], result["trace_hash"]);
+            assert_eq!(t["analysis_version"], result["trace"]["analysis_version"]);
+            assert_eq!(&t["function"], f, "{aid} {sf}");
+            assert!(t.get("truncated").is_none());
+            served += 1;
+        }
+        let (st, body, _) = call(
+            app,
+            Method::GET,
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/trace/SF-99"),
+            Some(&alice),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
+        let p: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(p["code"], "trace.function-not-found");
+    }
+    // Two analyses with the press project's functions.
+    assert!(served >= 4, "{served}");
+}
+
+#[tokio::test]
+async fn stored_v1_traces_are_still_served_from_the_file_store() {
+    let (config, _dir) = fixture_config("trace-v1");
+    let state = lp_server::AppState::open(config, clock()).unwrap();
+    stored_v1_traces_are_served(&lp_server::app(state)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stored_v1_traces_are_still_served_from_postgres() {
+    if pg_url().is_none() {
+        return;
+    }
+    let (config, _dir) = pg_fixture("trace-v1-pg");
+    let state = lp_server::AppState::open(config, clock()).unwrap();
+    stored_v1_traces_are_served(&lp_server::app(state)).await;
+}
+
 // ---------------------------------------------------------------- PostgreSQL (LP_TEST_PG_URL)
 
 const REASON: &str = "Reviewed the path to SF-03 and the suggested re-test VT-03.";
@@ -360,6 +447,8 @@ fn pg_fixture(name: &str) -> (lp_server::Config, PathBuf) {
     config.data_dir = dir.join("pgdata");
     let r = lp_server::import_file_store(&config, &src, clock().as_ref()).unwrap();
     assert_eq!(r.objects_copied, 3);
+    // ADR-0047: `store-import` and one `store-migration` per migration follow the copy.
+    assert_eq!(r.audit_added, 2);
     assert_eq!(
         r.state_sha256,
         lp_canon::sha256(&std::fs::read(fixture().join("state.json")).unwrap()).to_hex()
@@ -540,15 +629,25 @@ async fn the_same_actions_give_the_same_bytes_in_both_stores() {
     }
     let (file_cfg, _d1) = fixture_config("same-file");
     let (pg_cfg, _d2) = pg_fixture("same-pg");
+    // The import appended `store-import` and `store-migration` after the copied lines
+    // (ADR-0047); up to there both logs are the same bytes. The same two entries are
+    // replayed onto the file store, so everything after them can be compared byte for byte.
+    let fixture_log = std::fs::read(fixture().join("audit.log")).unwrap();
+    let p = lp_server::AppState::open(pg_cfg.clone(), clock()).unwrap();
+    let pg_log = p.audit_log_bytes().unwrap();
+    drop(p);
+    assert!(pg_log.starts_with(&fixture_log));
+    let added = &pg_log[fixture_log.len()..];
+    assert_eq!(
+        lp_server::testing::replay_audit_lines(&file_cfg, clock().as_ref(), added).unwrap(),
+        2
+    );
     let f = lp_server::AppState::open(file_cfg.clone(), clock()).unwrap();
     let p = lp_server::AppState::open(pg_cfg.clone(), clock()).unwrap();
     assert_eq!((f.store_kind(), p.store_kind()), ("file", "postgres"));
     assert_eq!(f.state_bytes().unwrap(), p.state_bytes().unwrap());
     assert_eq!(f.audit_log_bytes().unwrap(), p.audit_log_bytes().unwrap());
-    assert_eq!(
-        f.audit_log_bytes().unwrap(),
-        std::fs::read(fixture().join("audit.log")).unwrap()
-    );
+    assert_eq!(f.audit_log_bytes().unwrap(), pg_log);
     let from_file = same_work(&lp_server::app(Arc::clone(&f))).await;
     let from_pg = same_work(&lp_server::app(Arc::clone(&p))).await;
     for ((what, a), (_, b)) in from_file.iter().zip(&from_pg) {
@@ -584,6 +683,151 @@ async fn the_same_actions_give_the_same_bytes_in_both_stores() {
     assert_eq!(rf.head, rp.head);
     assert_eq!(rf.state_sha256, rp.state_sha256);
     assert_eq!(rf.objects_referenced, rp.objects_referenced);
+}
+
+/// The actions and object ids of the entries in `log` from `seq` on.
+fn actions_from(log: &[u8], seq: u64) -> Vec<(String, String, String)> {
+    lp_evidence::audit::verify_chain(log)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.seq >= seq)
+        .map(|e| (e.input.action, e.input.actor_id, e.input.object_id))
+        .collect()
+}
+
+/// ADR-0047 (ADR-0044 F-6): `store-import` leaves an audit entry after the verbatim copy,
+/// and every migration of the database a `store-migration` entry; the copy itself stays the
+/// file store's bytes, a signed checkpoint covers the new entries, and later starts add
+/// nothing. The entries' details hold no host path and no connection string.
+#[tokio::test]
+async fn the_import_and_the_migrations_are_audited() {
+    if pg_url().is_none() {
+        return;
+    }
+    let (cfg, dir) = pg_fixture("audited-import");
+    // The checkpoint the import itself wrote (before any server start).
+    let cp = std::fs::read(cfg.data_dir.join(lp_server::integrity::CHECKPOINT_FILE)).unwrap();
+    let fixture_log = std::fs::read(fixture().join("audit.log")).unwrap();
+    let n = lp_evidence::audit::verify_chain(&fixture_log)
+        .unwrap()
+        .len() as u64;
+    for _ in 0..2 {
+        let s = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
+        let log = s.audit_log_bytes().unwrap();
+        drop(s);
+        assert!(log.starts_with(&fixture_log));
+        assert_eq!(
+            actions_from(&log, n),
+            vec![
+                (
+                    "store-import".to_owned(),
+                    "lp-server.local-operator".to_owned(),
+                    "postgres".to_owned()
+                ),
+                (
+                    "store-migration".to_owned(),
+                    "lp-server".to_owned(),
+                    "postgres/1".to_owned()
+                ),
+            ]
+        );
+        let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+        let import = &entries[usize::try_from(n).unwrap()];
+        let d = &import.input.details;
+        assert_eq!(import.input.object_hash, lp_canon::sha256(&fixture_log));
+        assert_eq!(
+            d.get("entries"),
+            Some(&lp_canon::Value::from(u32::try_from(n).unwrap()))
+        );
+        assert_eq!(
+            d.get("source_head_hash"),
+            Some(&lp_canon::Value::from(
+                entries[usize::try_from(n).unwrap() - 1].entry_hash.to_hex()
+            ))
+        );
+        let migration = &entries[usize::try_from(n).unwrap() + 1];
+        let sql = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/backend/migrations/0001_init.sql"),
+        )
+        .unwrap();
+        assert_eq!(migration.input.object_hash, lp_canon::sha256(&sql));
+        assert_eq!(
+            migration.input.details.get("name"),
+            Some(&lp_canon::Value::from("init"))
+        );
+        let text = String::from_utf8_lossy(&log[fixture_log.len()..]).into_owned();
+        assert!(
+            !text.contains(&dir.to_string_lossy().into_owned()),
+            "{text}"
+        );
+        assert!(!text.contains("postgres://"), "{text}");
+    }
+    // The checkpoint written by the import covers the new entries: the whole log passes, the
+    // log without its last entry (the migration) is refused as cut.
+    let s = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
+    let log = s.audit_log_bytes().unwrap();
+    drop(s);
+    let key = FileSigner::from_seed(&[42; 32]).public_key();
+    let v = lp_evidence::audit::verify_log(&log, Some((&cp, &key)));
+    assert!(v.passed(), "{}", v.render_text());
+    let cut = log[..log.len() - 1]
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .map(|i| &log[..=i])
+        .unwrap();
+    assert!(!lp_evidence::audit::verify_log(cut, Some((&cp, &key))).passed());
+    assert!(
+        lp_server::verify_store(&cfg, clock().as_ref())
+            .unwrap()
+            .problems
+            .is_empty()
+    );
+}
+
+/// ADR-0047: a fresh PostgreSQL store records its migrations right after the genesis entry,
+/// whether the server or an offline command (`user-add`) opens it first; a second start adds
+/// nothing. The file store owes no such entry (its layout has no migrations).
+#[tokio::test]
+async fn a_fresh_database_records_its_migrations_once() {
+    if pg_url().is_none() {
+        return;
+    }
+    for first in ["server", "user-add"] {
+        let name = format!("fresh-{first}");
+        let (mut cfg, dir) = fixture_config(&name);
+        cfg.store = lp_server::config::StoreConfig::Postgres(
+            lp_server::testing::test_store(
+                &pg_url().unwrap(),
+                &format!("lp-store-{name}"),
+                &dir.join("pg"),
+            )
+            .unwrap(),
+        );
+        cfg.data_dir = dir.join("fresh");
+        if first == "user-add" {
+            lp_server::add_user(&cfg, clock().as_ref(), "otto", "Otto Admin", PW, true).unwrap();
+        }
+        for _ in 0..2 {
+            let s = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
+            let log = s.audit_log_bytes().unwrap();
+            drop(s);
+            let mut want = vec![
+                ("genesis".to_owned(), "lp-server".to_owned()),
+                ("store-migration".to_owned(), "lp-server".to_owned()),
+            ];
+            if first == "user-add" {
+                want.push((
+                    "user-create".to_owned(),
+                    "lp-server.local-operator".to_owned(),
+                ));
+            }
+            let got: Vec<(String, String)> = actions_from(&log, 0)
+                .into_iter()
+                .map(|(a, b, _)| (a, b))
+                .collect();
+            assert_eq!(got, want, "{first}");
+        }
+    }
 }
 
 /// ADR-0010 decision 3 at the database level: the server's role may only read and append;

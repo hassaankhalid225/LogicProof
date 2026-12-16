@@ -119,8 +119,12 @@ pub enum LogicSource {
     /// `logicproof pack`: SCL text and LAD/FBD rendered by `lp-render` from the final version.
     CliRendered,
     /// `lp-server`: the export files of the final version, checked against the signed record;
-    /// no renderings (the server does not parse vendor files).
+    /// no renderings (releases made before ADR-0047, rebuilt byte for byte).
     ServerExports,
+    /// `lp-server` since ADR-0047: the export files of the final version, checked against the
+    /// signed record, and LAD/FBD networks drawn by `lp-render` in the sandboxed analyzer
+    /// process (the server itself still parses no vendor file).
+    ServerRendered,
 }
 
 impl LogicSource {
@@ -129,6 +133,7 @@ impl LogicSource {
         match self {
             Self::CliRendered => "cli-rendered",
             Self::ServerExports => "server-exports",
+            Self::ServerRendered => "server-rendered",
         }
     }
 }

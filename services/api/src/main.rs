@@ -282,6 +282,7 @@ fn store_import(a: &Args, config: &lp_server::Config) -> Result<(), String> {
             ("entries", Arg::from(r.audit_entries)),
             ("sha256", Arg::from(r.state_sha256.clone())),
             ("objects", Arg::from(r.objects_copied)),
+            ("added", Arg::from(r.audit_added)),
         ],
     ));
     Ok(())

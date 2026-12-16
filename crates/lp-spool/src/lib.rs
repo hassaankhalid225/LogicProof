@@ -35,6 +35,7 @@ pub mod capture;
 pub mod job;
 pub mod output;
 pub mod remove;
+pub mod render;
 
 pub use beneath::{BeneathError, InputDir, InputRoot};
 pub use capture::{CaptureError, Limits, capture, capture_dir, write_blob};

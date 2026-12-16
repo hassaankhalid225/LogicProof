@@ -142,8 +142,21 @@ procedure.
 
 Details: `services/api/DESIGN_NOTES.md` API-20.
 
-Server packs contain the export files of the final version as they are. The server reads no
-vendor files (ADR-0029), so it draws no LAD/FBD networks. Use `logicproof pack` for drawings.
+Server packs contain the export files of the final version as they are and an SVG drawing of
+every LAD/FBD network (ADR-0047). The server process itself reads no vendor files
+(ADR-0029): the drawings are made by the separate, sandboxed analyzer process from exactly the
+files that were checked against the signed change record, with the hints file of the last
+analysis and in the pack language. They are the drawings `logicproof pack` makes from the same
+folder. The server checks every drawing (SVG elements and attributes on an allow-list, no
+scripts, links or external references) before it is put into the pack, and keeps the drawings
+with the release, so a pack downloaded again later is the same bytes. If the drawings cannot
+be made (for example the analyzer runs out of time or memory), the release is not created and
+the server answers `500 release.drawings`; nothing is recorded.
+
+The EP-17 page and `elements/EP-17-logic-archive.json` say how the archive was made (`source`):
+`server-rendered` (server pack with drawings), `cli-rendered` (`logicproof pack`) or
+`server-exports` (a release made by a server before ADR-0047: export files only; its pack is
+rebuilt as it was).
 
 ## With the command line
 

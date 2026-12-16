@@ -32,8 +32,9 @@ server-help =
                Kopiert einen Datenordner des Dateispeichers (geprüft wie beim Start) unverändert
                in die leere PostgreSQL-Datenbank der Konfiguration (store.kind = postgres):
                dasselbe Audit-Protokoll und derselbe Zustand, sodass Prüfpunkte und Freigaben
-               weiterhin prüfbar sind. Nur ausführen, während alle Server gestoppt sind; siehe
-               docs/user-guide/postgresql-store.md.
+               weiterhin prüfbar sind; danach werden die Audit-Einträge store-import und
+               store-migration (einer je Datenbankmigration) angehängt. Nur ausführen, während
+               alle Server gestoppt sind; siehe docs/user-guide/postgresql-store.md.
 
     Die Konfiguration ist eine JSON-Datei: bind, data_dir, input_root, input_root_label,
     signing_key, web_dist, behind_tls, analyzer, audit_checkpoint_copy, store. Der Server baut
@@ -66,5 +67,8 @@ server-store-imported =
     { $entries } Audit-Einträge und der Zustand (sha256 { $sha256 }) importiert; { $objects ->
         [one] 1 Objekt
        *[other] { $objects } Objekte
-    } kopiert. Führen Sie als Nächstes `lp-server verify-store --config <Datei>` aus.
+    } kopiert; { $added ->
+        [one] 1 Audit-Eintrag
+       *[other] { $added } Audit-Einträge
+    } angehängt (store-import, store-migration). Führen Sie als Nächstes `lp-server verify-store --config <Datei>` aus.
 server-sealed = state.json versiegelt (sha256 { $sha256 })

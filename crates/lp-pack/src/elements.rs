@@ -1114,6 +1114,7 @@ fn ep09(cx: &Ctx<'_>, f: &mut Files) -> Result<(), PackError> {
         t(match cx.input.logic_source {
             crate::LogicSource::CliRendered => "pack-logic-cli",
             crate::LogicSource::ServerExports => "pack-logic-server",
+            crate::LogicSource::ServerRendered => "pack-logic-server-rendered",
         })
     );
     let mut o = Object::new();
@@ -1794,6 +1795,7 @@ fn ep17(cx: &Ctx<'_>, f: &mut Files) -> Result<(), PackError> {
     pg.p(match cx.input.logic_source {
         crate::LogicSource::CliRendered => "pack-logic-cli",
         crate::LogicSource::ServerExports => "pack-logic-server",
+        crate::LogicSource::ServerRendered => "pack-logic-server-rendered",
     });
     pg.table(
         "pack-logic-files",

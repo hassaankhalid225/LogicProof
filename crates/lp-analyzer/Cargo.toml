@@ -19,10 +19,13 @@ path = "src/main.rs"
 [dependencies]
 lp-canon = { workspace = true }
 lp-evidence = { workspace = true }
+lp-i18n = { workspace = true }
 lp-impact = { workspace = true }
 lp-incr = { workspace = true }
 lp-intake = { workspace = true }
+lp-ir = { workspace = true }
 lp-pipeline = { workspace = true }
+lp-render = { workspace = true }
 lp-safety = { workspace = true }
 lp-spool = { workspace = true }
 serde_json = { workspace = true }

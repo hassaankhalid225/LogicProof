@@ -811,7 +811,7 @@ const GOLDEN_OWN_SHA256: &str = "1d02c42bc00e25a931964f9168e04aa7f8a36af657b5d44
 /// Packs that cover the variants of every element: the golden pack (first release, CLI
 /// drawings, English); a following release (EP-03 names the previous pack); a German server
 /// pack without optional entries (no serials, components, tool name, printout or log anchor;
-/// a test not run, with its note).
+/// a test not run, with its note); a server pack with drawings (ADR-0047).
 pub(crate) fn variant_packs() -> Vec<(&'static str, Pack)> {
     let pk = pack_signer();
     let first = built();
@@ -839,7 +839,52 @@ pub(crate) fn variant_packs() -> Vec<(&'static str, Pack)> {
         t.tests[0].note = "Covered by the factory acceptance test on 2026-12-15.".to_owned();
     }
     let third = build_pack(&de, &pk).unwrap();
-    vec![("golden", first), ("next", second), ("de-server", third)]
+    let mut rendered = input();
+    rendered.logic_source = LogicSource::ServerRendered;
+    let fourth = build_pack(&rendered, &pk).unwrap();
+    vec![
+        ("golden", first),
+        ("next", second),
+        ("de-server", third),
+        ("server-rendered", fourth),
+    ]
+}
+
+/// A server pack with drawings says so (EP-09, EP-17 and its page, EN and DE) and gets
+/// another pack id than the same archive made by `logicproof pack` (ADR-0047).
+#[test]
+fn server_rendered_packs_name_their_source() {
+    let pk = pack_signer();
+    let cli = built();
+    for (lang, want) in [
+        ("en", "drawn from them in the separate analyzer process"),
+        ("de", "aus dem getrennten Analyseprozess"),
+    ] {
+        let mut i = input();
+        i.release.language = lang.to_owned();
+        i.logic_source = LogicSource::ServerRendered;
+        let p = build_pack(&i, &pk).unwrap();
+        assert_ne!(p.pack_id, cli.pack_id);
+        let ep17: serde_json::Value =
+            serde_json::from_slice(&p.files["elements/EP-17-logic-archive.json"]).unwrap();
+        assert_eq!(ep17["source"], "server-rendered");
+        assert!(
+            ep17["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f["kind"] == "svg")
+        );
+        let ep09: serde_json::Value =
+            serde_json::from_slice(&p.files["elements/EP-09-coverage.json"]).unwrap();
+        assert_eq!(ep09["logic_source"], "server-rendered");
+        let page =
+            String::from_utf8_lossy(&p.files[&format!("elements/EP-17-logic-archive.{lang}.html")])
+                .into_owned();
+        assert!(page.contains(want), "{lang}");
+        let (v, _) = verify_pack(&p.files, &pk.public_key());
+        assert!(v.passed(), "{}", v.render_text());
+    }
 }
 
 /// Validates JSON documents (stdin: a JSON object `{label: [schema file, document]}`) against
@@ -952,7 +997,7 @@ fn element_files_validate_against_published_schemas() {
             docs.insert(format!("{name}:{path}"), serde_json::json!([schema, doc]));
         }
     }
-    assert_eq!(docs.len(), 3 * index.len(), "{:?}", docs.keys());
+    assert_eq!(docs.len(), 4 * index.len(), "{:?}", docs.keys());
     if !python_jsonschema() {
         jsonschema_missing();
         return;

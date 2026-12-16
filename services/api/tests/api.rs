@@ -43,6 +43,17 @@ impl lp_server::Clock for FixedClock {
     }
 }
 
+/// The verified audit chain without the store's own `store-migration` entries, which only the
+/// PostgreSQL store writes (ADR-0047 F-6; `tests/store.rs` checks them), so position checks
+/// hold on both stores.
+fn app_entries(log: &[u8]) -> Vec<lp_evidence::audit::AuditEntry> {
+    lp_evidence::audit::verify_chain(log)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.input.action != "store-migration")
+        .collect()
+}
+
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(from).unwrap() {
@@ -1124,7 +1135,7 @@ async fn four_eyes_and_signed_record() {
 
     // The audit chain verifies offline and records every step with pseudonymous actors.
     let log = h.state.audit_log_bytes().unwrap();
-    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let entries = app_entries(&log);
     let actions: Vec<&str> = entries.iter().map(|e| e.input.action.as_str()).collect();
     assert_eq!(
         actions,
@@ -1161,7 +1172,7 @@ async fn four_eyes_and_signed_record() {
     assert!(text.contains("lp.four-eyes.default@2"));
     let hist = d["history"].as_array().unwrap();
     assert_eq!(hist.len(), 3);
-    assert_eq!(hist[2]["audit_seq"], 16);
+    assert_eq!(hist[2]["audit_seq"], approval.seq);
     assert_eq!(
         approval.input.details.get("approver_may_disposition"),
         Some(&lp_canon::Value::Bool(false))
@@ -1590,7 +1601,7 @@ async fn admin_adds_users_and_creation_is_audited() {
     // the local operator), then project-create, role-change and user-create by the admin; no
     // names or passwords.
     let log = h.state.audit_log_bytes().unwrap();
-    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let entries = app_entries(&log);
     let actions: Vec<&str> = entries.iter().map(|e| e.input.action.as_str()).collect();
     for e in entries.get(1..7).unwrap() {
         assert_eq!(e.input.action, "user-create");

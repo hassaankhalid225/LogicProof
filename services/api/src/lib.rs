@@ -354,6 +354,22 @@ impl AppState {
             inner: Mutex::new(Inner::new(data)),
         }))
         .and_then(|s| {
+            // ADR-0047 (ADR-0044 F-6): changes made to the store itself (PostgreSQL schema
+            // migrations) are audited before anything else.
+            let mut inner = s.lock();
+            let now = clock::rfc3339(s.now());
+            match append_store_events(s.backend.as_ref(), &mut inner, &now) {
+                Ok(0) => {}
+                Ok(n) => {
+                    s.persist(&mut inner)?;
+                    log_line(&format!("{n} store migration(s) recorded in the audit log"));
+                }
+                Err(e) => return Err(format!("recording store migrations: {e}")),
+            }
+            drop(inner);
+            Ok(s)
+        })
+        .and_then(|s| {
             // FR-054: approvals made with another rule set than this server's are withdrawn
             // (audited) before the server answers requests (ADR-0038).
             let mut inner = s.lock();
@@ -515,6 +531,23 @@ impl AppState {
     }
 }
 
+/// The server-log line of a checkpoint with the command that checks the head later. The file
+/// store's log is `audit.log` in the data folder; the PostgreSQL store keeps it in the
+/// `lp_audit_log` table, so the line names the export first (ADR-0044 residual, ADR-0047;
+/// `docs/user-guide/postgresql-store.md`).
+fn checkpoint_line(in_database: bool, seq: u64, entry_hash: &str) -> String {
+    let how = if in_database {
+        format!(
+            "verify later: export the log (web app audit export, GET /api/v1/audit/export, or psql \"SELECT line FROM lp_audit_log ORDER BY seq\"; docs/user-guide/postgresql-store.md) to a file, then: logicproof audit verify <exported file> --expect-head {seq}:{entry_hash}"
+        )
+    } else {
+        format!(
+            "verify later with: logicproof audit verify <audit.log> --expect-head {seq}:{entry_hash}"
+        )
+    };
+    format!("audit checkpoint: head seq {seq} entry_hash {entry_hash} ({how})")
+}
+
 /// Signs and writes the audit checkpoint (data folder, then the copy folder).
 fn write_checkpoint(
     config: &Config,
@@ -532,12 +565,10 @@ fn write_checkpoint(
     // The head also goes to the server log (stderr; under systemd the journal, which the
     // service user cannot rewrite): an operator can later check that the log still holds
     // it, `logicproof audit verify --expect-head <seq>:<entry_hash>` (M8 re-check N-05).
-    log_line(&format!(
-        "audit checkpoint: head seq {} entry_hash {} (verify later with: logicproof audit verify <audit.log> --expect-head {}:{})",
+    log_line(&checkpoint_line(
+        matches!(audit, Audit::Db(_)),
         audit.head().seq,
-        audit.head().entry_hash.to_hex(),
-        audit.head().seq,
-        audit.head().entry_hash.to_hex()
+        &audit.head().entry_hash.to_hex(),
     ));
     for copy in paths {
         if let Err(e) = store::write_atomic(&copy, &cp) {
@@ -587,6 +618,24 @@ pub fn reseal(config: &Config, clock: &dyn Clock) -> Result<String, String> {
     Ok(digest.to_hex())
 }
 
+/// Appends the audit entries the store owes ([`StoreBackend::store_events`]) inside the open
+/// critical section; returns how many. The caller persists.
+fn append_store_events(
+    backend: &dyn StoreBackend,
+    inner: &mut Inner,
+    now: &str,
+) -> Result<usize, String> {
+    if let Some(e) = &inner.tx.unavailable {
+        return Err(e.clone());
+    }
+    let events = backend.store_events(inner, now)?;
+    let n = events.len();
+    for e in events {
+        inner.audit.append(e)?;
+    }
+    Ok(n)
+}
+
 /// One offline critical section on the configured store (`user-add`, `reseal`; run while
 /// the server is stopped): opened with the start-up checks, ended (rolled back if not
 /// persisted) when dropped.
@@ -605,6 +654,8 @@ impl Offline {
         let loaded = backend.open(config, &signer, &now, check)?;
         let mut inner = Inner::new(loaded);
         backend.begin(&mut inner)?;
+        // Migrations applied by this command are audited with its own entries (ADR-0047).
+        append_store_events(backend.as_ref(), &mut inner, &now)?;
         Ok(Self {
             backend,
             inner,
@@ -777,6 +828,15 @@ pub fn add_user(
 /// Test support (not part of the server's interface).
 #[doc(hidden)]
 pub mod testing {
+    /// Every route path the server registers: `/healthz` and the `/api/v1` path templates
+    /// (`{param}`), sorted; the OpenAPI document must list exactly these (`tests/openapi.rs`).
+    pub fn route_paths() -> Vec<String> {
+        let mut p = crate::api::api_paths();
+        p.push("/healthz".to_owned());
+        p.sort();
+        p
+    }
+
     pub use crate::backend::postgres::test_store;
 
     /// The store the API tests use: PostgreSQL when `LP_TEST_PG_URL` names a test cluster
@@ -826,6 +886,30 @@ pub mod testing {
         }
     }
 
+    /// Appends audit lines taken from another store's log (e.g. the `store-import` and
+    /// `store-migration` entries a PostgreSQL import added) to the store of `config`, offline,
+    /// with the same fields, then persists and writes a checkpoint: the two stores are byte
+    /// for byte comparable again (ADR-0047 equivalence tests).
+    ///
+    /// # Errors
+    /// A line that does not parse, a refused entry, I/O or database errors.
+    pub fn replay_audit_lines(
+        config: &crate::Config,
+        clock: &dyn crate::Clock,
+        lines: &[u8],
+    ) -> Result<usize, String> {
+        let mut off = crate::Offline::open(config, clock, crate::Check::Strict)?;
+        let mut n = 0;
+        for line in lines.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+            let e = lp_evidence::audit::AuditEntry::from_line(line).map_err(|e| e.to_string())?;
+            off.inner.audit.append(e.input)?;
+            n += 1;
+        }
+        off.persist()?;
+        off.checkpoint(config)?;
+        Ok(n)
+    }
+
     /// `true` when the API tests run on PostgreSQL.
     pub fn on_postgres() -> bool {
         std::env::var("LP_TEST_PG_URL").is_ok_and(|u| !u.is_empty())
@@ -848,7 +932,12 @@ pub fn import_file_store(
 ) -> Result<ImportReport, String> {
     let signer = read_signing_key(&config.signing_key)?;
     let now = clock::rfc3339(clock.now());
-    backend::postgres::import_file_store(config, from, &signer, &now)
+    let r = backend::postgres::import_file_store(config, from, &signer, &now)?;
+    // The new store passes the start-up checks, and a signed checkpoint covers the
+    // `store-import` and `store-migration` entries (ADR-0047).
+    let off = Offline::open(config, clock, Check::Strict)?;
+    off.checkpoint(config)?;
+    Ok(r)
 }
 
 /// What [`verify_store`] checked.
@@ -956,4 +1045,32 @@ pub fn app(state: Arc<AppState>) -> Router {
     router
         .layer(axum::middleware::from_fn_with_state(hosts, web::host_check))
         .layer(axum::middleware::from_fn(web::security_headers))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checkpoint_line;
+
+    /// The journal line names the command that checks the head later: the file store's
+    /// `audit.log`, or on PostgreSQL the export first (there is no `audit.log` file; ADR-0044
+    /// residual, ADR-0047). The `head seq <n> entry_hash <hash>` part the operator guide greps
+    /// for is the same in both.
+    #[test]
+    fn checkpoint_line_names_the_log_of_the_store() {
+        let file = checkpoint_line(false, 7, "ab12");
+        assert!(file.starts_with("audit checkpoint: head seq 7 entry_hash ab12 ("));
+        assert!(file.contains("logicproof audit verify <audit.log> --expect-head 7:ab12"));
+        let db = checkpoint_line(true, 7, "ab12");
+        assert!(db.starts_with("audit checkpoint: head seq 7 entry_hash ab12 ("));
+        assert!(!db.contains("<audit.log>"), "{db}");
+        assert!(db.contains("GET /api/v1/audit/export"), "{db}");
+        assert!(
+            db.contains("SELECT line FROM lp_audit_log ORDER BY seq"),
+            "{db}"
+        );
+        assert!(
+            db.contains("logicproof audit verify <exported file> --expect-head 7:ab12"),
+            "{db}"
+        );
+    }
 }

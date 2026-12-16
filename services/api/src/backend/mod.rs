@@ -96,6 +96,18 @@ pub(crate) trait StoreBackend: Send + Sync + std::fmt::Debug {
     /// Writing failed; PostgreSQL: nothing of the critical section is kept.
     fn persist(&self, inner: &mut Inner, signer: &FileSigner, now: &str) -> Result<(), String>;
 
+    /// Audit entries the store owes for changes made to it outside the request path (ADR-0047,
+    /// ADR-0044 F-6): PostgreSQL schema migrations not yet named by a `store-migration` entry.
+    /// Called inside a critical section at server start and by the offline commands, which
+    /// append them first. The file store owes none (its layout has no migrations), so a file
+    /// store opens byte for byte as before.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    fn store_events(&self, _inner: &Inner, _now: &str) -> Result<Vec<EntryInput>, String> {
+        Ok(Vec::new())
+    }
+
     /// Ends a critical section (the state lock is about to be released): PostgreSQL rolls
     /// back what was not persisted, restores the in-memory state to the committed one and
     /// releases the advisory lock.

@@ -166,9 +166,49 @@ fn workflow_error(v: &[Violation], open: &[lp_evidence::Finding]) -> ApiError {
 
 // ---------------------------------------------------------------- routes
 
-pub(crate) fn router(state: Shared) -> Router {
+/// A router that remembers the paths it registers, so that the published OpenAPI document
+/// (`services/api/openapi.json`, API-03) can be checked against the routes the server really
+/// has (`tests/openapi.rs`). Used like `Router::route` / `Router::merge`.
+pub(crate) struct Routes {
+    router: Router<Shared>,
+    paths: Vec<String>,
+}
+
+impl Routes {
+    pub(crate) fn new() -> Self {
+        Self {
+            router: Router::new(),
+            paths: Vec::new(),
+        }
+    }
+
+    pub(crate) fn route(
+        mut self,
+        path: &str,
+        method_router: axum::routing::MethodRouter<Shared>,
+    ) -> Self {
+        self.router = self.router.route(path, method_router);
+        self.paths.push(path.to_owned());
+        self
+    }
+
+    pub(crate) fn merge(mut self, other: Self) -> Self {
+        self.router = self.router.merge(other.router);
+        self.paths.extend(other.paths);
+        self
+    }
+}
+
+/// Every `/api/v1` path the router registers (path templates with `{param}`), sorted.
+pub(crate) fn api_paths() -> Vec<String> {
+    let mut p = api_routes().paths;
+    p.sort();
+    p
+}
+
+fn api_routes() -> Routes {
     let b = API_BASE;
-    Router::new()
+    Routes::new()
         .route(
             &format!("{b}/session"),
             get(session_get)
@@ -232,6 +272,11 @@ pub(crate) fn router(state: Shared) -> Router {
         .route(&format!("{b}/keys/server"), get(key_info))
         .route(&format!("{b}/keys/server.pem"), get(key_pem))
         .route(&format!("{b}/audit/status"), get(audit_status))
+}
+
+pub(crate) fn router(state: Shared) -> Router {
+    api_routes()
+        .router
         .fallback(|| async {
             problem(
                 StatusCode::NOT_FOUND,
@@ -1702,7 +1747,7 @@ fn analysis_problem(e: &AnalysisError) -> ApiError {
 }
 
 /// A new job id (random, not guessable; jobs are also checked against the project).
-fn new_job_id() -> Result<String, AnalysisError> {
+pub(crate) fn new_job_id() -> Result<String, AnalysisError> {
     let t = lp_auth::random_token().map_err(|e| AnalysisError::Internal(e.to_string()))?;
     Ok(format!("job-{}", t.get(..24).unwrap_or(&t)))
 }

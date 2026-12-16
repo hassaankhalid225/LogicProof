@@ -99,7 +99,7 @@ Tested with PostgreSQL 16.15 only. PostgreSQL 17, 18 and 19 are **UNVERIFIED** (
 
 5. Start the server. On the first start it applies the embedded migrations
    (`lp_schema_migrations`), grants the app role its privileges, and writes the genesis
-   audit entry. Migrations only go forward: a database migrated by a newer lp-server is
+   audit entry followed by one `store-migration` entry per migration. Migrations only go forward: a database migrated by a newer lp-server is
    refused, and so is a migration whose recorded SHA-256 differs from the one in the binary.
 
 ## Move an existing data folder into PostgreSQL
@@ -125,9 +125,12 @@ verify-store: ok
 ```
 
 The import copies the audit lines and the state verbatim, so every signed checkpoint, state
-seal anchor and approval statement still verifies. The import is not an audit entry: the
-chain stays exactly as it was. The import is recorded in the server log and in the database
-(`lp_schema_migrations`, `lp_meta`). When `data_dir` in the configuration is another folder
+seal anchor and approval statement still verifies. After the copied lines the import appends
+two kinds of audit entries (ADR-0047): `store-import` (by `lp-server.local-operator`, with the
+number of copied entries, the source head and the state's SHA-256) and one `store-migration`
+per schema migration of the database (by `lp-server`, with the migration's version, name and
+SHA-256), then writes a signed checkpoint that covers them. Up to the source head the chain is
+byte-identical to the file store's `audit.log`. When `data_dir` in the configuration is another folder
 than `--from`, the objects and the checkpoint are copied there. The import refuses a source
 that does not pass the start-up checks, and a database that is not empty. Keep the old data
 folder until a backup of the new store exists.
@@ -218,6 +221,27 @@ logicproof audit verify audit.log
 
 The exported file is byte-identical to the file store's `audit.log`. An administrator can
 also download it in the web app (audit export).
+
+**Journal head.** At every checkpoint the server writes the audit head to its log (the
+journal under systemd). On the PostgreSQL store the line names the export, because there is
+no `audit.log` file in the data folder:
+`audit checkpoint: head seq <n> entry_hash <hash> (verify later: export the log (web app audit
+export, GET /api/v1/audit/export, or psql "SELECT line FROM lp_audit_log ORDER BY seq"; …) to a
+file, then: logicproof audit verify <exported file> --expect-head <n>:<hash>)`. Check the
+exported file against the last head the journal names, as described for the file store in
+`deploy/README.md` (Journal head):
+
+```sh
+H=$(journalctl -u logicproof -o cat | grep -o 'head seq [0-9]* entry_hash [0-9a-f]*' | tail -1 | awk '{print $3":"$5}')
+logicproof audit verify audit.log --expect-head "$H"
+```
+
+**Import and migrations in the audit log (ADR-0047).** `store-import` appends a
+`store-import` entry after the copied lines (the copied part stays byte-identical to the file
+store's `audit.log`), and every schema migration the database received is recorded as a
+`store-migration` entry: by the import, or at the next start of the server or of an offline
+command for migrations applied there. Earlier databases get their `store-migration` entries
+at the first start of this version.
 
 Test a restore at least once before relying on the backup.
 

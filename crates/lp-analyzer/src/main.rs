@@ -19,6 +19,8 @@ USAGE:
     lp-analyzer run <job-folder> [--sandbox required|best-effort]
                     [--max-memory-mib <n>] [--max-output-mib <n>] [--max-cpu-secs <n>]
                     [--cache <dir> [--cache-max-mib <n>]]
+    lp-analyzer render <job-folder> [--sandbox required|best-effort]
+                    [--max-memory-mib <n>] [--max-output-mib <n>] [--max-cpu-secs <n>]
     lp-analyzer sandbox-status [--sandbox required|best-effort]
     lp-analyzer --version
 
@@ -34,6 +36,10 @@ run             Analyses one job written by lp-server (job.json and blobs/ in th
                 with the same inputs, options and analyzer build as an earlier one gets that
                 job's result (summary.json says cache hit); --cache-max-mib (after --cache,
                 default 2048) bounds the folder, oldest entries first.
+render          Draws the LAD/FBD networks of one program version for a release pack built by
+                lp-server (a drawing job: job.json and blobs/) and writes out/drawings.json,
+                or out/error.json if the job is refused. Same sandbox and limits as run, no
+                cache. Started by lp-server; not meant to be run by hand.
 sandbox-status  Applies the sandbox to this process alone and prints what the system enforces
                 (JSON). Exit 0, or 3 when --sandbox required (the default) cannot be met.
 
@@ -49,6 +55,7 @@ enum Command {
     Version,
     Help,
     Run(PathBuf, RunOptions),
+    Render(PathBuf, RunOptions),
     Status(Mode),
     Unknown(String),
 }
@@ -71,7 +78,8 @@ fn parse(args: &[String]) -> Command {
         [v] if v == "--version" || v == "-V" => Command::Version,
         [] => Command::Help,
         [h] if h == "--help" || h == "-h" => Command::Help,
-        [run, dir, rest @ ..] if run == "run" && !dir.starts_with("--") => {
+        [cmd, dir, rest @ ..] if (cmd == "run" || cmd == "render") && !dir.starts_with("--") => {
+            let render = cmd == "render";
             let mut o = RunOptions::default();
             let mut it = rest.iter();
             while let Some(flag) = it.next() {
@@ -95,7 +103,7 @@ fn parse(args: &[String]) -> Command {
                         Some(n) => o.max_cpu_secs = Some(n),
                         None => return unknown(),
                     },
-                    "--cache" if !v.is_empty() && !v.starts_with("--") => {
+                    "--cache" if !render && !v.is_empty() && !v.starts_with("--") => {
                         let max_mib = o.cache.as_ref().map_or(DEFAULT_CACHE_MIB, |c| c.max_mib);
                         o.cache = Some(CacheOptions {
                             dir: PathBuf::from(v),
@@ -109,7 +117,11 @@ fn parse(args: &[String]) -> Command {
                     _ => return unknown(),
                 }
             }
-            Command::Run(PathBuf::from(dir), o)
+            if render {
+                Command::Render(PathBuf::from(dir), o)
+            } else {
+                Command::Run(PathBuf::from(dir), o)
+            }
         }
         [s] if s == "sandbox-status" => Command::Status(Mode::Required),
         [s, f, m] if s == "sandbox-status" && f == "--sandbox" => {
@@ -136,6 +148,13 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Command::Run(dir, opts) => match lp_analyzer::run_job(&dir, &opts) {
+            Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+            Err(e) => {
+                eprintln!("lp-analyzer: cannot write the output: {}", e.kind());
+                ExitCode::from(1)
+            }
+        },
+        Command::Render(dir, opts) => match lp_analyzer::render::render_job(&dir, &opts) {
             Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
             Err(e) => {
                 eprintln!("lp-analyzer: cannot write the output: {}", e.kind());
@@ -261,5 +280,24 @@ mod tests {
         ));
         assert_eq!(parse(&["x".into()]), Command::Unknown("x".into()));
         assert_eq!(parse(&["run".into()]), Command::Unknown("run".into()));
+    }
+
+    #[test]
+    fn parses_render_jobs_without_a_cache() {
+        let r: Vec<String> = ["render", "j", "--sandbox", "best-effort"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(
+            parse(&r),
+            Command::Render(
+                PathBuf::from("j"),
+                RunOptions {
+                    sandbox: Mode::BestEffort,
+                    ..RunOptions::default()
+                }
+            )
+        );
+        let r: Vec<String> = ["render", "j", "--cache", "d"].map(String::from).to_vec();
+        assert!(matches!(parse(&r), Command::Unknown(_)));
     }
 }
