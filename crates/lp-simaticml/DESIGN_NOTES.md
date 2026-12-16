@@ -162,3 +162,14 @@ Line:column come from the XML byte offset (`lp_xml::LineIndex`).
 elements, `DocumentInfo`, `Created`, the engineering version, titles, comments, the order of
 `Parts` or of `Wires` (property tests in `tests/properties.rs`). The graph digest used for
 opaque state names is UId- and order-independent (`lp_lower::graph::graph_digest`).
+
+## SM-15 OB without compile units (ADR-0025 F-6)
+
+A code block without any `SW.Blocks.CompileUnit` is opaque (`body-not-exported`, warning):
+the body may simply be missing from the export. One exception: an **OB** whose export is
+complete in every other respect is read as an empty body (`Body::Networks([])`, info
+`simaticml.empty-body`). Complete means all of: an `ObjectList` element, an `Interface`,
+`IsKnowHowProtected` = `false` stated by the export, and a `ProgrammingLanguage` attribute.
+Any other shape (FB/FC, missing object list, interface, protection or language) stays opaque.
+UNVERIFIED: how TIA Portal exports an OB without networks (no export seen); the rule is
+narrow on purpose and is tested in `tests/empty_ob.rs`.

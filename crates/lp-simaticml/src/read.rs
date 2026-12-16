@@ -271,6 +271,7 @@ impl Rd<'_, '_> {
         let mut networks: Vec<Network> = Vec::new();
         let mut objects: Vec<El> = Vec::new();
         let mut cu_count = 0_u32;
+        let mut object_list = false;
         let mut block_end = block_start;
         loop {
             match self.cur.next()? {
@@ -289,6 +290,7 @@ impl Rd<'_, '_> {
                     }
                 },
                 Ev::Start(h) if h.name == "ObjectList" => {
+                    object_list = true;
                     if unit.is_none() {
                         unit = Some(self.make_unit(
                             kind,
@@ -399,6 +401,33 @@ impl Rd<'_, '_> {
                     content_status: ContentStatus::Invisible,
                     content_digest: None,
                 }));
+            } else if cu_count == 0
+                && kind == UnitKind::Ob
+                && object_list
+                && interface.is_some()
+                && matches!(
+                    unit.protection,
+                    Fact::Known {
+                        value: Protection::None,
+                        source: FactSource::Export,
+                        ..
+                    }
+                )
+                && attrs.iter().any(|(k, _)| k == "ProgrammingLanguage")
+            {
+                // SM-15 (finding F-6): an OB whose export is complete in every other respect
+                // (interface, object list, `IsKnowHowProtected` = false, language) but has no
+                // compile unit is read as an empty body (no networks). How TIA Portal exports
+                // an OB without networks is UNVERIFIED; any other shape stays opaque below.
+                let d = diag(
+                    "simaticml.empty-body",
+                    Severity::Info,
+                    "OB without compile units, exported with interface, object list and \
+                     know-how protection off: read as an empty body (export shape UNVERIFIED)",
+                    self.src.at(block_start),
+                );
+                unit.diagnostics.push(d);
+                unit.body = Some(Body::Networks(Vec::new()));
             } else if cu_count == 0 {
                 let d = diag(
                     "simaticml.body-not-exported",
