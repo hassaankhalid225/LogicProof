@@ -18,11 +18,11 @@
 #   journey         smoke.py over HTTPS: project, analysis job, submit, approval with
 #                   re-authentication, record download; the record verifies offline
 #
-# Why nginx: the README's examples already use nginx (proxy_pass, limit_req); nginx is in the
-# base repositories of Ubuntu and Debian (and RHEL 9 AppStream, UNVERIFIED here), and is the
-# proxy most sites already operate. Caddy would also work but is not in every base
-# repository (UNVERIFIED for RHEL) and adds its own certificate automation, which an
-# offline plant network does not use.
+# Why nginx: the README's examples already use nginx (proxy_pass, limit_req), it is a package
+# of the tested distribution (Ubuntu 24.04 archive) and a proxy many sites already operate.
+# Caddy would also work, but its automatic certificate management is of no use on an offline
+# plant network. Other distributions' nginx packages (Debian 12, RHEL 9 AppStream) are not
+# tested here.
 #
 # NOT a VM and not a site PKI: same caveats as container-install-test.sh; the certificate is
 # a throwaway self-signed one.
