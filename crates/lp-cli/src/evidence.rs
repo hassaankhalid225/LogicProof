@@ -136,7 +136,7 @@ caller.
 
 Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
 release, export, reconciliation, role-change, checkpoint, restore, project-create,
-user-create, user-update.
+user-create, user-update, product-defect, comment, invalidation.
 
 EXIT CODES:
     0  done; for verify: every check that could be run passed

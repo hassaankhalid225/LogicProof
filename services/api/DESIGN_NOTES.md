@@ -108,6 +108,9 @@ accounts' history is stored with the approval (`author_account`, `approver_accou
 API) and written to the approval's audit entry (`details.accounts`).
 Before signing, the server re-runs the analysis on the current files and refuses with
 `409 inputs.changed` if the record hash differs from the one the reviewer saw.
+Since ADR-0034, submission and approval also need a disposition for every blocking finding
+(`409 disposition.missing` with the open finding ids), and a disposition changed after
+approval withdraws it (API-16).
 
 ## API-08 Signed record and what it does not say
 
@@ -119,7 +122,9 @@ actor id; the record keeps `reviewer_authenticated: false`. The server then sign
 and record hash and carries the authenticated reviewer (pseudonymous id and acting role, **no
 display name** since M8, ADR-0027 condition 3), policy id and version, reason, time,
 `reviewer_authenticated: true` and `reauthentication: "password"`. `approval/v1` files from
-M7 (with the display name) still verify.
+M7 (with the display name) still verify. Since ADR-0034 the server signs `approval/3`
+(`approval/2` plus the dispositions, lp-evidence EV-23); `approval/2` and `/1` files still
+verify.
 Both files are stored in the object store; `GET …/approval` downloads `<aid>.approval.json`
 (audited as `export`, `404 approval.not-found` for approvals made before this slice). The
 audit entry of the approval also records `approval_sha256`.
@@ -325,6 +330,46 @@ refuses with `sandbox.unavailable`) and the server does not start without the pr
 and the audit entry) and logs a `DEGRADED` line per job. Approvals in `best-effort` mode
 record the re-run's degraded state the same way.
 
+## API-16 Finding dispositions, comments, notifications (ADR-0034)
+
+Findings are derived from the stored result on every request
+(`lp_evidence::findings_of_result`; ids per lp-workflow WF-03) and shown in
+`GET …/analyses/{id}` as `findings` (with `allowed`, `justification_required`, the disposition
+in force and the comments) and `findings_status` (`total`, `blocking`, `dispositioned`,
+`open_blocking`, `dispositions_sha256`); `actions.disposition` and `actions.comment` say what
+the caller may do. Routes:
+
+- `PUT /api/v1/projects/{pid}/analyses/{aid}/findings/{fid}/disposition`
+  `{kind, justification?}` → the analysis. Rules: lp-workflow WF-04, WF-05. Audit entry
+  `disposition` (object `finding` `<aid>/<fid>`, details: kind, source, finding kind, subject,
+  justification, role, `previous`); a new `product-defect` disposition also writes a
+  `product-defect` entry (`priority: P0` for R1, else `unrated`; FR-040). Identical repeat =
+  no change, no entry. On an Approved analysis: an `invalidation` entry stating what changed
+  (finding, subject, old → new disposition, old approver, `approval_sha256`, approved
+  `dispositions_sha256`), the approval moves to `superseded_approvals` with `invalidated`, the
+  status returns to In review, history step `invalidated` (FR-054). The record and approval
+  downloads answer 404 until the next approval.
+- `POST …/findings/{fid}/comments` `{text}` → the analysis. Rules: WF-08; at most 1000 comments
+  per analysis (`409 comment.limit`). Audit entry `comment` with the text and the mentioned
+  actor ids; comments are shown from the state and the entry's sequence number is their id.
+- `GET /api/v1/notifications` → `{unread, items}` (newest first, the newest 200 kept per user,
+  only for projects the user still has a role in); `POST /api/v1/notifications/read`
+  `{ids?, all?}`. A mention of an enabled project member (not the writer) creates one; there is
+  no e-mail. Notifications are state, not audit entries (the comment entry names the mentions).
+- Decisions: `submit` and `approve` count open blocking findings (`409 disposition.missing`,
+  `findings: [ids]`, detail names subject and source); `approve` accepts
+  `dispositions_sha256` and refuses `409 dispositions.changed` if the list changed since the
+  approver loaded it; the submit and approve audit entries record `dispositions` (count) and
+  `dispositions_sha256`; the signed statement is `approval/3` and the stored approval has
+  `statement_version: 3` and `dispositions_sha256`.
+- `404 finding.not-found` for an id the result does not produce.
+
+State: per analysis `dispositions` (by finding id), `comments`, `superseded_approvals`; global
+`notifications`, `next_notification`; all omitted when empty so older state files
+re-serialise byte-identically (the seal stays valid). Analyses already In review need
+dispositions before approval; approved ones are untouched. Not kept in sync: an OpenAPI
+document (`schemas/openapi` holds only `.gitkeep`; API-03).
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie
@@ -339,5 +384,11 @@ the test): job visible to its author only, input refusal as a failed job, crash 
 exit code; stderr not leaked), timeout, memory limit (Linux), oversized output, tampered
 output, missing output, launcher pass-through with one slot and two parallel jobs, spool
 empty after every job. Results are compared byte for byte with `logicproof impact --json
---revalidation [--vendor-compare]` and record hashes with `logicproof record`. End-to-end in a
-browser: `tests/e2e` (`just e2e`).
+--revalidation [--vendor-compare]` and record hashes with `logicproof record`. Dispositions
+and comments (ADR-0034): the gate with the open finding list, kind and justification
+refusals, product-defect P0 entry, `dispositions.changed`, approval/3 checked with
+`verify_approval`, `check_dispositions` and the real `logicproof verify --approval`,
+invalidation after approval, idempotent repeat, rejected is final; comments, mentions of
+members only, notifications and read marks, refusals (viewer, non-member 404, empty, control
+characters, too long, unknown fields, CSRF). End-to-end in a browser: `tests/e2e`
+(`just e2e`).

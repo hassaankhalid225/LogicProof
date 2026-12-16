@@ -48,8 +48,8 @@ pub use approval::{
 };
 pub use dsse::{Envelope, EnvelopeSignature, PAYLOAD_TYPE_IN_TOTO, pae};
 pub use findings::{
-    DISPOSITIONS_SCHEMA, DispositionEntry, FINDING_ID_DOMAIN, Finding, FindingSource,
-    MAX_JUSTIFICATION_CHARS, check_dispositions, check_entries, dispositions_sha256,
+    DISPOSITION_KINDS, DISPOSITIONS_SCHEMA, DispositionEntry, FINDING_ID_DOMAIN, Finding,
+    FindingSource, MAX_JUSTIFICATION_CHARS, check_dispositions, check_entries, dispositions_sha256,
     dispositions_value, finding_id, finding_id_ok, findings_of_result,
 };
 pub use keys::{FileSigner, PublicKey, Signer};
