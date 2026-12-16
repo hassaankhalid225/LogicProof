@@ -103,6 +103,8 @@ fn repo() -> PathBuf {
 /// (exit code, stdout, stderr).
 fn run(args: &[&str]) -> (i32, Vec<u8>, String) {
     let o = Command::new(env!("CARGO_BIN_EXE_logicproof"))
+        // Messages in English whatever the locale of the machine (ADR-0048).
+        .env("LOGICPROOF_LANG", "en")
         .args(args)
         .output()
         .unwrap();
@@ -624,6 +626,7 @@ fn concurrent_processes_share_one_cache() {
                 let k = i % variants.len();
                 let a = args(&variants[k], Some(&c));
                 let child = Command::new(env!("CARGO_BIN_EXE_logicproof"))
+                    .env("LOGICPROOF_LANG", "en")
                     .args(&a)
                     .stdout(std::process::Stdio::piped())
                     .stderr(std::process::Stdio::piped())

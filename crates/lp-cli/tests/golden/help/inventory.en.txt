@@ -1,0 +1,14 @@
+USAGE:
+    logicproof inventory [--json] <folder>
+
+Lists every entry of a folder without following symbolic links: each file with its status
+(read, not-supported, unrecognised, skipped), detected format and SHA-256, and a reason for
+every file that is not read. Ends with the counts and the snapshot id over all files read.
+
+OPTIONS:
+    --json   Canonical JSON instead of text
+
+EXIT CODES:
+    0  every entry was listed and no file was skipped for a blocking reason
+    1  some entry is blocking (symbolic link, unsafe or colliding name, limit, read error)
+    2  usage or I/O error

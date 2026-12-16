@@ -3,9 +3,10 @@
 # locale with the same order (NFR-070; lp-i18n tests). Golden files of the rendered text:
 # crates/lp-cli/tests/golden/help/. Command names, options, file formats, schema ids and
 # rule ids are not translated. Wording rules: flags, suggests, evidence; never certifies,
-# guarantees, safe or compliant (lp-cli wording test).
+# guarantees, safe or compliant (wording tests in lp-i18n).
 # Fluent syntax: the common indentation of a message is removed; a line that starts with
-# [ * or . and every brace is written as a placeable ({"["}, {"{"}).
+# [ * or . and every brace is written as a placeable ({"["}, {"{"}). A placeable at the start
+# of a line carries that line's own indentation, which Fluent would otherwise drop.
 
 cli-help =
     logicproof: flags which safety functions a PLC code change may affect and produces
@@ -69,12 +70,13 @@ cli-help =
                                            `logicproof sign-bundle --help`)
 
     LANGUAGE:
-        --lang en|de    Language of the help, the messages and the text output; may come
-                        before or after the command. Without it: LOGICPROOF_LANG (en or de),
-                        else the locale (LC_ALL, then LC_MESSAGES, then LANG: de_* is German),
-                        else English. JSON, SARIF, records, packs, hashes and exit codes are
-                        the same in every language. Report and drawing files follow --lang
-                        only (see `logicproof report --help`).
+        --lang en|de    Language of the help and of the messages; may come before or after
+                        the command. Without it: LOGICPROOF_LANG (en or de), else the locale
+                        (LC_ALL, then LC_MESSAGES, then LANG: de_* is German), else English.
+                        The analysis text output and the check lists of verify, verify-pack,
+                        verify-bundle and audit verify stay English. JSON, SARIF, records,
+                        packs, hashes and exit codes are the same in every language. Report
+                        and drawing files follow --lang only (see `logicproof report --help`).
 
 cli-help-ir =
     USAGE:
@@ -502,9 +504,9 @@ cli-help-audit =
         logicproof audit init <log> --pubkey <file> --actor <id> --at <time>
         logicproof audit append <log> --actor <id> --action <code> --object-type <type>
                          --object-id <id> --object-hash <sha256-hex> --at <time>
-                         {"["}--details <json-file>]
+    {"                     ["}--details <json-file>]
         logicproof audit verify <log> [--checkpoint <file>] [--anchor-from <approval>]
-                         {"["}--pubkey <file>] [--expect-head <seq>:<entry_hash>]
+    {"                     ["}--pubkey <file>] [--expect-head <seq>:<entry_hash>]
         logicproof audit checkpoint <log> --key <file> --at <time> --out <file>
 
     A hash-chained, append-only audit log file: one canonical JSON entry per line, each with the
@@ -597,7 +599,7 @@ cli-help-verify-bundle =
 cli-help-sign-bundle =
     USAGE:
         logicproof sign-bundle --key <file> --target <triple> --source-date-epoch <seconds>
-                               {"["}--source-commit <id>] <bundle-folder>
+    {"                           ["}--source-commit <id>] <bundle-folder>
 
     Release step: hashes every file of the bundle folder, writes SHA256SUMS and the signed
     manifest MANIFEST.dsse.json (a DSSE envelope over an in-toto statement listing every file

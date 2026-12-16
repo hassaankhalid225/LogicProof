@@ -1,0 +1,32 @@
+USAGE:
+    logicproof verify [OPTIONS] --pubkey <file> <record>
+
+Checks a change record offline and lists each check as ok, FAILED (with the reason) or
+skipped (with why it could not be run): the envelope form, the Ed25519 signature against the
+trusted public key, the record hash, and every hash that can be recomputed from the files
+given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
+analysis with the recorded options and compares project.sem, the change-set hash and the
+impact-report hash (with --vendor-compare too if the record used a vendor-compare list; with
+the safety rule checks if the record ran them, which needs the same rule set).
+With --approval it also checks an approval statement (approval/v3, /v2 or /v1, from
+lp-server) against the record: signature, the record file it names, the record hash and the
+decision; for approval/v3 with a re-run, also that every finding of the re-run analysis has
+the disposition the approval binds (ADR-0034).
+A valid signature shows that the record is unchanged since signing and who signed it;
+it does not show that the analysis is correct.
+
+OPTIONS:
+    --pubkey <file>      Trusted public key (PEM)
+    --old <folder>       Old version: compare every file with the record
+    --new <folder>       New version: compare every file with the record
+    --register <file>    Register file to compare
+    --hints <file>       Hints file to compare
+    --report <file>      Impact report file (from `record --report-out`) to compare
+    --vendor-compare <file>
+                         Vendor-compare list to compare (records that bound one)
+    --approval <file>    Approval statement to check against the record (signed by the same key)
+
+EXIT CODES:
+    0  every check that could be run passed
+    1  a check FAILED: do not rely on the record
+    2  usage or I/O error

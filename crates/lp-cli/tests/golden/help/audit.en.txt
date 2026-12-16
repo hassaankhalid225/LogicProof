@@ -1,0 +1,31 @@
+USAGE:
+    logicproof audit init <log> --pubkey <file> --actor <id> --at <time>
+    logicproof audit append <log> --actor <id> --action <code> --object-type <type>
+                     --object-id <id> --object-hash <sha256-hex> --at <time>
+                     [--details <json-file>]
+    logicproof audit verify <log> [--checkpoint <file>] [--anchor-from <approval>]
+                     [--pubkey <file>] [--expect-head <seq>:<entry_hash>]
+    logicproof audit checkpoint <log> --key <file> --at <time> --out <file>
+
+A hash-chained, append-only audit log file: one canonical JSON entry per line, each with the
+previous entry's hash. `init` writes the genesis entry naming the signing key; `append`
+checks the whole chain first and refuses to extend a broken log; `verify` names the first
+broken entry and, with a signed checkpoint (lp-server writes `audit.checkpoint` next to the
+log) or an approval statement that carries the log head (`--anchor-from`, lp-server
+approvals), also detects entries cut off the end or a rewritten log; both need --pubkey;
+`checkpoint` signs the current head. `--expect-head` checks that the log still holds the
+entry with that sequence number and entry hash: take it from a place the server's account
+cannot rewrite, such as lp-server's `audit checkpoint: head seq ...` lines in the system
+journal, to detect a whole data folder put back to an older, consistent copy (M8 re-check
+N-05). Actors should be pseudonymous ids, not names. Times are RFC 3339 and supplied by the
+caller.
+
+Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
+release, export, reconciliation, role-change, checkpoint, restore, project-create,
+user-create, user-update, product-defect, comment, invalidation, sso.login, sso.link,
+sso.unlink, sso.reauth, sso.refused, sso.request, sso.request-dismiss.
+
+EXIT CODES:
+    0  done; for verify: every check that could be run passed
+    1  verify: a check FAILED; append/checkpoint: the existing log is broken
+    2  usage or I/O error

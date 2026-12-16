@@ -1,0 +1,42 @@
+AUFRUF:
+    logicproof safety boundary [--hints <Datei>] [--json] <Ordner>
+    logicproof safety suggest [--hints <Datei>] [--register <Datei>] <Ordner>
+    logicproof safety check [--hints <Datei>] [--json] --register <Datei> <Ordner>
+
+boundary  Listet die Sicherheitsgrenze eines zu einem Projekt verknüpften Exportordners auf:
+          F-Bausteine, F-DBs, F-Peripherie (bestätigt oder Kandidat), F-Ablaufgruppen
+          (bestätigt oder abgeleitet), die vom Sicherheitsprogramm gelesenen Standarddaten
+          (zum Vergleich mit der Übersichtsliste der Standardvariablen) und die vom
+          Sicherheitscode geschriebenen Standarddaten, jeweils mit den Operationen, die den
+          Nachweis liefern. Mit Variablenklassen Sicherheit/Standard (Rockwell
+          GuardLogix-artige `Class`) listet es auch Alias-Variablen mit ihrer Basis auf und
+          markiert Zugriffe über die Klassengrenze (Regeln CL-01..CL-09: z. B. Standardcode,
+          der eine Sicherheitsvariable oder die :SI/:SO-Variable eines Sicherheitsmoduls
+          schreibt; CL-03 ist eine Zusammenfassung je Projekt mit den Einheiten, die jede
+          Stelle schreiben können, alle davon in --json). Dies sind Markierungen zur Prüfung;
+          das Herstellerverhalten, auf das sie sich beziehen, ist UNVERIFIED, und sie ändern
+          nie Slices oder Ergebnisse.
+suggest   Gibt ein Register (JSON) mit Entwürfen für Sicherheitsfunktionen aus, die feste
+          Regeln vorschlagen, jeweils mit Regel-ID, Zuversicht und Begründung. Entwürfe
+          werden nie analysiert, bis eine Person den Status auf confirmed setzt. Mit
+          --register bleiben die vorhandenen Funktionen erhalten, und nur
+          Sicherheitsausgänge, die keine Funktion nennt, erhalten Vorschläge.
+check     Prüft ein Register gegen das Projekt: unbekannte Verweise, Verweise auf eine
+          Alias-Variable (CL-10: als Basis des Alias analysiert; blockierend, wenn der Alias
+          nicht auflösbar ist), Sicherheitsausgänge in keiner bestätigten Funktion,
+          Funktionen ohne Ausgänge oder Tests, nicht bestätigte F-Ablaufgruppen und die
+          Markierungen zur Klassentrennung von boundary (CL-01..CL-09, mit Einheit, Strompfad
+          oder Zeile, Klassen und Alias-Kette). Gibt den Register-Hash und die
+          Slicing-Kriterien der bestätigten Funktionen aus.
+
+OPTIONEN:
+    --hints <Datei>     Modellhinweise (OB-Arten, F-Ablaufgruppen, F-Peripheriekanäle); siehe
+                        crates/lp-safety/REGISTER_FORMAT.md
+    --register <Datei>  Register der Sicherheitsfunktionen (JSON)
+    --json              Kanonisches JSON statt Text
+
+EXIT-CODES:
+    0  fertig; nichts ist zu prüfen (check: keine Warnung und kein blockierender Befund)
+    1  fertig, mit Befunden zur Prüfung (check: eine Warnung oder ein blockierender Befund;
+       alle: blockierende Projektdiagnosen)
+    2  Aufruf- oder E/A-Fehler oder eine ungültige Hinweis- oder Registerdatei

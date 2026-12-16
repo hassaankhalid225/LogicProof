@@ -1,0 +1,37 @@
+AUFRUF:
+    logicproof cache stats  [--cache <Ordner>]
+    logicproof cache verify [--cache <Ordner>] [--fix]
+    logicproof cache clear  [--cache <Ordner>]
+
+`logicproof diff` und `logicproof impact` können ihre Ergebnisse in einem lokalen Cache
+halten, sodass ein Lauf auf denselben Eingabedateien mit denselben Optionen und demselben
+LogicProof-Build sofort antwortet. Der Cache ist aus, außer Sie geben `--cache <Ordner>` an
+oder setzen LOGICPROOF_CACHE (`on` für den Cache-Ordner des Benutzers oder einen absoluten
+Ordnerpfad).
+Eine Antwort aus dem Cache ist Byte für Byte die Antwort, die die Analyse berechnet; jede
+Änderung an einer Eingabedatei, am Register, an den Hinweisen, an einer Option oder am
+LogicProof-Build ist eine neue Analyse. Jeder Eintrag wird beim Lesen geprüft (SHA-256); ein
+beschädigter Eintrag wird ignoriert und neu berechnet. `record` und `verify` verwenden den
+Cache nie.
+
+Der Cache enthält Analyseergebnisse, die aus Ihren Projektdateien abgeleitet sind. Er bleibt
+auf diesem Rechner.
+
+stats   Anzahl und Größe der Ergebnisse im Cache
+verify  liest und prüft jeden Eintrag; --fix entfernt beschädigte Einträge
+clear   entfernt jedes Ergebnis aus dem Cache
+
+OPTIONEN (auch bei `diff` und `impact`):
+    --cache <Ordner>      Cache-Ordner (`diff`/`impact`: schaltet den Cache ein; `cache ...`:
+                          Standard ist der Ordner aus LOGICPROOF_CACHE, sonst der
+                          Cache-Ordner des Benutzers, z. B. $XDG_CACHE_HOME/logicproof oder
+                          ~/.cache/logicproof unter Linux, %LOCALAPPDATA%\LogicProof\cache
+                          unter Windows)
+    --no-cache            `diff`/`impact`: den Cache weder lesen noch schreiben
+    --cache-max-mib <n>   `diff`/`impact`: Größengrenze nach einem Schreiben (Standard
+                          1024 MiB)
+
+EXIT-CODES:
+    0  fertig
+    1  `verify` hat beschädigte Einträge gefunden
+    2  Aufruffehler, oder der Cache-Ordner kann nicht gelesen werden

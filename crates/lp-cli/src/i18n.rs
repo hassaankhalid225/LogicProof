@@ -211,3 +211,209 @@ pub(crate) fn internal(cmd: &str, e: &dyn std::fmt::Display) -> Outcome {
 pub(crate) fn set_lang_for_test(lang: Lang) {
     set_lang(lang);
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use lp_i18n::{Arg, Lang, Msg, SOURCES, catalog, message_ids};
+
+    use super::*;
+
+    /// Every `tr!("id", name = …)` and `text("id")` in the sources of this crate: id → the
+    /// argument names (the union over all calls).
+    fn calls() -> BTreeMap<String, BTreeSet<String>> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for e in std::fs::read_dir(dir).unwrap() {
+            let src = std::fs::read_to_string(e.unwrap().path()).unwrap();
+            for (start, _) in src.match_indices("tr!(") {
+                let line_start = src[..start].rfind('\n').map_or(0, |i| i + 1);
+                if src[line_start..start].trim_start().starts_with("//") {
+                    continue; // documentation
+                }
+                let rest = src[start + 4..].trim_start();
+                let Some(rest) = rest.strip_prefix('"') else {
+                    continue;
+                };
+                let id_end = rest.find('"').unwrap();
+                let id = &rest[..id_end];
+                if !id.starts_with("cli-")
+                    || !id
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                {
+                    continue; // not a call (this scanner's own text)
+                }
+                // The arguments: top-level `name = value` pieces up to the closing parenthesis.
+                let mut names = BTreeSet::new();
+                let (mut depth, mut in_str, mut piece) = (0_i32, false, String::new());
+                let mut prev = ' ';
+                for ch in rest[id_end + 1..].chars() {
+                    if in_str {
+                        if ch == '"' && prev != '\\' {
+                            in_str = false;
+                        }
+                    } else {
+                        let at_top = depth == 0;
+                        match ch {
+                            '"' => in_str = true,
+                            '(' | '[' | '{' => depth += 1,
+                            ')' | ']' | '}' if depth > 0 => depth -= 1,
+                            _ => {}
+                        }
+                        if at_top && (ch == ',' || ch == ')') {
+                            if let Some((name, _)) = piece.split_once('=') {
+                                names.insert(name.trim().to_owned());
+                            }
+                            piece.clear();
+                            if ch == ')' {
+                                break;
+                            }
+                            prev = ch;
+                            continue;
+                        }
+                    }
+                    piece.push(ch);
+                    prev = ch;
+                }
+                out.entry(id.to_owned()).or_default().extend(names);
+            }
+            for (start, _) in src.match_indices("text(\"cli-") {
+                let rest = &src[start + 6..];
+                let id = &rest[..rest.find('"').unwrap()];
+                out.entry(id.to_owned()).or_default();
+            }
+        }
+        out
+    }
+
+    /// The variables a message of the CLI files uses, per language.
+    fn variables(lang: Lang, id: &str) -> BTreeSet<String> {
+        let mut vars = BTreeSet::new();
+        for s in SOURCES
+            .iter()
+            .filter(|s| s.lang == lang && s.file.starts_with("cli"))
+        {
+            let mut inside = false;
+            for line in s.text.lines() {
+                if let Some(first) = message_ids(line).pop() {
+                    inside = first == id;
+                } else if !line.starts_with(' ') {
+                    inside = false;
+                }
+                if inside {
+                    for (i, _) in line.match_indices('$') {
+                        let name: String = line[i + 1..]
+                            .chars()
+                            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                            .collect();
+                        vars.insert(name);
+                    }
+                }
+            }
+        }
+        vars
+    }
+
+    #[test]
+    fn every_message_used_exists_in_both_languages_with_its_arguments() {
+        let calls = calls();
+        assert!(calls.len() > 150, "{}", calls.len());
+        let c = catalog().unwrap();
+        for (id, names) in &calls {
+            for lang in Lang::ALL {
+                assert!(c.has(lang, id), "{lang}: {id} is missing");
+                assert_eq!(
+                    &variables(lang, id),
+                    names,
+                    "{lang}: {id}: the variables of the message and the arguments of the code"
+                );
+                let mut m = Msg::new(id);
+                for n in names {
+                    m.args.insert(n.clone(), Arg::Int(2));
+                }
+                assert_eq!(c.problems(lang, &m), Vec::<String>::new(), "{lang}: {id}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_cli_message_is_used() {
+        let calls = calls();
+        let c = catalog().unwrap();
+        let unused: Vec<String> = c
+            .ids(Lang::En)
+            .into_iter()
+            .filter(|id| id.starts_with("cli-") && !calls.contains_key(id))
+            .collect();
+        assert_eq!(unused, Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_record_notice_is_the_one_of_lp_evidence() {
+        set_lang_for_test(Lang::En);
+        assert_eq!(text("cli-record-notice"), lp_evidence::NOTICE);
+    }
+
+    #[test]
+    fn plurals_and_numbers() {
+        set_lang_for_test(Lang::En);
+        assert_eq!(
+            tr!("cli-cache-verify-removed", entries = 1_u64),
+            "removed 1 damaged entry; it is computed again when needed"
+        );
+        assert_eq!(
+            tr!("cli-cache-verify-removed", entries = 3_u64),
+            "removed 3 damaged entries; they are computed again when needed"
+        );
+        set_lang_for_test(Lang::De);
+        assert_eq!(
+            tr!("cli-cache-verify-removed", entries = 1_u64),
+            "1 beschädigter Eintrag entfernt; er wird bei Bedarf neu berechnet"
+        );
+        assert_eq!(
+            tr!("cli-cache-mib", whole = "1.234", tenth = 5_u32),
+            "1.234,5 MiB"
+        );
+        set_lang_for_test(Lang::En);
+    }
+
+    #[test]
+    fn lang_option_is_taken_anywhere() {
+        let a = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let (rest, l) = take_lang(&a(&["diff", "--lang", "de", "--json", "x", "y"])).unwrap();
+        assert_eq!(
+            (rest, l),
+            (a(&["diff", "--json", "x", "y"]), Some(Lang::De))
+        );
+        assert_eq!(lang(), Lang::De);
+        let (rest, l) = take_lang(&a(&["--lang=en", "--help"])).unwrap();
+        assert_eq!((rest, l), (a(&["--help"]), Some(Lang::En)));
+        assert_eq!(lang(), Lang::En);
+        let (rest, l) = take_lang(&a(&["inventory", "x"])).unwrap();
+        assert_eq!((rest, l), (a(&["inventory", "x"]), None));
+        for bad in [
+            a(&["--lang"]),
+            a(&["--lang", "fr"]),
+            a(&["--lang=", "x"]),
+            a(&["--lang", "de", "--lang", "de"]),
+        ] {
+            assert!(matches!(take_lang(&bad), Err(Outcome::Usage(_))), "{bad:?}");
+        }
+        set_lang_for_test(Lang::En);
+    }
+
+    #[test]
+    fn io_errors_name_the_path_and_the_reason() {
+        set_lang_for_test(Lang::En);
+        let e = std::io::Error::new(std::io::ErrorKind::NotFound, "x");
+        assert_eq!(io_error("a.json", &e), "a.json: no such file or folder");
+        set_lang_for_test(Lang::De);
+        assert_eq!(
+            io_error("a.json", &e),
+            "a.json: Datei oder Ordner nicht gefunden"
+        );
+        set_lang_for_test(Lang::En);
+    }
+}

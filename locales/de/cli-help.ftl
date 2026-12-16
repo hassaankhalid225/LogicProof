@@ -4,9 +4,10 @@
 # derselben Reihenfolge vorhanden sein (NFR-070; Tests in lp-i18n). Goldene Dateien des
 # Texts: crates/lp-cli/tests/golden/help/. Befehlsnamen, Optionen, Dateiformate, Schema- und
 # Regel-IDs werden nicht übersetzt. Wortwahl: markiert, schlägt vor, Nachweis; nie
-# zertifiziert, garantiert, sicher oder konform (Wortwahltest in lp-cli).
+# zertifiziert, garantiert, sicher oder konform (Wortwahltests in lp-i18n).
 # Fluent-Syntax: die gemeinsame Einrückung einer Nachricht wird entfernt; eine Zeile, die mit
 # [ * oder . beginnt, und jede geschweifte Klammer wird als Platzhalter geschrieben ({"["}).
+# Ein Platzhalter am Zeilenanfang trägt die Einrückung seiner Zeile, die Fluent sonst entfernt.
 
 cli-help =
     logicproof: markiert, welche Sicherheitsfunktionen eine Änderung am SPS-Code berühren kann,
@@ -73,12 +74,13 @@ cli-help =
                                            `logicproof sign-bundle --help`)
 
     SPRACHE:
-        --lang en|de    Sprache der Hilfe, der Meldungen und der Textausgabe; darf vor oder nach
-                        dem Befehl stehen. Ohne die Option: LOGICPROOF_LANG (en oder de), sonst
-                        die Locale (LC_ALL, dann LC_MESSAGES, dann LANG: de_* ist Deutsch), sonst
-                        Englisch. JSON, SARIF, Nachweise, Pakete, Hashes und Exit-Codes sind in
-                        jeder Sprache gleich. Berichts- und Zeichnungsdateien folgen nur --lang
-                        (siehe `logicproof report --help`).
+        --lang en|de    Sprache der Hilfe und der Meldungen; darf vor oder nach dem Befehl
+                        stehen. Ohne die Option: LOGICPROOF_LANG (en oder de), sonst die Locale
+                        (LC_ALL, dann LC_MESSAGES, dann LANG: de_* ist Deutsch), sonst Englisch.
+                        Die Textausgabe der Analysen und die Prüflisten von verify, verify-pack,
+                        verify-bundle und audit verify bleiben Englisch. JSON, SARIF, Nachweise,
+                        Pakete, Hashes und Exit-Codes sind in jeder Sprache gleich. Berichts-
+                        und Zeichnungsdateien folgen nur --lang (siehe `logicproof report --help`).
 
 cli-help-ir =
     AUFRUF:
@@ -202,7 +204,7 @@ cli-help-slice =
 
     KRITERIEN (mindestens eine Quelle oder --feeders):
         --criterion <Ref>   Eine Stelle, z. B. '"Tag"' oder '"DB".member[3]' (mehrfach möglich)
-        --kind <Art>        Art der --criterion-Stellen: safety-output (Standard),
+        --kind <Art>        Art der Stellen von --criterion: safety-output (Standard),
                             safety-input, standard-tag-read-by-safety, safety-domain-output
         --register <Datei>  Kriterien der bestätigten Sicherheitsfunktionen eines Registers (JSON)
         --boundary          Kriterien der Sicherheitsgrenze ($boundary: K2 und K4)
@@ -567,9 +569,9 @@ cli-help-audit =
         logicproof audit init <Protokoll> --pubkey <Datei> --actor <ID> --at <Zeit>
         logicproof audit append <Protokoll> --actor <ID> --action <Code> --object-type <Typ>
                          --object-id <ID> --object-hash <sha256-hex> --at <Zeit>
-                         {"["}--details <JSON-Datei>]
+    {"                     ["}--details <JSON-Datei>]
         logicproof audit verify <Protokoll> [--checkpoint <Datei>] [--anchor-from <Freigabe>]
-                         {"["}--pubkey <Datei>] [--expect-head <seq>:<entry_hash>]
+    {"                     ["}--pubkey <Datei>] [--expect-head <seq>:<entry_hash>]
         logicproof audit checkpoint <Protokoll> --key <Datei> --at <Zeit> --out <Datei>
 
     Eine hashverkettete Audit-Protokolldatei, an die nur angehängt wird: ein kanonischer
@@ -671,7 +673,7 @@ cli-help-verify-bundle =
 cli-help-sign-bundle =
     AUFRUF:
         logicproof sign-bundle --key <Datei> --target <Triple> --source-date-epoch <Sekunden>
-                               {"["}--source-commit <ID>] <Bundle-Ordner>
+    {"                           ["}--source-commit <ID>] <Bundle-Ordner>
 
     Release-Schritt: hasht jede Datei des Bundle-Ordners, schreibt SHA256SUMS und das signierte
     Manifest MANIFEST.dsse.json (ein DSSE-Umschlag über eine in-toto-Aussage, die jede Datei mit

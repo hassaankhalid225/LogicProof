@@ -1,0 +1,14 @@
+AUFRUF:
+    logicproof verify-bundle --pubkey <Datei> <Bundle-Ordner>
+
+Prüft ein Offline-Release-Bundle vor der Installation: die Ed25519-Signatur des Manifests
+gegen den vertrauenswürdigen öffentlichen Schlüssel und jede Datei des Ordners gegen das
+Manifest (nichts fehlt, nichts ist zusätzlich, SHA-256, Größe und Ausführungsbit).
+Verwenden Sie ein logicproof-Programm, dem Sie bereits vertrauen (nicht das im geprüften
+Bundle), und einen getrennt erhaltenen öffentlichen Schlüssel; vergleichen Sie seine
+Schlüssel-ID mit der hier ausgegebenen.
+
+EXIT-CODES:
+    0  jede Prüfung wurde bestanden
+    1  eine Prüfung ist FAILED: installieren Sie dieses Bundle nicht
+    2  Aufruf- oder E/A-Fehler

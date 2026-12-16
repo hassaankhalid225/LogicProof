@@ -1,0 +1,14 @@
+AUFRUF:
+    logicproof verify-pack --pubkey <Datei> <Paketordner | paket.tar>
+
+Prüft ein Release-Nachweispaket offline: die Signatur von manifest.dsse.json gegen den
+vertrauenswürdigen öffentlichen Schlüssel, die signierten Subjekte gegen manifest.json, jede
+Datei gegen das Manifest (SHA-256 und Größe), nicht aufgeführte Dateien und die signierten
+Änderungsnachweise und Freigabeerklärungen im Paket. Jede Prüfung nennt das Element (EP-xx)
+und die Datei, die sie abdeckt. Verwenden Sie einen öffentlichen Schlüssel, den Sie getrennt
+vom Hersteller erhalten haben; vergleichen Sie seine Schlüssel-ID mit der ausgegebenen.
+
+EXIT-CODES:
+    0  jede Prüfung wurde bestanden
+    1  eine Prüfung ist FAILED: das Paket ist nicht wie erzeugt
+    2  Aufruf- oder E/A-Fehler

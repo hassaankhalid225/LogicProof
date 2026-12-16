@@ -33,7 +33,12 @@ fn bin() -> &'static str {
 }
 
 fn run(args: &[&str]) -> Output {
-    Command::new(bin()).args(args).output().unwrap()
+    // Messages in English whatever the locale of the machine (ADR-0048).
+    Command::new(bin())
+        .env("LOGICPROOF_LANG", "en")
+        .args(args)
+        .output()
+        .unwrap()
 }
 
 fn out(o: &Output) -> String {

@@ -1,0 +1,28 @@
+USAGE:
+    logicproof rules list [--json]
+    logicproof rules check [--hints <file>] [--json] --register <file> <folder>
+    logicproof rules check [--hints <file>] [--json] --register <file> <old-folder> <new-folder>
+
+list   Prints the rule set (id, version, content hash) and every rule with its version,
+       severity, whether a finding needs a disposition (blocking) and what it needs. The
+       specification of each rule is crates/lp-rules/RULES.md.
+check  Runs the rules on a folder of exports linked into one project (the new version).
+       With two folders it also diffs them, so RC-04 (timer preset change on a safety path)
+       can be checked; this is the rule section of `logicproof impact --rules`. Each finding
+       names the rule, its version and severity, the safety function, the location, the op
+       and source reference, and an explanation path. A rule that lacks a fact it needs
+       says "not checked" and why; it never guesses. Writability for RC-01 comes from the
+       export or from external_access in the hints file (crates/lp-safety/REGISTER_FORMAT.md).
+
+Rules flag patterns for review by a qualified person; they never change a verdict.
+
+OPTIONS:
+    --register <file>   Safety-function register (JSON); only confirmed functions are used
+    --hints <file>      Model hints, with optional external_access (HMI writability)
+    --json              Canonical JSON instead of text
+
+EXIT CODES:
+    0  done (list); check: every rule was checked and nothing was flagged
+    1  check: a rule flagged something, a rule was not fully checked, or a version has
+       blocking project diagnostics
+    2  usage or I/O error, an invalid hints or register file, or an internal error

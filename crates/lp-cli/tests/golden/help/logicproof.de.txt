@@ -1,0 +1,71 @@
+logicproof: markiert, welche Sicherheitsfunktionen eine Änderung am SPS-Code berühren kann,
+und erzeugt Nachweise für die Prüfung durch eine qualifizierte Person.
+
+AUFRUF:
+    logicproof [--lang en|de] [--version | --help]
+    logicproof [--lang en|de] <Befehl> [OPTIONEN] ...
+    logicproof ir [OPTIONEN] <Datei>   eine ST/SCL-, SimaticML-, SIMATIC-SD- oder L5X-Datei
+                                       in IR übersetzen (siehe `logicproof ir --help`)
+    logicproof ir [OPTIONEN] <Ordner>  einen Ordner mit Exporten zu einem Projekt verknüpfen
+    logicproof inventory [--json] <Ordner>
+                                       jede Datei eines Ordners auflisten, hashen und
+                                       einordnen
+    logicproof safety boundary|suggest|check [OPTIONEN] <Ordner>
+                                       Sicherheitsgrenze, Entwürfe für Sicherheitsfunktionen,
+                                       Registerprüfung (siehe `logicproof safety --help`)
+    logicproof slice [OPTIONEN] <Ordner>
+                                       Slices von Kriterien, Zeugenpfade und die Spur von
+                                       Standard- zu Sicherheitsdaten (siehe
+                                       `logicproof slice --help`)
+    logicproof diff [OPTIONEN] <alter-Ordner> <neuer-Ordner>
+                                       semantische Änderungen zwischen zwei Versionen (siehe
+                                       `logicproof diff --help`)
+    logicproof impact [OPTIONEN] --register <Datei> <alter-Ordner> <neuer-Ordner>
+                                       markiert, welche bestätigten Sicherheitsfunktionen die
+                                       Änderungen berühren können, mit Nachweis (siehe
+                                       `logicproof impact --help`)
+    logicproof cache stats|verify|clear [--cache <Ordner>]
+                                       der lokale Ergebnis-Cache von `diff` und `impact`
+                                       (siehe `logicproof cache --help`)
+    logicproof rules list|check [OPTIONEN] ...
+                                       Sicherheitsregelprüfungen, die Muster zur Prüfung
+                                       markieren (siehe `logicproof rules --help`)
+    logicproof keygen --out <Präfix>   Ed25519-Schlüsselpaar zum Signieren von Nachweisen
+    logicproof record [OPTIONEN] <alter-Ordner> <neuer-Ordner>
+                                       führt die Auswirkungsanalyse aus und schreibt einen
+                                       signierten Änderungsnachweis mit der Entscheidung
+                                       des Prüfers (siehe `logicproof record --help`)
+    logicproof verify [OPTIONEN] --pubkey <Datei> <Nachweis>
+                                       prüft einen Änderungsnachweis offline (siehe
+                                       `logicproof verify --help`)
+    logicproof report [OPTIONEN] --out <Datei> <Ergebnis>
+                                       Änderungs-Auswirkungsbericht als HTML, JSON oder
+                                       SARIF, EN oder DE (siehe `logicproof report --help`)
+    logicproof render [OPTIONEN] <Ordner> | <alter-Ordner> <neuer-Ordner>
+                                       SVG eines KOP/FUP-Netzwerks oder seiner alten und
+                                       neuen Version nebeneinander (siehe
+                                       `logicproof render --help`)
+    logicproof audit init|append|verify|checkpoint ...
+                                       hashverkettetes Audit-Protokoll (siehe
+                                       `logicproof audit --help`)
+    logicproof pack --release <Spez> --key <Datei> --program <Ordner> --out <Pfad>
+                                       Release-Nachweispaket mit signiertem Manifest (siehe
+                                       `logicproof pack --help`)
+    logicproof verify-pack --pubkey <Datei> <Paketordner | paket.tar>
+                                       prüft ein Release-Nachweispaket offline (siehe
+                                       `logicproof verify-pack --help`)
+    logicproof verify-bundle --pubkey <Datei> <Bundle-Ordner>
+                                       prüft ein Offline-Release-Bundle vor der Installation
+                                       (siehe `logicproof verify-bundle --help`)
+    logicproof sign-bundle [OPTIONEN] <Bundle-Ordner>
+                                       Release-Schritt: signiert ein Bundle-Manifest (siehe
+                                       `logicproof sign-bundle --help`)
+
+SPRACHE:
+    --lang en|de    Sprache der Hilfe und der Meldungen; darf vor oder nach dem Befehl
+                    stehen. Ohne die Option: LOGICPROOF_LANG (en oder de), sonst die Locale
+                    (LC_ALL, dann LC_MESSAGES, dann LANG: de_* ist Deutsch), sonst Englisch.
+                    Die Textausgabe der Analysen und die Prüflisten von verify, verify-pack,
+                    verify-bundle und audit verify bleiben Englisch. JSON, SARIF, Nachweise,
+                    Pakete, Hashes und Exit-Codes sind in jeder Sprache gleich. Berichts-
+                    und Zeichnungsdateien folgen nur --lang (siehe `logicproof report --help`).
