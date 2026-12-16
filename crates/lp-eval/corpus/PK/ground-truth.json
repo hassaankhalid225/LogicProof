@@ -1,0 +1,972 @@
+{
+  "elements": [
+    {
+      "decoy": false,
+      "description": "bothPressed := NO AND NOT NC, both hands",
+      "id": "PK-T01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T01",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "nonePressed := all released",
+      "id": "PK-T02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T02",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "anyPressed := th_l_no OR th_r_no",
+      "id": "PK-T03",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T03",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "syncTmr(IN := anyPressed, PT := T#500MS)",
+      "id": "PK-T04",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T04",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "IF nonePressed THEN rearmed := TRUE",
+      "id": "PK-T05",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T05",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "IF both AND rearmed AND NOT syncTmr.Q THEN cycleOn := TRUE; rearmed := FALSE",
+      "id": "PK-T06",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T06",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "IF NOT bothPressed THEN cycleOn := FALSE",
+      "id": "PK-T07",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T07",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "stamp_valve := cycleOn AND enable",
+      "id": "PK-T08",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T08",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "IF cycleOn THEN strokes := strokes + 1",
+      "id": "PK-T09",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-T09",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "estopOk := es_c1 AND es_c2",
+      "id": "PK-G01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-G01",
+        "unit": "F_Guard"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "guardOk := guard_c1 AND guard_c2",
+      "id": "PK-G02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-G02",
+        "unit": "F_Guard"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "infeed_sto := estopOk AND guardOk AND feeders",
+      "id": "PK-G03",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-G03",
+        "unit": "F_Guard"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "SD FBD network: lampOut := guardOk AND estopOk",
+      "id": "PK-G04",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PK-G04",
+        "unit": "F_Guard"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "#gd() (F_Guard instance)",
+      "id": "PK-F01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-F01",
+        "unit": "F_Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "#th(enable := #gd.estopOk)",
+      "id": "PK-F02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-F02",
+        "unit": "F_Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "\"F_Main_DB\"() (F-runtime group)",
+      "id": "PK-FS1",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-FS1",
+        "unit": "FSafe"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "partSeen := pe_part AND NOT HmiB.stopReq",
+      "id": "PK-S01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-S01",
+        "unit": "Station"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "SD LAD network: ToSafetyB.infeedReady := partSeen",
+      "id": "PK-S02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PK-S02",
+        "unit": "Station"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "infeed_motor := infeed_sto AND NOT stopReq",
+      "id": "PK-S03",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-S03",
+        "unit": "Station"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "cycle_lamp := stamp_valve OR lampTest",
+      "id": "PK-S04",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-S04",
+        "unit": "Station"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "HmiB.cycles := F_Main_DB.th.strokes",
+      "id": "PK-S05",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-S05",
+        "unit": "Station"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "SD FBD network: jam_lamp := pe_jam OR lampTest",
+      "id": "PK-S06",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PK-S06",
+        "unit": "Station"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "\"Station_DB\"()",
+      "id": "PK-M01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-M01",
+        "unit": "Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "HmiB.statusWord := HmiB.cycles",
+      "id": "PK-M02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-M02",
+        "unit": "Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyB.jamFree := NOT pe_jam (fast task)",
+      "id": "PK-X01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-X01",
+        "unit": "Fast"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyB.laneFree[HmiB.lane] := lane_sensor",
+      "id": "PK-X02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-X02",
+        "unit": "Fast"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyB.laneFree[0] := spare_pk",
+      "id": "PK-X03",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-X03",
+        "unit": "Fast"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "statusWord := statusWord + 1",
+      "id": "PK-X04",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-X04",
+        "unit": "Fast"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyB.jamFree initial value",
+      "id": "PK-B-jamFree",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:PK-B-jamFree",
+        "unit": "ToSafetyB"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "F_TwoHand.rearmed initial value",
+      "id": "PK-B-rearmed",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:PK-B-rearmed",
+        "unit": "F_TwoHand"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "HmiB.cycles initial value",
+      "id": "PK-B-cycles",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:PK-B-cycles",
+        "unit": "HmiB"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V01",
+        "unit": "F_TwoHandV2"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V02",
+        "unit": "F_TwoHandV2"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V03",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V03",
+        "unit": "F_TwoHandV2"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V04",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V04",
+        "unit": "F_TwoHandV2"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V05",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V05",
+        "unit": "F_TwoHandV2"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V06",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V06",
+        "unit": "F_TwoHandV2"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V07",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V07",
+        "unit": "F_TwoHandV2"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V08",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V08",
+        "unit": "F_TwoHandV2"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled F-FB variant",
+      "id": "PK-V09",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PK-V09",
+        "unit": "F_TwoHandV2"
+      }
+    }
+  ],
+  "mutations": [],
+  "notes": "Mutations are generated deterministically by lp-eval from these labels (EVALUATION_PLAN §5.2 rules R1-R10) and the hand-written specials in the project source; they are written to target/ at test time, not committed, so the hold-out stays unseen.",
+  "project": {
+    "holdout": false,
+    "id": "PK",
+    "licence": "LicenseRef-LogicProof-Proprietary",
+    "provenance": {
+      "authors": [
+        "lp-eval corpus author (independent of the lp-diff/lp-impact/lp-slice/lp-graph authors)"
+      ],
+      "created": "2026-12-16",
+      "method": "hand_written",
+      "no_vendor_code_statement": "SYNTHETIC. Written from scratch from PLC semantics; no vendor sample, library block or manual text copied; not a TIA Portal export.",
+      "tool": "lp-eval renderer (SimaticML, SCL source, SIMATIC SD text)"
+    },
+    "summary": "SYNTHETIC packaging station in SIMATIC SD text: two-hand control (own logic) and infeed conveyor STO; feeders through a provisional SD LAD network, a fast cyclic task and a variable array index.",
+    "tier": "S",
+    "title": "Packaging station with two-hand control",
+    "vendor": "siemens"
+  },
+  "reviews": [
+    {
+      "by": "lp-eval corpus author",
+      "date": "2026-12-16",
+      "result": "approved",
+      "role": "author",
+      "scope": "full"
+    }
+  ],
+  "safety_functions": [
+    {
+      "id": "SF-01",
+      "inputs": [],
+      "name": "Stamp stroke only with two-hand actuation (simultaneous, re-armed)",
+      "outputs": [
+        "\"stamp_valve\""
+      ]
+    },
+    {
+      "id": "SF-02",
+      "inputs": [],
+      "name": "Infeed conveyor STO on E-stop, open side guard or missing standard ready",
+      "outputs": [
+        "\"infeed_sto\""
+      ]
+    }
+  ],
+  "schema_version": "1.0.0",
+  "slice_truth": [
+    {
+      "default_label": "out",
+      "members": [
+        {
+          "element": "PK-T01",
+          "label": "in",
+          "rationale": "Gates the cycle latch (T06/T07)."
+        },
+        {
+          "element": "PK-T02",
+          "label": "in",
+          "rationale": "Re-arms the latch (T05)."
+        },
+        {
+          "element": "PK-T03",
+          "label": "in",
+          "rationale": "Starts the simultaneity timer (T04)."
+        },
+        {
+          "element": "PK-T04",
+          "label": "in",
+          "rationale": "syncTmr.Q blocks the cycle start (T06)."
+        },
+        {
+          "element": "PK-T05",
+          "label": "in",
+          "rationale": "rearmed is required by T06 (next scan)."
+        },
+        {
+          "element": "PK-T06",
+          "label": "in",
+          "rationale": "Sets cycleOn, read by T08."
+        },
+        {
+          "element": "PK-T07",
+          "label": "in",
+          "rationale": "Resets cycleOn, read by T08."
+        },
+        {
+          "element": "PK-T08",
+          "label": "in",
+          "rationale": "Writes the SF-01 output."
+        },
+        {
+          "element": "PK-T09",
+          "label": "out",
+          "rationale": "strokes is only copied to the HMI (Station S05)."
+        },
+        {
+          "element": "PK-G01",
+          "label": "in",
+          "rationale": "estopOk is the enable of F_TwoHand (via F_Main F02) and an AND term of infeed_sto."
+        },
+        {
+          "element": "PK-G02",
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "rationale": "Only infeed_sto truly depends on guardOk (SF-02). guardOk is also an operand of the provisional SD FBD network G04, whose writes may include its operand estopOk (IR-39 widening), and estopOk enables F_TwoHand: `unknown` is allowed for SF-01."
+        },
+        {
+          "element": "PK-G03",
+          "label": "out",
+          "rationale": "Writes the SF-02 output."
+        },
+        {
+          "element": "PK-G04",
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "rationale": "lampOut is never read; but the network is a provisional opaque op (IR-39) whose writes may include its operands estopOk and guardOk, so `unknown` is allowed."
+        },
+        {
+          "element": "PK-F01",
+          "label": "in",
+          "rationale": "F_Guard computes estopOk (both SFs) and writes infeed_sto."
+        },
+        {
+          "element": "PK-F02",
+          "label": "in",
+          "rationale": "F_TwoHand writes stamp_valve only."
+        },
+        {
+          "element": "PK-FS1",
+          "label": "in",
+          "rationale": "The only call of the F-program."
+        },
+        {
+          "element": "PK-S01",
+          "label": "out",
+          "rationale": "partSeen reaches ToSafetyB.infeedReady only through the provisional SD LAD network S02 (IR-39, widened)."
+        },
+        {
+          "element": "PK-S02",
+          "label": "out",
+          "rationale": "Standard feeder of infeed_sto written by a provisional (opaque) SD LAD network."
+        },
+        {
+          "element": "PK-S03",
+          "label": "out",
+          "rationale": "Reads the safety output forward only."
+        },
+        {
+          "element": "PK-S04",
+          "label": "out",
+          "rationale": "Lamp, forward only."
+        },
+        {
+          "element": "PK-S05",
+          "label": "out",
+          "rationale": "HMI copy."
+        },
+        {
+          "element": "PK-S06",
+          "label": "out",
+          "rationale": "No true path; but as a provisional opaque op it may write its operand pe_jam, which X01 reads for SF-02."
+        },
+        {
+          "element": "PK-M01",
+          "label": "out",
+          "rationale": "Station writes infeedReady through the opaque S02 network."
+        },
+        {
+          "element": "PK-M02",
+          "label": "out",
+          "rationale": "HMI word."
+        },
+        {
+          "element": "PK-X01",
+          "label": "out",
+          "rationale": "Cross-task standard feeder of infeed_sto."
+        },
+        {
+          "element": "PK-X02",
+          "label": "out",
+          "rationale": "Variable-index write may define laneFree[2], read by G03 (§d.4 W(variable-index))."
+        },
+        {
+          "element": "PK-X03",
+          "label": "out",
+          "rationale": "Constant index 0; the F-program reads only element 2, so no true path. But X02 writes laneFree with a variable index (spec §d.4 W(variable-index)): the array elements may be merged, so `unknown` is allowed."
+        },
+        {
+          "element": "PK-X04",
+          "label": "out",
+          "rationale": "HMI word."
+        },
+        {
+          "element": "PK-B-jamFree",
+          "label": "out",
+          "rationale": "Restart value of a feeder (A-04)."
+        },
+        {
+          "element": "PK-B-rearmed",
+          "label": "in",
+          "rationale": "Restart value of the re-arm latch (A-04)."
+        },
+        {
+          "element": "PK-B-cycles",
+          "label": "out",
+          "rationale": "HMI counter."
+        },
+        {
+          "element": "PK-V01",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V02",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V03",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V04",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V05",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V06",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V07",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V08",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V09",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        }
+      ],
+      "sf": "SF-01",
+      "version": "BASE"
+    },
+    {
+      "default_label": "out",
+      "members": [
+        {
+          "element": "PK-T01",
+          "label": "out",
+          "rationale": "Gates the cycle latch (T06/T07)."
+        },
+        {
+          "element": "PK-T02",
+          "label": "out",
+          "rationale": "Re-arms the latch (T05)."
+        },
+        {
+          "element": "PK-T03",
+          "label": "out",
+          "rationale": "Starts the simultaneity timer (T04)."
+        },
+        {
+          "element": "PK-T04",
+          "label": "out",
+          "rationale": "syncTmr.Q blocks the cycle start (T06)."
+        },
+        {
+          "element": "PK-T05",
+          "label": "out",
+          "rationale": "rearmed is required by T06 (next scan)."
+        },
+        {
+          "element": "PK-T06",
+          "label": "out",
+          "rationale": "Sets cycleOn, read by T08."
+        },
+        {
+          "element": "PK-T07",
+          "label": "out",
+          "rationale": "Resets cycleOn, read by T08."
+        },
+        {
+          "element": "PK-T08",
+          "label": "out",
+          "rationale": "Writes the SF-01 output."
+        },
+        {
+          "element": "PK-T09",
+          "label": "out",
+          "rationale": "strokes is only copied to the HMI (Station S05)."
+        },
+        {
+          "element": "PK-G01",
+          "label": "in",
+          "rationale": "estopOk is the enable of F_TwoHand (via F_Main F02) and an AND term of infeed_sto."
+        },
+        {
+          "element": "PK-G02",
+          "label": "in",
+          "rationale": "Only infeed_sto truly depends on guardOk (SF-02). guardOk is also an operand of the provisional SD FBD network G04, whose writes may include its operand estopOk (IR-39 widening), and estopOk enables F_TwoHand: `unknown` is allowed for SF-01."
+        },
+        {
+          "element": "PK-G03",
+          "label": "in",
+          "rationale": "Writes the SF-02 output."
+        },
+        {
+          "element": "PK-G04",
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "rationale": "lampOut is never read; but the network is a provisional opaque op (IR-39) whose writes may include its operands estopOk and guardOk, so `unknown` is allowed."
+        },
+        {
+          "element": "PK-F01",
+          "label": "in",
+          "rationale": "F_Guard computes estopOk (both SFs) and writes infeed_sto."
+        },
+        {
+          "element": "PK-F02",
+          "label": "out",
+          "rationale": "F_TwoHand writes stamp_valve only."
+        },
+        {
+          "element": "PK-FS1",
+          "label": "in",
+          "rationale": "The only call of the F-program."
+        },
+        {
+          "element": "PK-S01",
+          "label": "widen_ok (true path through a widened construct)",
+          "rationale": "partSeen reaches ToSafetyB.infeedReady only through the provisional SD LAD network S02 (IR-39, widened)."
+        },
+        {
+          "element": "PK-S02",
+          "label": "widen_ok (true path through a widened construct)",
+          "rationale": "Standard feeder of infeed_sto written by a provisional (opaque) SD LAD network."
+        },
+        {
+          "element": "PK-S03",
+          "label": "out",
+          "rationale": "Reads the safety output forward only."
+        },
+        {
+          "element": "PK-S04",
+          "label": "out",
+          "rationale": "Lamp, forward only."
+        },
+        {
+          "element": "PK-S05",
+          "label": "out",
+          "rationale": "HMI copy."
+        },
+        {
+          "element": "PK-S06",
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "rationale": "No true path; but as a provisional opaque op it may write its operand pe_jam, which X01 reads for SF-02."
+        },
+        {
+          "element": "PK-M01",
+          "label": "widen_ok (true path through a widened construct)",
+          "rationale": "Station writes infeedReady through the opaque S02 network."
+        },
+        {
+          "element": "PK-M02",
+          "label": "out",
+          "rationale": "HMI word."
+        },
+        {
+          "element": "PK-X01",
+          "label": "in",
+          "rationale": "Cross-task standard feeder of infeed_sto."
+        },
+        {
+          "element": "PK-X02",
+          "label": "widen_ok (true path through a widened construct)",
+          "rationale": "Variable-index write may define laneFree[2], read by G03 (§d.4 W(variable-index))."
+        },
+        {
+          "element": "PK-X03",
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "rationale": "Constant index 0; the F-program reads only element 2, so no true path. But X02 writes laneFree with a variable index (spec §d.4 W(variable-index)): the array elements may be merged, so `unknown` is allowed."
+        },
+        {
+          "element": "PK-X04",
+          "label": "out",
+          "rationale": "HMI word."
+        },
+        {
+          "element": "PK-B-jamFree",
+          "label": "in",
+          "rationale": "Restart value of a feeder (A-04)."
+        },
+        {
+          "element": "PK-B-rearmed",
+          "label": "out",
+          "rationale": "Restart value of the re-arm latch (A-04)."
+        },
+        {
+          "element": "PK-B-cycles",
+          "label": "out",
+          "rationale": "HMI counter."
+        },
+        {
+          "element": "PK-V01",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V02",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V03",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V04",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V05",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V06",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V07",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V08",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        },
+        {
+          "element": "PK-V09",
+          "label": "out",
+          "rationale": "F_TwoHandV2 has no instance in the base version."
+        }
+      ],
+      "sf": "SF-02",
+      "version": "BASE"
+    }
+  ],
+  "tasks": [
+    {
+      "task": "Main",
+      "unit": "Station"
+    },
+    {
+      "task": "RTG1 (FSafe)",
+      "unit": "F_Main"
+    },
+    {
+      "task": "RTG1 (FSafe)",
+      "unit": "F_Guard"
+    },
+    {
+      "task": "RTG1 (FSafe)",
+      "unit": "F_TwoHand"
+    },
+    {
+      "task": "Fast",
+      "unit": "Fast"
+    }
+  ],
+  "versions": [
+    {
+      "artefacts": [
+        {
+          "format": "simaticml",
+          "path": "PLC tags/IO.xml",
+          "sha256": "5621aa71f1720b977026d1283a7221a9a83a55b28582de93646fd04d3463ab2c"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "blocks/HmiB.s7dcl",
+          "sha256": "421e89c33226a88ea79d032185e342bdbe0c314a67dffdbf648de5183dbe4949"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "blocks/Station.s7dcl",
+          "sha256": "08ee1467fe5a022e562fe83a8fb02afc7b3ccce60cb261105ca36cb99fbb1709"
+        },
+        {
+          "format": "scl_source",
+          "path": "blocks/Station_DB.db",
+          "sha256": "70e284e9a2fb117f8f5de36089a32c40fee68c2e7c7358c077773f8e307978e8"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "blocks/ToSafetyB.s7dcl",
+          "sha256": "20b500c02316e1b9d99280c4ee545b2b61c6bfcb84e22189f2003b3d573100ab"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "obs/FSafe.s7dcl",
+          "sha256": "7f4a82d84ab6424f04dcd8840e46a203e2e1114e6f3bfc6814b90639c794a26a"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "obs/Fast.s7dcl",
+          "sha256": "796301397ad45a4ffa3fc1d4fc7a84a9c8b7974ca96b22e793d42492ccfdb35d"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "obs/Main.s7dcl",
+          "sha256": "32c3eb7e3efebba26fbb4f1fb8b84a98b2afda3d57c974def3b39986151ee44c"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "safety/F_Guard.s7dcl",
+          "sha256": "f3ca8a2f6fd070e84f66a01b61e9621e220cc90cf525cef5d2494f54572e0ad5"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "safety/F_Main.s7dcl",
+          "sha256": "1590ce3eb374aa9b2e34d0f605b9ded5a4630d02ca63fd747c484589843b89cb"
+        },
+        {
+          "format": "scl_source",
+          "path": "safety/F_Main_DB.db",
+          "sha256": "d08de4ebe06f18875059b1e05db28823c670d5acc68acef0d277c2a899a76966"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "safety/F_TwoHand.s7dcl",
+          "sha256": "b020ba1a25dc1fc4e1e208a3654696b9dc393594a0901ff1ec998cc5ef2e7153"
+        },
+        {
+          "format": "simatic_sd_resources",
+          "path": "safety/F_TwoHand.s7res",
+          "sha256": "6a014a69e15dc4710d5e70a32486ee2df0d5331a651e2cbc36204225c071ff93"
+        },
+        {
+          "format": "simatic_sd",
+          "path": "safety/F_TwoHandV2.s7dcl",
+          "sha256": "410458972510153329f6b5e88937cd2c5fb9bc2a749aad672c1cbc00df5f814f"
+        },
+        {
+          "format": "simatic_sd_resources",
+          "path": "safety/F_TwoHandV2.s7res",
+          "sha256": "2e2dc0c53c5c6c2a76d44ecc812ffde96d065625bd25b5cadc0b5cb93f5c200a"
+        }
+      ],
+      "id": "BASE"
+    }
+  ]
+}

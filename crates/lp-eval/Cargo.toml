@@ -1,0 +1,16 @@
+[package]
+name = "lp-eval"
+description = "Independent M5 evaluation: synthetic safety corpus, seeded mutations (EVALUATION_PLAN MO-01..MO-20) and a harness that runs the `logicproof` CLI. Test-only; never shipped."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+authors.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[lints]
+workspace = true

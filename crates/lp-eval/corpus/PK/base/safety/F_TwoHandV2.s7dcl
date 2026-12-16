@@ -1,0 +1,80 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE"; S7_BlockTitle := "MLC_th2" }
+FUNCTION_BLOCK "F_TwoHandV2"
+    VAR_INPUT
+        enable : Bool;
+    END_VAR
+    VAR
+        bothPressed : Bool;
+        nonePressed : Bool;
+        anyPressed : Bool;
+        rearmed : Bool;
+        cycleOn : Bool;
+        strokes : Int;
+        spare : Bool;
+        syncTmr : TON_TIME;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V01
+        #bothPressed := "th_l_no" AND NOT "th_l_nc" AND "th_r_no" AND NOT "th_r_nc";
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V02
+        #nonePressed := NOT "th_l_no" AND "th_l_nc" AND NOT "th_r_no" AND "th_r_nc";
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V03
+        #anyPressed := "th_l_no" OR "th_r_no";
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V04
+        #syncTmr(IN := #anyPressed, PT := T#300MS);
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V05
+        IF #nonePressed THEN
+                #rearmed := TRUE;
+        END_IF;
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V06
+        IF #bothPressed AND #rearmed AND NOT #syncTmr.Q THEN
+                #cycleOn := TRUE;
+                #rearmed := FALSE;
+        END_IF;
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V07
+        IF NOT #bothPressed THEN
+                #cycleOn := FALSE;
+        END_IF;
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V08
+        "stamp_valve" := #cycleOn AND #enable;
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-V09
+        IF #cycleOn THEN
+            #strokes := #strokes + 1;
+        END_IF;
+    END_NETWORK
+END_FUNCTION_BLOCK

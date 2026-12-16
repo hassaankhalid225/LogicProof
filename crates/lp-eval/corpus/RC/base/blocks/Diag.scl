@@ -1,0 +1,9 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+FUNCTION "Diag" : Void
+VERSION : 0.1
+BEGIN
+	// LP:RC-G01
+	"cycle_cnt" := "cycle_cnt" + 1;
+	// LP:RC-G02
+	"HmiData".speedWarn := "speed_raw" > "HmiData".speedLimit;
+END_FUNCTION

@@ -1,0 +1,67 @@
+{
+  "f_io": [
+    {
+      "direction": "in",
+      "tag": "th_l_no"
+    },
+    {
+      "direction": "in",
+      "tag": "th_l_nc"
+    },
+    {
+      "direction": "in",
+      "tag": "th_r_no"
+    },
+    {
+      "direction": "in",
+      "tag": "th_r_nc"
+    },
+    {
+      "direction": "in",
+      "tag": "es_c1"
+    },
+    {
+      "direction": "in",
+      "tag": "es_c2"
+    },
+    {
+      "direction": "in",
+      "tag": "guard_c1"
+    },
+    {
+      "direction": "in",
+      "tag": "guard_c2"
+    },
+    {
+      "direction": "out",
+      "tag": "stamp_valve"
+    },
+    {
+      "direction": "out",
+      "tag": "infeed_sto"
+    }
+  ],
+  "runtime_groups": [
+    {
+      "calling_ob": "FSafe",
+      "id": "RTG1",
+      "main_block": "F_Main"
+    }
+  ],
+  "schema": "logicproof.model-hints/1",
+  "source": "user",
+  "tasks": [
+    {
+      "kind": "program-cycle",
+      "ob": "Main"
+    },
+    {
+      "kind": "cyclic",
+      "ob": "Fast"
+    },
+    {
+      "kind": "cyclic",
+      "ob": "FSafe"
+    }
+  ]
+}

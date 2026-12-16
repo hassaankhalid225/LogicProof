@@ -1,0 +1,67 @@
+{
+  "f_io": [
+    {
+      "direction": "in",
+      "tag": "lc_ossd1"
+    },
+    {
+      "direction": "in",
+      "tag": "lc_ossd2"
+    },
+    {
+      "direction": "in",
+      "tag": "mute_s1"
+    },
+    {
+      "direction": "in",
+      "tag": "mute_s2"
+    },
+    {
+      "direction": "in",
+      "tag": "estop_c1"
+    },
+    {
+      "direction": "in",
+      "tag": "estop_c2"
+    },
+    {
+      "direction": "in",
+      "tag": "door_c1"
+    },
+    {
+      "direction": "in",
+      "tag": "door_c2"
+    },
+    {
+      "direction": "out",
+      "tag": "sto_robot"
+    },
+    {
+      "direction": "out",
+      "tag": "sto_conv"
+    }
+  ],
+  "runtime_groups": [
+    {
+      "calling_ob": "FOB_RTG1",
+      "id": "RTG1",
+      "main_block": "F_Cell"
+    }
+  ],
+  "schema": "logicproof.model-hints/1",
+  "source": "user",
+  "tasks": [
+    {
+      "kind": "program-cycle",
+      "ob": "Main"
+    },
+    {
+      "kind": "cyclic",
+      "ob": "FOB_RTG1"
+    },
+    {
+      "kind": "cyclic",
+      "ob": "Cyc_Diag"
+    }
+  ]
+}

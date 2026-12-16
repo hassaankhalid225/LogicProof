@@ -1,0 +1,28 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+{ S7_Optimized := "TRUE" }
+ORGANIZATION_BLOCK "Fast"
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-X01
+        "ToSafetyB".jamFree := NOT "pe_jam";
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-X02
+        "ToSafetyB".laneFree["HmiB".lane] := "lane_sensor";
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-X03
+        "ToSafetyB".laneFree[0] := "spare_pk";
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-X04
+        "HmiB".statusWord := "HmiB".statusWord + 1;
+    END_NETWORK
+END_ORGANIZATION_BLOCK

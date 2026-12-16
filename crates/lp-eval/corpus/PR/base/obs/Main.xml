@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof evaluation corpus (lp-eval). Hand-written to the structure of the self-authored lp-simaticml fixtures; not a TIA Portal export; no vendor content; names invented. -->
+<Document>
+  <Engineering version="V19" />
+  <DocumentInfo>
+    <Created>2026-12-16T09:00:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Blocks.OB ID="0">
+    <AttributeList>
+      <Interface>
+        <Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+          <Section Name="Input" />
+          <Section Name="Temp" />
+          <Section Name="Constant" />
+        </Sections>
+      </Interface>
+      <IsKnowHowProtected>false</IsKnowHowProtected>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>Main</Name>
+      <Number>1</Number>
+      <ProgrammingLanguage>LAD</ProgrammingLanguage>
+      <SecondaryType>ProgramCycle</SecondaryType>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="2" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Main: synthetic lp-eval block</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+      <SW.Blocks.CompileUnit ID="3" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Call UId="21"><CallInfo Name="PressCtl" BlockType="FB"><Instance Scope="GlobalVariable" UId="22"><Component Name="PressCtl_DB" /></Instance></CallInfo></Call></Parts><Wires><Wire UId="23"><Powerrail /><NameCon UId="21" Name="en" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="4" CompositionName="Title"><ObjectList><MultilingualTextItem ID="5" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-M01 Press control</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="6" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="F_Press_DB" /><Component Name="lampOut" /></Symbol></Access><Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="HmiP" /><Component Name="lampTest" /></Symbol></Access><Access Scope="GlobalVariable" UId="26"><Symbol><Component Name="press_lamp" /></Symbol></Access><Part Name="Contact" UId="22"></Part><Part Name="Contact" UId="24"></Part><Part Name="O" UId="25"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part><Part Name="Coil" UId="27"></Part></Parts><Wires><Wire UId="28"><Powerrail /><NameCon UId="22" Name="in" /><NameCon UId="24" Name="in" /></Wire><Wire UId="29"><IdentCon UId="21" /><NameCon UId="22" Name="operand" /></Wire><Wire UId="30"><IdentCon UId="23" /><NameCon UId="24" Name="operand" /></Wire><Wire UId="31"><NameCon UId="22" Name="out" /><NameCon UId="25" Name="in1" /></Wire><Wire UId="32"><NameCon UId="24" Name="out" /><NameCon UId="25" Name="in2" /></Wire><Wire UId="33"><NameCon UId="25" Name="out" /><NameCon UId="27" Name="in" /></Wire><Wire UId="34"><IdentCon UId="26" /><NameCon UId="27" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="7" CompositionName="Title"><ObjectList><MultilingualTextItem ID="8" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-M02 Press lamp</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <MultilingualText ID="9" CompositionName="Title"><ObjectList><MultilingualTextItem ID="A" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>Main</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+    </ObjectList>
+  </SW.Blocks.OB>
+</Document>

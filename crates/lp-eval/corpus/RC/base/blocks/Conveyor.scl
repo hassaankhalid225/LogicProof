@@ -1,0 +1,33 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+FUNCTION_BLOCK "Conveyor"
+VERSION : 0.1
+   VAR
+      running : Bool;
+      fault : Bool;
+      ackOld : Bool;
+      resets : Int;
+      speedDisp : Int;
+      spareS : Bool;
+   END_VAR
+BEGIN
+	// LP:RC-C01
+	#fault := "speed_raw" > 1200;
+	// LP:RC-C02
+	#running := "conv_run_fb" AND NOT #fault;
+	// LP:RC-C03
+	"ToSafety".muteEnable := #running AND "robot_home";
+	// LP:RC-C04
+	"conv_motor" := #running AND "sto_conv";
+	// LP:RC-C05
+	#speedDisp := "speed_raw" * 10;
+	// LP:RC-C06
+	"ToSafety".resetReq := "ack_btn" AND NOT #ackOld;
+	// LP:RC-C07
+	#ackOld := "ack_btn";
+	// LP:RC-C08
+	IF "ToSafety".resetReq THEN
+	    #resets := #resets + 1;
+	END_IF;
+	// LP:RC-C09
+	"HmiData".muteEnable := #running;
+END_FUNCTION_BLOCK

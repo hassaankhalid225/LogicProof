@@ -1,0 +1,38 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_Guard"
+    VAR_OUTPUT
+        estopOk : Bool;
+    END_VAR
+    VAR
+        guardOk : Bool;
+        lampOut : Bool;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-G01
+        #estopOk := "es_c1" AND "es_c2";
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-G02
+        #guardOk := "guard_c1" AND "guard_c2";
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-G03
+        "infeed_sto" := #estopOk AND #guardOk AND "ToSafetyB".infeedReady AND "ToSafetyB".jamFree AND "ToSafetyB".laneFree[2];
+    END_NETWORK
+
+    { S7_Language := "FBD" }
+    NETWORK
+        // LP:PK-G04
+        RUNG #guardOk
+            A( in2 := #estopOk )
+            Coil( #lampOut )
+        END_RUNG
+    END_NETWORK
+END_FUNCTION_BLOCK

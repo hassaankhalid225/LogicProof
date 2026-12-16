@@ -1,0 +1,9 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+FUNCTION "PosMon" : Void
+VERSION : 0.1
+BEGIN
+	// LP:PR-Q01
+	"ToSafetyP".bdcPassed := "pos_mm" > 350;
+	// LP:PR-Q02
+	"PressState".posDisplay := "pos_mm" / 10;
+END_FUNCTION

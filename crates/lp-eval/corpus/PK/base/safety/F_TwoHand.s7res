@@ -1,0 +1,4 @@
+# SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export.
+MultiLingualTexts:
+  - id: MLC_th1
+    en-US: Two-hand control

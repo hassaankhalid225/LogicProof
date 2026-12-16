@@ -1,0 +1,1116 @@
+{
+  "elements": [
+    {
+      "decoy": false,
+      "description": "estopOk := estop_c1 AND estop_c2",
+      "id": "RC-N01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N01",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "lcClear := lc_ossd1 AND lc_ossd2",
+      "id": "RC-N02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N02",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "muteReq := mute_s1 AND mute_s2 AND ToSafety.muteEnable",
+      "id": "RC-N03",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N03",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "TON muteTmr (T#4s) -> muteTimeout",
+      "id": "RC-N04",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N04",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "muteActive := muteReq AND NOT muteTimeout",
+      "id": "RC-N05",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N05",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "lcPass := lcClear OR muteActive",
+      "id": "RC-N06",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N06",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "call F_Door(c1, c2, ok => doorOk)",
+      "id": "RC-N07",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N07",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "S released := resetReq AND estopOk AND lcPass AND doorOk",
+      "id": "RC-N08",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N08",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "R released := NOT estopOk OR NOT lcPass OR NOT doorOk",
+      "id": "RC-N09",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N09",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "sto_robot := released AND estopOk AND lcPass AND doorOk",
+      "id": "RC-N10",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N10",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "TOF stopDelay (T#800ms) IN estopOk -> sto_conv",
+      "id": "RC-N11",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N11",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "diagLc := NOT lcClear OR muteActive",
+      "id": "RC-N12",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N12",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "spareF := muteTimeout AND robot_home",
+      "id": "RC-N13",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-N13",
+        "unit": "F_Cell"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ok := c1 AND c2",
+      "id": "RC-D01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-D01",
+        "unit": "F_Door"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "diag := NOT c1 OR NOT c2",
+      "id": "RC-D02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-D02",
+        "unit": "F_Door"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "ok := c1 OR c2 (uncalled F-FC)",
+      "id": "RC-A01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-A01",
+        "unit": "F_DoorAlt"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "diag (uncalled F-FC)",
+      "id": "RC-A02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-A02",
+        "unit": "F_DoorAlt"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "call F_Cell (F-runtime group)",
+      "id": "RC-F01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-F01",
+        "unit": "FOB_RTG1"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "call Conveyor",
+      "id": "RC-M01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-M01",
+        "unit": "Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "call Lamps",
+      "id": "RC-M02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-M02",
+        "unit": "Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "horn := NOT sto_robot OR lampTest",
+      "id": "RC-M03",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-M03",
+        "unit": "Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "call Diag",
+      "id": "RC-Y01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-Y01",
+        "unit": "Cyc_Diag"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "fault := speed_raw > 1200",
+      "id": "RC-C01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C01",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "running := conv_run_fb AND NOT fault",
+      "id": "RC-C02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C02",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafety.muteEnable := running AND robot_home",
+      "id": "RC-C03",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C03",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "conv_motor := running AND sto_conv",
+      "id": "RC-C04",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C04",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "speedDisp := speed_raw * 10",
+      "id": "RC-C05",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C05",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafety.resetReq := ack_btn AND NOT ackOld",
+      "id": "RC-C06",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C06",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ackOld := ack_btn (edge memory)",
+      "id": "RC-C07",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C07",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "IF resetReq THEN resets := resets + 1",
+      "id": "RC-C08",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C08",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "HmiData.muteEnable := running (look-alike)",
+      "id": "RC-C09",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-C09",
+        "unit": "Conveyor"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "mute_lamp := F_Cell_DB.muteActive OR lampTest",
+      "id": "RC-L01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-L01",
+        "unit": "Lamps"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "cell_lamp := F_Cell_DB.diagLc AND NOT mute_lamp",
+      "id": "RC-L02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-L02",
+        "unit": "Lamps"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "serviceDue := cycle_cnt > 30000",
+      "id": "RC-L03",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-L03",
+        "unit": "Lamps"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled lamp FC",
+      "id": "RC-K01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-K01",
+        "unit": "LampsAlt"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled lamp FC",
+      "id": "RC-K02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-K02",
+        "unit": "LampsAlt"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled lamp FC",
+      "id": "RC-K03",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:RC-K03",
+        "unit": "LampsAlt"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "cycle_cnt := cycle_cnt + 1",
+      "id": "RC-G01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-G01",
+        "unit": "Diag"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "speedWarn := speed_raw > HmiData.speedLimit",
+      "id": "RC-G02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:RC-G02",
+        "unit": "Diag"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "tag estop_c2 address",
+      "id": "RC-T-estop_c2",
+      "kind": "tag",
+      "locator": {
+        "statement_tag": "LP:RC-T-estop_c2",
+        "unit": "IO"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "tag lc_ossd1 address",
+      "id": "RC-T-lc_ossd1",
+      "kind": "tag",
+      "locator": {
+        "statement_tag": "LP:RC-T-lc_ossd1",
+        "unit": "IO"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "tag sto_robot address",
+      "id": "RC-T-sto_robot",
+      "kind": "tag",
+      "locator": {
+        "statement_tag": "LP:RC-T-sto_robot",
+        "unit": "IO"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "tag mute_lamp address",
+      "id": "RC-T-mute_lamp",
+      "kind": "tag",
+      "locator": {
+        "statement_tag": "LP:RC-T-mute_lamp",
+        "unit": "IO"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafety.muteEnable start value / retain",
+      "id": "RC-B-muteEnable",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:RC-B-muteEnable",
+        "unit": "ToSafety"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafety.resetReq retain flag",
+      "id": "RC-B-resetReq",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:RC-B-resetReq",
+        "unit": "ToSafety"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "HmiData.speedLimit start value",
+      "id": "RC-B-speedLimit",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:RC-B-speedLimit",
+        "unit": "HmiData"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "HmiData.lampTest retain flag",
+      "id": "RC-B-lampTest",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:RC-B-lampTest",
+        "unit": "HmiData"
+      }
+    }
+  ],
+  "mutations": [],
+  "notes": "Mutations are generated deterministically by lp-eval from these labels (EVALUATION_PLAN §5.2 rules R1-R10) and the hand-written specials in the project source; they are written to target/ at test time, not committed, so the hold-out stays unseen.",
+  "project": {
+    "holdout": false,
+    "id": "RC",
+    "licence": "LicenseRef-LogicProof-Proprietary",
+    "provenance": {
+      "authors": [
+        "lp-eval corpus author (independent of the lp-diff/lp-impact/lp-slice/lp-graph authors)"
+      ],
+      "created": "2026-12-16",
+      "method": "hand_written",
+      "no_vendor_code_statement": "SYNTHETIC. Written from scratch from PLC semantics; no vendor sample, library block or manual text copied; not a TIA Portal export.",
+      "tool": "lp-eval renderer (SimaticML, SCL source, SIMATIC SD text)"
+    },
+    "summary": "SYNTHETIC robot cell: F_LAD F-FB with muting, E-stop cat 0 and cat 1 (TOF), F_FBD F-FC for the guard door, standard SCL feeders in another task, SimaticML LAD OBs.",
+    "tier": "S",
+    "title": "Robot cell with muting light curtain",
+    "vendor": "siemens"
+  },
+  "reviews": [
+    {
+      "by": "lp-eval corpus author",
+      "date": "2026-12-16",
+      "result": "approved",
+      "role": "author",
+      "scope": "full"
+    }
+  ],
+  "safety_functions": [
+    {
+      "id": "SF-01",
+      "inputs": [],
+      "name": "Light curtain (with muting), E-stop and guard door release robot STO",
+      "outputs": [
+        "\"sto_robot\""
+      ]
+    },
+    {
+      "id": "SF-02",
+      "inputs": [],
+      "name": "E-stop stops the conveyor after a delay (stop category 1)",
+      "outputs": [
+        "\"sto_conv\""
+      ]
+    }
+  ],
+  "schema_version": "1.0.0",
+  "slice_truth": [
+    {
+      "default_label": "out",
+      "members": [
+        {
+          "element": "RC-N01",
+          "label": "in",
+          "rationale": "estopOk gates the robot release (N08-N10) and is the input of the conveyor TOF (N11)."
+        },
+        {
+          "element": "RC-N02",
+          "label": "in",
+          "rationale": "lcClear feeds lcPass (N06) which gates sto_robot; the conveyor STO does not read the light curtain."
+        },
+        {
+          "element": "RC-N03",
+          "label": "in",
+          "rationale": "Muting request -> muteActive -> lcPass -> sto_robot."
+        },
+        {
+          "element": "RC-N04",
+          "label": "in",
+          "rationale": "Muting time limit; muteTimeout negated in muteActive (N05)."
+        },
+        {
+          "element": "RC-N05",
+          "label": "in",
+          "rationale": "muteActive bridges the light curtain in lcPass (N06)."
+        },
+        {
+          "element": "RC-N06",
+          "label": "in",
+          "rationale": "lcPass is read by N08, N09, N10 (robot release)."
+        },
+        {
+          "element": "RC-N07",
+          "label": "in",
+          "rationale": "doorOk is read by N08-N10; the conveyor STO does not depend on the door."
+        },
+        {
+          "element": "RC-N08",
+          "label": "in",
+          "rationale": "Sets the release latch read by N10 (next scan via the latch)."
+        },
+        {
+          "element": "RC-N09",
+          "label": "in",
+          "rationale": "Resets the release latch read by N10."
+        },
+        {
+          "element": "RC-N10",
+          "label": "in",
+          "rationale": "Writes the SF-01 output."
+        },
+        {
+          "element": "RC-N11",
+          "label": "out",
+          "rationale": "Writes the SF-02 output; nothing on the robot path reads sto_conv."
+        },
+        {
+          "element": "RC-N12",
+          "label": "out",
+          "rationale": "Only read by the standard cell lamp (Lamps L02), forward only."
+        },
+        {
+          "element": "RC-N13",
+          "label": "out",
+          "rationale": "spareF is never read (dead write in an F-block)."
+        },
+        {
+          "element": "RC-D01",
+          "label": "in",
+          "rationale": "F-FC output ok is bound to doorOk at the only call site (N07)."
+        },
+        {
+          "element": "RC-D02",
+          "label": "out",
+          "rationale": "Output diag is not bound at the call site; its value is discarded."
+        },
+        {
+          "element": "RC-A01",
+          "label": "out",
+          "rationale": "F_DoorAlt is never called in the base version."
+        },
+        {
+          "element": "RC-A02",
+          "label": "out",
+          "rationale": "F_DoorAlt is never called in the base version."
+        },
+        {
+          "element": "RC-F01",
+          "label": "in",
+          "rationale": "The only call of the F-program; every safety output is written inside it."
+        },
+        {
+          "element": "RC-M01",
+          "label": "in",
+          "rationale": "Conveyor writes ToSafety.muteEnable and ToSafety.resetReq, read by F_Cell N03 and N08."
+        },
+        {
+          "element": "RC-M02",
+          "label": "out",
+          "rationale": "Lamps writes only lamps and an HMI flag."
+        },
+        {
+          "element": "RC-M03",
+          "label": "out",
+          "rationale": "Reads the safety output forward only."
+        },
+        {
+          "element": "RC-Y01",
+          "label": "out",
+          "rationale": "Diag writes counters and an HMI warning only."
+        },
+        {
+          "element": "RC-C01",
+          "label": "in",
+          "rationale": "fault -> running -> ToSafety.muteEnable -> muting -> sto_robot."
+        },
+        {
+          "element": "RC-C02",
+          "label": "in",
+          "rationale": "running feeds ToSafety.muteEnable (C03)."
+        },
+        {
+          "element": "RC-C03",
+          "label": "in",
+          "rationale": "Standard-to-safety feeder read by F_Cell N03 (other task)."
+        },
+        {
+          "element": "RC-C04",
+          "label": "out",
+          "rationale": "Standard motor output; reads sto_conv forward only."
+        },
+        {
+          "element": "RC-C05",
+          "label": "out",
+          "rationale": "speedDisp is never read."
+        },
+        {
+          "element": "RC-C06",
+          "label": "in",
+          "rationale": "Reset request feeder read by F_Cell N08."
+        },
+        {
+          "element": "RC-C07",
+          "label": "in",
+          "rationale": "Edge memory read by C06 in the next scan."
+        },
+        {
+          "element": "RC-C08",
+          "label": "out",
+          "rationale": "Counter, never read by safety code."
+        },
+        {
+          "element": "RC-C09",
+          "label": "out",
+          "rationale": "Look-alike name in another DB; the F-program reads ToSafety.muteEnable."
+        },
+        {
+          "element": "RC-L01",
+          "label": "out",
+          "rationale": "Muting lamp, forward only."
+        },
+        {
+          "element": "RC-L02",
+          "label": "out",
+          "rationale": "Lamp, forward only."
+        },
+        {
+          "element": "RC-L03",
+          "label": "out",
+          "rationale": "HMI flag."
+        },
+        {
+          "element": "RC-K01",
+          "label": "out",
+          "rationale": "Never called in the base version."
+        },
+        {
+          "element": "RC-K02",
+          "label": "out",
+          "rationale": "Never called in the base version."
+        },
+        {
+          "element": "RC-K03",
+          "label": "out",
+          "rationale": "Never called in the base version."
+        },
+        {
+          "element": "RC-G01",
+          "label": "out",
+          "rationale": "Counter."
+        },
+        {
+          "element": "RC-G02",
+          "label": "out",
+          "rationale": "HMI warning."
+        },
+        {
+          "element": "RC-T-estop_c2",
+          "label": "in",
+          "rationale": "E-stop channel 2 input."
+        },
+        {
+          "element": "RC-T-lc_ossd1",
+          "label": "in",
+          "rationale": "Light curtain OSSD 1 input."
+        },
+        {
+          "element": "RC-T-sto_robot",
+          "label": "in",
+          "rationale": "The SF-01 output itself."
+        },
+        {
+          "element": "RC-T-mute_lamp",
+          "label": "out",
+          "rationale": "Lamp output."
+        },
+        {
+          "element": "RC-B-muteEnable",
+          "label": "in",
+          "rationale": "Restart value of a feeder read by the F-program (A-04)."
+        },
+        {
+          "element": "RC-B-resetReq",
+          "label": "in",
+          "rationale": "Retained value of the reset request survives a restart (A-04)."
+        },
+        {
+          "element": "RC-B-speedLimit",
+          "label": "out",
+          "rationale": "Only read by Diag G02."
+        },
+        {
+          "element": "RC-B-lampTest",
+          "label": "out",
+          "rationale": "Lamps and horn only."
+        }
+      ],
+      "sf": "SF-01",
+      "version": "BASE"
+    },
+    {
+      "default_label": "out",
+      "members": [
+        {
+          "element": "RC-N01",
+          "label": "in",
+          "rationale": "estopOk gates the robot release (N08-N10) and is the input of the conveyor TOF (N11)."
+        },
+        {
+          "element": "RC-N02",
+          "label": "out",
+          "rationale": "lcClear feeds lcPass (N06) which gates sto_robot; the conveyor STO does not read the light curtain."
+        },
+        {
+          "element": "RC-N03",
+          "label": "out",
+          "rationale": "Muting request -> muteActive -> lcPass -> sto_robot."
+        },
+        {
+          "element": "RC-N04",
+          "label": "out",
+          "rationale": "Muting time limit; muteTimeout negated in muteActive (N05)."
+        },
+        {
+          "element": "RC-N05",
+          "label": "out",
+          "rationale": "muteActive bridges the light curtain in lcPass (N06)."
+        },
+        {
+          "element": "RC-N06",
+          "label": "out",
+          "rationale": "lcPass is read by N08, N09, N10 (robot release)."
+        },
+        {
+          "element": "RC-N07",
+          "label": "out",
+          "rationale": "doorOk is read by N08-N10; the conveyor STO does not depend on the door."
+        },
+        {
+          "element": "RC-N08",
+          "label": "out",
+          "rationale": "Sets the release latch read by N10 (next scan via the latch)."
+        },
+        {
+          "element": "RC-N09",
+          "label": "out",
+          "rationale": "Resets the release latch read by N10."
+        },
+        {
+          "element": "RC-N10",
+          "label": "out",
+          "rationale": "Writes the SF-01 output."
+        },
+        {
+          "element": "RC-N11",
+          "label": "in",
+          "rationale": "Writes the SF-02 output; nothing on the robot path reads sto_conv."
+        },
+        {
+          "element": "RC-N12",
+          "label": "out",
+          "rationale": "Only read by the standard cell lamp (Lamps L02), forward only."
+        },
+        {
+          "element": "RC-N13",
+          "label": "out",
+          "rationale": "spareF is never read (dead write in an F-block)."
+        },
+        {
+          "element": "RC-D01",
+          "label": "out",
+          "rationale": "F-FC output ok is bound to doorOk at the only call site (N07)."
+        },
+        {
+          "element": "RC-D02",
+          "label": "out",
+          "rationale": "Output diag is not bound at the call site; its value is discarded."
+        },
+        {
+          "element": "RC-A01",
+          "label": "out",
+          "rationale": "F_DoorAlt is never called in the base version."
+        },
+        {
+          "element": "RC-A02",
+          "label": "out",
+          "rationale": "F_DoorAlt is never called in the base version."
+        },
+        {
+          "element": "RC-F01",
+          "label": "in",
+          "rationale": "The only call of the F-program; every safety output is written inside it."
+        },
+        {
+          "element": "RC-M01",
+          "label": "out",
+          "rationale": "Conveyor writes ToSafety.muteEnable and ToSafety.resetReq, read by F_Cell N03 and N08."
+        },
+        {
+          "element": "RC-M02",
+          "label": "out",
+          "rationale": "Lamps writes only lamps and an HMI flag."
+        },
+        {
+          "element": "RC-M03",
+          "label": "out",
+          "rationale": "Reads the safety output forward only."
+        },
+        {
+          "element": "RC-Y01",
+          "label": "out",
+          "rationale": "Diag writes counters and an HMI warning only."
+        },
+        {
+          "element": "RC-C01",
+          "label": "out",
+          "rationale": "fault -> running -> ToSafety.muteEnable -> muting -> sto_robot."
+        },
+        {
+          "element": "RC-C02",
+          "label": "out",
+          "rationale": "running feeds ToSafety.muteEnable (C03)."
+        },
+        {
+          "element": "RC-C03",
+          "label": "out",
+          "rationale": "Standard-to-safety feeder read by F_Cell N03 (other task)."
+        },
+        {
+          "element": "RC-C04",
+          "label": "out",
+          "rationale": "Standard motor output; reads sto_conv forward only."
+        },
+        {
+          "element": "RC-C05",
+          "label": "out",
+          "rationale": "speedDisp is never read."
+        },
+        {
+          "element": "RC-C06",
+          "label": "out",
+          "rationale": "Reset request feeder read by F_Cell N08."
+        },
+        {
+          "element": "RC-C07",
+          "label": "out",
+          "rationale": "Edge memory read by C06 in the next scan."
+        },
+        {
+          "element": "RC-C08",
+          "label": "out",
+          "rationale": "Counter, never read by safety code."
+        },
+        {
+          "element": "RC-C09",
+          "label": "out",
+          "rationale": "Look-alike name in another DB; the F-program reads ToSafety.muteEnable."
+        },
+        {
+          "element": "RC-L01",
+          "label": "out",
+          "rationale": "Muting lamp, forward only."
+        },
+        {
+          "element": "RC-L02",
+          "label": "out",
+          "rationale": "Lamp, forward only."
+        },
+        {
+          "element": "RC-L03",
+          "label": "out",
+          "rationale": "HMI flag."
+        },
+        {
+          "element": "RC-K01",
+          "label": "out",
+          "rationale": "Never called in the base version."
+        },
+        {
+          "element": "RC-K02",
+          "label": "out",
+          "rationale": "Never called in the base version."
+        },
+        {
+          "element": "RC-K03",
+          "label": "out",
+          "rationale": "Never called in the base version."
+        },
+        {
+          "element": "RC-G01",
+          "label": "out",
+          "rationale": "Counter."
+        },
+        {
+          "element": "RC-G02",
+          "label": "out",
+          "rationale": "HMI warning."
+        },
+        {
+          "element": "RC-T-estop_c2",
+          "label": "in",
+          "rationale": "E-stop channel 2 input."
+        },
+        {
+          "element": "RC-T-lc_ossd1",
+          "label": "out",
+          "rationale": "Light curtain OSSD 1 input."
+        },
+        {
+          "element": "RC-T-sto_robot",
+          "label": "out",
+          "rationale": "The SF-01 output itself."
+        },
+        {
+          "element": "RC-T-mute_lamp",
+          "label": "out",
+          "rationale": "Lamp output."
+        },
+        {
+          "element": "RC-B-muteEnable",
+          "label": "out",
+          "rationale": "Restart value of a feeder read by the F-program (A-04)."
+        },
+        {
+          "element": "RC-B-resetReq",
+          "label": "out",
+          "rationale": "Retained value of the reset request survives a restart (A-04)."
+        },
+        {
+          "element": "RC-B-speedLimit",
+          "label": "out",
+          "rationale": "Only read by Diag G02."
+        },
+        {
+          "element": "RC-B-lampTest",
+          "label": "out",
+          "rationale": "Lamps and horn only."
+        }
+      ],
+      "sf": "SF-02",
+      "version": "BASE"
+    }
+  ],
+  "tasks": [
+    {
+      "task": "Main (program cycle)",
+      "unit": "Main"
+    },
+    {
+      "task": "Main",
+      "unit": "Conveyor"
+    },
+    {
+      "task": "Main",
+      "unit": "Lamps"
+    },
+    {
+      "task": "RTG1 (FOB_RTG1)",
+      "unit": "F_Cell"
+    },
+    {
+      "task": "RTG1 (FOB_RTG1)",
+      "unit": "F_Door"
+    },
+    {
+      "task": "Cyc_Diag",
+      "unit": "Diag"
+    }
+  ],
+  "versions": [
+    {
+      "artefacts": [
+        {
+          "format": "simaticml",
+          "path": "PLC tags/IO.xml",
+          "sha256": "f9a032e6d1ec455c43a25228db8eef9fb1eb9397e2562cb007cf8c63d6b3d510"
+        },
+        {
+          "format": "scl_source",
+          "path": "blocks/Conveyor.scl",
+          "sha256": "297e92678e2a2d255fb1537b8532756dfc63eb58e9f36eb727ccd004fc725bf2"
+        },
+        {
+          "format": "scl_source",
+          "path": "blocks/Conveyor_DB.db",
+          "sha256": "cc66c08cb689d9865ff0c72a0fff54070ea83d4487f7b300ad61a0c94e6c9a9b"
+        },
+        {
+          "format": "scl_source",
+          "path": "blocks/Diag.scl",
+          "sha256": "e03c6d9bacdee52caeb4874d524bedc2e0d944615e6047e18a98b003b20e424e"
+        },
+        {
+          "format": "simaticml",
+          "path": "blocks/HmiData.xml",
+          "sha256": "cf7d359dd69f7cce4526d938b1ccf1bb5521f90eddce179902a6d5943e0a2cf0"
+        },
+        {
+          "format": "simaticml",
+          "path": "blocks/Lamps.xml",
+          "sha256": "e8fd0ba44cd1bccfadba728219a2a3c353aa3aeb198edaa3db6e56bcfbde63df"
+        },
+        {
+          "format": "simaticml",
+          "path": "blocks/LampsAlt.xml",
+          "sha256": "776c34968534c94f3912ef76dbbbac97ab109ec834893b490e39c4ae8877e03c"
+        },
+        {
+          "format": "simaticml",
+          "path": "blocks/ToSafety.xml",
+          "sha256": "9146edbcffb8fb0bdd0f8df65f5c0ec32c28d05f2f380ad95f797ea10efafec1"
+        },
+        {
+          "format": "simaticml",
+          "path": "obs/Cyc_Diag.xml",
+          "sha256": "371dee135052cf4777645dd186c02d4dfe23960764479961ab6903c73929a572"
+        },
+        {
+          "format": "simaticml",
+          "path": "obs/FOB_RTG1.xml",
+          "sha256": "72a2e23a87ba03bc678d6c0f64e8ceb1599e58a20b1406ed528eaa2a3ea5a414"
+        },
+        {
+          "format": "simaticml",
+          "path": "obs/Main.xml",
+          "sha256": "2f062745e2a72acca5f0fdc4708cc24a8477e657a623bf89c411ec16e94d958b"
+        },
+        {
+          "format": "simaticml",
+          "path": "safety/F_Cell.xml",
+          "sha256": "6dea96de2616ee71b64c6a97abfe087944a6ee6c5c1ff01598981fd8680f71b9"
+        },
+        {
+          "format": "scl_source",
+          "path": "safety/F_Cell_DB.db",
+          "sha256": "0a0faff72287bdff92923f653041bda813e414259a8bb43e3d455b10d9e36f38"
+        },
+        {
+          "format": "simaticml",
+          "path": "safety/F_Door.xml",
+          "sha256": "66ebfff1bece4f5d4949e3debfb71154ffb65a3d280162e8c9728f81c6f6590a"
+        },
+        {
+          "format": "simaticml",
+          "path": "safety/F_DoorAlt.xml",
+          "sha256": "819b9fcfb62328f5b4e3b4240750c649bed126fde6b7d6b6a28ca165fd0e2164"
+        }
+      ],
+      "id": "BASE"
+    }
+  ]
+}
