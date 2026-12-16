@@ -1,4 +1,4 @@
-# lp-impact design notes (M5 part A)
+# lp-impact design notes (M5)
 
 `lp-impact` turns a change set (`lp-diff`) into verdicts per confirmed safety function:
 *affected*, *not affected* or *unknown* (`docs/architecture/ANALYSIS_SPEC.md` §g.1–§g.6;
@@ -18,6 +18,20 @@ pub enum Qualifier { RestartOnly, Timing, ContextMerged, Coarse }
 pub struct FunctionImpact { id, name, verdict, qualifiers, rule, reason, changes, path, modes, inputs_added, inputs_removed, notes }
 pub struct ImpactReport { mode, changes, functions, not_analysed, unchanged_affected, reached_no_output, incomplete, unmapped_seeds }
 impl ImpactReport { unresolved_calls(), function(id), to_value(), to_json(), hash(), render_text() }
+// ImpactOptions also has unchanged_evidence: BTreeMap<String, String> (RC-07);
+// ImpactReport also has unchanged_status: Vec<UnchangedStatus> (JSON member only when non-empty).
+
+// §h (module scope)
+pub struct ValidationPlan { source, tests: BTreeMap<String, PlanTest> }   // ValidationPlan::from_register(&Register)
+pub struct PlanTest { id, title, functions, code, tags: BTreeSet<TestTag> }
+pub fn suggest(&ImpactReport, &ValidationPlan) -> RevalidationScope;
+pub fn suggest_from(&[FunctionImpact], not_analysed: &[String], &ChangeSet, &ValidationPlan, impact_hash) -> RevalidationScope;
+pub struct RevalidationScope { plan, impact_hash, tests: Vec<TestSuggestion>, items: Vec<Item>, flags: Vec<Flag> }
+
+// §i (module reconcile)
+pub struct VendorCompare { source, filter: Filter, changed: Vec<VendorEntry>, signatures }   // VendorCompare::parse(&str)
+pub fn reconcile(old, new, &ChangeSet, &VendorCompare, attested: &BTreeSet<String>) -> Reconciliation;
+pub struct Reconciliation { input_hash, input, matched, invisible_named, established, findings: Vec<Finding>, notes }
 ```
 
 `lp-slice` is used through its public API only: `seeds`, `tiers`, `reach`, `WitnessTree`,
@@ -87,10 +101,11 @@ result gave spurious input-set changes.
   `K`-free tier).
 
 **IM-07 V4 unchanged status and the attestation hook.** §g.3 accepts three sources:
-equal L5X `SignatureID`, the vendor compare list, or a recorded user attestation. M5 part A
-has no L5X frontend and no vendor compare (§i), so only attestation exists:
-`ImpactOptions::attested_unchanged` (unit SIK or name). The CLI does not expose it yet; it
-must come with a recorded attestation (who, when) in the evidence workflow (M6+).
+equal L5X `SignatureID`, the vendor compare list, or a recorded user attestation. There is no
+L5X frontend yet. Attestation: `ImpactOptions::attested_unchanged` (unit SIK or name); the CLI
+does not expose it yet; it must come with a recorded attestation (who, when) in the evidence
+workflow (M6+). Vendor compare list (M5 part D): RC-07, `ImpactOptions::unchanged_evidence`.
+Both sources are named in the report under `unchanged_status`.
 
 **IM-08 Invisible content reached by a change.** A know-how-protected body is modelled by
 lp-graph as reading and writing `Top` (operand set unknown). Any change that writes a location
@@ -157,27 +172,181 @@ versions agree. Unresolved calls are only counted there, since IM-14 lists them 
 `analysis_version` (`lp_ir::ANALYSIS_VERSION`), so a stored report says which analysis
 semantics produced it; the text headers print it too. It is part of the hashed content.
 
+## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
+
+**RV-01 The plan comes from the register.** `ValidationPlan::from_register` collects every
+`tests[]` entry of every function, whatever its status: `SF(t)` = the functions that list the
+test id; the title is the first non-empty text in function-id order. The register format has no
+code links and no tags (`lp-safety/REGISTER_FORMAT.md`), so `Code(t)` and the tags are empty;
+S3, S4 and the tag clauses of S6..S8 are implemented on `ValidationPlan`/`PlanTest` and reachable
+through the API until a validation-plan file exists (M6+). From the register alone S4 cannot
+occur (every test is listed under a function).
+
+**RV-02 Rules S1..S5, first match decides; every clause is kept.** Per test (test-id order):
+S1 one clause per affected linked function, S2 per unknown one, S3 per changed linked element
+(record element SIK = unit or tag SIK). The deciding rule is the first of S1, S2, S3 with a
+clause; else S4 (no links: suggested, cannot be excluded); else S5 (not suggested), one clause
+per linked function. S1 text: `SF-x affected (<qualifier notes>): <first hop> … <last hop>
+(<version> version, <n> hops)`; each qualifier (restart-only, timing, context-merged, coarse)
+adds a note that says what it means for the reviewer. S2 text: `SF-x unknown: rule <rule>:
+<reason>`. S5 text: `no dependence path from any of the <k> change seeds to the outputs of
+SF-y (rule V5; impact <hash12>)`, k = distinct seeds of the semantic records.
+
+**RV-03 A function without a verdict counts as unknown.** A linked function that is not a
+confirmed function of the analysed register (draft, rejected) has no verdict; its tests are
+suggested with an S2 clause "has no verdict: not analysed (status draft); LogicProof cannot
+exclude the test".
+
+**RV-04 Unknown suggests at least what affected would (monotonicity).** S1 and S2 both
+suggest; S7/S8 items and the `no-test` flag use the same condition for affected and unknown
+functions (RV-06). Hence changing any verdict to *unknown*, or adding an unknown function,
+never removes a suggested test, item or flag. Property test
+`tests/scope.rs::adding_unknowns_never_reduces_the_suggestion` (256 cases) and the oracle
+`unknown_suggests_at_least_what_affected_would`.
+
+**RV-05 S6 wiring.** One item per semantic change record with category `io-address` (address
+or I/O binding of a tag or member), naming the element and the old → new values, with the
+functions whose decisive changes include it. Tests tagged `wiring` that are linked to an
+affected or unknown function get an S6 clause.
+
+**RV-06 S7 timing and S8 restart.** An item per affected or unknown function whose decisive
+changes (`FunctionImpact::changes`) include a record tagged `timing` (timer preset, F-runtime
+group cycle/monitoring time; lp-diff DF-11, DF-15) or `restart-only`, or whose verdict carries
+the qualifier. Tests tagged `timing` / `restart` linked to that function get an S7 / S8 clause.
+
+**RV-07 Flags.** An affected or unknown function that no plan test is linked to gives a flag
+`no-test`: "SF-x is <verdict> and needs revalidation, but the plan has no test linked to it".
+
+**RV-08 Output and hash.** `logicproof.revalidation/1`: `analysis_version`, `plan` (source,
+e.g. `sf-register <hash>`), `impact_hash`, `tests[]` (id, title, functions, suggested, rule,
+reasons), `items[]`, `flags[]`, `summary`. Tests by id, items and flags sorted by (rule,
+subject, …). `hash()` uses `HashKind::Analysis`; no hash kind is added. The engineer's final
+scope (additions and removals with justifications) belongs to the M6 evidence record and is not
+stored here.
+
+**RV-09 Wording.** The text says "suggested for re-run" and "not suggested; the reason is shown
+for review", and that a qualified person decides the final scope. It never says that a test may
+be skipped or that leaving it out is safe (test `wording_suggests_and_never_says_skip`; CLI
+test `revalidation_and_vendor_compare_extend_the_output_only_when_asked`).
+
+## Reconciliation with the vendor compare (§i; F-038, FR-040, FR-010), module `reconcile`
+
+**RC-01 Input: a LogicProof-defined, user-typed list, not a vendor format.** The research cites
+no documented, exported machine-readable form of the TIA Portal compare result: research/04
+summarises [S28] §10.5 as "printable or PDF for acceptance documents", and research/02 names no
+compare-result format. FR-010 accepts a list typed by a person. The input is therefore
+`logicproof.vendor-compare/1` (JSON; `VENDOR_COMPARE_FORMAT.md`): source text, the filter
+used, the changed block names (optional number and note) and optional collective
+F-signatures. Strict, all-or-nothing parsing like the register (unknown or duplicate fields,
+duplicate names, floats, control characters rejected). CSV import and PDF attachments are not
+read. Compare-editor columns, status symbols and any export form are `UNVERIFIED` and not
+modelled.
+
+**RC-02 Matching (§i: "by block name; the block number is a secondary check").** A listed name
+is matched exactly (case-sensitive) against unit names of each version and taken to the unit
+pair of the lp-diff unit match. More than one unit with the name in a version, or a name that
+points to different unit pairs in the two versions, gives R3. A typed number that differs from
+the exported number(s) gives R3. A name with no unit gives R1 with the candidates "not in the
+export (system-generated F-block)", "export incomplete (A-09)" and, if any, units whose name
+differs only in letter case.
+
+**RC-03 The set L.** Per unit pair: `L_body` if the diff status is modified, renamed-modified,
+added or removed (`unit.sem` differs); `L_dep` if an op of the unit (syntactic accesses,
+`lp_model::access::op_access`) reads or writes a global location that overlaps a location
+seeded (`Io`/`Access`, global) by a semantic record with an edit at `address`, `io` or `type`
+(overlap: same root, no differing field, constant index or bit); `L_invisible` if the content is
+invisible in either version and its unchanged status is not established (attestation, RC-07).
+`Top` accesses (unresolved calls), opaque bodies and absolute addresses are not inspected for
+`L_dep`.
+
+**RC-04 Compare scope per filter.** F-unit = safety class `Safety`, or member, root or reach of
+an F-runtime group, in either version (as lp-graph and lp-safety). `f-blocks` and
+`f-blocks-relevant-for-certification` cover F-units, `standard-blocks` the other units, `all`
+every unit. Which F-blocks "relevant for certification" includes is `UNVERIFIED`: R2 findings
+name it as a candidate, and that filter establishes no unchanged status (RC-07).
+
+**RC-05 Findings R1..R4 are always blocking** and carry candidate explanations that are offered,
+never applied (AN-10). R1 (listed, not in `L` within the scope) candidates: equal semantics with
+byte-identical export files, or with differing files (noise per FR-032, or other blocks in the
+same file; from the units' provenance hashes); informational records only (renamed, moved); a
+LogicProof change outside the scope (possible misclassification); the tag-table note of [S28]
+§10.5; content outside the export (A-09); and "log as a P0 product defect if confirmed"
+(FR-040). R2 (in `L` within the scope, not listed) candidates: outside the filter, an attribute
+LogicProof counts as semantic (noise-rule gap, IR-08), only a declaration the block accesses
+changed, invisible content, an incomplete typed list, an F-unit misclassification.
+Dispositions (who, reason) belong to the M6 record; the CLI exits 1 while any finding exists.
+
+**RC-06 R4.** Signatures are compared after removing whitespace and `_` and ignoring ASCII case
+(typed from printouts). `L_F` = F-units in `L` (any filter, after RC-07). Different signatures
+with `L_F = ∅`, or equal signatures with `L_F ≠ ∅`, give R4.
+
+**RC-07 V4 source (§g.3: "the vendor compare list not naming the unit and the unit being within
+the scope of that compare").** `Reconciliation::established` lists an invisible-content unit
+(both SIKs) only if every listed name resolved to exactly one unit pair (no R1 "no unit", no
+R3), the filter's scope is known (not `f-blocks-relevant-for-certification`), the unit is in
+scope and not listed, and LogicProof sees no other change in it (status unchanged or renamed,
+no `L_dep`). The CLI passes this map as `ImpactOptions::unchanged_evidence`; the impact report
+names the source under `unchanged_status` (text section and JSON member only when non-empty,
+so reports without it keep their bytes and the pinned hash). A unit the list names is never
+established and is listed under `invisible_named` ("functions whose slice contains them stay
+unknown"). This clears V4 only; a change that reaches the protected body still gives V3
+(IM-08). The user attestation of IM-07 is still not exposed in the CLI (ADR-0025).
+
+**RC-08 Reconciliation does not change verdicts otherwise.** The CLI runs it before the impact
+only to provide RC-07; its findings test the completeness assumption A-09.
+
+**RC-09 Output and hash.** `logicproof.reconciliation/1`: `analysis_version`, the canonical
+input and its hash (`HashKind::Analysis`; a user input, D-10), `matched` (name → LogicProof
+reasons), `invisible_named`, `established_unchanged`, `findings[]` (kind, subject, text,
+candidates, `blocking: true`), `notes`. Entry order in the input does not change any output.
+
 ## Deviations from the specification
 
 | Spec | Deviation | Reason |
 |---|---|---|
 | §g.3 | Rule `device` between V3 and V4 (IM-09) | §f.7 has no node for device-level changes; unknown is the only safe verdict |
 | §g.3 V3 | Split into three rule texts (IM-04) | Explains why the path is widened |
-| §g.3 V4 | Only attestation establishes unchanged status (IM-07) | No L5X `SignatureID` or vendor compare yet |
-| §m O-27 | "With the vendor compare → not affected" only reachable for V4 via attestation; a code change elsewhere gives V3 (IM-08) | The protected body reads `Top` |
+| §g.3 V4 | Attestation (API only) and the vendor compare list (RC-07, only under its conditions) establish unchanged status; no L5X `SignatureID` | No L5X frontend; fail closed when the list or its scope is in doubt |
+| §m O-27 | "With the vendor compare → not affected" reachable when no change reaches the protected body; a change that reaches it gives V3 (IM-08) | The protected body reads `Top` |
 | §g.3 qualifiers | `restart-only`/`timing` from record tags, not from path start nodes (IM-06) | Same result for `Init` seeds; also covers timer-preset op seeds |
 | §g.4 | Unchanged units include `renamed` (equal `unit.sem`) | §g.4 is defined on equal `unit.sem` |
 | §g.3 | §f.8 class not attached (lp-diff DF-14) | Out of scope for M5 part A |
+| §h inputs | Plan from the register: `Code(t)` and tags empty (RV-01) | The register has no such fields; the API supports them |
+| §h S5 | Reason cites k distinct change seeds and the impact hash, not the slice size (RV-02) | The report keeps no slice sizes; adding them would change the pinned report form |
+| §h S6 | Every `io-address` record gives an item, not only locations in a slice or F-I/O channels (RV-05) | Superset; FR-038 asks for every changed I/O address |
+| §h S7/S8 | Also for unknown functions, and whenever a tagged record is among the function's decisive changes, not only with the qualifier (RV-06) | RV-04: unknown suggests at least what affected would |
+| §h | Tests of functions without a verdict are suggested (S2, RV-03) | They cannot be excluded |
+| §h | Rule id `no-test` for the flag (RV-07) | §h names the flag but gives it no id |
+| §h | The engineer's final scope is not stored (RV-08) | M6 evidence record |
+| §i inputs | Typed JSON list only; no CSV, no PDF (RC-01) | No documented vendor export format; PDF stays an attachment in M6 |
+| §i matching | Exact, case-sensitive names; case variants offered as candidates (RC-02) | TIA name case rules `UNVERIFIED` |
+| §i R1 | Also for listed units LogicProof sees changed outside the compare scope (RC-05) | §i's `L` excludes them; the misclassification candidate explains it |
+| §i R3 | A block-number mismatch is R3 (RC-02) | §i names the number as a secondary check without a rule |
+| §i `L_dep` | Syntactic op accesses; `Top`, opaque bodies and absolute addresses not inspected (RC-03) | Same coarse view as lp-model's task summaries |
+| §i | Dispositions are not recorded here (RC-05) | M6 record (AN-10); the CLI exits 1 while findings exist |
 
-## Oracle coverage (tests/oracles.rs, §m.2)
+## Oracle coverage (§m.2)
 
-Covered: O-01, O-02, O-03, O-04, O-08/O-08b, O-09, O-11, O-12, O-14a/b, O-16, O-17/O-17b,
-O-18, O-19, O-20, O-21, O-22, O-23/O-23b, O-24, O-25a/b, O-27 (V3 and V4 + attestation),
-O-29a/b, O-30, O-31, O-33; O-06a/b and further diff scenarios in `lp-diff/tests/diff.rs`;
-O-35 (a, b) in both crates' `tests/determinism.rs`.
-Not covered here: O-05, O-10, O-26, O-28 (need LAD/FBD fixtures with `PContact`, unknown parts,
-EN/ENO wiring), O-07 and O-32 (§f.8), O-13 and O-15 (slice/boundary level, no seeds), O-34
-(§i), O-35c (cross-platform; CI matrix).
+`tests/oracles.rs` covers O-01, O-02, O-03, O-04, O-08/O-08b, O-09, O-11, O-12, O-14a/b, O-16,
+O-17/O-17b, O-18, O-19, O-20, O-21, O-22, O-23/O-23b, O-24, O-25a/b, O-27 (V3 and V4 +
+attestation), O-29a/b, O-30, O-31, O-33; O-06a/b and further diff scenarios are in
+`lp-diff/tests/diff.rs`; O-35 (a, b) in both crates' `tests/determinism.rs`.
+
+§h, `tests/scope.rs`: O-02 scope (tests of SF-1 not suggested, S5), O-08 (S7 item and
+`timing`-tagged tests), O-30 (S8 item), S6 on an I/O-address change, S1 with path, S2 (V3
+unknown, and a draft function), S3/S4 on an API plan, the `no-test` flag, determinism, wording,
+and the RV-04 property.
+
+§i, `tests/reconcile.rs`: O-34a (tag-table address read by `FB_Safe` → `L_dep`, no mismatch;
+without the entry → R2), O-34b (R1), O-34c (R4, both directions), R1 noise and unknown-name
+cases, R3 (block number), filter scopes, O-27 with the vendor list (not named → established →
+not affected; named → V4 unknown; uncertain scope or an unresolved name → nothing established),
+strict input, determinism and entry-order independence. O-34 uses the typed list of RC-01, not
+a vendor file.
+
+Not covered: O-05, O-10, O-26, O-28 (need LAD/FBD fixtures with `PContact`, unknown parts,
+EN/ENO wiring), O-07 and O-32 (§f.8), O-13 and O-15 (slice/boundary level, no seeds), O-35c
+(cross-platform; CI matrix).
 
 ## Open questions
 
@@ -188,3 +357,12 @@ EN/ENO wiring), O-07 and O-32 (§f.8), O-13 and O-15 (slice/boundary level, no s
 3. Should *affected* via a device-level change be possible (e.g. a process-image model change
    on an output's address)? Currently such changes give *unknown* (IM-09).
 4. Attestation record format and who may attest (IM-07): founder / safety advisor.
+5. `UNVERIFIED`: which F-blocks the TIA filter "Compare only F-blocks relevant for
+   certification" includes; whether the compare lists blocks that only use a changed tag
+   address ([S28] §10.5 suggests it may); whether block names compare case-sensitively. A pilot
+   export pair with its compare printout would settle RC-02..RC-04.
+6. Should a typed vendor list establish unchanged status (RC-07) before the M6 record captures
+   who typed it? Today it does, under the RC-07 conditions, and the report names the source.
+   Founder / safety advisor to confirm.
+7. A validation-plan file with `Code(t)` and tags (RV-01): format and owner (with the M6
+   evidence record, or an extension of the register).
