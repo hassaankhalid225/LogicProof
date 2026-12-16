@@ -41,6 +41,15 @@ pub struct User {
     /// operator), or the person themselves after a password change (F-05, F-11).
     #[serde(default)]
     pub password_set_by: Option<String>,
+    /// Who granted the admin flag in force: the creating or granting admin, both admins under
+    /// the two-admin rule (requester, then confirmer), or `lp-server.local-operator` (M8
+    /// re-check N-04). Empty for non-admins and in older state files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub admin_granted_by: Vec<String>,
+    /// Under the two-admin rule: the admin who asked for this account to become an admin,
+    /// waiting for a second admin's confirmation (N-04).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin_requested_by: Option<String>,
 }
 
 /// A project.
@@ -120,6 +129,12 @@ pub struct AccountHistory {
     pub password_set_by: Option<String>,
     /// Who granted the roles on the project.
     pub roles_granted_by: Option<String>,
+    /// Every administrator who controls the account through a chain of password settings
+    /// (and, under the two-admin rule, creations and role grants), followed through the
+    /// administrators' own accounts to the root administrators added offline (M8 re-check
+    /// N-04). Sorted; absent in approvals stored before it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controlled_by: Vec<String>,
 }
 
 /// A function an analysis flags as affected or unknown (for the dashboard).
@@ -231,17 +246,22 @@ impl State {
     pub fn load(dir: &Path) -> Result<Self, String> {
         let p = dir.join("state.json");
         match std::fs::read(&p) {
-            Ok(b) => {
-                let s: Self =
-                    serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", p.display()))?;
-                if s.schema != STATE_SCHEMA {
-                    return Err(format!("{}: unknown schema {:?}", p.display(), s.schema));
-                }
-                Ok(s)
-            }
+            Ok(b) => Self::parse(&b, &p),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(format!("{}: {e}", p.display())),
         }
+    }
+
+    /// Parses the bytes of a state file (`path` only names it in errors).
+    ///
+    /// # Errors
+    /// Invalid file.
+    pub fn parse(b: &[u8], path: &Path) -> Result<Self, String> {
+        let s: Self = serde_json::from_slice(b).map_err(|e| format!("{}: {e}", path.display()))?;
+        if s.schema != STATE_SCHEMA {
+            return Err(format!("{}: unknown schema {:?}", path.display(), s.schema));
+        }
+        Ok(s)
     }
 
     /// The bytes of `state.json`.
@@ -327,6 +347,18 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     }
     std::fs::rename(&tmp, path).map_err(err)?;
     if let Ok(d) = std::fs::File::open(dir) {
+        let _ = d.sync_all();
+    }
+    Ok(())
+}
+
+/// Renames `from` to `to` and syncs the folder.
+///
+/// # Errors
+/// I/O errors.
+pub fn rename_synced(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::rename(from, to).map_err(|e| format!("{}: {e}", to.display()))?;
+    if let Ok(d) = std::fs::File::open(to.parent().unwrap_or_else(|| Path::new("."))) {
         let _ = d.sync_all();
     }
     Ok(())

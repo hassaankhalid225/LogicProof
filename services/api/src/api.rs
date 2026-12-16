@@ -755,6 +755,7 @@ fn user_info_of(u: &User) -> UserInfo {
             .password_set_by
             .as_deref()
             .is_some_and(|by| by != u.actor_id),
+        admin_requested_by: u.admin_requested_by.clone(),
     }
 }
 
@@ -817,9 +818,16 @@ async fn create_user(
         return Err(new_user_error(&crate::NewUserError::Exists));
     }
     let dn = display_name.trim().to_owned();
+    // Under the two-admin rule a new administrator needs a second administrator's
+    // confirmation (M8 re-check N-04): the account starts without the flag, with the
+    // request recorded; `PUT /users/{name}` by another admin confirms it.
+    let pending = admin && s.config.two_admin_rule;
     let mut d = Object::new();
     d.insert("person", actor_id.as_str());
-    d.insert("admin", admin);
+    d.insert("admin", admin && !pending);
+    if pending {
+        d.insert("admin_requested", true);
+    }
     let hash = lp_canon::hash_value(lp_canon::HashKind::AuditEntry, &Value::Object(d.clone()));
     audit(
         &s,
@@ -834,10 +842,16 @@ async fn create_user(
         actor_id: actor_id.clone(),
         display_name: dn,
         password_hash,
-        admin,
+        admin: admin && !pending,
         disabled: false,
         created_by: Some(c.actor_id.clone()),
         password_set_by: Some(c.actor_id.clone()),
+        admin_granted_by: if admin && !pending {
+            vec![c.actor_id.clone()]
+        } else {
+            Vec::new()
+        },
+        admin_requested_by: pending.then(|| c.actor_id.clone()),
     };
     let body = user_info_of(&user);
     inner.state.users.insert(actor_id, user);
@@ -886,12 +900,22 @@ fn user_update_entry(
 /// `PUT /api/v1/users/{username}` (admin): disable or enable an account, grant or revoke the
 /// admin flag (M8 review F-11). Audited as `user-update` before the change; the account's
 /// sessions end.
+///
+/// Under the two-admin rule granting the admin flag takes two independent administrators
+/// (M8 re-check N-04): the first request is recorded (`202 Accepted`, `admin_requested_by`); a
+/// second, pre-existing administrator who is not controlled by the first (and does not
+/// control them) confirms it with the same request. A site with one administrator adds the
+/// second one offline (`lp-server user-add --admin`).
+#[allow(
+    clippy::too_many_lines,
+    reason = "checks, audit entry and change in order"
+)]
 async fn update_user(
     State(s): State<Shared>,
     headers: HeaderMap,
     UrlPath(username): UrlPath<String>,
     Json(req): Json<UpdateUser>,
-) -> ApiResult<Json<UserInfo>> {
+) -> ApiResult<Response> {
     let mut inner = s.lock();
     let c = caller(&s, &mut inner, &headers, true)?;
     admin_only(&c, "changes accounts")?;
@@ -903,26 +927,91 @@ async fn update_user(
             "nothing to change",
         ));
     }
+    let two = s.config.two_admin_rule;
+    let (is_admin, requested) = inner
+        .state
+        .users
+        .get(&target)
+        .map(|u| (u.admin, u.admin_requested_by.clone()))
+        .unwrap_or_default();
+    // The admin grant under the two-admin rule: a request, or a confirmation.
+    let mut grant: Option<Vec<String>> = None;
+    let mut request = false;
+    if req.admin == Some(true) && !is_admin {
+        if two {
+            let active_admin = |id: &str| {
+                inner
+                    .state
+                    .users
+                    .get(id)
+                    .is_some_and(|u| u.admin && !u.disabled)
+            };
+            match requested.filter(|r| r != &c.actor_id && active_admin(r)) {
+                Some(r) => {
+                    let mine = controllers(&inner, None, &c.actor_id, true);
+                    let theirs = controllers(&inner, None, &r, true);
+                    if mine.contains(&r)
+                        || theirs.contains(&c.actor_id)
+                        || !mine.is_disjoint(&theirs)
+                        || mine.contains(&target)
+                    {
+                        return Err(problem(
+                            StatusCode::CONFLICT,
+                            "user.admin-confirm-same",
+                            "the administrator who asked for this grant controls your account, or you control theirs (one set the other's password or created it): ask an administrator who is independent of both",
+                        ));
+                    }
+                    grant = Some(vec![r, c.actor_id.clone()]);
+                }
+                None => request = true,
+            }
+        } else {
+            grant = Some(vec![c.actor_id.clone()]);
+        }
+    }
     let mut d = Object::new();
     if let Some(x) = req.disabled {
         d.insert("disabled", x);
     }
-    if let Some(x) = req.admin {
-        d.insert("admin", x);
+    match (req.admin, &grant, request) {
+        (Some(true), _, true) => {
+            d.insert("admin", "requested");
+        }
+        (Some(true), Some(by), _) if by.len() == 2 => {
+            d.insert("admin", true);
+            d.insert("admin_requested_by", by[0].as_str());
+        }
+        (Some(x), _, _) => {
+            d.insert("admin", x);
+        }
+        (None, _, _) => {}
     }
     user_update_entry(&s, &mut inner, &c.actor_id, &target, d)?;
     if let Some(u) = inner.state.users.get_mut(&target) {
         if let Some(x) = req.disabled {
             u.disabled = x;
         }
-        if let Some(x) = req.admin {
-            u.admin = x;
+        if request {
+            u.admin_requested_by = Some(c.actor_id.clone());
+        } else if let Some(by) = grant {
+            u.admin = true;
+            u.admin_granted_by = by;
+            u.admin_requested_by = None;
+        } else if req.admin == Some(false) {
+            u.admin = false;
+            u.admin_granted_by.clear();
+            u.admin_requested_by = None;
         }
     }
     inner.sessions.remove_user(&target);
     save(&s, &mut inner)?;
     let info = user_info(&inner, &target).ok_or_else(|| internal("user vanished"))?;
-    Ok(Json(info))
+    let status = if request {
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(info)).into_response())
 }
 
 /// `PUT /api/v1/users/{username}/password` (admin): a password reset. Audited; the account's
@@ -1043,8 +1132,45 @@ async fn change_password(
 
 // ---------------------------------------------------------------- independence (F-05)
 
-/// Who set up an account, as far as the server knows.
-fn account_history(inner: &Inner, pid: &str, actor_id: &str) -> AccountHistory {
+/// Administrators who control the account `who` (M8 review F-05, re-check N-04): whoever set
+/// its password in force (always), created it or granted its roles on project `pid` (under
+/// the two-admin rule), and then, transitively, whoever set the password of (or, under the
+/// rule, created) each of those administrators, up to the root administrators added by the
+/// host operator. The host operator and `who` itself do not count. A puppet administrator
+/// created by admin A therefore carries A in every chain it produces.
+fn controllers(
+    inner: &Inner,
+    pid: Option<&str>,
+    who: &str,
+    two: bool,
+) -> std::collections::BTreeSet<String> {
+    let edges = |id: &str, leaf: bool| -> Vec<String> {
+        let u = inner.state.users.get(id);
+        let mut v: Vec<String> = u
+            .and_then(|u| u.password_set_by.clone())
+            .into_iter()
+            .collect();
+        if two {
+            v.extend(u.and_then(|u| u.created_by.clone()));
+            if leaf && let Some(p) = pid.and_then(|p| inner.state.projects.get(p)) {
+                v.extend(p.granted_by.get(id).cloned());
+            }
+        }
+        v
+    };
+    let mut out = std::collections::BTreeSet::new();
+    let mut stack = edges(who, true);
+    while let Some(y) = stack.pop() {
+        if y == crate::LOCAL_OPERATOR || y == who || !out.insert(y.clone()) {
+            continue;
+        }
+        stack.extend(edges(&y, false));
+    }
+    out
+}
+
+/// Who set up an account, as far as the server knows, with the controlling chain.
+fn account_history(s: &AppState, inner: &Inner, pid: &str, actor_id: &str) -> AccountHistory {
     let u = inner.state.users.get(actor_id);
     AccountHistory {
         created_by: u.and_then(|u| u.created_by.clone()),
@@ -1054,28 +1180,19 @@ fn account_history(inner: &Inner, pid: &str, actor_id: &str) -> AccountHistory {
             .projects
             .get(pid)
             .and_then(|p| p.granted_by.get(actor_id).cloned()),
+        controlled_by: controllers(inner, Some(pid), actor_id, s.config.two_admin_rule)
+            .into_iter()
+            .collect(),
     }
 }
 
-/// `true` when one administrator controls both accounts (M8 review F-05): set the password in
-/// force of both (always), or created or granted the roles of both (two-admin rule); or is
-/// one of the two people and did so for the other. The host operator (`user-add`) and the
-/// people themselves do not count.
+/// `true` when one administrator controls both accounts (M8 review F-05, re-check N-04): the
+/// controlling chains of [`controllers`] meet, or one person is in the other's chain. Without
+/// the two-admin rule only password settings count; with it creations and role grants too.
 fn same_admin(s: &AppState, inner: &Inner, pid: &str, author: &str, approver: &str) -> bool {
-    let controllers = |who: &str| -> std::collections::BTreeSet<String> {
-        let h = account_history(inner, pid, who);
-        let mut v = vec![h.password_set_by];
-        if s.config.two_admin_rule {
-            v.push(h.created_by);
-            v.push(h.roles_granted_by);
-        }
-        v.into_iter()
-            .flatten()
-            .filter(|x| x != crate::LOCAL_OPERATOR && x != who)
-            .collect()
-    };
-    let a = controllers(author);
-    let p = controllers(approver);
+    let two = s.config.two_admin_rule;
+    let a = controllers(inner, Some(pid), author, two);
+    let p = controllers(inner, Some(pid), approver, two);
     a.contains(approver) || p.contains(author) || !a.is_disjoint(&p)
 }
 
@@ -1103,6 +1220,15 @@ fn history_object(h: &AccountHistory) -> Object {
     put("created_by", &h.created_by);
     put("password_set_by", &h.password_set_by);
     put("roles_granted_by", &h.roles_granted_by);
+    o.insert(
+        "controlled_by",
+        Value::Array(
+            h.controlled_by
+                .iter()
+                .map(|x| Value::from(x.as_str()))
+                .collect(),
+        ),
+    );
     o
 }
 
@@ -1112,6 +1238,7 @@ fn history_info(inner: &Inner, h: &AccountHistory) -> lp_api_types::AccountHisto
         created_by: p(&h.created_by),
         password_set_by: p(&h.password_set_by),
         roles_granted_by: p(&h.roles_granted_by),
+        controlled_by: h.controlled_by.iter().map(|id| person(inner, id)).collect(),
     }
 }
 
@@ -2009,8 +2136,8 @@ async fn decide(
         details.insert("key_id", s.key_id());
         details.insert("reauthenticated", true);
         // Who set up both accounts (F-05): visible in the hash-chained, checkpointed log.
-        let author_account = account_history(&inner, &pid, &a.author_id);
-        let approver_account = account_history(&inner, &pid, &c.actor_id);
+        let author_account = account_history(&s, &inner, &pid, &a.author_id);
+        let approver_account = account_history(&s, &inner, &pid, &c.actor_id);
         let mut accounts = Object::new();
         accounts.insert("author", Value::Object(history_object(&author_account)));
         accounts.insert("approver", Value::Object(history_object(&approver_account)));
@@ -2117,6 +2244,8 @@ async fn download_record(
         ("change-record", &aid, h),
         d,
     )?;
+    // The seal names the log head (M8 re-check N-05): re-seal the unchanged state.
+    save(&s, &mut inner)?;
     Ok(download(bytes, &format!("{aid}.record.json")))
 }
 
@@ -2149,6 +2278,8 @@ async fn download_approval(
         ("approval", &aid, h),
         d,
     )?;
+    // The seal names the log head (M8 re-check N-05): re-seal the unchanged state.
+    save(&s, &mut inner)?;
     Ok(download(bytes, &format!("{aid}.approval.json")))
 }
 
@@ -2175,6 +2306,8 @@ async fn download_result(
         ("change-analysis", &aid, h),
         d,
     )?;
+    // The seal names the log head (M8 re-check N-05): re-seal the unchanged state.
+    save(&s, &mut inner)?;
     Ok(download(bytes, &format!("{aid}.result.json")))
 }
 
