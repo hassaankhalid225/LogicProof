@@ -117,7 +117,10 @@ pack-rules-none = Für die Änderungen dieses Releases lief kein Regelsatz.
 pack-rules-findings = Befunde der Regelprüfung
 pack-rules-dispositions = In den Freigaben aufgezeichnete Einstufungen
 pack-coverage-title-text = Abdeckung und Grenzen (EP-09)
-pack-coverage-change = Änderung { $change }: { $calls } Aufrufe unbekannten Codes begrenzen die Ergebnisse.
+pack-coverage-change = { $calls ->
+    [one] Änderung { $change }: ein Aufruf unbekannten Codes begrenzt die Ergebnisse.
+   *[other] Änderung { $change }: { $calls } Aufrufe unbekannten Codes begrenzen die Ergebnisse.
+}
 pack-coverage-limitations = Bekannte Grenzen der Analyse:
 pack-coverage-pack = Grenzen dieses Pakets:
 pack-approvals-title = Release { $release }: Einstufungen, Prüfungen und Freigaben (EP-10)

@@ -117,7 +117,10 @@ pack-rules-none = No rule set ran for the changes of this release.
 pack-rules-findings = Rule findings
 pack-rules-dispositions = Dispositions recorded in the approvals
 pack-coverage-title-text = Coverage and limitations (EP-09)
-pack-coverage-change = Change { $change }: { $calls } calls of unknown code limit the verdicts.
+pack-coverage-change = { $calls ->
+    [one] Change { $change }: one call of unknown code limits the verdicts.
+   *[other] Change { $change }: { $calls } calls of unknown code limit the verdicts.
+}
 pack-coverage-limitations = Known limitations of the analysis:
 pack-coverage-pack = Limitations of this pack:
 pack-approvals-title = Release { $release }: dispositions, reviews and approvals (EP-10)

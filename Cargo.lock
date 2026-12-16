@@ -633,6 +633,7 @@ dependencies = [
  "lp-l5x",
  "lp-lower",
  "lp-model",
+ "lp-pack",
  "lp-pipeline",
  "lp-render",
  "lp-report",
