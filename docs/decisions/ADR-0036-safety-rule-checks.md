@@ -53,7 +53,7 @@ the missing information is.
    (`logicproof record --rules`) uses `logicproof.record-binding/3`: it binds the rule-set id,
    version and content hash, the count of not fully checked rules, and the finding ids with
    their `blocking` flag. Records without rules keep schema 1 or 2 byte for byte; verifiers
-   accept 1, 2 and 3 and refuse a relabelled schema (EV-23). `verify` re-runs the rules only
+   accept 1, 2 and 3 and refuse a relabelled schema (EV-24). `verify` re-runs the rules only
    when the tool's rule set has the recorded content hash; otherwise it says the results are
    not comparable and names the recorded set.
 7. **Safety-class reads and writes count for the register check (SB-16).** A safety-class

@@ -375,7 +375,7 @@ impl Analysis {
         }
     }
 
-    /// The record binding (`lp-evidence` EV-02, EV-17, EV-23): what `logicproof record` and
+    /// The record binding (`lp-evidence` EV-02, EV-17, EV-24): what `logicproof record` and
     /// the server's approval sign. Schema 3 when the rule checks ran, else schema 2 with a
     /// vendor-compare list, else schema 1.
     ///
