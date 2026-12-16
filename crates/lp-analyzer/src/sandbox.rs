@@ -596,6 +596,10 @@ mod tests {
         any(target_arch = "x86_64", target_arch = "aarch64")
     ))]
     #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one table of calls per finding, read top to bottom"
+    )]
     fn the_allowlist_refuses_every_finding_and_keeps_the_analysis() {
         const OWN: u64 = 4242;
         const ALLOW: u32 = 0x7fff_0000;
