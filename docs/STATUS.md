@@ -87,8 +87,10 @@
 - 2026-12-16: M5 §h/§i merged: revalidation-scope suggestion (rules S1–S8; unknown suggests at least what affected would) and reconciliation with a typed vendor-compare list (`logicproof.vendor-compare/1`, explicitly not a vendor format; findings R1–R4 blocking); `impact --revalidation|--vendor-compare`. Lead re-ran after both merges: 575 tests (+7 ignored), all gates; demo: record → verify 24/24 ok; AND→OR after signing → 5 FAILED; 1 bit flipped → signature FAILED.
 - 2026-12-16: **M6-lite gate passed** (delegated; `docs/decisions/ADR-0026-m6-lite-gate.md`); conditions: bind the vendor-compare list into `record` before v0.5; full pack, server key, PKCS#11, retention and FS-advisor review in v1.
 
+- 2026-12-16: M7 first slice merged: lp-server (localhost by default; projects, change analysis from allowlisted folders run in-process, review states, four-eyes `lp.four-eyes.default@1` incl. author and sender-back refused, re-auth + reason for approval, re-run before signing, signed record via lp-evidence, hash-chained audit log, security headers), lp-auth (Argon2id via RustCrypto `argon2`, sessions, CSRF, lockout, RBAC matrix, OIDC stub), web app screens (login, projects, analysis review with verdicts, paths, re-tests, approval, record download, EN/DE). Lead re-ran: `just ci` (606 Rust tests, 18 Vitest), `just e2e` 4/4 (Playwright + axe WCAG 2.2 AA: 0 violations in light theme). Deviations: analysis in-process (not the lp-analyzer sandbox, ADR-0006), file storage instead of PostgreSQL (ADR-0007), third copy of the analysis pipeline.
+
 ## In progress (parallel agents)
-- M7 web app (review & approval workflow on top of the CLI engine)
+- M7 second slice: shared pipeline crate, dashboard, user/member admin UI, dark-theme/zoom a11y checks, approval inside the signed record
 - M3 Rockwell: `lp-l5x` reader (L5X ladder/ST → LPIR)
 
 ## Next steps

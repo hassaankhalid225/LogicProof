@@ -60,14 +60,15 @@ crates/lp-xml                 hardened quick-xml reader (REAL)
 crates/lp-{st,ir,lower,model,intake,simaticml,sd,catalog,safety,graph,slice,diff,impact,evidence}  REAL (M1–M6-lite); lp-eval = independent evaluation
 crates/lp-*                   remaining core crates: documented skeletons (ARCHITECTURE §5, §21)
 crates/lp-cli, lp-analyzer    binaries `logicproof`, `lp-analyzer` (skeletons)
-services/api                  lp-server (axum, /healthz) + crates/lp-{api-types,auth,workflow,audit}
-apps/web                      React + TS + Vite SPA (tokens, Fluent EN/DE, Biome, Vitest)
+services/api                  lp-server (axum; review workflow, four-eyes, signed records, audit) + crates/lp-{api-types,auth,workflow,audit}
+apps/web                      React + TS + Vite SPA (login, projects, analysis review; Fluent EN/DE, Biome, Vitest)
+tests/e2e                     Playwright + axe journeys against lp-server (`just e2e`; local only)
 locales/{en,de}/*.ftl         Fluent messages shared by web and Rust
 fuzz/                         cargo-fuzz targets (own workspace, nightly)
 tests/determinism/            golden canonical-hash vectors
 tools/license-check/          npm licence allow-list check
 agents/tia-export/            README only until L-02
-schemas/ rulesets/ bench/ deploy/ tests/{e2e,malicious}/ tools/*  empty placeholders
+schemas/ rulesets/ bench/ deploy/ tests/malicious/ tools/*  empty placeholders
 corpus/                       corpus metadata only (corpus is a separate private repo)
 docs/                         STATUS, research, product, architecture, decisions, security,
                               legal, validation, user-guide
@@ -81,7 +82,7 @@ Prereqs: rustup, Node 22+, pnpm 10, `cargo install just cargo-deny --locked`.
 - `just determinism`: canonical vectors twice + compare with `tests/determinism/canon-vectors.txt`.
   Changing canonical form or hashing: `just determinism-bless` + bump `canon` (IR-35).
 - `just deny`, `just web-licenses`: licence/advisory gates. `just sbom`: cargo-cyclonedx.
-- `just web-install|web-lint|web-typecheck|web-test|web-build|web-dev`.
+- `just web-install|web-lint|web-typecheck|web-test|web-build|web-dev`; `just e2e` (Playwright+axe, needs local Chromium).
 - `just fuzz <target>`: xml_reader, canon_json, st_parser, st_lower, sd_reader, simaticml_reader, intake_link (nightly + cargo-fuzz, Unix only; `fuzz-secs=600`).
 - `just setup` enables the pre-commit hook (`just precommit`). CI: `.github/workflows/ci.yml`.
 
