@@ -23,6 +23,8 @@
 //! - [`verify_record`] and [`check_files`]: the offline checks, each named ok/FAILED/skipped.
 //! - [`audit`]: the hash-chained log file and signed checkpoints (ADR-0010).
 //! - [`bundle`]: signed release-bundle manifests and their offline check (ADR-0012).
+//! - [`pack`]: release evidence pack manifests, their signed statement and the offline
+//!   check that names each changed, missing or extra element (FR-061, FR-063, ADR-0040).
 //!
 //! A valid signature shows the integrity and origin of a record, not the correctness of the
 //! analysis ([`NOTICE`]). Decisions are in `DESIGN_NOTES.md` (EV-xx).
@@ -36,6 +38,7 @@ mod dsse;
 mod findings;
 mod json;
 mod keys;
+pub mod pack;
 mod record;
 mod statement;
 mod time;

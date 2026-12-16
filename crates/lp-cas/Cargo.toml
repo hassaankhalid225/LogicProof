@@ -8,5 +8,15 @@ license.workspace = true
 publish.workspace = true
 authors.workspace = true
 
+[dependencies]
+lp-canon = { workspace = true }
+# Pure-Rust Zstandard encoder and decoder (MIT). Compression at rest only; the key is always
+# the SHA-256 of the uncompressed bytes (ADR-0005, ADR-0040).
+ruzstd = { version = "0.9.1", default-features = false, features = ["std", "hash"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
 [lints]
 workspace = true

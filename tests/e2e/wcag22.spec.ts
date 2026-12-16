@@ -880,12 +880,19 @@ test("keyboard approval: error summary, focus after the decision, password manag
   await shot(page, "approval-form-errors", false);
   await approve.press("Enter");
   await expect(page.getByRole("heading", { name: "Signed change record" })).toBeVisible();
-  // Focus is not lost on the body after the form disappears: it is on the confirmation.
-  const active = await page.evaluate(() =>
-    document.activeElement === null || document.activeElement === document.body
-      ? "(body)"
-      : (document.activeElement.textContent ?? ""),
-  );
+  // Focus is not lost on the body after the form disappears: it is on the confirmation
+  // (it moves there after the render that shows the confirmation, so wait briefly for it).
+  const focusedText = () =>
+    page.evaluate(() =>
+      document.activeElement === null || document.activeElement === document.body
+        ? "(body)"
+        : (document.activeElement.textContent ?? ""),
+    );
+  await expect
+    .poll(focusedText, { timeout: 2000 })
+    .toContain("Approved. The signed change record was created.")
+    .catch(() => undefined);
+  const active = await focusedText();
   check(
     active.includes("Approved. The signed change record was created."),
     `approval: focus on the confirmation after the form closes (2.4.3), got "${active.slice(0, 40)}"`,

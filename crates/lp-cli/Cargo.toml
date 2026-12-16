@@ -27,6 +27,7 @@ lp-l5x = { workspace = true }
 lp-ir = { workspace = true }
 lp-lower = { workspace = true }
 lp-model = { workspace = true }
+lp-pack = { workspace = true }
 lp-rules = { workspace = true }
 lp-render = { workspace = true }
 lp-report = { workspace = true }

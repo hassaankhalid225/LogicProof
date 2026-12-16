@@ -299,6 +299,7 @@ fn harness_users(
         two_admin_rule: false,
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
+        sso: None,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -1919,6 +1920,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         two_admin_rule: false,
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
+        sso: None,
         analyzer: lp_server::config::AnalyzerConfig {
             sandbox: sandbox_mode(),
             ..lp_server::config::AnalyzerConfig::default()
@@ -1967,6 +1969,7 @@ fn offline_config(h: &H) -> lp_server::Config {
         two_admin_rule: false,
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
+        sso: None,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -3080,6 +3083,7 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         two_admin_rule: false,
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
+        sso: None,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(fake.clone()),
             sandbox: mode,

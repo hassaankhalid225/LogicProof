@@ -17,13 +17,15 @@ name = "lp-server"
 path = "src/main.rs"
 
 [dependencies]
-axum = { workspace = true, features = ["http1", "json", "tokio"] }
+axum = { workspace = true, features = ["http1", "json", "tokio", "query"] }
 lp-api-types = { workspace = true }
 lp-audit = { workspace = true }
 lp-auth = { workspace = true }
 lp-canon = { workspace = true }
 lp-evidence = { workspace = true }
 lp-i18n = { workspace = true }
+lp-pack = { workspace = true }
+lp-oidc = { workspace = true }
 lp-report = { workspace = true }
 lp-rules = { workspace = true }
 lp-spool = { workspace = true }
@@ -36,6 +38,7 @@ zeroize = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "time"] }
 http-body-util = { workspace = true }
+lp-oidc-mock = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 
 [lints]

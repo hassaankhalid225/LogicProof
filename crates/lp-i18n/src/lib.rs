@@ -185,6 +185,16 @@ pub const SOURCES: &[Source] = &[
         text: include_str!("../../../locales/en/rules.ftl"),
     },
     Source {
+        lang: Lang::En,
+        file: "release.ftl",
+        text: include_str!("../../../locales/en/release.ftl"),
+    },
+    Source {
+        lang: Lang::En,
+        file: "sso.ftl",
+        text: include_str!("../../../locales/en/sso.ftl"),
+    },
+    Source {
         lang: Lang::De,
         file: "web.ftl",
         text: include_str!("../../../locales/de/web.ftl"),
@@ -213,6 +223,16 @@ pub const SOURCES: &[Source] = &[
         lang: Lang::De,
         file: "rules.ftl",
         text: include_str!("../../../locales/de/rules.ftl"),
+    },
+    Source {
+        lang: Lang::De,
+        file: "release.ftl",
+        text: include_str!("../../../locales/de/release.ftl"),
+    },
+    Source {
+        lang: Lang::De,
+        file: "sso.ftl",
+        text: include_str!("../../../locales/de/sso.ftl"),
     },
 ];
 

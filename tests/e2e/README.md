@@ -35,6 +35,13 @@ loopback port.
    an approval against the other record fails.
 9. Reflow at 320 CSS px (400 % zoom): no horizontal scrolling on the main pages.
 
+`release.spec.ts` is the release evidence pack journey (ADR-0040; PRD J5, J6): with its own
+accounts and an approved analysis, the safety reviewer records test results on the Releases
+page; the release manager is first refused with the list of missing items, then creates a
+release, downloads the pack, and `logicproof verify-pack` checks it offline (one changed byte
+in `EP-07` fails and is named); serial numbers are assigned and the serial timeline opens;
+axe WCAG 2.2 A/AA on both pages in EN and DE, and reflow at 320 CSS px.
+
 `wcag22.spec.ts` is the scripted WCAG 2.2 AA pass and the vendor reconciliation check
 (ADR-0027 conditions 1 and 6). It creates its own accounts, project and analyses through the
 API, then checks:
@@ -58,6 +65,16 @@ To keep the evidence (`report.json`, `aria/*.yaml`, screenshots), set
 `LP_E2E_A11Y_OUT=<folder>`. To record findings without failing, set
 `LP_E2E_A11Y_REPORT_ONLY=1`. Results and what still needs a human are in
 `docs/user-guide/ACCESSIBILITY_REVIEW.md`.
+
+`sso.spec.ts` is the single sign-on journey (ADR-0041). It starts the **test-only** mock
+OpenID Connect provider (`lp-oidc-mock`, 127.0.0.1, a throwaway TLS CA and test keys; the
+browser context ignores the throwaway certificate, lp-server trusts only that CA) and a second
+`lp-server` with an `sso` section, then: an unknown identity signs in and is told to wait for an
+administrator; the administrator creates the account from the request on the Users page; the
+person signs in with the provider, the approval form asks for a fresh sign-in at the provider
+in a new tab (`prompt=login`) instead of a password, the approval succeeds and the signed
+approval names `oidc`; signing out continues to the provider's logout page. Each LogicProof
+screen on the way is scanned with axe-core (light theme).
 
 Each screen is scanned with axe-core (`@axe-core/playwright`, MPL-2.0, unmodified) for the
 WCAG 2.0/2.1/2.2 A and AA rule tags in the light and the dark theme, in English and German

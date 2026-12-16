@@ -121,7 +121,8 @@ actor id; the record keeps `reviewer_authenticated: false`. The server then sign
 `approval/v2` statement (lp-evidence EV-18, EV-20) that references the record by file SHA-256
 and record hash and carries the authenticated reviewer (pseudonymous id and acting role, **no
 display name** since M8, ADR-0027 condition 3), policy id and version, reason, time,
-`reviewer_authenticated: true` and `reauthentication: "password"`. `approval/v1` files from
+`reviewer_authenticated: true` and `reauthentication: "password"` (`"oidc"` for a single
+sign-on session that re-authenticated at the provider, API-19). `approval/v1` files from
 M7 (with the display name) still verify. Since ADR-0034 the server signs `approval/3`
 (`approval/2` plus the dispositions, lp-evidence EV-23); `approval/2` and `/1` files still
 verify.
@@ -203,13 +204,16 @@ the journal can detect a whole data folder put back to an older consistent copy.
 - CSRF: every state-changing request needs header `X-CSRF-Token` equal to the session's
   token (constant-time compare). Login itself only accepts `application/json` (forms get
   `415`), which a cross-site form cannot send; SameSite=Strict covers the rest.
-- SSO: `IdentityProvider` trait with an `OidcStub` that always answers "not configured"; no
-  external calls. Real OIDC/SAML is M7-next.
+- SSO: OpenID Connect through `lp-oidc` when `sso` is configured (API-19, ADR-0041); the
+  M7 `IdentityProvider`/`OidcStub` seam is gone. SAML only through the customer's OIDC broker
+  (ADR-0011 option A).
 
 ## API-11 Network exposure and headers
 
 Default bind `127.0.0.1:8080`; a non-loopback bind is refused unless `behind_tls: true` (TLS
-terminates at a reverse proxy, ARCHITECTURE §14). No outbound connections, no telemetry.
+terminates at a reverse proxy, ARCHITECTURE §14). No telemetry. The only outbound
+connections are single sign-on requests to the configured identity provider's host, when an
+administrator configures `sso` (API-19, `lp-oidc` OIDC-01/OIDC-04).
 Requests whose `Host` is not in `allowed_hosts` (default: loopback names and the bind
 address) get `421 host.not-allowed` (F-15, DNS rebinding). `server.internal` answers carry an
 error id only; the detail goes to the server log (F-16). At most 4 open analysis jobs per
@@ -419,6 +423,134 @@ stored before the graphs existed; re-run the analysis). Tests: unit tests in `sr
 `tests/trace.rs` (same answer as the analysis read for every account, another project's
 analysis, unknown ids, read-only, graph equal to the stored result and to
 `logicproof impact --json`).
+## API-20 Releases, recorded tests, serial numbers, retention (ADR-0040)
+
+`src/release.rs`; routes merged into the router with one line in `api.rs`. Permissions
+(lp-auth): `RecordTests` = Safety reviewer or Safety approver; `Release` = Release manager.
+Reading needs any role on the project. Every state change writes an audit entry; the action
+codes are `test-record`, `release`, `serial-assign`, `retention` and `export`.
+
+- `PUT /api/v1/projects/{pid}/analyses/{aid}/tests` `{acceptance_confirmed, tests: [{test_id,
+  outcome: passed|failed|not-run, reference, note}]}` → the recorded tests. Only for an
+  analysis that is approved and not invalidated (`409 tests.not-approved`) and not yet part of
+  a release (`409 tests.released`). The record (`logicproof.test-record/1`) is bound to the
+  approval's record hash. Every suggested test (from the stored result's revalidation scope)
+  needs an entry, and `not-run` needs a note (`422 tests.invalid` with `violations`). Audit
+  `test-record` (object `analysis`, hash of the test record; details: record hash, role,
+  acceptance, `id=outcome` list). Recording again replaces the record and writes a new entry.
+- `GET …/releases` → `{releases (newest first), candidates (approved, oldest first, with
+  suggested and recorded tests and released_in), can_release, can_record_tests,
+  default_retention_years}`. `GET …/releases/{rid}` → one release.
+- `POST …/releases` `{label, manufacturer, machine_type, language, export_method,
+  engineering_tool?, signatures: [{name, value, source}], printout_sha256?, identification,
+  components?, analyses: [ids, oldest first], retention_years?}`. Refused with
+  `409 release.preconditions` and every missing item in `violations` (FR-062): an analysis
+  listed twice, not approved or already released; no recorded tests; field rules
+  (`ReleaseDef::problems`); then the register file and every file of the final version are
+  read from the input root (project folder applied) and must have the SHA-256 the last record
+  names; then `lp_pack::preconditions` (chain from the previous release of the project, tests,
+  approvals, signatures, identification). The vendor signatures are stored as confirmed by the
+  caller at that time. On success: the register and logic files go into the object store, the
+  audit entry `release` is written (object `release`, hash of the release definition) and its
+  head becomes the pack's anchor (EP-15); the pack is built, signed with the server key and
+  stored; `201` with the release.
+- `GET …/releases/{rid}/pack` → the pack as a deterministic `.tar`
+  (`application/x-tar`, `Content-Disposition` attachment, header `x-logicproof-pack-id`). The
+  pack is rebuilt from the stored inputs on every download, so it includes serial
+  assignments made since the release; two downloads with no change in between are
+  byte-identical. Audit `export` (pack id and manifest hash).
+- `POST …/releases/{rid}/serials` `{serials, date, reason?}` (Release). Serials are a list or a
+  range (lp-pack PK-15); the date is `YYYY-MM-DD`. If any serial is currently assigned to
+  another release, `409 serial.reason-required` lists `serial: release` in `violations`; with a
+  reason (10 to 2000 characters, `422 serial.reason` otherwise) the move is done. Audit
+  `serial-assign` (object `release`, hash of the serial list; details: spec, date, count,
+  `moved_from`, reason). The stored event's `seq` is that entry's sequence number. Refused
+  for archived releases (`409 release.archived`).
+- `GET …/serials` → the assignment in force per serial; `GET …/serials/{serial}` → the
+  timeline (J6): every assignment, oldest first, with `current` and `moved_from`
+  (`404 serial.not-found`, `400 serial.invalid`).
+- `DELETE …/releases/{rid}` is always refused (FR-066): `409 retention.active` before
+  `retention_until` (release date + retention years), `409 retention.procedure` after it. The
+  attempt itself is logged (`retention`, details `operation: delete`, `outcome: refused`).
+- `POST …/releases/{rid}/archive` `{reason}`: administrators only (`403 rbac.admin-only`),
+  reason 10 to 2000 characters. Writes the release-time pack to
+  `<data>/archive/<rid>/<pack_id>.tar`, marks the release archived, audit `retention`
+  (`operation: archive`, `outcome: done`, reason). The archive move is the logged admin
+  procedure FR-066 asks for; nothing is deleted.
+
+Retention is per release (`retention_years`, minimum 5, default 10), not a server setting, so
+`Config` did not change. State: `releases`, `next_release`, `serials` (per project),
+`tests` (per analysis); all omitted when empty, so older state files re-serialise
+byte-identically (the seal stays valid). The pack is built while the state lock is held
+(simple and consistent, but a large logic archive blocks other requests for that time).
+Tests: `tests/release.rs` (full journey: refusal list, tests and their roles, release, pack
+verified with `verify_pack`, byte-identical downloads, tamper named, second release chained in
+EP-03, serial move needing a reason, timeline, delete refused within and after retention,
+archive by admin only, audit actions) and unit tests for the retention date.
+
+## API-19 Single sign-on (OpenID Connect, ADR-0041)
+
+`src/sso.rs` on top of `lp-oidc` (its DESIGN_NOTES OIDC-01..11). Off unless the configuration
+has an `sso` section; `GET /api/v1/sso` tells the web app.
+
+- **Flow.** `GET /api/v1/sso/login?purpose=login|link|reauth` is a top-level navigation: the
+  server starts a flow (PKCE S256, `state`, `nonce`) and answers `303` to the provider with the
+  flow cookie `lp_sso` (`__Host-lp_sso` behind TLS; `HttpOnly`, `SameSite=Lax`, 10 min). Lax
+  is needed because the provider's redirect back is a cross-site navigation, on which the
+  `Strict` session cookie is not sent. The cookie value is a random binding, not a secret
+  of the flow; `state` alone is not enough to finish a flow (`take_flow` checks both). `link`
+  and `reauth` need the signed-in session; the flow stores the SHA-256 of the session token
+  (`lp_auth::session_key`), never the token.
+- **Callback** `GET /api/v1/sso/callback`: a wrong, replayed, expired or foreign `state` is
+  answered with `/?sso_error=sso.state` and only logged (anyone can call this URL). After a
+  valid flow, every refusal is audited (`sso.refused` with purpose, code and reason) and
+  answered `303 /?sso_error=<code>` (`#/account` for linking, `&sso_purpose=reauth` for
+  re-authentication).
+- **Identity** is `(iss, sub)`; `User.sso: Option<SsoLink {issuer, subject, linked_by,
+  linked_at}>`. Never e-mail or name; those are kept only as hints on sign-in requests.
+- **Provisioning.** `admin-approval` (default): an unlinked identity creates or refreshes a
+  sign-in request (`state.sso_requests`, at most 200, the oldest dropped; audited once per
+  identity as `sso.request`) and gets `sso.pending`. Admins list requests
+  (`GET /api/v1/sso/requests`), create an account from one (`POST …/{id}/account`
+  `{username, display_name}`: no password, no admin flag, no roles; `user-create` by the
+  admin; `linked_by` = the admin) or dismiss it (`DELETE …/{id}`, `sso.request-dismiss`).
+  `just-in-time`: the first sign-in creates such an account (`user-create` by
+  `lp-server.sso`, `linked_by` none, user name from `preferred_username`, made unique).
+  A signed-in person links their own account (`purpose=link`; `sso.link`, `linked_by` =
+  self). `DELETE /api/v1/users/{username}/sso` (admin) unlinks and ends the person's
+  sessions (`sso.unlink`). Roles are only ever granted in LogicProof; group claims are not
+  read (ADR-0041 decision 4).
+- **Sessions.** A successful sign-in creates a session with `method: sso` and the ID token kept
+  as `Hidden` (logout hint only). `GET /api/v1/session` reports `auth_method`. Password-less
+  accounts are checked against the dummy hash at the password login (same answer and time as
+  an unknown name).
+- **Approval re-authentication.** For an `sso` session the password is not accepted. The
+  approver opens `purpose=reauth` (`prompt=login`, `max_age=0`); the callback requires the
+  identity to be the one linked to the same, enabled account, `auth_time` after the request
+  and at most 5 minutes old (OIDC-08), and records it on the session that asked
+  (`Sessions::set_reauth`, audited `sso.reauth`). `decide` consumes it
+  (`Sessions::take_reauth`): one approval attempt within 5 minutes. `GET
+  /api/v1/session/reauth` lets the approval form poll. The signed approval carries
+  `reauthentication: "oidc"`; the audit `approval` entry `reauthentication: "oidc"`.
+- **Four-eyes.** An administrator who created an account from a request controls it like one
+  who set its password (`controllers()` follows `sso.linked_by`; F-05, ADR-0032).
+- **Logout.** `DELETE /api/v1/session` of an `sso` session answers `200 {idp_logout_url}` when
+  the provider has an `end_session_endpoint` (RP-initiated logout with `id_token_hint`),
+  else `204` as before.
+- **Audit.** Object type `sso-identity`, object id = SHA-256 of `issuer + "\n" + subject`,
+  details `issuer`, `subject_sha256` and the event's fields. No token, code, secret or raw
+  subject (tested). New action codes in `lp_evidence::audit::ACTIONS`: `sso.login`,
+  `sso.link`, `sso.unlink`, `sso.reauth`, `sso.refused`, `sso.request`, `sso.request-dismiss`.
+- **Tests** (`tests/sso.rs`, against `lp-oidc-mock` on 127.0.0.1 with TLS): admin-approval
+  path, request list and refusals for non-admins, password login of a password-less account,
+  JIT accounts without roles and with unique names, self-link and taken identities, replayed
+  `state`, foreign and missing flow cookie, expired flow, wrong signature, `HS256` with the
+  public key, `none`, unknown `kid`, wrong `aud`, expired token, wrong `nonce`, provider
+  error, disabled account, re-authentication (missing, password instead, stale and missing
+  `auth_time`, another subject, older than 5 minutes, bound to the asking session, single
+  use), the signed approval and audit entry naming `oidc`, four-eyes with an admin-created
+  SSO account, RP-initiated logout, unlink ending sessions, and the audit trail free of
+  secrets.
 
 ## API-12 Tests
 

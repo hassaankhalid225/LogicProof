@@ -64,6 +64,10 @@ pub struct Config {
     /// `logicproof.plant.example`).
     #[serde(default)]
     pub allowed_hosts: Vec<String>,
+    /// Single sign-on with an `OpenID` Connect provider (ADR-0041); none: local accounts only.
+    /// Local accounts always keep working (FR-081).
+    #[serde(default)]
+    pub sso: Option<lp_oidc::SsoConfig>,
 }
 
 /// The `analyzer` section: how lp-server starts `lp-analyzer` for each analysis.
@@ -231,6 +235,9 @@ impl Config {
         {
             *p = base.join(&*p);
         }
+        if let Some(s) = &mut c.sso {
+            s.make_absolute(base);
+        }
         c.check()?;
         Ok(c)
     }
@@ -287,6 +294,9 @@ impl Config {
         if self.input_root_label.trim().is_empty() || self.input_root_label.len() > 120 {
             return Err("input_root_label: 1 to 120 characters".to_owned());
         }
+        if let Some(s) = &self.sso {
+            s.check(crate::sso::CALLBACK_PATH)?;
+        }
         self.analyzer.check()
     }
 }
@@ -309,6 +319,7 @@ mod tests {
             two_admin_rule: false,
             approver_may_disposition: false,
             allowed_hosts: Vec::new(),
+            sso: None,
         }
     }
 

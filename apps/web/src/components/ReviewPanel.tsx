@@ -1,7 +1,16 @@
-import { type FormEvent, type MouseEvent, useEffect, useId, useRef, useState } from "react";
-import { ApiError, api } from "../api/client";
+import {
+  type FormEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { ApiError, api, ssoStartUrl } from "../api/client";
 import type { Action, AnalysisDetail } from "../api/types";
 import { useErrorText, useT } from "../i18n/useT";
+import { useSso } from "../sso";
 import { Banner } from "./Banner";
 import { FindingsProgress, findingAnchor, focusFinding } from "./Findings";
 
@@ -32,6 +41,10 @@ type ErrorItem = {
  * links to its field and the field is marked `aria-invalid` (3.3.1, 3.3.3); after a decision
  * the form disappears, so focus moves to the confirmation instead of the body (2.4.3); the
  * approval form carries the signed-in username for password managers (3.3.8).
+ *
+ * Single sign-on sessions (ADR-0041) re-authenticate at the identity provider instead of with
+ * a password: a link opens the provider in a new tab (`prompt=login`), and the form polls the
+ * server until the fresh sign-in is recorded; it counts for one approval within 5 minutes.
  */
 export function ReviewPanel({
   detail,
@@ -48,6 +61,11 @@ export function ReviewPanel({
   const t = useT();
   const errorText = useErrorText();
   const { actions, policy, summary } = detail;
+  const { authMethod, provider } = useSso();
+  const sso = authMethod === "sso";
+  const providerName = provider ?? t("sso-provider-fallback");
+  const [fresh, setFresh] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
   const [statement, setStatement] = useState(false);
@@ -58,6 +76,9 @@ export function ReviewPanel({
   // Bumped on every error report, so the summary takes focus after the
   // render that shows it (also after the busy state clears), not before.
   const [errorRound, setErrorRound] = useState(0);
+  // Bumped on every successful decision, so the confirmation takes focus after the render
+  // that shows it and after the busy state clears (2.4.3), not in a frame that may run first.
+  const [doneRound, setDoneRound] = useState(0);
   const summaryRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
   const id = useId();
@@ -79,6 +100,50 @@ export function ReviewPanel({
   useEffect(() => {
     if (errorRound > 0 && busy === null) summaryRef.current?.focus();
   }, [errorRound, busy]);
+
+  useEffect(() => {
+    if (doneRound > 0 && busy === null) doneRef.current?.focus();
+  }, [doneRound, busy]);
+  const checkFresh = useCallback(async (): Promise<boolean> => {
+    try {
+      const r = await api.reauthStatus();
+      setFresh(r.fresh);
+      return r.fresh;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const canApprove = actions.approve.allowed;
+  // An SSO approver may come back from the provider's tab already confirmed.
+  useEffect(() => {
+    if (sso && canApprove) void checkFresh();
+  }, [sso, canApprove, checkFresh]);
+
+  // While the provider's tab is open: ask every 2 s (at most 10 minutes) and on focus.
+  useEffect(() => {
+    if (!sso || !polling) return;
+    let rounds = 0;
+    const timer = window.setInterval(() => {
+      rounds += 1;
+      void checkFresh().then((f) => {
+        if (f || rounds >= 300) setPolling(false);
+      });
+    }, 2000);
+    const onFocus = () => void checkFresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [sso, polling, checkFresh]);
+
+  // A confirmation lapses after 5 minutes: ask again then.
+  useEffect(() => {
+    if (!sso || !fresh) return;
+    const timer = window.setTimeout(() => void checkFresh(), 300_000);
+    return () => window.clearTimeout(timer);
+  }, [sso, fresh, checkFresh]);
 
   function goTo(e: MouseEvent, f: Field) {
     // In-page link without changing the hash (the hash is the route).
@@ -106,15 +171,19 @@ export function ReviewPanel({
       setDone(t(`done-${action}`));
       onChange(d);
       // The form or button that had focus is gone: focus the confirmation (2.4.3).
-      requestAnimationFrame(() => doneRef.current?.focus());
+      setDoneRound((n) => n + 1);
     } catch (err) {
-      const codes =
+      const raw =
         err instanceof ApiError
           ? err.violations.length > 0
             ? [...err.violations]
             : [err.code]
           : ["server.internal"];
+      // The server answers reauth.failed for both methods; say what an SSO session needs.
+      const codes = sso ? raw.map((c) => (c === "reauth.failed" ? "reauth.sso-failed" : c)) : raw;
       setPassword("");
+      // The server used up (or found stale) the confirmation at the provider.
+      if (sso && action === "approve") void checkFresh();
       showErrors(
         codes,
         action === "reject" || action === "needs-analysis",
@@ -130,7 +199,7 @@ export function ReviewPanel({
     const local: string[] = [];
     if (reason.trim().length < policy.min_reason_chars) local.push("reason.too-short");
     if (!statement) local.push("statement.unconfirmed");
-    if (password === "") local.push("reauth.missing");
+    if (sso ? !fresh : password === "") local.push(sso ? "reauth.sso-missing" : "reauth.missing");
     if (local.length > 0) {
       showErrors(local, false);
       return;
@@ -139,7 +208,7 @@ export function ReviewPanel({
     const seen = detail.findings_status?.dispositions_sha256;
     void act("approve", {
       reason,
-      password,
+      ...(sso ? {} : { password }),
       statement_confirmed: true,
       ...(seen !== undefined ? { dispositions_sha256: seen } : {}),
     });
@@ -269,7 +338,7 @@ export function ReviewPanel({
       {actions.approve.allowed && (
         <form className="lp-form lp-review__block" onSubmit={approve} noValidate>
           <h4>{t("approve-heading", { id: summary.id })}</h4>
-          {username !== undefined && (
+          {username !== undefined && !sso && (
             // For password managers: the account the password below belongs to (3.3.8).
             <input
               type="text"
@@ -308,24 +377,60 @@ export function ReviewPanel({
             />
             <label htmlFor={`${id}-statement`}>{t("approve-statement")}</label>
           </div>
-          <div className="lp-field">
-            <label htmlFor={`${id}-password`}>
-              {t("approve-password")} {t("required")}
-            </label>
-            <input
-              id={`${id}-password`}
-              className="lp-input"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              aria-describedby={`${id}-password-help`}
-              aria-invalid={invalid("password")}
-            />
-            <p id={`${id}-password-help`} className="lp-note">
-              {t("approve-password-help")}
-            </p>
-          </div>
+          {sso ? (
+            <fieldset className="lp-fieldset lp-sso-reauth" aria-describedby={`${id}-sso-help`}>
+              <legend>{t("approve-sso-heading")}</legend>
+              <p id={`${id}-sso-help`} className="lp-note">
+                {t("approve-sso-help", { provider: providerName })}
+              </p>
+              <p className="lp-button-row">
+                <a
+                  id={`${id}-password`}
+                  className="lp-button"
+                  href={ssoStartUrl("reauth")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-invalid={invalid("password")}
+                  onClick={() => setPolling(true)}
+                >
+                  {t("approve-sso-confirm", { provider: providerName })}
+                  <span className="lp-visually-hidden"> {t("approve-sso-new-tab")}</span>
+                </a>
+                <button type="button" className="lp-button" onClick={() => void checkFresh()}>
+                  {t("approve-sso-check")}
+                </button>
+              </p>
+              <p role="status" className={fresh ? "lp-success" : "lp-note"}>
+                {fresh ? (
+                  <>
+                    <span aria-hidden="true">✓ </span>
+                    {t("approve-sso-fresh", { provider: providerName })}
+                  </>
+                ) : (
+                  t("approve-sso-waiting", { provider: providerName })
+                )}
+              </p>
+            </fieldset>
+          ) : (
+            <div className="lp-field">
+              <label htmlFor={`${id}-password`}>
+                {t("approve-password")} {t("required")}
+              </label>
+              <input
+                id={`${id}-password`}
+                className="lp-input"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-describedby={`${id}-password-help`}
+                aria-invalid={invalid("password")}
+              />
+              <p id={`${id}-password-help`} className="lp-note">
+                {t("approve-password-help")}
+              </p>
+            </div>
+          )}
           <button
             type="submit"
             className="lp-button lp-button--primary"
