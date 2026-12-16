@@ -62,6 +62,8 @@ pub struct Sources {
     pub top: Vec<String>,
     /// Timers read `Clock`.
     pub clock: bool,
+    /// Process-image outputs (`Out`) in the slice.
+    pub outputs: Vec<String>,
 }
 
 /// A witness path to one node.
@@ -113,7 +115,8 @@ pub struct SliceReport {
     pub widened: Vec<(String, Vec<String>)>,
     /// Value sources.
     pub sources: Sources,
-    /// Witness paths to inputs, external writers and widened nodes.
+    /// Witness paths: backward to inputs, external writers and widened nodes; forward to
+    /// outputs and widened nodes.
     pub witnesses: Vec<WitnessLine>,
     /// `ci+refine` outcome.
     pub refine: Option<Refine>,
@@ -201,7 +204,15 @@ impl SliceReport {
             match &info.kind {
                 NodeKind::In(_) => {
                     sources.inputs.push(g.node_label(n32));
-                    wit_targets.insert(n32);
+                    if dir == Direction::Backward {
+                        wit_targets.insert(n32);
+                    }
+                }
+                NodeKind::Out(_) => {
+                    sources.outputs.push(g.node_label(n32));
+                    if dir == Direction::Forward {
+                        wit_targets.insert(n32);
+                    }
                 }
                 NodeKind::Ext(l) => {
                     let w = g.locs().info(*l).map_or(ExtClass::Unknown, |i| i.ext);
@@ -210,7 +221,9 @@ impl SliceReport {
                     } else {
                         sources.ext_unknown.push(g.node_label(n32));
                     }
-                    wit_targets.insert(n32);
+                    if dir == Direction::Backward {
+                        wit_targets.insert(n32);
+                    }
                 }
                 NodeKind::Undef(_) => sources.undefined.push(g.node_label(n32)),
                 NodeKind::TopIn | NodeKind::TopOut => sources.top.push(g.node_label(n32)),
@@ -325,6 +338,7 @@ impl SliceReport {
         s.insert("undefined", strs(&self.sources.undefined));
         s.insert("top", strs(&self.sources.top));
         s.insert("clock", self.sources.clock);
+        s.insert("outputs", strs(&self.sources.outputs));
         o.insert("sources", Value::Object(s));
         o.insert(
             "witnesses",
@@ -427,6 +441,7 @@ impl SliceReport {
             ("external writer (writability unknown)", &src.ext_unknown),
             ("undefined temp", &src.undefined),
             ("unknown access (Top)", &src.top),
+            ("output", &src.outputs),
         ] {
             if !v.is_empty() {
                 let _ = writeln!(s, "  {title}: {}", v.join(", "));
