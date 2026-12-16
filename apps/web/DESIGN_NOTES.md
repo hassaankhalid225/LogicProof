@@ -194,3 +194,37 @@ LogicProof's result with the typed vendor-compare list (`result.vendor_compare`,
   `role=alert` warning offers "Stay signed in".
 - After a timeout the sign-in page says that the session ended.
 - The absolute 12 h limit is not extended (ADR-0011).
+
+## WEB-15 Traceability graph page (FR-055, NFR-060; ADR-0039)
+
+Route `#/projects/{pid}/analyses/{aid}/trace/{sf}` (SF id `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`).
+One "Traceability graph" link per safety function on the analysis page. Data from
+`GET …/trace/{sf}` (`src/api/trace.ts`; `request` in `client.ts` is exported for it).
+
+- **Layout** (`components/trace/layout.ts`):
+  - Columns: sources, longest-path layers of the program blocks over data edges (DFS back
+    edges ignored), actuators. Rows by one barycentre sweep, ties in server order.
+  - Pure function of the graph; tested on every press graph and a synthetic one.
+  - No layout library (ADR-0039 decision 6).
+- **Graph** (`TraceGraph.tsx`):
+  - SVG `role=group` with a count. Each node is `role=button`, `aria-pressed`, with a roving
+    tab stop: arrows and Home/End move, Enter or Space selects.
+  - The node text and the F / step badges are drawn in an `aria-hidden`, `pointer-events:
+    none` overlay. The button's name starts with the same lines, so axe
+    `label-content-name-mismatch` (2.5.3) holds even when a label is clipped to 22 characters.
+  - Edges are decorative. The table and the details panel list them.
+- **Not colour alone:**
+  - Affected: thick solid line, ▲ and "Affected".
+  - Unknown: dashed line, hatched fill, ? and "Unknown".
+  - Changed: dotted outline and "~".
+  - Step on the path: numbered circle.
+  - Shapes per DESIGN_SYSTEM §7.3: pill sensor, notched actuator, double-border F-block,
+    hatched + lock protected, dashed sources, stacked collapsed chain. A legend in words is
+    always shown.
+- **Table view** (`TraceTable.tsx`; button or `X`):
+  - Every node and every edge, with the same wording helpers (`text.ts`).
+  - Vitest and `tests/e2e/trace.spec.ts` compare the ids of SVG and table.
+- **Styles:** `styles/trace.css`, tokens only, light and dark. axe passes in EN/DE ×
+  light/dark for graph, graph with details, and table.
+- **Strings:** `locales/{en,de}/trace.ftl` (added to `FTL_SOURCES`), including
+  `error-trace-not-available` and `error-trace-function-not-found`.

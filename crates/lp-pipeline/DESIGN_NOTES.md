@@ -27,6 +27,16 @@ evidence. The server result equals `impact --json --revalidation` (without the t
 newline). Pinned hashes, the lp-eval `ci_subset`, the CLI≡server test and the record
 determinism tests pass unchanged.
 
+## Traceability graphs in the result document (2026-12-16, FR-055, ADR-0039)
+
+`result_value` always adds `trace` (lp-impact IM-23, schema `logicproof.trace/1`, bound to
+`impact_hash`) and `trace_hash`. This is additive: the impact report, `impact_hash`,
+`report_bytes()`, the binding and every record are unchanged (no `ANALYSIS_VERSION` bump), and
+`verify` does not compare result documents. The CLI≡server identity still holds because both
+call `result_value`. lp-server serves one function's graph from the stored result
+(`GET …/analyses/{aid}/trace/{sf}`); a result stored before this change has no `trace` member
+and the endpoint answers 404 `trace.not-available` (re-run the analysis).
+
 ## Not here
 
 Analysis behaviour itself (lp-diff, lp-impact, lp-slice, lp-graph, lp-lower, lp-model):

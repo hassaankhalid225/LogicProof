@@ -176,6 +176,11 @@ pub const SOURCES: &[Source] = &[
     },
     Source {
         lang: Lang::En,
+        file: "trace.ftl",
+        text: include_str!("../../../locales/en/trace.ftl"),
+    },
+    Source {
+        lang: Lang::En,
         file: "rules.ftl",
         text: include_str!("../../../locales/en/rules.ftl"),
     },
@@ -198,6 +203,11 @@ pub const SOURCES: &[Source] = &[
         lang: Lang::De,
         file: "review.ftl",
         text: include_str!("../../../locales/de/review.ftl"),
+    },
+    Source {
+        lang: Lang::De,
+        file: "trace.ftl",
+        text: include_str!("../../../locales/de/trace.ftl"),
     },
     Source {
         lang: Lang::De,

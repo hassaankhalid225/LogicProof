@@ -26,6 +26,9 @@ pub struct Path {
     pub not_scheduled: bool,
     /// The path passes through code entered only from unknown code (lp-graph G-20).
     pub unknown_caller: bool,
+    /// The node each rendered line stands for, aligned with `lines` (traceability graph,
+    /// `DESIGN_NOTES.md` IM-23).
+    pub line_nodes: Vec<u32>,
 }
 
 /// The result for one safety function in one graph.
@@ -118,6 +121,7 @@ fn path_of(g: &ScanDg, tree: &WitnessTree, cands: &BTreeSet<u32>) -> Option<Path
     Some(Path {
         cost: best.0,
         start: best.1,
+        line_nodes: crate::trace::line_nodes(g, best.1, &hops),
         lines: render(g, best.1, &hops),
         top,
         units,
@@ -243,6 +247,20 @@ pub fn forward(g: &ScanDg, delta: &SeedMap) -> (BitSet, WitnessTree) {
         lp_slice::reach(g, &s, Direction::Forward, Tier::Unwidened),
         WitnessTree::new(g, &s, Direction::Forward),
     )
+}
+
+/// Forward reachability from all seeds of a version without widened paths (the traceability
+/// graph's chop, without the witness tree of [`forward`]).
+pub fn forward_unwidened(g: &ScanDg, delta: &SeedMap) -> BitSet {
+    let s: Vec<Seed> = delta
+        .nodes
+        .keys()
+        .map(|n| Seed {
+            node: *n,
+            tier: Tier::Fine,
+        })
+        .collect();
+    lp_slice::reach(g, &s, Direction::Forward, Tier::Unwidened)
 }
 
 /// Forward reachability from all seeds of a version at every tier, widened paths included

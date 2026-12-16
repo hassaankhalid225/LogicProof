@@ -9,15 +9,18 @@ export type Route =
   | { name: "project"; pid: string }
   | { name: "analysis"; pid: string; aid: string }
   | { name: "changes"; pid: string; aid: string }
+  | { name: "trace"; pid: string; aid: string; sf: string }
   | { name: "not-found" };
 
 const ID = /^[A-Za-z0-9-]{1,32}$/;
+/** Safety-function ids of the register (lp-safety). */
+const SF_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** Parses `#/projects/P-0001/analyses/CA-0001` and friends; the home page is the dashboard. */
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (parts.length === 0) return { name: "dashboard" };
-  const [a, pid, b, aid] = parts;
+  const [a, pid, b, aid, c, sf] = parts;
   if (a === "dashboard" && parts.length === 1) return { name: "dashboard" };
   if (a === "admin" && pid === "users" && parts.length === 2) return { name: "users" };
   if (a === "account" && parts.length === 1) return { name: "account" };
@@ -30,6 +33,9 @@ export function parseHash(hash: string): Route {
   }
   if (b === "analyses" && aid !== undefined && ID.test(aid) && parts[4] === "changes") {
     if (parts.length === 5) return { name: "changes", pid, aid };
+  }
+  if (b === "analyses" && aid !== undefined && ID.test(aid) && c === "trace" && sf !== undefined) {
+    if (SF_ID.test(sf) && parts.length === 6) return { name: "trace", pid, aid, sf };
   }
   return { name: "not-found" };
 }
@@ -51,6 +57,8 @@ export function href(route: Route): string {
       return `#/projects/${route.pid}/analyses/${route.aid}`;
     case "changes":
       return `#/projects/${route.pid}/analyses/${route.aid}/changes`;
+    case "trace":
+      return `#/projects/${route.pid}/analyses/${route.aid}/trace/${route.sf}`;
     default:
       return "#/dashboard";
   }

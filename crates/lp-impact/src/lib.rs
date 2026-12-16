@@ -21,6 +21,7 @@ mod analyse;
 mod map;
 pub mod reconcile;
 pub mod scope;
+pub mod trace;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -36,7 +37,7 @@ use lp_safety::refs::{RefError, Resolver};
 use lp_safety::register::{Register, Status};
 use lp_slice::{ContributorKind, Criterion, CriterionKind, Incompleteness, SliceMode, WitnessTree};
 
-use analyse::{SideResult, analyse, forward, forward_all};
+use analyse::{SideResult, analyse, forward, forward_all, forward_unwidened};
 pub use map::{SeedMap, Side, map_seeds, seed_text};
 
 /// Schema identifier of the impact JSON.
@@ -254,6 +255,10 @@ pub struct ImpactReport {
     /// Safety rule checks on the new version (`lp-rules`), when requested
     /// ([`ImpactOptions::rules`]); then the JSON has `rules`. Never an input of a verdict.
     pub rules: Option<lp_rules::RuleReport>,
+    /// Traceability graph per analysed function (FR-055, `DESIGN_NOTES.md` IM-23). A view
+    /// derived from the verdicts' slices and paths: not part of [`ImpactReport::to_value`] or
+    /// its hash; its own JSON is [`ImpactReport::trace_value`].
+    pub trace: trace::TraceSet,
 }
 
 /// Output locations (or the resolution error) per function id.
@@ -671,6 +676,8 @@ pub fn impact(
 
     let mut functions = Vec::new();
     let mut done: BTreeMap<(String, Side), Done> = BTreeMap::new();
+    // The explanation path of each function with its nodes, for the traceability graph.
+    let mut chosen: BTreeMap<String, trace::ReportPath> = BTreeMap::new();
     let mut sfs: Vec<_> = register
         .safety_functions
         .iter()
@@ -812,6 +819,9 @@ pub fn impact(
                 f.qualifiers.insert(Qualifier::Coarse);
             }
             let p = best_path(&|r: &SideResult| !r.affected.is_empty());
+            if let Some((side, x)) = &p {
+                chosen.insert(sf.id.clone(), report_path(*side, x));
+            }
             f.reason = String::from(
                 "a change reaches an output of the function on a path that is not widened",
             );
@@ -823,6 +833,9 @@ pub fn impact(
                 recs.extend(record_ids(seeds_of(s, d), &d.r.widened));
             }
             let p = best_path(&|r: &SideResult| !r.widened.is_empty());
+            if let Some((side, x)) = &p {
+                chosen.insert(sf.id.clone(), report_path(*side, x));
+            }
             let top = p.as_ref().is_some_and(|(_, p)| p.top || p.unknown_caller);
             let hidden: BTreeSet<&Sik> = p
                 .as_ref()
@@ -946,6 +959,9 @@ pub fn impact(
         })
         .collect();
     let mut ua: BTreeMap<Sik, UnchangedAffected> = BTreeMap::new();
+    // The node of each rendered line of an unchanged-but-affected path, and the function
+    // whose slice it was computed in (traceability graph).
+    let mut ua_nodes: BTreeMap<Sik, (String, trace::ReportPath)> = BTreeMap::new();
     let mut fwd: BTreeMap<(Side, Mode), (BitSet, WitnessTree)> = BTreeMap::new();
     let mut union_back: BTreeMap<Side, BitSet> = BTreeMap::new();
     for ((sf, side), d) in &done {
@@ -1002,18 +1018,34 @@ pub fn impact(
                 continue;
             }
             let mut lines = Vec::new();
+            let mut nodes = Vec::new();
             if let Some(h) = tree.path(g, n) {
                 let start = h.first().map_or(n, |x| x.src);
                 lines = lp_slice::render(g, start, &h);
+                nodes = trace::line_nodes(g, start, &h);
             }
             if let Some(h) = d.r.tree.path(g, n) {
                 let back = lp_slice::render(g, n, &h);
+                let back_nodes = trace::line_nodes(g, n, &h);
                 if lines.is_empty() {
                     lines = back;
+                    nodes = back_nodes;
                 } else {
                     lines.extend(back.into_iter().skip(1));
+                    nodes.extend(back_nodes.into_iter().skip(1));
                 }
             }
+            ua_nodes.insert(
+                u.clone(),
+                (
+                    sf.clone(),
+                    trace::ReportPath {
+                        side: *side,
+                        line_nodes: nodes,
+                        lines: lines.clone(),
+                    },
+                ),
+            );
             e.path = Some((*side, lines));
         }
     }
@@ -1150,6 +1182,19 @@ pub fn impact(
         None => None,
         Some(ro) => Some(rule_checks(&vn, &res_new, changes, ro)?),
     };
+    let trace = traceability(
+        &TraceContext {
+            vo: &vo,
+            vn: &vn,
+            done: &done,
+            register,
+            changes,
+        },
+        &functions,
+        &unchanged_affected,
+        chosen,
+        ua_nodes,
+    );
     // Never report less for missing nodes: an unmapped seed of a removed or added element is
     // expected; others are listed for review.
     Ok(ImpactReport {
@@ -1164,7 +1209,103 @@ pub fn impact(
         not_called,
         unchanged_status: status.into_values().collect(),
         rules,
+        trace,
     })
+}
+
+fn report_path(side: Side, p: &analyse::Path) -> trace::ReportPath {
+    trace::ReportPath {
+        side,
+        line_nodes: p.line_nodes.clone(),
+        lines: p.lines.clone(),
+    }
+}
+
+/// What the traceability graphs are built from (IM-23).
+struct TraceContext<'a, 'm> {
+    vo: &'a Version<'m>,
+    vn: &'a Version<'m>,
+    done: &'a BTreeMap<(String, Side), Done>,
+    register: &'a Register,
+    changes: &'a ChangeSet,
+}
+
+/// The traceability graph of every analysed function (FR-055, IM-23): the slices, change
+/// seeds and paths the verdicts used, per version and graph mode.
+fn traceability(
+    cx: &TraceContext<'_, '_>,
+    functions: &[FunctionImpact],
+    unchanged_affected: &[UnchangedAffected],
+    mut chosen: BTreeMap<String, trace::ReportPath>,
+    ua_nodes: BTreeMap<Sik, (String, trace::ReportPath)>,
+) -> trace::TraceSet {
+    let version = |s: Side| match s {
+        Side::Old => cx.vo,
+        Side::New => cx.vn,
+    };
+    // The forward closures of the changes, once per version and graph mode.
+    let mut fwd: BTreeMap<(Side, Mode), (BitSet, BitSet)> = BTreeMap::new();
+    for ((_, side), d) in cx.done {
+        fwd.entry((*side, d.mode)).or_insert_with(|| {
+            let (g, seeds) = version(*side).graph(d.mode);
+            (forward_unwidened(g, seeds), forward_all(g, seeds))
+        });
+    }
+    let mut ua_by_sf: BTreeMap<String, Vec<trace::ReportUaPath>> = BTreeMap::new();
+    for (unit, (sf, path)) in ua_nodes {
+        let name = unchanged_affected
+            .iter()
+            .find(|u| u.unit == unit)
+            .map(|u| u.name.clone())
+            .unwrap_or_default();
+        ua_by_sf
+            .entry(sf)
+            .or_default()
+            .push(trace::ReportUaPath { unit, name, path });
+    }
+    let mut out = Vec::new();
+    for fi in functions {
+        let Some(sf) = cx.register.safety_functions.iter().find(|s| s.id == fi.id) else {
+            continue;
+        };
+        let mut sides = Vec::new();
+        for side in [Side::Old, Side::New] {
+            let Some(d) = cx.done.get(&(fi.id.clone(), side)) else {
+                continue;
+            };
+            let Some((fu, fa)) = fwd.get(&(side, d.mode)) else {
+                continue;
+            };
+            let v = version(side);
+            let (g, seeds) = v.graph(d.mode);
+            sides.push(trace::SideInput {
+                side,
+                g,
+                model: v.model,
+                seeds,
+                back_all: &d.r.back_all,
+                back_unwidened: &d.r.back_unwidened,
+                fwd_unwidened: fu,
+                fwd_all: fa,
+                invisible: &d.r.invisible,
+                renames: (side == Side::Old).then_some(&cx.changes.renames),
+            });
+        }
+        out.push(trace::function_trace(&trace::FunctionInput {
+            sf,
+            impact: fi,
+            sides,
+            path: chosen.remove(&fi.id),
+            ua_units: unchanged_affected
+                .iter()
+                .filter(|u| u.functions.contains(&fi.id))
+                .map(|u| u.unit.clone())
+                .collect(),
+            ua_paths: ua_by_sf.remove(&fi.id).unwrap_or_default(),
+            changes: cx.changes,
+        }));
+    }
+    trace::TraceSet { functions: out }
 }
 
 /// The safety rule checks on the new version (IM-21): the ci graph the verdicts used, the
@@ -1301,6 +1442,12 @@ impl ImpactReport {
     /// Number of unresolved calls (both versions).
     pub fn unresolved_calls(&self) -> usize {
         self.incomplete.len()
+    }
+
+    /// The traceability graphs as canonical JSON (`logicproof.trace/1`), bound to this
+    /// report's hash (FR-055, IM-23).
+    pub fn trace_value(&self) -> Value {
+        self.trace.to_value(&self.hash())
     }
 
     /// The canonical JSON value.

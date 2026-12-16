@@ -1,0 +1,979 @@
+{
+  "analysis_version": "lp-analysis/4",
+  "functions": [
+    {
+      "edges": [
+        {
+          "call": false,
+          "from": "external-writes-unknown",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "NS",
+            "E"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::Line",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"Cell\".rec",
+            "\"Cell\".rec.enable",
+            "InstT(Line).rec",
+            "InstT(Line).rec.enable"
+          ],
+          "via_total": 4
+        },
+        {
+          "call": false,
+          "from": "external-writes-unknown",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "X",
+            "E"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"Cell\".running",
+            "\"ack_btn\"",
+            "\"estop_ch\"",
+            "InstT(SafetyMain).Ack",
+            "InstT(SafetyMain).Enable",
+            "InstT(SafetyMain).es"
+          ],
+          "via_total": 6
+        },
+        {
+          "call": false,
+          "from": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:ack_btn\"},\"sel\":[]}",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "X"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"ack_btn\"",
+            "InstT(SafetyMain).Ack"
+          ],
+          "via_total": 2
+        },
+        {
+          "call": false,
+          "from": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:estop_ch\"},\"sel\":[]}",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"estop_ch\""
+          ],
+          "via_total": 1
+        },
+        {
+          "call": false,
+          "from": "start-values",
+          "impact": "none",
+          "kinds": [
+            "R"
+          ],
+          "on_path": false,
+          "to": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:ack_btn\"},\"sel\":[]}",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"ack_btn\""
+          ],
+          "via_total": 1
+        },
+        {
+          "call": false,
+          "from": "start-values",
+          "impact": "none",
+          "kinds": [
+            "R"
+          ],
+          "on_path": false,
+          "to": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:estop_ch\"},\"sel\":[]}",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"estop_ch\""
+          ],
+          "via_total": 1
+        },
+        {
+          "call": false,
+          "from": "start-values",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "NS",
+            "R"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::Line",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"Cell\".rec",
+            "\"Cell\".rec.enable",
+            "\"Cell\".rec.speed",
+            "InstT(Line).rec.enable"
+          ],
+          "via_total": 4
+        },
+        {
+          "call": false,
+          "from": "start-values",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "R"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"Cell\".running",
+            "<state:sd-graphical:33f8cc2fdbe9c05c>",
+            "InstT(SafetyMain).Ack",
+            "InstT(SafetyMain).Enable",
+            "InstT(SafetyMain).es"
+          ],
+          "via_total": 5
+        },
+        {
+          "call": true,
+          "from": "unit:dev:cpu0/unit:::Cyclic",
+          "impact": "none",
+          "kinds": [],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [],
+          "via_total": 0
+        },
+        {
+          "call": false,
+          "from": "unit:dev:cpu0/unit:::Line",
+          "impact": "none",
+          "kinds": [
+            "X"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"Cell\".running"
+          ],
+          "via_total": 1
+        },
+        {
+          "call": true,
+          "from": "unit:dev:cpu0/unit:::Main",
+          "impact": "none",
+          "kinds": [],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::Line",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [],
+          "via_total": 0
+        },
+        {
+          "call": false,
+          "from": "unit:dev:cpu0/unit:::SafetyMain",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "NS"
+          ],
+          "on_path": false,
+          "to": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:estop_ch\"},\"sel\":[]}",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"estop_ch\""
+          ],
+          "via_total": 1
+        },
+        {
+          "call": false,
+          "from": "unit:dev:cpu0/unit:::SafetyMain",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P"
+          ],
+          "on_path": false,
+          "to": "out:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:valve_a\"},\"sel\":[]}",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"valve_a\""
+          ],
+          "via_total": 1
+        },
+        {
+          "call": false,
+          "from": "unit:dev:cpu0/unit:::SafetyMain",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P"
+          ],
+          "on_path": false,
+          "to": "out:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:valve_b\"},\"sel\":[]}",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"valve_b\""
+          ],
+          "via_total": 1
+        }
+      ],
+      "id": "SF-01",
+      "modes": {
+        "new": "ci",
+        "old": "ci"
+      },
+      "name": "Emergency stop closes both press valves",
+      "nodes": [
+        {
+          "changes": [],
+          "declared": true,
+          "id": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:estop_ch\"},\"sel\":[]}",
+          "impact": "none",
+          "kind": "sensor",
+          "label": "\"estop_ch\"",
+          "members": [],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": true,
+          "id": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:lamp\"},\"sel\":[]}",
+          "impact": "none",
+          "kind": "sensor",
+          "label": "\"lamp\"",
+          "members": [],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": true,
+          "detail": "\"ack_btn\"",
+          "id": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:ack_btn\"},\"sel\":[]}",
+          "impact": "none",
+          "kind": "sensor",
+          "label": "ack_btn",
+          "members": [],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "detail": "writability unknown",
+          "id": "external-writes-unknown",
+          "impact": "none",
+          "kind": "external-write",
+          "label": "",
+          "members": [
+            "\"Cell\".rec",
+            "\"Cell\".rec.enable",
+            "\"Cell\".running",
+            "\"ack_btn\"",
+            "\"estop_ch\"",
+            "InstT(Line).rec",
+            "InstT(Line).rec.enable",
+            "InstT(SafetyMain).Ack",
+            "InstT(SafetyMain).Enable",
+            "InstT(SafetyMain).es"
+          ],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "id": "start-values",
+          "impact": "none",
+          "kind": "start-values",
+          "label": "",
+          "members": [
+            "\"Cell\".rec",
+            "\"Cell\".rec.enable",
+            "\"Cell\".rec.speed",
+            "\"Cell\".running",
+            "\"ack_btn\"",
+            "\"estop_ch\"",
+            "<state:sd-graphical:33f8cc2fdbe9c05c>",
+            "InstT(SafetyMain).Ack",
+            "InstT(SafetyMain).Enable",
+            "InstT(SafetyMain).es"
+          ],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "detail": "FB",
+          "id": "unit:dev:cpu0/unit:::SafetyMain",
+          "impact": "none",
+          "kind": "f-block",
+          "label": "SafetyMain",
+          "members": [],
+          "on_path": false,
+          "role": "logic",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": true
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "detail": "OB",
+          "id": "unit:dev:cpu0/unit:::Cyclic",
+          "impact": "none",
+          "kind": "standard-block",
+          "label": "Cyclic",
+          "members": [],
+          "on_path": false,
+          "role": "logic",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "detail": "FB",
+          "id": "unit:dev:cpu0/unit:::Line",
+          "impact": "none",
+          "kind": "standard-block",
+          "label": "Line",
+          "members": [],
+          "on_path": false,
+          "role": "logic",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "detail": "OB",
+          "id": "unit:dev:cpu0/unit:::Main",
+          "impact": "none",
+          "kind": "standard-block",
+          "label": "Main",
+          "members": [],
+          "on_path": false,
+          "role": "logic",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": true,
+          "id": "out:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:valve_a\"},\"sel\":[]}",
+          "impact": "none",
+          "kind": "actuator",
+          "label": "\"valve_a\"",
+          "members": [],
+          "on_path": false,
+          "role": "output",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": true,
+          "id": "out:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:valve_b\"},\"sel\":[]}",
+          "impact": "none",
+          "kind": "actuator",
+          "label": "\"valve_b\"",
+          "members": [],
+          "on_path": false,
+          "role": "output",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        }
+      ],
+      "notes": [],
+      "reason": "no change reaches an output of the function",
+      "rule": "V5",
+      "unchanged_paths": [],
+      "verdict": "not affected"
+    },
+    {
+      "edges": [
+        {
+          "call": false,
+          "from": "external-writes-unknown",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "NS",
+            "E"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::Line",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"Cell\".rec",
+            "\"Cell\".rec.enable",
+            "\"Cell\".running",
+            "InstT(Line).rec",
+            "InstT(Line).rec.enable"
+          ],
+          "via_total": 5
+        },
+        {
+          "call": false,
+          "from": "external-writes-unknown",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "X",
+            "E"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"SafeData\".release",
+            "\"ack_btn\"",
+            "\"estop_ch\"",
+            "InstT(SafetyMain).Ack",
+            "InstT(SafetyMain).Enable",
+            "InstT(SafetyMain).es"
+          ],
+          "via_total": 6
+        },
+        {
+          "call": false,
+          "from": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:ack_btn\"},\"sel\":[]}",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "X",
+            "IO"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"ack_btn\"",
+            "InstT(SafetyMain).Ack"
+          ],
+          "via_total": 2
+        },
+        {
+          "call": false,
+          "from": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:estop_ch\"},\"sel\":[]}",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "IO"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"estop_ch\""
+          ],
+          "via_total": 1
+        },
+        {
+          "call": false,
+          "from": "start-values",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "NS",
+            "R"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::Line",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"Cell\".rec",
+            "\"Cell\".rec.enable",
+            "\"Cell\".rec.speed",
+            "InstT(Line).rec.enable"
+          ],
+          "via_total": 4
+        },
+        {
+          "call": false,
+          "from": "start-values",
+          "impact": "none",
+          "kinds": [
+            "D",
+            "P",
+            "X",
+            "R"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"SafeData\".release",
+            "\"ack_btn\"",
+            "\"estop_ch\"",
+            "<state:sd-graphical:33f8cc2fdbe9c05c>",
+            "InstT(SafetyMain).Ack",
+            "InstT(SafetyMain).Enable",
+            "InstT(SafetyMain).es"
+          ],
+          "via_total": 7
+        },
+        {
+          "basis": "change-path",
+          "call": true,
+          "from": "unit:dev:cpu0/unit:::Cyclic",
+          "impact": "affected",
+          "kinds": [],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [],
+          "via_total": 0
+        },
+        {
+          "call": false,
+          "from": "unit:dev:cpu0/unit:::Line",
+          "impact": "none",
+          "kinds": [
+            "X"
+          ],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::SafetyMain",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"SafeData\".release"
+          ],
+          "via_total": 1
+        },
+        {
+          "call": true,
+          "from": "unit:dev:cpu0/unit:::Main",
+          "impact": "none",
+          "kinds": [],
+          "on_path": false,
+          "to": "unit:dev:cpu0/unit:::Line",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [],
+          "via_total": 0
+        },
+        {
+          "basis": "change-path",
+          "call": false,
+          "from": "unit:dev:cpu0/unit:::SafetyMain",
+          "impact": "affected",
+          "kinds": [
+            "D",
+            "P"
+          ],
+          "on_path": true,
+          "to": "out:{\"root\":{\"k\":\"db\",\"sik\":\"dev:cpu0/unit:::SafeData\"},\"sel\":[{\"k\":\"field\",\"name\":\"out\"}]}",
+          "versions": [
+            "old",
+            "new"
+          ],
+          "via": [
+            "\"SafeData\".out"
+          ],
+          "via_total": 1
+        }
+      ],
+      "id": "SF-03",
+      "modes": {
+        "new": "ci",
+        "old": "ci"
+      },
+      "name": "Release from standard code",
+      "nodes": [
+        {
+          "changes": [],
+          "declared": false,
+          "id": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:ack_btn\"},\"sel\":[]}",
+          "impact": "none",
+          "kind": "sensor",
+          "label": "\"ack_btn\"",
+          "members": [],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "id": "in:{\"root\":{\"k\":\"decl\",\"sik\":\"dev:cpu0/tag:estop_ch\"},\"sel\":[]}",
+          "impact": "none",
+          "kind": "sensor",
+          "label": "\"estop_ch\"",
+          "members": [],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "detail": "writability unknown",
+          "id": "external-writes-unknown",
+          "impact": "none",
+          "kind": "external-write",
+          "label": "",
+          "members": [
+            "\"Cell\".rec",
+            "\"Cell\".rec.enable",
+            "\"Cell\".running",
+            "\"SafeData\".release",
+            "\"ack_btn\"",
+            "\"estop_ch\"",
+            "InstT(Line).rec",
+            "InstT(Line).rec.enable",
+            "InstT(SafetyMain).Ack",
+            "InstT(SafetyMain).Enable",
+            "InstT(SafetyMain).es"
+          ],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "id": "start-values",
+          "impact": "none",
+          "kind": "start-values",
+          "label": "",
+          "members": [
+            "\"Cell\".rec",
+            "\"Cell\".rec.enable",
+            "\"Cell\".rec.speed",
+            "\"SafeData\".release",
+            "\"ack_btn\"",
+            "\"estop_ch\"",
+            "<state:sd-graphical:33f8cc2fdbe9c05c>",
+            "InstT(SafetyMain).Ack",
+            "InstT(SafetyMain).Enable",
+            "InstT(SafetyMain).es"
+          ],
+          "on_path": false,
+          "role": "input",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "basis": "change-path",
+          "changes": [
+            "3efd630168060d0e5935f1c9d50ab296c30902f33a6577b2600227314de6e6eb"
+          ],
+          "declared": false,
+          "detail": "FB",
+          "id": "unit:dev:cpu0/unit:::SafetyMain",
+          "impact": "affected",
+          "kind": "f-block",
+          "label": "SafetyMain",
+          "members": [],
+          "on_path": true,
+          "role": "logic",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": true
+        },
+        {
+          "basis": "change-path",
+          "changes": [],
+          "declared": false,
+          "detail": "OB",
+          "id": "unit:dev:cpu0/unit:::Cyclic",
+          "impact": "affected",
+          "kind": "standard-block",
+          "label": "Cyclic",
+          "members": [],
+          "on_path": false,
+          "role": "logic",
+          "unchanged_affected": true,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "detail": "FB",
+          "id": "unit:dev:cpu0/unit:::Line",
+          "impact": "none",
+          "kind": "standard-block",
+          "label": "Line",
+          "members": [],
+          "on_path": false,
+          "role": "logic",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "changes": [],
+          "declared": false,
+          "detail": "OB",
+          "id": "unit:dev:cpu0/unit:::Main",
+          "impact": "none",
+          "kind": "standard-block",
+          "label": "Main",
+          "members": [],
+          "on_path": false,
+          "role": "logic",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        },
+        {
+          "basis": "change-path",
+          "changes": [],
+          "declared": true,
+          "id": "out:{\"root\":{\"k\":\"db\",\"sik\":\"dev:cpu0/unit:::SafeData\"},\"sel\":[{\"k\":\"field\",\"name\":\"out\"}]}",
+          "impact": "affected",
+          "kind": "actuator",
+          "label": "\"SafeData\".out",
+          "members": [],
+          "on_path": true,
+          "role": "output",
+          "unchanged_affected": false,
+          "versions": [
+            "old",
+            "new"
+          ],
+          "widened": false
+        }
+      ],
+      "notes": [],
+      "path": {
+        "hops": [
+          "Op SafetyMain n4/op0"
+        ],
+        "steps": [
+          {
+            "lines": [
+              0
+            ],
+            "node": "unit:dev:cpu0/unit:::SafetyMain"
+          },
+          {
+            "lines": [],
+            "node": "out:{\"root\":{\"k\":\"db\",\"sik\":\"dev:cpu0/unit:::SafeData\"},\"sel\":[{\"k\":\"field\",\"name\":\"out\"}]}"
+          }
+        ],
+        "version": "new"
+      },
+      "reason": "a change reaches an output of the function on a path that is not widened",
+      "rule": "V2",
+      "unchanged_paths": [
+        {
+          "name": "Cyclic",
+          "node": "unit:dev:cpu0/unit:::Cyclic",
+          "path": {
+            "hops": [
+              "Op SafetyMain n4/op0",
+              "  --D--> Fo SafetyMain [\"SafeData\".out]",
+              "  --P--> Ao Cyclic n2/op0 [\"SafeData\".out]",
+              "  --D--> Post [\"SafeData\".out] dev:cpu0/task:Cyclic"
+            ],
+            "steps": [
+              {
+                "lines": [
+                  0,
+                  1
+                ],
+                "node": "unit:dev:cpu0/unit:::SafetyMain"
+              },
+              {
+                "lines": [
+                  2,
+                  3
+                ],
+                "node": "out:{\"root\":{\"k\":\"db\",\"sik\":\"dev:cpu0/unit:::SafeData\"},\"sel\":[{\"k\":\"field\",\"name\":\"out\"}]}"
+              }
+            ],
+            "version": "old"
+          }
+        }
+      ],
+      "verdict": "affected"
+    }
+  ],
+  "impact_hash": "7850bf591ca7af739bf5b3de344cd58019ae4bb9211d32f6b02b61b5adc1cf0a",
+  "schema": "logicproof.trace/1"
+}

@@ -27,6 +27,7 @@ pub mod integrity;
 pub mod paths;
 mod review;
 pub mod store;
+mod trace;
 mod web;
 
 use std::collections::BTreeMap;

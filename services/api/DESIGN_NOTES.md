@@ -404,6 +404,22 @@ document (`schemas/openapi` holds only `.gitkeep`; API-03).
 - **Report.** `GET …/report` adds the rule set, the rule checks and the dispositions of the
   stored approval/3 (lp-report RP-12).
 
+## API-18 Traceability graph per safety function (FR-055, ADR-0039)
+
+`GET /api/v1/projects/{pid}/analyses/{aid}/trace/{sf}` →
+`{analysis_id, schema, analysis_version, impact_hash, trace_hash, result_sha256, function}`
+(module `trace`). `function` is the graph of `sf` copied from the `trace` member of the stored
+result document (`logicproof.trace/1`, lp-impact IM-23, `schemas/trace/`); the graph is
+computed by `lp-analyzer` in the job, the server only reads JSON (ADR-0029). Same access as
+`GET …/analyses/{aid}` (`read_roles`); not audited, like that read (the result download is
+audited as an export). Before answering, the server checks `trace.schema` and that
+`trace.impact_hash` equals the result's `impact_hash` (else 500). Errors: `404
+analysis.not-found`, `404 trace.function-not-found`, `404 trace.not-available` (a result
+stored before the graphs existed; re-run the analysis). Tests: unit tests in `src/trace.rs`,
+`tests/trace.rs` (same answer as the analysis read for every account, another project's
+analysis, unknown ids, read-only, graph equal to the stored result and to
+`logicproof impact --json`).
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie
