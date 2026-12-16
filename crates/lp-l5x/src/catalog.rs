@@ -53,6 +53,22 @@ impl L5xCatalog {
         Self { cat: None }
     }
 
+    /// `true` if the catalogue entry of `mnemonic` declares enumerated configuration arguments
+    /// (`DESIGN_NOTES.md` L5-14). These are the GuardLogix safety instructions (`safety_op`,
+    /// for example `DCS(…, Equivalent - Active High, …)`, research/08 §3); their entries state
+    /// that enumerated configuration arguments are constants (test
+    /// `safety_ops_declare_enumerated_arguments`). No other instruction does.
+    pub fn declares_enumerations(&self, mnemonic: &str) -> bool {
+        let Some(cat) = self.cat else {
+            return false;
+        };
+        let hit = cat.lookup(&Query::new(Dialect::L5x, mnemonic));
+        match hit.resolution {
+            Resolution::Unknown => false,
+            _ => hit.matched.unwrap_or(hit.entry).safety_op,
+        }
+    }
+
     /// The `lp-catalog` entry id a mnemonic resolves to (exact name, dialect `l5x`).
     pub fn entry_id(&self, mnemonic: &str) -> Option<String> {
         let cat = self.cat?;
@@ -509,6 +525,36 @@ mod tests {
             c.lookup("XIC", None).map(|e| e.status),
             Some(SemStatus::Researched)
         );
+    }
+
+    /// L5-14: bare words are enumeration constants only for instructions whose catalogue
+    /// entry says so; `declares_enumerations` uses `safety_op` for that, so every such entry
+    /// must state it (and only those).
+    #[test]
+    fn safety_ops_declare_enumerated_arguments() {
+        let cat = Catalogue::builtin().unwrap();
+        let c = L5xCatalog::builtin();
+        let mut n = 0;
+        for e in cat.entries() {
+            let Some(name) = e
+                .names
+                .iter()
+                .filter(|x| x.dialect == Dialect::L5x)
+                .find_map(|x| x.name.clone())
+            else {
+                continue;
+            };
+            let text = serde_json::to_string(&e.semantics).unwrap();
+            let states = text.contains("Enumerated configuration arguments");
+            assert_eq!(e.safety_op, states, "{}", e.id);
+            assert_eq!(c.declares_enumerations(&name), e.safety_op, "{}", e.id);
+            n += usize::from(e.safety_op);
+        }
+        assert!(n >= 3, "ESTOP, RIN, DCS ...");
+        assert!(c.declares_enumerations("DCS"));
+        assert!(!c.declares_enumerations("GSV"));
+        assert!(!c.declares_enumerations("MOV"));
+        assert!(!L5xCatalog::empty().declares_enumerations("DCS"));
     }
 
     #[test]

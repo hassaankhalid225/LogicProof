@@ -188,8 +188,22 @@ fn safety_check_flags_class_isolation_with_evidence() {
         ),
         "{c}"
     );
+    // CL-10: the alias reference is rewritten to its base (a warning, not blocking).
     assert!(
-        c.contains("blocking register.ref-is-alias [SF-1] \"Door_Closed\" CL-10"),
+        c.contains("warning register.ref-is-alias [SF-1] \"Door_Closed\" CL-10"),
+        "{c}"
+    );
+    assert!(
+        c.contains(
+            "alias chain Door_Closed -> SafeIO:SI.Pt00Data; analysed as \"SafeIO:SI\".Pt00Data"
+        ),
+        "{c}"
+    );
+    assert!(!c.contains("blocking register.ref-is-alias"), "{c}");
+    // CL-03 is one summary finding per project.
+    assert_eq!(
+        c.matches("boundary.standard-may-write-safety-tag").count(),
+        1,
         "{c}"
     );
 
@@ -203,4 +217,130 @@ fn safety_check_flags_class_isolation_with_evidence() {
         "{bj}"
     );
     assert!(bj.contains("\"class_isolation\":{\"aliases\":["), "{bj}");
+}
+
+/// `old/Isolation.L5X` and `new/Isolation.L5X` from the SYNTHETIC isolation fixture with
+/// `extra_tags` added to the controller tags and `from` replaced by `to` in the new version,
+/// and `register.json`.
+fn isolation_project(name: &str, extra_tags: &str, from: &str, to: &str, register: &str) -> Dir {
+    let d = Dir::new(name);
+    let base = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../lp-l5x/tests/fixtures/isolation/Isolation.L5X"),
+    )
+    .unwrap()
+    .replacen("<Tags>\n", &format!("<Tags>\n{extra_tags}"), 1);
+    assert!(
+        base.contains(from),
+        "edit target not in the fixture: {from}"
+    );
+    d.write("old/Isolation.L5X", &base);
+    d.write("new/Isolation.L5X", &base.replacen(from, to, 1));
+    d.write("register.json", register);
+    d
+}
+
+fn impact(d: &Dir) -> String {
+    stdout(&run(&[
+        "impact",
+        "--register",
+        &d.p("register.json"),
+        &d.p("old"),
+        &d.p("new"),
+    ]))
+}
+
+fn one_sf(output: &str) -> String {
+    format!(
+        r#"{{"schema":"logicproof.sf-register/1","safety_functions":[
+    {{"id":"SF-A","name":"Alias output","outputs":[{{"ref":"{output}"}}],
+     "status":"confirmed","confirmed_by":"Test","confirmed_at":"2026-12-16"}}]}}"#
+    )
+}
+
+/// lp-safety SB-15 (open question 8): a register output that names an alias is rewritten to
+/// the alias's base, so a rung that changes the base affects the function. Before
+/// `lp-analysis/4` the criterion was the alias declaration, which no op accesses, and the
+/// verdict was "not affected".
+#[test]
+fn a_register_alias_is_analysed_on_its_base() {
+    let d = isolation_project(
+        "alias-register",
+        "<Tag Name=\"Valve_Out\" TagType=\"Alias\" AliasFor=\"SafeIO:SO.Pt00Data\" \
+         Class=\"Safety\" ExternalAccess=\"Read Only\"/>\n",
+        "XIC(SF_Enable)OTE(SafeIO:SO.Pt00Data);",
+        "XIO(SF_Enable)OTE(SafeIO:SO.Pt00Data);",
+        &one_sf("\\\"Valve_Out\\\""),
+    );
+    let r = impact(&d);
+    assert_eq!(verdict(&r, "SF-A"), "SF-A Alias output: affected", "{r}");
+    // The check says so (CL-10, a warning).
+    let c = stdout(&run(&[
+        "safety",
+        "check",
+        "--register",
+        &d.p("register.json"),
+        &d.p("new"),
+    ]));
+    assert!(
+        c.contains("warning register.ref-is-alias [SF-A] \"Valve_Out\" CL-10"),
+        "{c}"
+    );
+}
+
+/// An alias whose base cannot be resolved gives unknown (V1), never not affected, and blocks
+/// the check of a confirmed function (CL-10).
+#[test]
+fn a_register_alias_without_a_base_is_unknown() {
+    for (alias, chain) in [
+        ("Ghost", "Ghost -> Missing_Tag"),
+        ("Loop_A", "Loop_A -> Loop_B -> Loop_A"),
+    ] {
+        let d = isolation_project(
+            &format!("alias-unresolved-{alias}"),
+            "",
+            "XIC(SF_Enable)OTE(Std_Out);",
+            "XIO(SF_Enable)OTE(Std_Out);",
+            &one_sf(&format!("\\\"{alias}\\\"")),
+        );
+        let r = impact(&d);
+        let v = verdict(&r, "SF-A");
+        assert!(v.starts_with("SF-A Alias output: unknown"), "{r}");
+        assert!(r.contains("V1"), "{r}");
+        assert!(r.contains(chain), "{r}");
+        let c = run(&[
+            "safety",
+            "check",
+            "--register",
+            &d.p("register.json"),
+            &d.p("new"),
+        ]);
+        let c = stdout(&c);
+        assert!(
+            c.contains(&format!(
+                "blocking register.ref-is-alias [SF-A] \"{alias}\" CL-10"
+            )),
+            "{c}"
+        );
+        assert!(c.contains("criteria.unresolved-ref"), "{c}");
+    }
+}
+
+/// lp-l5x L5-14/L5-21: a write through an alias whose base is not declared is widened, so a
+/// change of that rung makes the safety function unknown. Before `lp-analysis/4` the base
+/// name was read as an enumeration constant, the write was dropped and the verdict was
+/// "not affected".
+#[test]
+fn a_write_through_an_alias_without_a_base_is_widened() {
+    let d = isolation_project(
+        "alias-write",
+        "",
+        "XIC(Mode)OTE(Ghost);",
+        "XIO(Mode)OTE(Ghost);",
+        &one_sf("\\\"SafeIO:SO\\\".Pt00Data"),
+    );
+    let r = impact(&d);
+    let v = verdict(&r, "SF-A");
+    assert!(v.starts_with("SF-A Alias output: unknown"), "{r}");
+    assert!(r.contains("V3"), "{r}");
 }

@@ -255,6 +255,25 @@ pub struct StdRead {
     pub read_by: BTreeSet<Access>,
 }
 
+/// Maximum number of units named in the text of the `CL-03` summary finding (the JSON lists
+/// every unit).
+pub const CL03_TEXT_UNITS: usize = 10;
+
+/// A unit listed by the `CL-03` summary finding (SB-13): code not flagged as safety code that
+/// may write any location.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MayWriteUnit {
+    /// Display name (`Program/Routine` for L5X routines, else the unit name).
+    pub name: String,
+    /// The unit.
+    pub unit: Sik,
+    /// Its safety class.
+    pub class: SafetyClass,
+    /// Why it may write any location (`content-not-visible`, `opaque:<reason>`, `no-body`,
+    /// `unresolved-or-opaque-write`).
+    pub reason: String,
+}
+
 /// One class-isolation finding (`class` rules `CL-01`..`CL-09`, SB-13) with its evidence.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ClassFinding {
@@ -281,6 +300,9 @@ pub struct ClassFinding {
     pub alias_chain: Vec<String>,
     /// Further detail (classes of an alias and its base, why a base is unresolved).
     pub detail: Option<String>,
+    /// `CL-03` only: every unit concerned, sorted by name (the text names at most
+    /// [`CL03_TEXT_UNITS`]; the JSON lists all).
+    pub units: Vec<MayWriteUnit>,
 }
 
 impl ClassFinding {
@@ -297,6 +319,7 @@ impl ClassFinding {
             tag_class: None,
             alias_chain: Vec::new(),
             detail: None,
+            units: Vec::new(),
         }
     }
 
@@ -390,6 +413,24 @@ impl ClassFinding {
         );
         if let Some(d) = &self.detail {
             o.insert("detail", d.as_str());
+        }
+        if !self.units.is_empty() {
+            o.insert(
+                "units",
+                Value::Array(
+                    self.units
+                        .iter()
+                        .map(|u| {
+                            let mut o = Object::new();
+                            o.insert("name", u.name.as_str());
+                            o.insert("unit", u.unit.as_str());
+                            o.insert("class", u.class.as_str());
+                            o.insert("reason", u.reason.as_str());
+                            Value::Object(o)
+                        })
+                        .collect(),
+                ),
+            );
         }
         Value::Object(o)
     }
@@ -949,18 +990,6 @@ impl Boundary {
     }
 }
 
-fn unresolved_detail(base: &AliasBase) -> String {
-    match base {
-        AliasBase::Cycle => "the chain returns to an alias already visited".to_owned(),
-        AliasBase::TooLong => format!(
-            "the chain is longer than {} steps",
-            crate::class::MAX_ALIAS_DEPTH
-        ),
-        AliasBase::NotFound(n) => format!("\"{n}\" is not declared in scope"),
-        AliasBase::Resolved { .. } => "resolved".to_owned(),
-    }
-}
-
 fn join(set: &BTreeSet<Sik>) -> String {
     if set.is_empty() {
         "-".to_owned()
@@ -1432,7 +1461,7 @@ impl Builder<'_> {
             Some(other) => {
                 let mut f =
                     self.op_finding(ClassRule::AliasUnresolved, a, loc, SafetyClass::Unknown);
-                f.detail = Some(unresolved_detail(other));
+                f.detail = Some(other.detail());
                 self.b.class_findings.insert(f);
                 return;
             }
@@ -1488,29 +1517,69 @@ impl Builder<'_> {
         self.b.class_findings.extend(out);
     }
 
-    /// `CL-03`: standard units that may write anything, when safety-class tags exist.
+    /// `CL-03`: one summary finding per project listing the units not flagged as safety code
+    /// that may write anything, when safety-class tags exist (open question 10).
     fn may_write_safety_tags(&self) -> Vec<ClassFinding> {
         let dev = self.dev;
         let safety_tags = dev
             .tags
             .iter()
             .any(|(s, d)| self.aliases.class_of(s, d) == SafetyClass::Safety);
-        if !safety_tags {
+        if !safety_tags || self.b.standard_top_writers.is_empty() {
             return Vec::new();
         }
-        self.b
+        let mut units: Vec<MayWriteUnit> = self
+            .b
             .standard_top_writers
             .iter()
             .map(|u| {
-                let mut f = ClassFinding::new(ClassRule::StandardMayWriteSafetyTag);
-                if let Some(x) = dev.units.get(u) {
-                    f.name = Some(x.name.clone());
-                    f.unit_class = Some(x.safety.class);
+                let x = dev.units.get(u);
+                let name = x.map_or_else(
+                    || u.as_str().to_owned(),
+                    |x| match x.attributes.get("l5x.program") {
+                        Some(p) if x.kind == UnitKind::Routine => {
+                            format!("{}/{}", p.value, x.name)
+                        }
+                        _ => x.name.clone(),
+                    },
+                );
+                let reason = match x.and_then(|x| x.body.as_ref()) {
+                    Some(Body::Opaque(b)) if b.content_status == ContentStatus::Invisible => {
+                        "content-not-visible".to_owned()
+                    }
+                    Some(Body::Opaque(b)) => format!("opaque:{}", b.reason.as_str()),
+                    Some(_) => "unresolved-or-opaque-write".to_owned(),
+                    None => "no-body".to_owned(),
+                };
+                MayWriteUnit {
+                    name,
+                    unit: u.clone(),
+                    class: x.map_or(SafetyClass::Unknown, |x| x.safety.class),
+                    reason,
                 }
-                f.unit = Some(u.clone());
-                f
             })
-            .collect()
+            .collect();
+        units.sort();
+        let n = units.len();
+        let mut f = ClassFinding::new(ClassRule::StandardMayWriteSafetyTag);
+        f.name = Some(format!(
+            "{n} unit{} not flagged as safety code",
+            if n == 1 { "" } else { "s" }
+        ));
+        let mut listed: Vec<String> = units
+            .iter()
+            .take(CL03_TEXT_UNITS)
+            .map(|u| format!("{} ({}, class {})", u.name, u.reason, u.class.as_str()))
+            .collect();
+        if n > CL03_TEXT_UNITS {
+            listed.push(format!(
+                "and {} more (every unit is listed in the JSON output)",
+                n - CL03_TEXT_UNITS
+            ));
+        }
+        f.detail = Some(format!("units: {}", listed.join(", ")));
+        f.units = units;
+        vec![f]
     }
 
     /// `CL-07` and network-level `CL-09`: aliases named by standard code (lp-l5x L5-21).
@@ -1552,7 +1621,7 @@ impl Builder<'_> {
                 }
                 let mut f = ClassFinding::new(rule);
                 if rule == ClassRule::AliasUnresolved {
-                    f.detail = Some(unresolved_detail(&info.base));
+                    f.detail = Some(info.base.detail());
                 }
                 f.tag = Some(Location::decl(asik.clone(), &[]));
                 f.unit = Some(usik.clone());
@@ -1589,7 +1658,7 @@ impl Builder<'_> {
                 }
                 other => {
                     let mut f = ClassFinding::new(ClassRule::AliasUnresolved);
-                    f.detail = Some(unresolved_detail(other));
+                    f.detail = Some(other.detail());
                     f
                 }
             };
@@ -1881,11 +1950,18 @@ impl Builder<'_> {
         let mut d = Vec::new();
         let resolver = Resolver::new(self.model);
         let mut grouped: BTreeMap<(ClassRule, String), Vec<String>> = BTreeMap::new();
+        let mut summary = String::new();
         for f in &self.b.class_findings {
             grouped
                 .entry((f.rule, f.subject(&resolver)))
                 .or_default()
                 .extend(f.position());
+            if f.rule == ClassRule::StandardMayWriteSafetyTag
+                && let Some(d) = &f.detail
+            {
+                // The summary has no position; its unit list is the evidence.
+                summary = format!(" ({d})");
+            }
         }
         for ((rule, subject), at) in grouped {
             let at: Vec<String> = at
@@ -1900,7 +1976,9 @@ impl Builder<'_> {
                     "{} {subject}: {}{}",
                     rule.id(),
                     rule.message(),
-                    if at.is_empty() {
+                    if rule == ClassRule::StandardMayWriteSafetyTag {
+                        summary.clone()
+                    } else if at.is_empty() {
                         String::new()
                     } else {
                         format!(" (at {})", at.join(", "))

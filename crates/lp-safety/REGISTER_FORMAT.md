@@ -71,10 +71,15 @@ The first name must match exactly one PLC tag or one data block (case-sensitive)
 data block has the name, or a tag and a data block share it, the check reports it; the
 reference is never guessed. Members are checked against the declared type when it is known.
 
-L5X alias tags: logic is read with aliases replaced by their base, so name the base, e.g.
-`"SafeIO:SI".Pt00Data` rather than the alias `"Door_Closed"`. A reference to an alias tag is
-reported by `check` as `register.ref-is-alias` (rule CL-10; blocking for a confirmed function),
-with the alias chain.
+L5X alias tags: logic is read with aliases replaced by their base, so a reference that names
+an alias tag (`"Door_Closed"`) is analysed as the alias's base (`"SafeIO:SI".Pt00Data`; chains,
+program-scope and member aliases are followed, selectors written after the alias are appended,
+and a path to a bit stops at the word that holds it). `check` reports each such reference as
+`register.ref-is-alias` (rule CL-10, warning) with the alias chain and the base reference
+analysed; naming the base directly gives the same criteria and avoids the warning. If the
+alias chain does not resolve (a cycle, more than 8 steps, or a base that is not declared),
+`check` reports CL-10 as **blocking** for a confirmed function, the function produces no
+criteria, and `impact` reports it **unknown** (never not affected).
 
 ## Model-hints file (`logicproof.model-hints/1`)
 

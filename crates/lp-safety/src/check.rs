@@ -14,7 +14,7 @@ use lp_ir::{Diagnostic, Form, IoDirection, Location, Root, Severity, ToCanonical
 use crate::boundary::Boundary;
 use crate::class::ClassRule;
 use crate::criteria::{self, Criterion};
-use crate::refs::{Resolver, overlaps};
+use crate::refs::{RefError, Resolver, overlaps};
 use crate::register::{Register, SafetyFunction, Status};
 
 /// The `schema` value of the check JSON.
@@ -182,6 +182,20 @@ fn check_signal(
             } else {
                 Severity::Warning
             };
+            if let RefError::AliasUnresolved(m) = &e {
+                // CL-10, blocking: the alias cannot be rewritten to a base (SB-15).
+                let rule = ClassRule::RegisterRefIsAlias;
+                let mut f = finding(
+                    Some(sf),
+                    rule.code(),
+                    severity,
+                    Some(r),
+                    format!("{} {m}", rule.id()),
+                );
+                f.rule = Some(rule.id().to_owned());
+                out.push(f);
+                return None;
+            }
             out.push(finding(
                 Some(sf),
                 &format!("register.ref-{}", e.code()),
@@ -202,27 +216,20 @@ fn check_signal(
         ));
     }
     let loc = res.location;
-    if let Root::Decl { sik } = &loc.root
-        && let Some(alias) = boundary.aliases.get(sik)
-    {
+    if let Some(chain) = &res.alias_chain {
+        // CL-10, warning: the reference was rewritten to the alias's base (SB-15).
         let rule = ClassRule::RegisterRefIsAlias;
-        let severity = if sf.status == Status::Confirmed {
-            Severity::Blocking
-        } else {
-            rule.severity()
-        };
         let mut f = finding(
             Some(sf),
             rule.code(),
-            severity,
+            rule.severity(),
             Some(r),
             format!(
-                "{} {} | alias chain {} ({}, class {})",
+                "{} {} | alias chain {}; analysed as {}",
                 rule.id(),
                 rule.message(),
-                alias.chain_text(),
-                alias.base.status(),
-                alias.class().as_str()
+                chain.join(" -> "),
+                resolver.display_or_fmt(&loc)
             ),
         );
         f.rule = Some(rule.id().to_owned());

@@ -139,14 +139,14 @@ every other code unit is "standard code" (unknown class included, as for RC-03).
 |---|---|---|---|
 | CL-01 | `boundary.standard-writes-safety-tag` | warning | an op of standard code writes a tag whose class (by its ultimate base, SB-14) is safety (RC-03 counterpart of `boundary.standard-writes-safety-data`) |
 | CL-02 | `boundary.standard-writes-safety-io` | warning | as CL-01, the base being a safety module connection tag (`Mod:SI`, `Mod:SO`) |
-| CL-03 | `boundary.standard-may-write-safety-tag` | warning | standard code may write any location (unresolved write, opaque or source-protected body, no body) and the project has safety-class tags; one finding per unit |
+| CL-03 | `boundary.standard-may-write-safety-tag` | warning | standard code may write any location (unresolved write, opaque or source-protected body, no body) and the project has safety-class tags; **one summary finding per project** (subject `N units not flagged as safety code`): the text names at most 10 units sorted by display name (`Program/Routine`, reason, class) plus a count of the rest, the JSON (`units`) lists every unit with SIK, class and reason (`content-not-visible`, `opaque:<reason>`, `no-body`, `unresolved-or-opaque-write`) |
 | CL-04 | `boundary.safety-writes-standard-tag` | warning | an op of safety code writes a tag of class standard |
 | CL-05 | `boundary.safety-reads-standard-tag` | info | an op of safety code reads a tag of class standard directly (safety tag mapping is not modelled, so every such read is listed; actuals passed by standard code to an F-block are not safety reads) |
 | CL-06 | `boundary.safety-aoi-in-standard-code` | warning | standard code calls an Add-On Instruction of class safety (with its instance tag and class) |
 | CL-07 | `boundary.standard-uses-safety-alias` | info | a standard routine names an alias whose base is a safety-class tag, and no CL-01/CL-02 finding of that network already cites the chain |
 | CL-08 | `boundary.alias-class-mismatch` | warning | an alias's declared class (explicit, or inherited from its program) and its base's class are both known and differ |
 | CL-09 | `boundary.alias-unresolved` | warning | an alias's chain has a cycle, is longer than 8 steps, or ends at an undeclared name: for the declaration, for each write to it by standard code, and for each standard network that names it |
-| CL-10 | `register.ref-is-alias` | blocking for a confirmed function, else warning (`check` only) | a register reference names an alias tag (SB-15) |
+| CL-10 | `register.ref-is-alias` | warning; blocking for a confirmed function only when the alias cannot be resolved (`check` only) | a register reference names an alias tag: it is rewritten to the alias's base (SB-15); the finding gives the chain and the base reference analysed |
 
 Each finding carries its evidence: unit, op (NID and how it was found), `rung <Number>` or ST
 `line <Number>` (from provenance), the class of the unit and of the tag, the alias chain as
@@ -177,13 +177,30 @@ finding is that of an alias named in the same network whose base and member path
 written location. When the reader could not rewrite an alias (cycle), the op accesses the
 alias declaration itself and the finding carries that alias's chain.
 
-**SB-15 Register references to aliases (CL-10).** The register resolver does not rewrite
-aliases: `"Door_Closed"` resolves to the alias declaration, which no op accesses, so a
-criterion on it would be empty. `check` flags such a reference (blocking for a confirmed
-function, like an unresolvable reference) with the chain and asks for the base reference.
-Rewriting aliases in `Resolver` (and so in `criteria::from_register`) would change slices for
-such registers and needs an `ANALYSIS_VERSION` bump (lp-ir D-21); left to the lead (open
-question 8).
+**SB-15 Register references to aliases (CL-10; `lp-analysis/4`, open question 8).** The
+logic is read with aliases replaced by their base (lp-l5x L5-13), so a criterion on the alias
+declaration would be empty and `impact` could say "not affected" when the base changes (shown
+by lp-cli test `a_register_alias_is_analysed_on_its_base`: `not affected` before, `affected`
+after). `Resolver` therefore rewrites a reference whose name is an alias tag to the alias's
+ultimate base with the same `AliasTable` as SB-14 (program-scope chains, member aliases,
+module connection tags, at most 8 steps), then appends the selectors written after the alias
+(`"Deep".Run` with `Deep → Safe_Cmd` gives `"Safe_Cmd".Run`). The base path keeps the target's
+fields as written, constant indices as elements and other indices as `[*]`; it **stops before
+the first bit number**, because the RLL reader spells `Data.0` as a member `0` while ST and
+references use a bit selector, and the whole word overlaps both (a larger location only widens
+the slice). The member path is then checked against the base's type as for any reference.
+`Resolution::alias_chain` records the rewrite, and `check` gives CL-10 as a **warning** with
+the chain and the base reference analysed.
+
+An alias whose chain does not resolve (cycle, longer than 8 steps, undeclared base) gives
+`RefError::AliasUnresolved` (code `alias-unresolved`): `check` gives CL-10 **blocking** for a
+confirmed function (warning for a draft) and `criteria.unresolved-ref`; `criteria::
+from_register` produces no criteria for the function (fail closed); `lp-impact` reports the
+function **unknown** with rule `V1 mapping` and the reason (chain, why it does not resolve),
+and does not map such an output from the other version (lp-cli test
+`a_register_alias_without_a_base_is_unknown`; `not affected` before). The rewrite changes
+criteria, slices and verdicts for registers that name aliases, hence `lp-analysis/4`
+(lp-ir D-21). Registers that name base tags are unchanged.
 
 ## Vendor facts
 
@@ -234,11 +251,12 @@ No output says "certifies", "guarantees", "ensures" or "proves". The lp-cli test
 
 ## Open questions (class isolation, 2026-12-16)
 
-8. Should `Resolver` rewrite alias references to their base (SB-15)? It would anchor register
-   functions written with alias names; it changes criteria and slices for such registers, so it
-   needs an `ANALYSIS_VERSION` bump. Until then CL-10 blocks the check of a confirmed function.
+8. Should `Resolver` rewrite alias references to their base (SB-15)? **Answered
+   (2026-12-16, `lp-analysis/4`):** yes; unresolvable aliases give unknown, never not affected,
+   and CL-10 is a warning except where the alias cannot be resolved.
 9. GuardLogix safety tag mapping (standard → safety tags) is not read from L5X (element names
    `UNVERIFIED`); with it, CL-05 could tell mapped reads from direct ones.
 10. CL-03 fires for every opaque or protected standard unit of a project with safety tags
     (FBD and SFC routines are opaque, lp-l5x L5-04). Is a warning per unit the right level, or
-    one summary finding?
+    one summary finding? **Answered (2026-12-16):** one summary finding per project (sorted list
+    capped at 10 units in the text, with a count; every unit in the JSON), SB-13.

@@ -6,8 +6,12 @@
 //! - Alias tags are rewritten to their `AliasFor` target before resolution (chains followed,
 //!   at most [`MAX_ALIAS_DEPTH`] steps; a cycle leaves the name as written, unresolved).
 //! - In a complete controller export a bare name that is no tag, parameter or module tag is
-//!   an enumeration value (`MANUAL`, `NEGATIVE` in safety instructions, research/08 §3) and
-//!   becomes a constant; in partial exports it stays unresolved (widened).
+//!   an enumeration value (`MANUAL`, `HIGH` in safety instructions, research/08 §3) and
+//!   becomes a constant **only** where the caller allows it ([`Use::Enum`]: a read or
+//!   direction-unknown operand of an instruction whose catalogue entry declares enumerated
+//!   arguments). Everywhere else (a write, another instruction, an index, a call operand, a
+//!   partial export) it stays unresolved, so the access is widened (`DESIGN_NOTES.md` L5-14).
+//!   A name reached through an alias is never an enumeration value: an alias names a tag.
 //! - L5X names are case-insensitive (IR-05): lookups are exact first, then ASCII-folded
 //!   (`lp_model::scope::NameTable`).
 
@@ -44,6 +48,16 @@ pub(crate) struct Names<'a> {
     pub enums: bool,
     /// AOI signatures by folded name.
     pub aois: &'a BTreeMap<String, AoiSig>,
+}
+
+/// Whether an unresolved bare name may be read as an enumeration value (L5-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Use {
+    /// No: the name stays unresolved (widened) when it is not declared.
+    Access,
+    /// Yes, in a complete controller export: an operand of an instruction whose catalogue
+    /// entry declares enumerated arguments, in a position that is not a definite write.
+    Enum,
 }
 
 /// The result of resolving an operand path.
@@ -84,12 +98,18 @@ impl Names<'_> {
     }
 
     /// The access of a tag path (aliases rewritten). `whole_root` drops every segment
-    /// (range instructions with an indexed operand).
-    pub fn resolve(&self, p: &TagPath, whole_root: bool) -> Resolved {
+    /// (range instructions with an indexed operand). An undeclared bare name is an
+    /// enumeration value only for [`Use::Enum`] in a controller export, and never when it is
+    /// the base of an alias (L5-14, L5-21).
+    pub fn resolve(&self, p: &TagPath, whole_root: bool, usage: Use) -> Resolved {
+        let written = p;
         let p = self.dealias(p);
+        let aliased = fold_key(&p.root) != fold_key(&written.root);
         let key = fold_key(&p.root);
         let local = self.locals.contains(&key);
         if !local
+            && usage == Use::Enum
+            && !aliased
             && self.enums
             && p.segs.is_empty()
             && !p.root.contains(':')
@@ -121,7 +141,7 @@ impl Names<'_> {
     fn index(&self, i: &Index) -> Access {
         match i {
             Index::Const(c) => constant(Literal::int(i128::from(*c), None)),
-            Index::Path(p) => match self.resolve(p, false) {
+            Index::Path(p) => match self.resolve(p, false, Use::Access) {
                 Resolved::Access(a) => a,
                 Resolved::Enum(e) => constant(Literal::raw(e, None)),
             },
@@ -129,7 +149,7 @@ impl Names<'_> {
                 // Several tags in one index expression: the first is the index read; the
                 // others are read through `Index::Expr` reads below (dimension count is not
                 // semantic for `AnyElem`).
-                Some(p) => match self.resolve(p, false) {
+                Some(p) => match self.resolve(p, false, Use::Access) {
                     Resolved::Access(a) => a,
                     Resolved::Enum(e) => constant(Literal::raw(e, None)),
                 },

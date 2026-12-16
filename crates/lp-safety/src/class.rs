@@ -43,7 +43,8 @@ pub enum ClassRule {
     StandardWritesSafetyTag,
     /// `CL-02`: standard code writes a connection tag of a safety I/O module (`:SI`, `:SO`).
     StandardWritesSafetyIo,
-    /// `CL-03`: standard code may write any location while safety-class tags exist.
+    /// `CL-03`: code not flagged as safety code may write any location while safety-class tags
+    /// exist (one summary finding per project listing the units).
     StandardMayWriteSafetyTag,
     /// `CL-04`: safety code writes a standard-class tag.
     SafetyWritesStandardTag,
@@ -57,7 +58,8 @@ pub enum ClassRule {
     AliasClassMismatch,
     /// `CL-09`: an alias's base cannot be resolved.
     AliasUnresolved,
-    /// `CL-10` (`check` only): a register reference names an alias tag, not its base.
+    /// `CL-10` (`check` only): a register reference names an alias tag; it is rewritten to
+    /// the alias's base (blocking when the base cannot be resolved).
     RegisterRefIsAlias,
 }
 
@@ -109,7 +111,8 @@ impl ClassRule {
     }
 
     /// Severity: `info` for listings, `warning` for everything a person must look at
-    /// (`check` raises `CL-10` to `blocking` for a confirmed function).
+    /// (`check` raises `CL-10` to `blocking` for a confirmed function whose alias reference
+    /// cannot be rewritten to a base).
     pub const fn severity(self) -> Severity {
         match self {
             Self::SafetyReadsStandardTag | Self::StandardUsesSafetyAlias => Severity::Info,
@@ -155,8 +158,9 @@ impl ClassRule {
                  where standard code names it"
             ),
             Self::RegisterRefIsAlias => "the reference names an alias tag; logic is read with \
-                aliases replaced by their base (lp-l5x L5-13), so ops access the base, not the \
-                alias: write the base reference instead"
+                aliases replaced by their base (lp-l5x L5-13), so the reference was rewritten to \
+                the alias's base and the function is analysed on the base; check that this is \
+                the intended signal, or write the base reference instead"
                 .to_owned(),
         }
     }
@@ -191,6 +195,16 @@ impl AliasBase {
             Self::NotFound(_) => "base-not-found",
         }
     }
+
+    /// Why the chain does not resolve (`resolved` when it does).
+    pub fn detail(&self) -> String {
+        match self {
+            Self::Cycle => "the chain returns to an alias already visited".to_owned(),
+            Self::TooLong => format!("the chain is longer than {MAX_ALIAS_DEPTH} steps"),
+            Self::NotFound(n) => format!("\"{n}\" is not declared in scope"),
+            Self::Resolved { .. } => "resolved".to_owned(),
+        }
+    }
 }
 
 /// One alias tag, resolved to its ultimate base.
@@ -206,6 +220,10 @@ pub struct AliasInfo {
     pub declared_class: SafetyClass,
     /// The base's class (`unknown` when unresolved).
     pub base_class: SafetyClass,
+    /// The member path of the whole chain below the base as the logic spells it (fields as
+    /// written, constant indices as elements, a variable index as any element, a bit number
+    /// as [`Sel::Bit`]); empty when unresolved. Used to rewrite register references (SB-15).
+    pub base_sels: Vec<Sel>,
 }
 
 impl AliasInfo {
@@ -217,6 +235,29 @@ impl AliasInfo {
     /// The chain as display text (`A -> B -> Mod:SI.Pt00Data`).
     pub fn chain_text(&self) -> String {
         self.chain.join(" -> ")
+    }
+
+    /// The location an access through this alias reaches, with `suffix` (the selectors
+    /// written after the alias name) appended; `None` when the chain does not resolve.
+    ///
+    /// The path stops before the first bit number: the RLL reader spells a bit `Data.0` as a
+    /// member named `0`, ST and register references as a bit selector, so the location is the
+    /// whole word, which overlaps both (a larger location only widens a slice, SB-15).
+    pub fn base_location(&self, suffix: &[Sel]) -> Option<Location> {
+        let AliasBase::Resolved { sik, .. } = &self.base else {
+            return None;
+        };
+        let path = self
+            .base_sels
+            .iter()
+            .chain(suffix)
+            .take_while(|s| !matches!(s, Sel::Bit(_)))
+            .cloned()
+            .collect();
+        Some(Location {
+            root: Root::Decl { sik: sik.clone() },
+            path,
+        })
     }
 }
 
@@ -266,6 +307,35 @@ fn split_target(text: &str) -> (String, Vec<String>) {
         }
     }
     (root.trim().to_owned(), path)
+}
+
+/// The selectors of an alias target as the logic spells them: fields as written, all-constant
+/// indices as [`Sel::Elem`], any other index as [`Sel::AnyElem`], a numeric member as
+/// [`Sel::Bit`] (`Arr[3].x.0` → `[3]`, `x`, bit 0).
+fn target_sels(text: &str) -> Vec<Sel> {
+    let text = text.trim();
+    let end = text.find(['.', '[']).unwrap_or(text.len());
+    let mut rest = text.get(end..).unwrap_or_default();
+    let mut out = Vec::new();
+    while let Some(c) = rest.chars().next() {
+        if c == '[' {
+            let close = rest.find(']').unwrap_or(rest.len());
+            let inner = rest.get(1..close).unwrap_or_default();
+            let ix: Option<Vec<i64>> = inner.split(',').map(|x| x.trim().parse().ok()).collect();
+            out.push(ix.map_or(Sel::AnyElem, Sel::Elem));
+            rest = rest.get(close + 1..).unwrap_or_default();
+        } else {
+            let body = rest.get(1..).unwrap_or_default();
+            let end = body.find(['.', '[']).unwrap_or(body.len());
+            let name = body.get(..end).unwrap_or_default().trim();
+            out.push(match name.parse::<u32>() {
+                Ok(b) if name.bytes().all(|x| x.is_ascii_digit()) => Sel::Bit(b),
+                _ => Sel::Field(name.to_owned()),
+            });
+            rest = body.get(end..).unwrap_or_default();
+        }
+    }
+    out
 }
 
 /// One selector as alias-path text; `None` is a wildcard (any element, whole value).
@@ -330,7 +400,7 @@ impl AliasTable {
             let Some(target) = attr(&d.attributes, ATTR_ALIAS_FOR) else {
                 continue;
             };
-            let (base, chain) = t.follow(dev, sik, d, target);
+            let (base, chain, base_sels) = t.follow(dev, sik, d, target);
             let base_class = match &base {
                 AliasBase::Resolved { sik, .. } => dev
                     .tags
@@ -346,6 +416,7 @@ impl AliasTable {
                     base,
                     declared_class: d.safety.class,
                     base_class,
+                    base_sels,
                 },
             );
         }
@@ -374,44 +445,47 @@ impl AliasTable {
             .map_or(d.safety.class, AliasInfo::class)
     }
 
-    /// Follows an alias to its base; returns the base and the chain as written (the alias
-    /// name, then each `AliasFor` text, ending at the step that resolves or fails).
+    /// Follows an alias to its base; returns the base, the chain as written (the alias
+    /// name, then each `AliasFor` text, ending at the step that resolves or fails) and the
+    /// selectors below the base as the logic spells them (empty unless resolved).
     fn follow(
         &self,
         dev: &Device,
         start: &Sik,
         d: &Declaration,
         target: &str,
-    ) -> (AliasBase, Vec<String>) {
+    ) -> (AliasBase, Vec<String>, Vec<Sel>) {
         let mut chain = vec![d.name.clone()];
         let mut visited: BTreeSet<Sik> = [start.clone()].into();
         let mut scope = program_of(&d.attributes);
         let mut text = target.to_owned();
         let mut path: Vec<String> = Vec::new();
+        let mut base_sels: Vec<Sel> = Vec::new();
         for _ in 0..MAX_ALIAS_DEPTH {
             chain.push(text.clone());
             let (root, segs) = split_target(&text);
             path.splice(0..0, segs);
+            base_sels.splice(0..0, target_sels(&text));
             let Some((sik, next)) = self
                 .lookup(scope.as_deref(), &root)
                 .and_then(|s| dev.tags.get_key_value(s))
             else {
-                return (AliasBase::NotFound(root), chain);
+                return (AliasBase::NotFound(root), chain, Vec::new());
             };
             if !visited.insert(sik.clone()) {
-                return (AliasBase::Cycle, chain);
+                return (AliasBase::Cycle, chain, Vec::new());
             }
             let Some(t) = attr(&next.attributes, ATTR_ALIAS_FOR) else {
                 let base = AliasBase::Resolved {
                     sik: sik.clone(),
                     path,
                 };
-                return (base, chain);
+                return (base, chain, base_sels);
             };
             scope = program_of(&next.attributes);
             t.clone_into(&mut text);
         }
-        (AliasBase::TooLong, chain)
+        (AliasBase::TooLong, chain, Vec::new())
     }
 
     /// The chain of an alias named in network `network` of `unit` that leads to `loc`, if any
@@ -461,6 +535,16 @@ mod tests {
             ("Arr".to_owned(), vec!["[3]".to_owned(), "x".to_owned()])
         );
         assert_eq!(split_target("Tag"), ("Tag".to_owned(), vec![]));
+        assert_eq!(
+            target_sels("Mod:SI.Pt00Data"),
+            vec![Sel::Field("Pt00Data".into())]
+        );
+        assert_eq!(
+            target_sels("Arr[ 3 ,1].X.0"),
+            vec![Sel::Elem(vec![3, 1]), Sel::Field("X".into()), Sel::Bit(0)]
+        );
+        assert_eq!(target_sels("Arr[idx]"), vec![Sel::AnyElem]);
+        assert!(target_sels("Tag").is_empty());
     }
 
     #[test]

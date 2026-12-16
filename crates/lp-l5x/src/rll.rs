@@ -20,7 +20,7 @@ use lp_ir::{
 use lp_lower::graph::{CatalogEntry, FoldInput, FoldLimits, InstructionCatalog, fold_graph};
 
 use crate::catalog::{BRANCH_OR, Dir, L5xCatalog, Layout, Role, layout};
-use crate::names::{Names, Resolved, constant};
+use crate::names::{Names, Resolved, Use, constant};
 use crate::operand::{Operand, TagPath};
 use crate::rung::{Elem, Instr};
 
@@ -50,6 +50,8 @@ struct B<'x> {
     diags: Vec<Diagnostic>,
     enums: BTreeSet<String>,
     aliases: BTreeSet<String>,
+    /// The instruction being bound declares enumerated arguments (L5-14).
+    enums_here: bool,
 }
 
 impl B<'_> {
@@ -165,11 +167,18 @@ impl B<'_> {
     }
 
     /// The access of an operand path in this rung, or a constant for an enumeration value.
-    fn access_of(&mut self, p: &TagPath, whole_root: bool) -> Access {
+    /// `write` marks a definite write (an output pin, an instance): never an enumeration
+    /// value, so an undeclared name there is unresolved and widened (L5-14).
+    fn access_of(&mut self, p: &TagPath, whole_root: bool, write: bool) -> Access {
         if self.cx.names.is_alias(&p.root) {
             self.aliases.insert(p.root.clone());
         }
-        match self.cx.names.resolve(p, whole_root) {
+        let usage = if self.enums_here && !write {
+            Use::Enum
+        } else {
+            Use::Access
+        };
+        match self.cx.names.resolve(p, whole_root, usage) {
             Resolved::Access(a) => a,
             Resolved::Enum(e) => {
                 self.enums.insert(e.clone());
@@ -193,7 +202,7 @@ impl B<'_> {
             }
             Operand::Path(p) => {
                 let whole_root = whole && p.has_index();
-                let a = self.access_of(&p, whole_root);
+                let a = self.access_of(&p, whole_root, dir == Dir::Out);
                 let is_var = !matches!(a.scope, AccessScope::LiteralConstant);
                 let o = self.operand_node(a);
                 match dir {
@@ -225,7 +234,7 @@ impl B<'_> {
 
     /// A read of `p` on a fresh `x<N>` pin of `k`.
     fn extra_read(&mut self, key: NodeKey, path: &TagPath) {
-        let access = self.access_of(path, false);
+        let access = self.access_of(path, false, false);
         let operand = self.operand_node(access);
         let used = self
             .graph
@@ -247,6 +256,7 @@ impl B<'_> {
     fn instr(&mut self, i: &Instr, pw: Pw) -> Pw {
         let names = self.cx.names;
         let folded = lp_model::scope::fold_key(&i.mnemonic);
+        self.enums_here = false;
         if i.mnemonic == "LBL" {
             let k = self.key();
             let name = i.args.first().cloned().unwrap_or_default();
@@ -279,6 +289,7 @@ impl B<'_> {
             return self.aoi_call(i, &pw, &i.mnemonic.clone(), &[]);
         }
         let entry: Option<CatalogEntry> = self.cx.catalog.lookup(&i.mnemonic, None);
+        self.enums_here = self.cx.catalog.declares_enumerations(&i.mnemonic);
         let lay: Layout = layout(entry.as_ref());
         if entry.is_none() {
             self.diag(
@@ -302,7 +313,7 @@ impl B<'_> {
             if lay.role(pos) == Role::Instance
                 && let Operand::Path(p) = crate::operand::parse(a)
             {
-                let acc = self.access_of(&p, false);
+                let acc = self.access_of(&p, false, true);
                 if !matches!(acc.scope, AccessScope::LiteralConstant) {
                     instance = Some(acc);
                 }
@@ -442,7 +453,7 @@ impl B<'_> {
         let operands = i.args.len().saturating_sub(1);
         let matched = !required.is_empty() && operands == required.len();
         let instance = i.args.first().and_then(|a| match crate::operand::parse(a) {
-            Operand::Path(p) => Some(self.access_of(&p, false)),
+            Operand::Path(p) => Some(self.access_of(&p, false, true)),
             _ => None,
         });
         let params: Vec<CallParam> = if matched {
@@ -611,6 +622,7 @@ pub(crate) fn rung(cx: &RungCx<'_>, text: &str, ordinal: u32, rung_ref: &SourceR
         diags: Vec::new(),
         enums: BTreeSet::new(),
         aliases: BTreeSet::new(),
+        enums_here: false,
     };
     if !parsed.terminated {
         b.diag(
