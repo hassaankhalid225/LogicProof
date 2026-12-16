@@ -8,9 +8,11 @@
 //! 1. reads `job.json` (size cap, canonical, strict) and refuses another tool version;
 //! 2. reads every input through [`SpoolSource`] (blobs re-hashed, names never turned into
 //!    paths), so the folder walk sees exactly what `lp_intake::FsSource` saw in the server;
-//! 3. runs the shared pipeline (`lp-pipeline`: intake, diff, reconciliation, impact,
-//!    revalidation scope, record binding) with the options of `logicproof impact --json
-//!    --revalidation` and `logicproof record`;
+//! 3. runs the shared pipeline (`lp-pipeline`: intake, diff, reconciliation, impact, the
+//!    safety rule checks, revalidation scope, record binding) with the options of `logicproof
+//!    impact --json --revalidation --rules` and `logicproof record --rules` (ADR-0038: every
+//!    analysis runs the rule checks, with the hints file's `external_access` when the job has
+//!    a hints file; the record binding is then `record-binding/3`);
 //! 4. writes `out/result.json`, `out/binding.json` and `out/summary.json` (or `out/error.json`)
 //!    through `out.tmp/` and one rename.
 //!
@@ -20,9 +22,9 @@
 //! (the default) a job is refused with `sandbox.unavailable` if a core layer cannot be
 //! enforced; in `best-effort` mode it runs and `summary.json` reports the gaps.
 //!
-//! The result bytes are those of `logicproof impact --json --revalidation [--vendor-compare]`
-//! for the same inputs (without the trailing newline), and the binding is the one `logicproof
-//! record` builds. The crate opens no socket, reads no key, no clock and no environment, and
+//! The result bytes are those of `logicproof impact --json --revalidation --rules
+//! [--vendor-compare]` for the same inputs (without the trailing newline), and the binding is
+//! the one `logicproof record --rules` builds. The crate opens no socket, reads no key, no clock and no environment, and
 //! touches no file outside the job folder.
 // `deny`, not `forbid`: `sandbox::windows` (Windows targets only) is the one module that may
 // call windows-sys (ADR-0029 decision 2). Every other module refuses `unsafe`.
@@ -187,8 +189,16 @@ pub fn analyse(
     let old = lp_pipeline::ingest(&SpoolSource::new(&job.old, &blobs), &hints);
     let new = lp_pipeline::ingest(&SpoolSource::new(&job.new, &blobs), &hints);
     let pair = lp_pipeline::Pair::new(old, new).map_err(internal)?;
-    let run = lp_pipeline::analyse(pair, register, vendor, lp_pipeline::Options::default())
-        .map_err(internal)?;
+    // ADR-0038: the safety rule checks run for every analysis (FR-041), with the same hints
+    // the versions were ingested with (their `external_access` facts for RC-01, if any).
+    let run = lp_pipeline::analyse_with_rules(
+        pair,
+        register,
+        vendor,
+        lp_pipeline::Options::default(),
+        Some(&hints),
+    )
+    .map_err(internal)?;
     let scope = run.revalidation();
     let result = run.result_bytes(Some(&scope)).map_err(internal)?;
     let binding = run

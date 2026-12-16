@@ -5,9 +5,11 @@ import { negotiateLanguages } from "@fluent/langneg";
 import { ReactLocalization } from "@fluent/react";
 import deRender from "../../../../locales/de/render.ftl?raw";
 import deReview from "../../../../locales/de/review.ftl?raw";
+import deRules from "../../../../locales/de/rules.ftl?raw";
 import de from "../../../../locales/de/web.ftl?raw";
 import enRender from "../../../../locales/en/render.ftl?raw";
 import enReview from "../../../../locales/en/review.ftl?raw";
+import enRules from "../../../../locales/en/rules.ftl?raw";
 import en from "../../../../locales/en/web.ftl?raw";
 
 export const SUPPORTED_LOCALES = ["en", "de"] as const;
@@ -16,12 +18,13 @@ export const DEFAULT_LOCALE: Locale = "en";
 
 /**
  * Raw Fluent sources per locale (exported for coverage tests): `web.ftl`, then `review.ftl`
- * (finding dispositions, comments, notifications; ADR-0034), then the rendering messages
- * shared with lp-render and the diff page (`render.ftl`, ADR-0035).
+ * (finding dispositions, comments, notifications; ADR-0034), then the safety rule titles,
+ * statuses and messages shared with the report (`rules.ftl`, ADR-0038), then the rendering
+ * messages shared with lp-render and the diff page (`render.ftl`, ADR-0035).
  */
 export const FTL_SOURCES: Readonly<Record<Locale, string>> = {
-  en: `${en}\n${enReview}\n${enRender}`,
-  de: `${de}\n${deReview}\n${deRender}`,
+  en: `${en}\n${enReview}\n${enRules}\n${enRender}`,
+  de: `${de}\n${deReview}\n${deRules}\n${deRender}`,
 };
 
 function isLocale(value: string): value is Locale {

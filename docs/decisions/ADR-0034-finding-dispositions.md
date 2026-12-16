@@ -1,7 +1,7 @@
 # ADR-0034: Finding dispositions, approval/3, comments and in-app notifications
 
-- **Status:** Accepted (lead engineer, v1 build-out wave 1); decision 1's kind set is flagged
-  for the founder (see "Open for the founder")
+- **Status:** Accepted (lead engineer, v1 build-out wave 1); the questions under "Open for the
+  founder" are decided (see the addendum at the end; implemented with ADR-0038)
 - **Date:** 2026-12-16
 - **Deciders:** review-workflow engineer, under the founder's delegation of gate decisions
   (ADR-0021)
@@ -130,3 +130,35 @@ how each reconciliation difference was resolved.
 - **Q-34-3** "At least one sentence" is implemented as ≥ 15 characters and ≥ 3 words. Confirm.
 - **Q-34-4** The FR-040 product-defect entry stays in the customer's audit log; reporting it to
   the vendor needs a channel the customer controls (no telemetry). Define the export.
+
+## Addendum (2026-12-16): founder decisions on Q-34-1..Q-34-4
+
+Implemented with ADR-0038. Status of the open questions above: **decided**.
+
+- **Q-34-1 Kind set: kept.** The kinds stay *Change confirmed / Not relevant / Product
+  defect*. *Needs analysis* stays the workflow action that sends the analysis back
+  ("Send back for more analysis"); it is not a disposition. The findings section has a help
+  text that maps the PRD's J3 terms:
+  - "Agree" → Change confirmed; on a rule finding → Accepted deviation (ADR-0038 decision 2);
+  - "Not relevant (reason)" → Not relevant;
+  - "Needs analysis" → the send-back action;
+  - Product defect → LogicProof is wrong here.
+
+  The help text is `findings-j3-*` in `locales/*/review.ftl`.
+- **Q-34-2 Four-eyes per disposition: yes, by default.** The approver may not approve an
+  analysis in which they recorded, or last changed, the disposition in force of any blocking
+  finding (`four-eyes.disposition`, 403). "Recorded" means first recorded: a later change by
+  someone else does not free the first recorder. An administrator can allow it with the
+  server setting `approver_may_disposition: true`. The policy id is then
+  `lp.four-eyes.approver-dispositions`, so the signed approval statement and the approval
+  record name it, like the other policy fields. Policy version 2. lp-workflow WF-10.
+- **Q-34-3 Sentence rule: kept.** "At least one sentence" means at least
+  `Policy::min_reason_chars` (15) characters and at least 3 words that contain a letter or
+  digit. This is LogicProof's reading of "one sentence". It is not a quoted standard, and it
+  is documented in WF-04 and in the user guide.
+- **Q-34-4 Product-defect reporting: no telemetry; manual export.** Product-defect entries
+  stay in the customer's audit log. An administrator (or an Auditor) exports them through
+  `GET /api/v1/audit/export?action=product-defect`, or through the link "Download
+  product-defect entries" on the Users page. The export is a JSON Lines file of the verified
+  log lines, and the export itself is an audit entry. The customer reviews the file and sends
+  it to the vendor by hand. LogicProof sends nothing. API-17.

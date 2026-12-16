@@ -459,6 +459,9 @@ fn optional_sections_render_when_present() {
         result: "fail".into(),
         subject: "SF-1".into(),
         text: "example".into(),
+        version: 1,
+        not_checked: Vec::new(),
+        findings: Vec::new(),
     }]);
     rep.dispositions = Some(vec![Disposition {
         finding: "SF-1".into(),
@@ -466,6 +469,11 @@ fn optional_sections_render_when_present() {
         by: "p-1".into(),
         at: "2026-12-16T10:00:00Z".into(),
         reason: "checked".into(),
+        source: "verdict".into(),
+        finding_kind: "affected".into(),
+        role: "safety-reviewer".into(),
+        subject: None,
+        rule_finding: None,
     }]);
     rep.workflow = Some(Workflow {
         title: "Change <1>".into(),
@@ -485,11 +493,307 @@ fn optional_sections_render_when_present() {
     let h = html(&rep, Lang::En);
     assert!(h.contains("id=\"sec-rules\"") && h.contains("id=\"sec-disp\""));
     assert!(h.contains("Change &lt;1&gt;"));
+    // An unknown status is shown as recorded, never as checked; an unknown rule keeps its id.
+    assert!(h.contains("<code>fail</code>") && !h.contains("\u{2713} Checked"));
+    assert!(h.contains("Rule R-01 (not known to this version of LogicProof)"));
     assert_self_contained(&h);
     let v = rep.to_value();
     assert!(field(&v, "rule_checks").is_some() && field(&v, "dispositions").is_some());
     assert!(field(&v, "workflow").is_some());
     assert!(!html(&report(), Lang::En).contains("id=\"sec-rules\""));
+}
+
+/// A rule report as `lp-rules` writes it (`logicproof.rules/1`): RC-01 not checked, RC-02
+/// checked, RC-03 checked with one finding, RC-04 partly checked with one finding on a path.
+fn rules_section() -> Value {
+    let j = serde_json::json!({
+        "schema": "logicproof.rules/1",
+        "rule_set": {
+            "id": "logicproof.safety-rules",
+            "version": "2026.1",
+            "content_hash": "a9d3febc910547bcb573793fec6d969e9188b781b85bc6afa58bdafe7c70613a"
+        },
+        "rules": [
+            {"id": "RC-01", "version": 1, "name": "external-write-on-safety-path",
+             "status": "not-checked",
+             "reason": "no writability facts: give external_access in the hints file",
+             "not_checked": ["\"HMI\".bypass", "\"HMI\".reset"]},
+            {"id": "RC-02", "version": 1, "name": "bypass-written-in-standard-code",
+             "status": "checked", "reason": "", "not_checked": []},
+            {"id": "RC-03", "version": 1, "name": "safety-data-written-by-standard-code",
+             "status": "checked", "reason": "", "not_checked": []},
+            {"id": "RC-04", "version": 1, "name": "timer-preset-change-on-safety-path",
+             "status": "partial", "reason": "a timer change has no node in the graph",
+             "not_checked": ["T_Guard.PT"]}
+        ],
+        "findings": [
+            {"id": "RF-7c851d3e81238956", "source": "rule", "rule": "RC-03", "rule_version": 1,
+             "severity": "high", "blocking": true, "location": "\"SafeData\".release",
+             "op": {"unit": "dev:cpu0/unit:::Main", "unit_name": "Main", "network": 1, "op": 0},
+             "source_refs": ["main.scl:3:3"],
+             "evidence": {"written": "F-DB member (ProgrammingLanguage F_DB)"},
+             "message": "\"SafeData\".release is written by standard code (Main), outside the safety program"},
+            {"id": "RF-0123456789abcdef", "source": "rule", "rule": "RC-04", "rule_version": 1,
+             "severity": "medium", "blocking": true, "function": "SF-1", "location": "T_Delay.PT",
+             "change": "52bb505458c598bf507e7d45fa01b484a493d80746911c8597e7015a1c1a3507",
+             "path": {"hops": ["Op Main n1/op0", "Tag Q_SF1"], "widened": true},
+             "source_refs": [],
+             "evidence": {"new": "T#800MS", "old": "T#500MS"},
+             "message": "a timer preset changed (T_Delay.PT) on a path to an output of SF-1; timing is outside the analysis model (ANALYSIS_SPEC a.9): check the response time"}
+        ],
+        "summary": {"blocking": 2, "findings": 2, "rules_not_fully_checked": 2}
+    });
+    Value::from_json(&j).unwrap()
+}
+
+fn rules_result() -> ResultInput {
+    let mut v = result().doc;
+    set(&mut v, &["impact", "rules"], rules_section());
+    ResultInput::from_value(rehash(v), sha256(b"rules")).unwrap()
+}
+
+fn rule_finding_value(i: usize) -> Value {
+    list(&rules_section(), "findings")[i].clone()
+}
+
+/// The rules fixture with a signed record (binding 3) and an approval/3 that binds an
+/// accepted deviation on the RC-03 finding and a disposition of the SF-1 verdict.
+fn rules_report() -> Report {
+    let r = rules_result();
+    let mut b = binding_for(&r);
+    b.rules = Some(lp_evidence::RulesBinding {
+        set_id: "logicproof.safety-rules".to_owned(),
+        set_version: "2026.1".to_owned(),
+        content_hash: digest("a9d3febc910547bcb573793fec6d969e9188b781b85bc6afa58bdafe7c70613a"),
+        not_fully_checked: 2,
+        findings: vec![
+            lp_evidence::RuleFindingBinding {
+                id: "RF-7c851d3e81238956".to_owned(),
+                rule: "RC-03".to_owned(),
+                blocking: true,
+            },
+            lp_evidence::RuleFindingBinding {
+                id: "RF-0123456789abcdef".to_owned(),
+                rule: "RC-04".to_owned(),
+                blocking: true,
+            },
+        ],
+    });
+    let rb = ChangeRecord {
+        binding: b,
+        decision: Decision {
+            reviewer: "p-reviewer-01".to_owned(),
+            decision: DecisionKind::Approved,
+            reason: "Evidence path checked; VT-01 planned.".to_owned(),
+            at: "2026-12-16T10:00:00Z".to_owned(),
+        },
+    }
+    .sign(&signer())
+    .unwrap();
+    let key = signer().public_key();
+    let rec = RecordInput::read(&rb, Some(&key)).unwrap();
+    let functions = list(r.impact(), "functions");
+    let entry = |source: lp_evidence::FindingSource, v: &Value, kind: &str, disp: &str, j: &str| {
+        lp_evidence::DispositionEntry {
+            finding_id: lp_evidence::finding_id(source, v),
+            source: source.as_str().to_owned(),
+            finding_kind: kind.to_owned(),
+            disposition: disp.to_owned(),
+            justification: j.to_owned(),
+            by: "p-author-01".to_owned(),
+            role: "engineer".to_owned(),
+            at: "2026-12-16T09:30:00Z".to_owned(),
+        }
+    };
+    let mut ds = vec![
+        entry(
+            lp_evidence::FindingSource::Verdict,
+            &functions[0],
+            "affected",
+            "confirmed",
+            "",
+        ),
+        entry(
+            lp_evidence::FindingSource::Rule,
+            &rule_finding_value(0),
+            "RC-03",
+            "confirmed",
+            "The release bit is set by the standard sequence by design; the F-program checks it.",
+        ),
+        entry(
+            lp_evidence::FindingSource::Rule,
+            &rule_finding_value(1),
+            "RC-04",
+            "not-relevant",
+            "The delay only affects the indicator lamp, which is outside the safety function.",
+        ),
+    ];
+    ds.sort();
+    let ab = Approval {
+        dispositions: Some(ds),
+        record_sha256: rec.file_sha256,
+        record_hash: rec.record_hash,
+        reviewer: Reviewer {
+            id: "p-reviewer-01".to_owned(),
+            display_name: None,
+            role: "safety-approver".to_owned(),
+        },
+        reauthentication: "password".to_owned(),
+        policy_id: "lp.four-eyes.default".to_owned(),
+        policy_version: 2,
+        reason: "Evidence path checked; VT-01 planned.".to_owned(),
+        at: "2026-12-16T10:00:00Z".to_owned(),
+        audit_anchor: None,
+    }
+    .sign(&signer())
+    .unwrap();
+    let mut rep = Report::new("0.0.0-test", r).with_record(rec).unwrap();
+    rep.add_approval(&ab, Some(&key)).unwrap();
+    rep
+}
+
+#[test]
+fn rule_checks_and_dispositions_come_from_the_result_and_the_approval() {
+    let rep = rules_report();
+    let rs = rep.rule_set.as_ref().unwrap();
+    assert_eq!(
+        (rs.id.as_str(), rs.version.as_str()),
+        ("logicproof.safety-rules", "2026.1")
+    );
+    let rc = rep.rule_checks.as_ref().unwrap();
+    assert_eq!(
+        rc.iter()
+            .map(|c| (c.rule.as_str(), c.result.as_str(), c.findings.len()))
+            .collect::<Vec<_>>(),
+        [
+            ("RC-01", "not-checked", 0),
+            ("RC-02", "checked", 0),
+            ("RC-03", "checked", 1),
+            ("RC-04", "partial", 1)
+        ]
+    );
+    let f = &rc[2].findings[0];
+    assert_eq!(
+        f.finding_id,
+        lp_evidence::finding_id(lp_evidence::FindingSource::Rule, &rule_finding_value(0))
+    );
+    assert_eq!(f.unit.as_deref(), Some("Main"));
+    let ds = rep.dispositions.as_ref().unwrap();
+    assert_eq!(ds.len(), 3);
+    let rc03 = ds.iter().find(|d| d.finding_kind == "RC-03").unwrap();
+    assert_eq!(rc03.rule_finding.as_deref(), Some("RF-7c851d3e81238956"));
+    assert_eq!(rc03.subject.as_deref(), Some("\"SafeData\".release"));
+    let verdict = ds.iter().find(|d| d.source == "verdict").unwrap();
+    assert_eq!(
+        (verdict.subject.as_deref(), verdict.rule_finding.as_deref()),
+        (Some("SF-1"), None)
+    );
+
+    // JSON: the rule set, per-rule results referencing findings by id, the dispositions.
+    let v = rep.to_value();
+    assert_eq!(text(field(&v, "rule_set").unwrap(), "version"), "2026.1");
+    let checks = list(&v, "rule_checks");
+    assert_eq!(strings(&checks[2], "findings"), ["RF-7c851d3e81238956"]);
+    assert_eq!(strings(&checks[0], "not_checked").len(), 2);
+    assert_eq!(list(&v, "dispositions").len(), 3);
+
+    for lang in Lang::ALL {
+        let h = html(&rep, lang);
+        assert_self_contained(&h);
+        assert!(h.contains("id=\"rule-finding-1\"") && h.contains("id=\"rule-finding-2\""));
+        assert!(h.contains("RF-7c851d3e81238956") && h.contains("<ol class=\"path\">"));
+        // The engine's English message stays next to the localized one.
+        assert!(h.contains("lang=\"en\">&quot;SafeData&quot;.release is written by standard code"));
+    }
+    let en = html(&rep, Lang::En);
+    assert!(en.contains("\u{2717}</span> Not checked"));
+    assert!(en.contains("\u{25d0}</span> Partly checked"));
+    assert!(en.contains("2 rules were not fully checked"));
+    assert!(en.contains("<strong>Accepted deviation</strong>"));
+    assert!(en.contains("&quot;SafeData&quot;.release is written by standard code (Main), outside the safety program."));
+    assert!(en.contains("\u{25b2}</span> High"));
+    let de = html(&rep, Lang::De);
+    assert!(de.contains("\u{2717}</span> Nicht geprüft"));
+    assert!(de.contains("<strong>Akzeptierte Abweichung</strong>"));
+    assert!(
+        de.contains("&quot;SafeData&quot;.release wird vom Standardprogramm (Main) geschrieben")
+    );
+    // The JSON is the same for every language: the localized text is rendered after hashing.
+    assert_eq!(
+        rep.render(Format::Json, Lang::En).unwrap(),
+        rep.render(Format::Json, Lang::De).unwrap()
+    );
+
+    // SARIF: one review result per finding (with its disposition), one open result per rule
+    // that was not fully checked.
+    let s: serde_json::Value =
+        serde_json::from_slice(&rep.render(Format::Sarif, Lang::En).unwrap()).unwrap();
+    let results = s["runs"][0]["results"].as_array().unwrap();
+    let rule_results: Vec<_> = results
+        .iter()
+        .filter(|r| r["ruleId"].as_str().unwrap().starts_with("rule/"))
+        .map(|r| (r["ruleId"].as_str().unwrap(), r["kind"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        rule_results,
+        [
+            ("rule/RC-01", "open"),
+            ("rule/RC-03", "review"),
+            ("rule/RC-04", "open"),
+            ("rule/RC-04", "review")
+        ]
+    );
+    let rc03 = results
+        .iter()
+        .find(|r| r["ruleId"] == "rule/RC-03")
+        .unwrap();
+    assert_eq!(rc03["properties"]["disposition"], "confirmed");
+    assert_eq!(
+        rc03["locations"][0]["physicalLocation"]["region"]["startLine"],
+        3
+    );
+}
+
+#[test]
+fn an_unreadable_rule_section_is_shown_not_dropped() {
+    // A finding whose blocking flag is not a boolean is shown as blocking (fail closed), and
+    // a finding of a rule the rule list does not name is still listed.
+    let mut sec = rules_section();
+    let mut f = rule_finding_value(0);
+    set(&mut f, &["blocking"], Value::from("yes"));
+    set(&mut f, &["rule"], Value::from("RC-99"));
+    set(&mut sec, &["findings"], Value::Array(vec![f]));
+    let mut v = result().doc;
+    set(&mut v, &["impact", "rules"], sec);
+    let rep = Report::new(
+        "t",
+        ResultInput::from_value(rehash(v), sha256(b"")).unwrap(),
+    );
+    let rc = rep.rule_checks.as_ref().unwrap();
+    let last = rc.last().unwrap();
+    assert_eq!((last.rule.as_str(), last.findings.len()), ("RC-99", 1));
+    assert!(last.findings[0].blocking);
+    let h = html(&rep, Lang::En);
+    assert!(h.contains("Rule RC-99 (not known to this version of LogicProof)"));
+}
+
+#[test]
+fn diagram_text_names_text_networks_when_the_projects_were_read() {
+    let mut rep = report();
+    assert!(html(&rep, Lang::En).contains("Diagrams need the project exports"));
+    rep.projects_read = true;
+    let h = html(&rep, Lang::En);
+    assert!(!h.contains("Diagrams need the project exports"));
+    assert!(h.contains("None of the changed networks is a LAD or FBD network"));
+    assert!(
+        html(&rep, Lang::De).contains("Textnetzwerken (etwa SCL) stehen oben als Zeilenvergleich")
+    );
+    assert_eq!(
+        field(&rep.to_value(), "projects_read"),
+        Some(&Value::Bool(true))
+    );
+    rep.diagrams.push(diagram());
+    assert!(html(&rep, Lang::En).contains("Changes in text networks (such as SCL) are not drawn"));
 }
 
 #[test]
@@ -605,7 +909,8 @@ fn bless() -> bool {
 }
 
 /// Golden outputs (byte-identical) of the SYNTHETIC fixture with a signed record, an approval
-/// and one diagram. To accept intended changes run `LP_BLESS=1 cargo test -p lp-report golden`,
+/// and one diagram, and of the same fixture with rule checks and an approval/3 that binds
+/// dispositions (`report-rules.*`). To accept intended changes run `LP_BLESS=1 cargo test -p lp-report golden`,
 /// review the diffs and bump `TEMPLATE_VERSION` when the layout or mapping changed.
 #[test]
 fn golden_outputs() {
@@ -625,6 +930,25 @@ fn golden_outputs() {
         ("report.sarif", rep.render(Format::Sarif, Lang::En).unwrap()),
         ("views.de.json", rep.views(Lang::De).unwrap()),
     ];
+    let rules = rules_report();
+    let outs = outs.into_iter().chain([
+        (
+            "report-rules.en.html",
+            rules.render(Format::Html, Lang::En).unwrap(),
+        ),
+        (
+            "report-rules.de.html",
+            rules.render(Format::Html, Lang::De).unwrap(),
+        ),
+        (
+            "report-rules.json",
+            rules.render(Format::Json, Lang::En).unwrap(),
+        ),
+        (
+            "report-rules.sarif",
+            rules.render(Format::Sarif, Lang::En).unwrap(),
+        ),
+    ]);
     for (name, bytes) in outs {
         let path = dir.join(name);
         if bless() {
@@ -652,7 +976,8 @@ fn published_schema_matches_the_document() {
     let mut rep = full_report();
     rep.rule_checks = Some(Vec::new());
     rep.dispositions = Some(Vec::new());
-    for r in [report(), rep] {
+    rep.projects_read = true;
+    for r in [report(), rep, rules_report()] {
         let Value::Object(o) = r.to_value() else {
             panic!()
         };

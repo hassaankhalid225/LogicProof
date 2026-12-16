@@ -13,6 +13,10 @@
 //!   `product-defect` and every disposition of a reconciliation finding need a non-empty
 //!   justification (FR-040 "dispositioned with a reason"); `confirmed` on a verdict may have
 //!   none.
+//! - **Rule findings** (FR-041, ADR-0038): every kind is offered; `confirmed` means *accepted
+//!   deviation* (the flag is right and the pattern is intended) and, like `not-relevant`,
+//!   needs at least one sentence; `product-defect` (the rule flagged wrongly) needs a
+//!   justification.
 //! - **Who**: the analysis's author (holding the Author role) or a holder of a reviewer role;
 //!   never a global admin; never on a rejected analysis (final).
 //! - **Effect**: a disposition recorded or changed on an approved analysis invalidates the
@@ -43,9 +47,21 @@ pub fn allowed_kinds(f: &Finding) -> &'static [DispositionKind] {
     }
 }
 
-/// `true` when `kind` on `f` needs a justification.
+/// `true` when `kind` on `f` needs a justification: every kind but `confirmed`, and every
+/// kind on reconciliation (FR-040) and rule findings (FR-041: accepted deviations).
 pub fn justification_required(f: &Finding, kind: DispositionKind) -> bool {
-    kind != DispositionKind::Confirmed || f.source == FindingSource::Reconciliation
+    kind != DispositionKind::Confirmed
+        || matches!(
+            f.source,
+            FindingSource::Reconciliation | FindingSource::Rule
+        )
+}
+
+/// `true` when `kind` on `f` needs at least one sentence ([`is_sentence`]): `not-relevant`
+/// (FR-052) and an accepted deviation of a rule finding (`confirmed` on a rule, FR-041).
+pub fn sentence_required(f: &Finding, kind: DispositionKind) -> bool {
+    kind == DispositionKind::NotRelevant
+        || (f.source == FindingSource::Rule && kind == DispositionKind::Confirmed)
 }
 
 /// The dispositions of `f` that need a justification.
@@ -89,7 +105,7 @@ pub fn check_disposition(
             v.push(Violation::JustificationMissing);
         }
     } else {
-        if kind == DispositionKind::NotRelevant && !is_sentence(policy, text) {
+        if sentence_required(f, kind) && !is_sentence(policy, text) {
             v.push(Violation::JustificationSentence);
         }
         if text.chars().count() > MAX_JUSTIFICATION_CHARS
@@ -215,6 +231,25 @@ pub const fn after_disposition_change(status: Status) -> (Status, bool) {
     }
 }
 
+/// Everyone who recorded or last changed the disposition in force of a blocking finding
+/// (four-eyes per disposition, ADR-0034 Q-34-2): `who(id)` answers the person who first
+/// recorded and the person who last changed the disposition of finding `id`, if it has one.
+/// Sorted, unique.
+pub fn dispositioned_by<'a>(
+    findings: &[Finding],
+    who: impl Fn(&str) -> Option<(&'a str, &'a str)>,
+) -> Vec<String> {
+    let mut out: Vec<String> = findings
+        .iter()
+        .filter(|f| f.blocking)
+        .filter_map(|f| who(&f.id))
+        .flat_map(|(first, last)| [first.to_owned(), last.to_owned()])
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// The blocking findings for which `has_disposition` answers `false`, in order.
 pub fn undispositioned(
     findings: &[Finding],
@@ -239,6 +274,8 @@ mod tests {
             text: "text".to_owned(),
             candidates: Vec::new(),
             blocking: true,
+            rule_finding_id: (source == FindingSource::Rule)
+                .then(|| "RF-0123456789abcdef".to_owned()),
         }
     }
 
@@ -258,6 +295,73 @@ mod tests {
             kinds_needing_justification(&v),
             vec![DispositionKind::NotRelevant, DispositionKind::ProductDefect]
         );
+    }
+
+    #[test]
+    fn rule_findings_need_a_sentence_for_an_accepted_deviation() {
+        let p = Policy::default_policy();
+        let r = finding(FindingSource::Rule, "RC-01");
+        assert_eq!(allowed_kinds(&r), &DispositionKind::ALL);
+        assert_eq!(
+            kinds_needing_justification(&r),
+            DispositionKind::ALL.to_vec()
+        );
+        assert_eq!(
+            check_disposition(&p, &r, DispositionKind::Confirmed, None),
+            vec![Violation::JustificationMissing]
+        );
+        assert_eq!(
+            check_disposition(&p, &r, DispositionKind::Confirmed, Some("ok")),
+            vec![Violation::JustificationSentence]
+        );
+        assert!(
+            check_disposition(
+                &p,
+                &r,
+                DispositionKind::Confirmed,
+                Some("Accepted: the HMI button is guarded by key switch S7.")
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            check_disposition(&p, &r, DispositionKind::NotRelevant, Some("n/a")),
+            vec![Violation::JustificationSentence]
+        );
+        // A rule that flagged wrongly: any non-empty reason, as for every product defect.
+        assert!(
+            check_disposition(
+                &p,
+                &r,
+                DispositionKind::ProductDefect,
+                Some("Not a bypass.")
+            )
+            .is_empty()
+        );
+        assert!(sentence_required(&r, DispositionKind::Confirmed));
+        assert!(!sentence_required(
+            &finding(FindingSource::Verdict, "affected"),
+            DispositionKind::Confirmed
+        ));
+    }
+
+    #[test]
+    fn dispositioned_by_lists_first_and_last_of_blocking_findings() {
+        let mut a = finding(FindingSource::Rule, "RC-01");
+        a.id = "f-a".to_owned();
+        let mut b = finding(FindingSource::Verdict, "affected");
+        b.id = "f-b".to_owned();
+        let mut c = finding(FindingSource::Rule, "RC-04");
+        c.id = "f-c".to_owned();
+        c.blocking = false;
+        let fs = [a, b, c];
+        let who = |id: &str| match id {
+            "f-a" => Some(("p-1", "p-2")),
+            "f-b" => Some(("p-3", "p-3")),
+            "f-c" => Some(("p-9", "p-9")),
+            _ => None,
+        };
+        assert_eq!(dispositioned_by(&fs, who), vec!["p-1", "p-2", "p-3"]);
+        assert!(dispositioned_by(&fs, |_| None).is_empty());
     }
 
     #[test]
@@ -349,6 +453,8 @@ mod tests {
             author_id: "a",
             reviewer_ids: &[],
             undispositioned: 0,
+            dispositioned_by: &[],
+            rule_set_changed: false,
         };
         let actor = |id, admin, roles| Actor {
             actor_id: id,

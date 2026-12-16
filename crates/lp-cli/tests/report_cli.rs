@@ -206,6 +206,11 @@ fn html_json_sarif_are_deterministic_and_self_contained() {
         );
         assert!(h.contains("person-7f3a"));
     }
+    // With the project exports read, the report says that text networks are line diffs, and
+    // never asks for the exports it already has.
+    assert!(en.contains("Changes in text networks (such as SCL) are not drawn"));
+    assert!(!en.contains("Diagrams need the project exports"));
+    assert!(de.contains("Änderungen in Textnetzwerken (etwa SCL) werden nicht gezeichnet"));
     assert!(en.contains("Decision support") && de.contains("Entscheidungsunterstützung"));
     assert!(en.contains("signature") || en.contains("Signature"));
     // Same report hash in every language: JSON is language-free.

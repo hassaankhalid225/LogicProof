@@ -37,7 +37,7 @@ pre.diff{border:1px solid #9ca3af;padding:.4rem;white-space:pre-wrap;word-break:
 del{background:#fee2e2;color:#7f1d1d;text-decoration:line-through}ins{background:#dcfce7;color:#14532d;text-decoration:underline}.mk{color:#4b5563}\
 figure{margin:.6rem 0 1rem}figure svg{max-width:100%;height:auto;border:1px solid #d1d5db}\
 .muted{color:#4b5563}footer{margin-top:2.5rem;border-top:1px solid #9ca3af;padding-top:.5rem;font-size:.85em;color:#374151}\
-nav ol{columns:2}a{color:#1d4ed8}\
+nav ol{columns:2}a{color:#1d4ed8}ol.path{margin:.2rem 0;padding-left:1.4rem}\
 @page{size:A4;margin:14mm}\
 @media print{body{max-width:none;padding:0;font-size:10.5pt}nav{display:none}h2{break-after:avoid}h3{break-after:avoid}tr,figure,blockquote{break-inside:avoid}a{color:inherit;text-decoration:none}}";
 
@@ -377,15 +377,17 @@ fn section_a(p: &mut Page<'_>, r: &Report) {
         "report-field-input-sha256",
         &hash(&r.result.file_sha256.to_hex()),
     );
-    let none = p.t("report-ruleset-none");
-    p.kv(
-        "report-field-ruleset",
-        &if r.rule_checks.is_some() {
-            p.t("report-not-recorded")
-        } else {
-            none
-        },
-    );
+    let rs = match (&r.rule_set, &r.rule_checks) {
+        (Some(rs), _) => format!(
+            "{} {}<br>{}",
+            code(&rs.id),
+            code(&rs.version),
+            hash(&rs.content_hash)
+        ),
+        (None, Some(_)) => p.t("report-not-recorded"),
+        (None, None) => p.t("report-ruleset-none"),
+    };
+    p.kv("report-field-ruleset", &rs);
     if let Some(rec) = &r.record {
         let b = &rec.record.binding;
         p.kv("report-field-tool-version", &code(&b.tool_version));
@@ -563,7 +565,16 @@ fn section_b(p: &mut Page<'_>, r: &Report) -> Result<(), ReportError> {
     // Diagrams.
     let h = p.t("report-diagrams-heading");
     let _ = write!(p.out, "<h3 id=\"diagrams\">{h}</h3>");
-    if r.diagrams.is_empty() {
+    // With the project exports read, an empty list means that no LAD/FBD network changed:
+    // text networks are already shown as line diffs in the change list.
+    if r.projects_read {
+        let t = p.t(if r.diagrams.is_empty() {
+            "report-diagrams-text-only"
+        } else {
+            "report-diagrams-text-also"
+        });
+        p.p(&t);
+    } else if r.diagrams.is_empty() {
         let t = p.t("report-diagrams-none");
         p.p(&t);
     }
@@ -974,49 +985,274 @@ fn section_g(p: &mut Page<'_>, r: &Report) {
     p.end();
 }
 
+/// Glyph and Fluent id of a rule check status. Anything but the three known statuses is shown
+/// as recorded with a question mark, never as checked.
+fn status_of(s: &str) -> (&'static str, Option<&'static str>) {
+    match s {
+        "checked" => ("\u{2713}", Some("rule-status-checked")),
+        "partial" => ("\u{25d0}", Some("rule-status-partial")),
+        "not-checked" => ("\u{2717}", Some("rule-status-not-checked")),
+        _ => ("?", None),
+    }
+}
+
+fn rule_status(p: &Page<'_>, s: &str) -> String {
+    let (glyph, id) = status_of(s);
+    let label = id.map_or_else(|| code(s), |id| p.t(id));
+    let help = id.map_or_else(String::new, |id| {
+        format!(
+            "<br><span class=\"muted\">{}</span>",
+            p.t(&id.replace("rule-status-", "rule-status-help-"))
+        )
+    });
+    format!("<strong><span aria-hidden=\"true\">{glyph}</span> {label}</strong>{help}")
+}
+
+fn severity(p: &Page<'_>, s: &str) -> String {
+    let (glyph, id) = match s {
+        "high" => ("\u{25b2}", "rule-severity-high"),
+        "medium" => ("\u{25c6}", "rule-severity-medium"),
+        "low" => ("\u{25bd}", "rule-severity-low"),
+        _ => return code(s),
+    };
+    format!(
+        "<strong><span aria-hidden=\"true\">{glyph}</span> {}</strong>",
+        p.t(id)
+    )
+}
+
+/// The localized rule title, not escaped.
+fn rule_title_text(p: &Page<'_>, rule: &str) -> String {
+    let id = format!("rule-{rule}-title");
+    if p.c.has(p.lang, &id) {
+        p.c.text(p.lang, &id)
+    } else {
+        p.c.fmt(p.lang, "rule-unknown-title", &[("rule", Arg::from(rule))])
+    }
+}
+
+fn rule_title(p: &Page<'_>, rule: &str) -> String {
+    escape(&rule_title_text(p, rule))
+}
+
+fn disposition_label(p: &Page<'_>, source: &str, kind: &str) -> String {
+    let id = crate::rules::disposition_label_id(source, kind);
+    if id.is_empty() { code(kind) } else { p.t(id) }
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "rule table, rule findings and dispositions in report order"
+)]
 fn optional_sections(p: &mut Page<'_>, r: &Report) {
+    let disp: std::collections::BTreeMap<&str, &crate::Disposition> = r
+        .dispositions
+        .iter()
+        .flatten()
+        .map(|d| (d.finding.as_str(), d))
+        .collect();
     if let Some(rc) = &r.rule_checks {
         p.h2("sec-rules", "report-sec-rules");
+        let t = p.t("report-rules-intro");
+        p.p(&t);
+        if let Some(rs) = &r.rule_set {
+            p.kv_open();
+            p.kv(
+                "report-rules-set",
+                &format!(
+                    "{} {}<br>{}",
+                    code(&rs.id),
+                    code(&rs.version),
+                    hash(&rs.content_hash)
+                ),
+            );
+            p.kv_close();
+        }
+        let not_full = rc.iter().filter(|c| c.result != "checked").count();
+        if not_full > 0 {
+            let t = p.f("report-rules-not-full", &[("count", n(not_full))]);
+            let _ = write!(p.out, "<p><strong>! {t}</strong></p>");
+        }
+        let findings: Vec<(&crate::RuleCheck, &crate::RuleFinding)> = rc
+            .iter()
+            .flat_map(|c| c.findings.iter().map(move |f| (c, f)))
+            .collect();
+        if findings.is_empty() {
+            let t = p.t("report-rules-no-findings");
+            p.p(&t);
+        } else {
+            let blocking = findings.iter().filter(|(_, f)| f.blocking).count();
+            let t = p.f(
+                "report-rules-findings",
+                &[("count", n(findings.len())), ("blocking", n(blocking))],
+            );
+            p.p(&t);
+        }
         if rc.is_empty() {
             let t = p.t("report-none");
             p.p(&t);
         } else {
             p.table_open(&[
                 "report-col-rule",
-                "report-col-result",
-                "report-col-subject",
-                "report-col-text",
+                "report-col-title",
+                "report-col-status",
+                "report-col-findings",
+                "report-col-reason",
+                "report-col-not-checked",
             ]);
             for c in rc {
+                let not_checked = if c.not_checked.is_empty() {
+                    String::new()
+                } else {
+                    let mut s = String::from("<ul lang=\"en\">");
+                    for x in &c.not_checked {
+                        let _ = write!(s, "<li>{}</li>", escape(x));
+                    }
+                    s.push_str("</ul>");
+                    s
+                };
                 p.row(&[
-                    code(&c.rule),
-                    format!("<strong>{}</strong>", escape(&c.result)),
-                    code(&c.subject),
+                    format!(
+                        "{}<br><span class=\"muted\">{}</span>",
+                        code(&c.rule),
+                        code(&c.subject)
+                    ),
+                    rule_title(p, &c.rule),
+                    rule_status(p, &c.result),
+                    n_text(c.findings.len()),
                     format!("<span lang=\"en\">{}</span>", escape(&c.text)),
+                    not_checked,
                 ]);
             }
             p.table_close();
+        }
+        for (i, (c, f)) in findings.iter().enumerate() {
+            let title = rule_title_text(p, &c.rule);
+            let h = p.f(
+                "report-rule-finding-heading",
+                &[
+                    ("n", n(i + 1)),
+                    ("rule", Arg::from(c.rule.as_str())),
+                    ("title", Arg::from(title.as_str())),
+                ],
+            );
+            let _ = write!(p.out, "<h3 id=\"rule-finding-{}\">{h}</h3>", i + 1);
+            p.kv_open();
+            // The localized message is rendered from the finding's parameters after hashing
+            // (ADR-0038); the engine's English text stays next to it.
+            let msg_id = format!("rule-{}-message", c.rule);
+            let args = f.args();
+            if p.c.has(p.lang, &msg_id) && f.has_message_params(&c.rule) {
+                let fa: Vec<(&str, Arg)> = args
+                    .iter()
+                    .map(|(k, v)| (*k, Arg::from(v.as_str())))
+                    .collect();
+                let m = p.f(&msg_id, &fa);
+                p.kv("report-field-message", &format!("<strong>{m}</strong>"));
+            }
+            p.kv(
+                "rule-engine-message",
+                &format!("<span lang=\"en\">{}</span>", escape(&f.message)),
+            );
+            p.kv("report-field-rule-finding-id", &code(&f.id));
+            p.kv("report-field-finding-id", &hash(&f.finding_id));
+            p.kv("report-field-severity", &severity(p, &f.severity));
+            let b = if f.blocking {
+                format!("<strong>! {}</strong>", p.yes_no(true))
+            } else {
+                p.yes_no(false)
+            };
+            p.kv("report-col-blocking", &b);
+            if let Some(func) = &f.function {
+                p.kv("report-field-function", &code(func));
+            }
+            p.kv("report-field-location", &code(&f.location));
+            if let Some(u) = &f.unit {
+                p.kv("report-field-block", &code(u));
+            }
+            if !f.source_refs.is_empty() {
+                p.kv("report-field-source", &code(&f.source_refs.join(", ")));
+            }
+            for (k, v) in &f.evidence {
+                let id = format!("rule-evidence-{k}");
+                let label = if p.c.has(p.lang, &id) {
+                    p.t(&id)
+                } else {
+                    code(k)
+                };
+                let _ = write!(
+                    p.out,
+                    "<tr><th scope=\"row\">{label}</th><td><code lang=\"en\">{}</code></td></tr>",
+                    escape(v)
+                );
+            }
+            if !f.path.is_empty() {
+                let mut s = String::from("<ol class=\"path\">");
+                for hop in &f.path {
+                    let _ = write!(s, "<li><code>{}</code></li>", escape(hop));
+                }
+                s.push_str("</ol>");
+                if f.widened {
+                    let _ = write!(s, "<p><strong>! {}</strong></p>", p.t("rule-path-widened"));
+                }
+                p.kv("report-field-evidence-path", &s);
+            }
+            if let Some(d) = disp.get(f.finding_id.as_str()) {
+                p.kv(
+                    "report-field-disposition",
+                    &format!(
+                        "<strong>{}</strong> ({}, {}, {})<br>{}",
+                        disposition_label(p, &d.source, &d.disposition),
+                        escape(&d.by),
+                        escape(&d.role),
+                        code(&d.at),
+                        escape(&d.reason)
+                    ),
+                );
+            }
+            p.kv_close();
         }
         p.end();
     }
     if let Some(ds) = &r.dispositions {
         p.h2("sec-disp", "report-sec-dispositions");
+        let t = p.t("report-disp-intro");
+        p.p(&t);
         if ds.is_empty() {
-            let t = p.t("report-none");
+            let t = p.t("report-disp-none");
             p.p(&t);
         } else {
             p.table_open(&[
                 "report-col-finding",
+                "report-col-source",
                 "report-col-disposition",
                 "report-col-by",
                 "report-col-at",
-                "report-col-reason",
+                "report-col-justification",
             ]);
             for d in ds {
+                let mut finding = code(&d.finding_kind);
+                if let Some(s) = &d.subject {
+                    let _ = write!(finding, " {}", code(s));
+                }
+                if let Some(rf) = &d.rule_finding {
+                    let _ = write!(finding, "<br>{}", code(rf));
+                }
+                let _ = write!(finding, "<br>{}", hash(&d.finding));
+                let source = match d.source.as_str() {
+                    "reconciliation" => p.t("report-source-reconciliation"),
+                    "verdict" => p.t("report-source-verdict"),
+                    "rule" => p.t("report-source-rule"),
+                    other => code(other),
+                };
                 p.row(&[
-                    code(&d.finding),
-                    format!("<strong>{}</strong>", escape(&d.disposition)),
-                    escape(&d.by),
+                    finding,
+                    source,
+                    format!(
+                        "<strong>{}</strong>",
+                        disposition_label(p, &d.source, &d.disposition)
+                    ),
+                    format!("{} ({})", escape(&d.by), escape(&d.role)),
                     code(&d.at),
                     escape(&d.reason),
                 ]);
@@ -1025,6 +1261,10 @@ fn optional_sections(p: &mut Page<'_>, r: &Report) {
         }
         p.end();
     }
+}
+
+fn n_text(i: usize) -> String {
+    i.to_string()
 }
 
 fn annexes(p: &mut Page<'_>, r: &Report, report_sha: &str) {

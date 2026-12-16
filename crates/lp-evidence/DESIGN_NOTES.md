@@ -334,6 +334,19 @@ unique. Records without rule checks keep schema 1 or 2, byte for byte; verifiers
 `schema_3_cannot_be_mixed_with_1_or_2_even_when_validly_signed`). `verify` prints a
 `rules` line (set, version, hash, counts; "flags for review, never a verdict").
 
+**EV-25 Rule findings are disposition findings (ADR-0038).** `findings_of_result` also
+reads `impact.rules.findings` (after reconciliation and verdict findings, in report order).
+For each one: source `rule`, kind = rule id, subject = location, text = the engine message, and
+`blocking` = the finding's own flag. The id is `finding_id(Rule, finding)`, like the other
+sources, and `rule_finding_id` = its `RF-` id, which record-binding/3 lists. A rule section
+that cannot be read fails closed (wrong source, an id that is not `RF-` and 16 hex digits,
+a `blocking` that is not a boolean). `check_dispositions` requires a justification on
+every rule disposition. So `verify --approval` refuses an approval/3 that binds an
+unexplained accepted deviation, and it checks rule dispositions against the re-run like every
+other disposition (no change to approval/3). Tests in `src/findings.rs`:
+`rule_findings_are_read_with_their_blocking_flag`, `unreadable_rule_sections_fail_closed`,
+`every_rule_disposition_needs_a_justification`.
+
 ## Verification checks
 
 | Check | Recomputes | Needs |

@@ -8,6 +8,7 @@
   "web_dist": "/opt/logicproof/current/web",
   "audit_checkpoint_copy": null,
   "two_admin_rule": false,
+  "approver_may_disposition": false,
   "analyzer": {
     "program": "/opt/logicproof/current/bin/lp-analyzer",
     "sandbox": "required",

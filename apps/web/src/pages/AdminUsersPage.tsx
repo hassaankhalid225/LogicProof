@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
-import { ApiError, api } from "../api/client";
+import { ApiError, api, downloads } from "../api/client";
 import type { UserInfo } from "../api/types";
 import { Banner } from "../components/Banner";
 import { TableWrap } from "../components/TableWrap";
@@ -485,6 +485,24 @@ export function AdminUsersPage({
             </button>
           </p>
         </form>
+      </section>
+      {/* Q-34-4: product-defect entries leave the site only as a file an admin sends by hand. */}
+      <section className="lp-card" aria-labelledby={`${id}-audit-title`}>
+        <h3 id={`${id}-audit-title`}>{t("audit-export-heading")}</h3>
+        <p className="lp-prose">{t("audit-export-intro")}</p>
+        <ul className="lp-list">
+          <li>
+            <a href={downloads.auditExport("product-defect")} download>
+              {t("audit-export-product-defects")}
+            </a>
+          </li>
+          <li>
+            <a href={downloads.auditExport()} download>
+              {t("audit-export-all")}
+            </a>
+          </li>
+        </ul>
+        <p className="lp-note">{t("audit-export-note")}</p>
       </section>
     </main>
   );

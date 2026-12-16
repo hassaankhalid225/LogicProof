@@ -139,7 +139,7 @@ pub struct Invalidation {
     pub at: String,
     /// Who made the change.
     pub by: String,
-    /// What changed (`disposition`).
+    /// What changed (`disposition`, `rule-set`).
     pub change: String,
     /// The finding, if the change is about one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -169,6 +169,10 @@ pub struct Disposition {
     pub at: String,
     /// Audit-log sequence number of the `disposition` entry.
     pub audit_seq: u64,
+    /// Who first recorded a disposition of this finding, when another person changed it
+    /// later (four-eyes per disposition, ADR-0034 Q-34-2). Absent when it is `by`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_by: Option<String>,
 }
 
 /// A comment on a finding (FR-056).
@@ -318,6 +322,32 @@ pub struct Analysis {
     /// Approvals invalidated by a later change, oldest first (FR-054).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub superseded_approvals: Vec<Approval>,
+    /// The safety rule set the analysis ran, as its record binds it (`record-binding/3`,
+    /// ADR-0038). Absent for analyses that ran without the rule checks (older servers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_set: Option<RuleSetRef>,
+}
+
+/// A safety rule set: id, version and content hash (lp-rules `logicproof.rule-set/1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleSetRef {
+    /// Rule-set id.
+    pub id: String,
+    /// Rule-set version.
+    pub version: String,
+    /// Content hash (hex).
+    pub content_hash: String,
+}
+
+impl RuleSetRef {
+    /// The rule set a record binding names (record-binding/3).
+    pub fn of(r: &lp_evidence::RulesBinding) -> Self {
+        Self {
+            id: r.set_id.clone(),
+            version: r.set_version.clone(),
+            content_hash: r.content_hash.to_hex(),
+        }
+    }
 }
 
 /// The whole persisted state.

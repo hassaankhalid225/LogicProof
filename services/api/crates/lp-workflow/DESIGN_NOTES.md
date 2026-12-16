@@ -37,7 +37,11 @@ in one result is an error (ADR-0034 decision 2).
 words containing a letter or digit); `product-defect` and every reconciliation disposition
 need a non-empty justification; at most `MAX_JUSTIFICATION_CHARS` (4000) characters, no
 control characters except line feeds. PRD J3 step 5's *Needs analysis* is the workflow action,
-not a kind (ADR-0034 decision 1, open question Q-34-1).
+not a kind (ADR-0034 decision 1; kept by the founder, ADR-0034 addendum Q-34-1). The sentence
+rule is LogicProof's reading of "one sentence", not a quoted standard (Q-34-3, kept).
+Rule findings (source `rule`, ADR-0038): every kind needs a justification; `confirmed`
+("Accepted deviation") and `not-relevant` need a sentence (`sentence_required`), so an
+accepted deviation is always explained (FR-041).
 
 **WF-05 Who may disposition** (`disposition_availability`, `disposition_role`). The author
 (acting as Author) or a holder of one of the policy's reviewer roles; never a global admin;
@@ -72,7 +76,33 @@ not vacuous). Server integration tests: `services/api/tests/api.rs`
 (`dispositions_gate_submission_and_are_bound_into_the_approval`,
 `comments_mentions_and_notifications`).
 
+**WF-10 Four-eyes per disposition** (`Policy::approver_may_disposition`,
+`review::dispositioned_by`, `Violation::DispositionedByApprover`; ADR-0034 addendum Q-34-2,
+ADR-0038 decision 4). `Subject::dispositioned_by` lists the people who first recorded or
+last changed the disposition in force of a *blocking* finding (sorted, unique; the server
+keeps `first_by`). Unless the policy allows it, the approver must not be among them:
+`four-eyes.disposition`, an authorisation violation (403). `Policy::site(true)` allows it and
+names the policy `lp.four-eyes.approver-dispositions`, so every signed approval states which
+rule applied. `POLICY_VERSION` is 2 (the label is `lp.four-eyes.default@2`).
+
+**WF-11 Rule-set change** (`Subject::rule_set_changed`, `Violation::RuleSetChanged`;
+ADR-0038 decision 5, FR-054). An analysis that ran another rule set than the server's
+(or none) cannot be approved: `rule-set.changed` (409). Submit, reject and send-back stay
+possible. The invalidation of approvals made under an older rule set is the server's (API-17).
+
+**WF-12 Tests for WF-10, WF-11.** Unit tests in `src/lib.rs` and `src/review.rs`
+(`dispositioned_by` only counts blocking findings; the approver is refused, the site policy
+allows it; the rule-set violation). Property tests: P4 under the default policy the approver
+is refused exactly when they first recorded or last changed a disposition of a blocking finding,
+under `Policy::site(true)` never for that reason; P5 an accepted deviation (rule + confirmed)
+is never stored without a sentence. The deterministic scenario includes an RC-03 finding, the
+approver's refusal and a relaxed approval. Server tests: `services/api/tests/api.rs`
+`an_approver_who_dispositioned_a_blocking_finding_cannot_approve`,
+`the_site_switch_allows_it_and_product_defects_are_exported_by_hand`,
+`a_rule_set_change_withdraws_approvals_at_start_up`.
+
 ## Open questions
 
-- Q-34-1..Q-34-4 in ADR-0034 (kind set, per-finding four-eyes, sentence rule, product-defect
-  export to the vendor).
+- Q-34-1..Q-34-4 in ADR-0034 are decided (addendum; WF-04, WF-10, API-17).
+- Should a blocking rule that was not checked (for example RC-01 without writability facts)
+  block approval? Not in v1 (ADR-0038 decision 3).

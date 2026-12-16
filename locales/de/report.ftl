@@ -88,6 +88,8 @@ report-col-text = Text
 report-col-blocking = Blockierend
 report-diagrams-heading = Geänderte Netzwerke
 report-diagrams-none = Dieser Bericht enthält keine Netzwerkdiagramme. Diagramme brauchen die Projektexporte (logicproof report --old … --new …).
+report-diagrams-text-only = Keines der geänderten Netzwerke ist ein KOP- oder FUP-Netzwerk, daher gibt es kein Diagramm. Änderungen in Textnetzwerken (etwa SCL) stehen oben als Zeilenvergleich in der Liste der Änderungen.
+report-diagrams-text-also = Änderungen in Textnetzwerken (etwa SCL) werden nicht gezeichnet: sie stehen oben als Zeilenvergleich in der Liste der Änderungen.
 report-diagram-table = Textalternative: Elemente des Diagramms
 report-col-side = Seite
 report-col-element = Element
@@ -201,6 +203,40 @@ report-col-result = Ergebnis
 report-col-finding = Befund
 report-col-disposition = Bewertung
 report-col-by = Von
+report-col-findings = Befunde
+report-col-not-checked = Nicht geprüft
+report-col-source = Quelle
+report-col-justification = Begründung
+report-rules-intro = Die Regelprüfungen weisen auf Code-Muster auf Sicherheitspfaden hin, die eine Person ansehen muss (FR-041). Jeder Regelbefund braucht vor der Freigabe eine Bewertung. Eine Regel, die nicht oder nur teilweise geprüft wurde, kann dort etwas übersehen haben: dass kein Befund steht, ist kein Nachweis, dass das Muster fehlt.
+report-rules-set = Regelsatz
+report-rules-not-full = { $count ->
+    [one] Eine Regel wurde nicht vollständig geprüft: siehe ihren Status und die Begründung unten.
+   *[other] { $count } Regeln wurden nicht vollständig geprüft: siehe ihren Status und die Begründung unten.
+ }
+report-rules-findings = { $count ->
+    [one] 1 Regelbefund
+   *[other] { $count } Regelbefunde
+ }, davon { $blocking } blockierend (sie brauchen vor der Freigabe eine Bewertung).
+report-rules-no-findings = Die geprüften Regeln haben auf nichts hingewiesen.
+report-rule-finding-heading = Regelbefund { $n }: { $rule }, { $title }
+report-field-rule-finding-id = Id des Regelbefunds
+report-field-finding-id = Befund-Id (für Bewertungen)
+report-field-severity = Schweregrad
+report-field-function = Sicherheitsfunktion
+report-field-location = Stelle
+report-field-block = Baustein
+report-field-message = Befund
+report-field-evidence-path = Nachweispfad
+report-field-disposition = Bewertung
+report-disp-intro = Die folgenden Bewertungen sind durch die signierte Freigabe-Erklärung gebunden (approval/3). LogicProof weist hin; Bewertung und Begründung sind die Entscheidung der prüfenden Person.
+report-disp-confirmed = Änderung bestätigt
+report-disp-not-relevant = Nicht relevant
+report-disp-product-defect = Produktfehler (LogicProof liegt hier falsch)
+report-disp-accepted-deviation = Akzeptierte Abweichung
+report-disp-none = In diesem Bericht bindet keine Freigabe eine Bewertung.
+report-source-reconciliation = Abgleich
+report-source-verdict = Bewertung einer Sicherheitsfunktion
+report-source-rule = Regelprüfung
 
 ## H. Haftungsausschluss (PRD §8.3 H)
 

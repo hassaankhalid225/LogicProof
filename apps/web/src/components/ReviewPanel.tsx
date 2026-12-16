@@ -180,6 +180,15 @@ export function ReviewPanel({
           min: policy.min_reason_chars,
         })}
       </p>
+      {policy.approver_may_disposition !== undefined && (
+        <p className="lp-note">
+          {t(
+            policy.approver_may_disposition
+              ? "review-policy-approver-dispositions-allowed"
+              : "review-policy-approver-dispositions",
+          )}
+        </p>
+      )}
       {/* Polite live region present from the start; the confirmation also takes focus. */}
       <div role="status">
         {done !== null && (

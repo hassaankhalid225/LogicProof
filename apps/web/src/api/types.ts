@@ -151,6 +151,12 @@ export interface PolicyInfo {
   author_may_decide: boolean;
   reauthentication: boolean;
   min_reason_chars: number;
+  /**
+   * Q-34-2 (ADR-0034 addendum): when `false` (the default), an approver who recorded or last
+   * changed the disposition of a blocking finding may not approve (`four-eyes.disposition`).
+   * Absent on older servers.
+   */
+  approver_may_disposition?: boolean;
 }
 
 export interface HistoryEntry {
@@ -191,7 +197,7 @@ export interface ApprovalInfo {
 export interface Invalidation {
   at: string;
   by: Person;
-  /** What changed: `disposition`. */
+  /** What changed: `disposition`, or `rule-set` (the server runs another rule set, ADR-0038). */
   change: string;
   finding_id?: string | null;
   audit_seq: number;
@@ -239,6 +245,8 @@ export interface FindingInfo {
   justification_required: DispositionKind[];
   disposition: DispositionInfo | null;
   comments: CommentInfo[];
+  /** For a rule finding: its id in the rule report (`RF-` + 16 hex digits, ADR-0038). */
+  rule_finding_id?: string | null;
 }
 
 /** "N of M findings dispositioned". */
@@ -334,6 +342,17 @@ export interface AnalysisDetail {
   findings_status?: FindingsStatus | null;
   /** Approvals withdrawn by a later change (FR-054), oldest first. */
   superseded_approvals?: ApprovalInfo[];
+  /** The safety rule set the analysis ran (ADR-0038); absent when the rule checks did not run. */
+  rule_set?: RuleSetInfo | null;
+}
+
+/** A safety rule set as an analysis ran it (ADR-0038). */
+export interface RuleSetInfo {
+  id: string;
+  version: string;
+  content_hash: string;
+  /** The server runs this rule set now; when `false` the analysis cannot be approved. */
+  current: boolean;
 }
 
 export interface DecisionRequest {
@@ -509,6 +528,57 @@ export interface ImpactDoc {
   unmapped_seeds: string[];
   not_called: NotCalled[];
   summary: Record<string, number>;
+  /** The safety rule checks (`logicproof.rules/1`, lp-rules), when they ran (ADR-0038). */
+  rules?: RuleReport;
+}
+
+/** Check status of one rule: `checked`, `partial` or `not-checked` (RULES.md §1.3). */
+export type RuleStatus = "checked" | "partial" | "not-checked";
+
+export interface RuleResult {
+  id: string;
+  version: number;
+  name: string;
+  /** Anything but the three known values is shown as recorded, never as checked. */
+  status: RuleStatus | string;
+  /** Why the rule is partial or not checked (engine text, English). */
+  reason: string;
+  not_checked: string[];
+}
+
+export interface RuleFindingOp {
+  unit: string;
+  unit_name: string;
+  network: number;
+  op: number;
+}
+
+/** One rule finding (needs a disposition before approval, FR-041). */
+export interface RuleFinding {
+  id: string;
+  source: "rule";
+  rule: string;
+  rule_version: number;
+  severity: "high" | "medium" | "low" | string;
+  blocking: boolean;
+  function?: string;
+  location: string;
+  op?: RuleFindingOp;
+  source_refs: string[];
+  change?: string;
+  path?: { hops: string[]; widened: boolean };
+  /** Rule-specific facts (`writable`, `matched`, `written`, `old`, `new`). */
+  evidence: Record<string, string>;
+  /** Engine text (English, as hashed). */
+  message: string;
+}
+
+export interface RuleReport {
+  schema: string;
+  rule_set: { id: string; version: string; content_hash: string };
+  rules: RuleResult[];
+  findings: RuleFinding[];
+  summary: { findings: number; blocking: number; rules_not_fully_checked: number };
 }
 
 export interface TestReason {

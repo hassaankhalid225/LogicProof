@@ -11,14 +11,15 @@ certification. A qualified person decides.
 | Section | Content |
 |---|---|
 | Notice | LogicProof is decision support. |
-| A. Identification | Project and version hashes, and the analysis version. With a change record, also the LogicProof version that ran the analysis, the catalogue version, and the input files and snapshots. The rule set reads "none" until rule checks exist. |
-| B. Changes | Every change by category, with old and new value as a line diff. With `--old/--new` (CLI), drawings of changed LAD/FBD networks are added. |
+| A. Identification | Project and version hashes, and the analysis version. With a change record, also the LogicProof version that ran the analysis, the catalogue version, and the input files and snapshots. The rule set (id, version and content hash) when the safety rule checks ran, otherwise "none". |
+| B. Changes | Every change by category, with old and new value as a line diff. With `--old/--new` (CLI), drawings of changed LAD/FBD networks are added. Changes in text networks (such as SCL) are shown as line diffs only; the report says so. |
 | C. Impact analysis | Per safety function: **affected (▲)**, **unknown (?)** or **not affected (○)**. Each verdict has the rule that produced it and the evidence path. Vendor-compare reconciliation findings are listed when present. |
 | D. Revalidation scope | Suggested tests, if the analysis was run with a validation plan (`--revalidation`). |
 | E. Classification | Not recorded by LogicProof in this version; the section says what to record in your change process. |
 | F. Coverage and limits | What the analysis could not see, and the known limitations L1–L16. |
 | G. Decision and approvals | Signed change record, approvals, reviewer and approver, history (when available). |
-| Rule checks, Dispositions | Only shown when present (later versions). |
+| Rule checks | When the safety rule checks ran: every rule with its status (✓ checked, ◐ partly checked, ✗ not checked) and reason, a count of the rules not fully checked, and each rule finding with its message (in the report language), the analysis's English text, severity, location, block, source, facts, evidence path and disposition. See [Safety rule checks](safety-rule-checks.md). |
+| Dispositions | When an approval (`approval/3`) binds dispositions: each finding with its source, the disposition (on a rule finding, `confirmed` reads *Accepted deviation*), who recorded it in which role, when, and the justification. See [Findings, dispositions and comments](FINDINGS_AND_COMMENTS.md). |
 | H. Disclaimer | What the record is not. |
 | Annex 1 | Where the record can serve as evidence: verbatim, verified quotes from Regulation (EU) 2023/1230 and the Siemens acceptance procedure. For each quote, the annex also lists what is still required from you. |
 | Annex 2 | Report hash, report template and renderer versions, and report language: what you need to reproduce the report. |
@@ -126,6 +127,10 @@ GET /api/v1/projects/{pid}/analyses/{aid}/report?format=html|json|sarif&lang=en|
 - **Errors.**
   - `format=pdf` answers `501` (`report.pdf-unavailable`).
   - Unknown parameters answer `400`.
+
+Server reports include the rule checks and the dispositions of the stored approval. In SARIF,
+each rule finding is a `review` result with rule id `rule/RC-nn` and its disposition in the
+properties, and each rule that was not fully checked is an `open` result.
 
 The server does not read vendor files. Reports downloaded from the server therefore show
 changes as text diffs, without LAD/FBD drawings. For drawings, run `logicproof report --old

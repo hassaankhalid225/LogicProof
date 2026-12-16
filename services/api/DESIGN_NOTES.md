@@ -370,6 +370,40 @@ re-serialise byte-identically (the seal stays valid). Analyses already In review
 dispositions before approval; approved ones are untouched. Not kept in sync: an OpenAPI
 document (`schemas/openapi` holds only `.gitkeep`; API-03).
 
+## API-17 Safety rule checks in review, rule-set invalidation, audit export (ADR-0038)
+
+- **Rules in every analysis.** The analyzer runs the rule checks (lp-analyzer AZ-10). The stored
+  analysis keeps `rule_set {id, version, content_hash}` from the binding. The import audit
+  entry names it. `GET …/analyses/{id}` shows `rule_set` with `current` (is it the server's
+  rule set now), and the rule findings appear in `findings` with `source: "rule"`,
+  `kind` = rule id and `rule_finding_id`. Dispositions follow WF-04. On a rule finding,
+  `confirmed` is shown as "Accepted deviation".
+- **Four-eyes per disposition** (WF-10). Each disposition keeps `first_by` (omitted when it
+  equals `by`), and the disposition audit entry records `first_by` and, for rule findings,
+  `rule_finding`. The configuration key `approver_may_disposition` (default `false`) selects
+  `Policy::site`. The approve audit entry records `approver_may_disposition` and `rule_set`.
+  `four-eyes.disposition` is 403.
+- **Rule-set invalidation** (FR-054, WF-11). At start-up (`AppState::open`, before the
+  start-up checkpoint), every approved analysis whose `rule_set` is not
+  `lp_rules::RuleSet::builtin()` (including analyses without one) is invalidated:
+  - an `invalidation` entry by `lp-server` with `change: "rule-set"`, `from_rule_set` and
+    `to_rule_set`;
+  - status In review and a history step `invalidated`;
+  - the approval moves to `superseded_approvals` with `invalidated.change = "rule-set"`;
+  - state persisted and a checkpoint written.
+
+  Approval of such an analysis is refused with `409 rule-set.changed`. The server depends on
+  `lp-rules` only for the built-in rule set.
+- **Audit export** (Q-34-4). `GET /api/v1/audit/export[?action=<code>]`, admin or Auditor. It
+  answers with the verified log as JSON Lines (`application/jsonl`, attachment `logicproof-audit-<action or all>.jsonl`), the exact
+  log lines, filtered to one action when given. The download is audited as `export`
+  `{what: "audit export", filter_action, entries}`. Errors: `422 audit.action-unknown`,
+  `422 audit.query-invalid`, `409 audit.broken` (the chain does not verify). The route is
+  registered in `review::routes()`. The web Users page links "Download product-defect
+  entries" (`action=product-defect`). Nothing is sent anywhere.
+- **Report.** `GET …/report` adds the rule set, the rule checks and the dispositions of the
+  stored approval/3 (lp-report RP-12).
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie

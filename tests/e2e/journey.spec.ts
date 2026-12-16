@@ -6,7 +6,9 @@
 // pass `logicproof verify --approval`. ADR-0034: the engineer records a disposition for every
 // finding before submission (by keyboard for one), mentions the reviewer in a comment, the
 // reviewer sees the in-app notification, the approval binds the dispositions (approval/3), and a
-// disposition changed after the approval withdraws it (FR-054). Every screen is checked with axe-core against WCAG
+// disposition changed after the approval withdraws it (FR-054). ADR-0038: the safety rule checks
+// run with every analysis; the rule finding gets an accepted deviation with a sentence, and every
+// rule's check status is visible in EN and DE. Every screen is checked with axe-core against WCAG
 // 2.0/2.1/2.2 A and AA rules in the light and the dark theme (EN, and DE where shown), and
 // for reflow at 320 CSS px (400 % zoom of a 1280 px window).
 import { spawnSync } from "node:child_process";
@@ -346,6 +348,30 @@ test("engineer creates change analyses; own approval is refused", async ({ page 
   await page.keyboard.press("Enter");
   await expect(sf03Finding.getByText("Disposition recorded for SF-03.")).toBeVisible();
   await expect(sf03Finding.getByText(/Change confirmed, recorded by Erik Engineer/)).toBeVisible();
+
+  // ADR-0038: the safety rule checks ran with the analysis. Every rule's check status is
+  // listed, "not checked" included, and the RC-03 finding of the press edit needs a
+  // disposition: an accepted deviation needs a justification of a sentence (FR-041).
+  const rules = page.getByRole("table", { name: /^Check status per rule/ });
+  await expect(rules.getByRole("row").filter({ hasText: "RC-01" })).toContainText("Not checked");
+  await expect(rules.getByRole("row").filter({ hasText: "RC-03" })).toContainText("Checked");
+  const rc03 = findingCard(page, '"SafeData".release');
+  await expect(
+    rc03.getByText("Safety output or safety data written outside the safety program"),
+  ).toBeVisible();
+  await expect(rc03.locator(".lp-severity")).toHaveText("▲ High");
+  await expect(rc03.getByText("F-DB member (ProgrammingLanguage F_DB)")).toBeVisible();
+  await expect(rc03.getByRole("radio", { name: /^Change confirmed/ })).toHaveCount(0);
+  await rc03.getByRole("radio", { name: /^Accepted deviation/ }).check();
+  await rc03.getByRole("button", { name: "Record disposition" }).click();
+  await expect(rc03.getByText("Enter a justification for this disposition.")).toBeVisible();
+  await expectAccessible(page, "rule finding disposition error");
+  await rc03
+    .getByRole("textbox", { name: /^Justification/ })
+    .fill("The line sequence sets the release bit by design; the F-program checks it before use.");
+  await rc03.getByRole("button", { name: "Record disposition" }).click();
+  await expect(rc03.getByText(/Accepted deviation, recorded by Erik Engineer/)).toBeVisible();
+  await shot(page, "m10-01-rule-finding-accepted-deviation");
   await disposeAll(page);
   await expect(review.getByText(/^(\d+) of \1 findings dispositioned$/)).toBeVisible();
 
@@ -680,5 +706,11 @@ test("a disposition changed after the approval withdraws it (FR-054)", async ({ 
   await setLanguage(page, "DE");
   await expect(page.getByRole("heading", { name: "Zurückgezogene Freigaben" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Befunde und Bewertungen" })).toBeVisible();
+  // ADR-0038 in German: the rule status table and the accepted deviation.
+  const regeln = page.getByRole("table", { name: /^Prüfstatus je Regel/ });
+  await expect(regeln.getByRole("row").filter({ hasText: "RC-01" })).toContainText("Nicht geprüft");
+  await expect(
+    findingCard(page, '"SafeData".release').getByText(/Akzeptierte Abweichung, erfasst von Erik/),
+  ).toBeVisible();
   await expectAccessible(page, "approval withdrawn DE");
 });

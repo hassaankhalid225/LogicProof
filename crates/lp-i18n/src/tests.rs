@@ -36,7 +36,7 @@ fn catalogue_loads_with_the_same_ids_in_every_language() {
     let en = c.ids(Lang::En);
     assert!(en.len() > 400, "{}", en.len());
     assert_eq!(c.ids(Lang::De), en, "NFR-070: every key in every locale");
-    for file in ["web.ftl", "render.ftl", "report.ftl"] {
+    for file in ["web.ftl", "render.ftl", "report.ftl", "rules.ftl"] {
         let ids = |l: Lang| {
             message_ids(
                 SOURCES

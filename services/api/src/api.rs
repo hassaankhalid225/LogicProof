@@ -114,7 +114,10 @@ fn path_error(e: &PathError, which: &str) -> ApiError {
 pub(crate) fn violations_error(v: &[Violation]) -> ApiError {
     let status = if v.iter().any(|x| x.is_authorisation()) {
         StatusCode::FORBIDDEN
-    } else if v.contains(&Violation::Status) || v.contains(&Violation::Dispositions) {
+    } else if v.contains(&Violation::Status)
+        || v.contains(&Violation::Dispositions)
+        || v.contains(&Violation::RuleSetChanged)
+    {
         StatusCode::CONFLICT
     } else if v.contains(&Violation::Reauthentication) {
         StatusCode::FORBIDDEN
@@ -1291,6 +1294,8 @@ fn may_decide(s: &AppState, c: &Caller, roles: &[Role], a: &Analysis) -> bool {
         author_id: &a.author_id,
         reviewer_ids: &a.reviewer_ids,
         undispositioned: 0,
+        dispositioned_by: &[],
+        rule_set_changed: false,
     };
     [Action::Approve, Action::Reject, Action::NeedsAnalysis]
         .into_iter()
@@ -1397,6 +1402,10 @@ fn allowed(v: &[Violation]) -> Allowed {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one response assembled from the workflow, findings, approval and rule set"
+)]
 pub(crate) fn detail(
     s: &AppState,
     inner: &Inner,
@@ -1411,6 +1420,10 @@ pub(crate) fn detail(
     // findings nobody can disposition: nothing can be submitted or approved (fail closed).
     let findings = crate::review::findings_from_json(&result);
     let open = crate::review::open_count(findings.as_deref(), a);
+    let by = findings
+        .as_deref()
+        .map(|fs| crate::review::by_of(fs, a))
+        .unwrap_or_default();
     let actor = Actor {
         actor_id: &c.actor_id,
         admin: c.admin,
@@ -1421,6 +1434,8 @@ pub(crate) fn detail(
         author_id: &a.author_id,
         reviewer_ids: &a.reviewer_ids,
         undispositioned: open,
+        dispositioned_by: &by,
+        rule_set_changed: crate::review::rule_set_changed(a),
     };
     let av = |action| {
         allowed(&lp_workflow::availability(
@@ -1502,6 +1517,7 @@ pub(crate) fn detail(
             .iter()
             .map(|p| approval_info(inner, p))
             .collect(),
+        rule_set: crate::review::rule_set_info(a),
     })
 }
 
@@ -1827,6 +1843,9 @@ fn store_analysis(
     if let Some(v) = &out.binding.vendor_compare {
         d.insert("vendor_compare_sha256", v.sha256.to_hex());
     }
+    if let Some(r) = &out.binding.rules {
+        d.insert("rule_set", crate::review::rules_import_object(r));
+    }
     let sandbox = job_sandbox(s, &out.sandbox);
     d.insert("sandbox", Value::Object(sandbox_object(&sandbox)));
     let hash: Sha256Digest = result_sha256
@@ -1891,6 +1910,7 @@ fn store_analysis(
         dispositions: std::collections::BTreeMap::new(),
         comments: Vec::new(),
         superseded_approvals: Vec::new(),
+        rule_set: b.rules.as_ref().map(crate::store::RuleSetRef::of),
     };
     inner.state.analyses.insert(id.clone(), a);
     save(s, inner)?;
@@ -2106,6 +2126,8 @@ async fn decide(
                 author_id: &a.author_id,
                 reviewer_ids: &a.reviewer_ids,
                 undispositioned: open.count,
+                dispositioned_by: &open.by,
+                rule_set_changed: crate::review::rule_set_changed(a),
             },
             req.action,
         );
@@ -2177,6 +2199,8 @@ async fn decide(
                     author_id: &a.author_id,
                     reviewer_ids: &a.reviewer_ids,
                     undispositioned: open.count,
+                    dispositioned_by: &open.by,
+                    rule_set_changed: crate::review::rule_set_changed(a),
                 },
                 req.action,
                 attempt,
@@ -2212,6 +2236,8 @@ async fn decide(
         author_id: &a.author_id,
         reviewer_ids: &a.reviewer_ids,
         undispositioned: open.count,
+        dispositioned_by: &open.by,
+        rule_set_changed: crate::review::rule_set_changed(&a),
     };
     let attempt = Attempt {
         reason: req.reason.as_deref(),
@@ -2245,6 +2271,17 @@ async fn decide(
         details.insert("reason", r.as_str());
     }
     details.insert("policy", s.policy.label());
+    if req.action == Action::Approve {
+        // Q-34-2: the policy's per-disposition four-eyes setting, and the rule set signed.
+        details.insert(
+            "approver_may_disposition",
+            s.policy.approver_may_disposition,
+        );
+        details.insert(
+            "rule_set",
+            crate::review::rule_set_object(a.rule_set.as_ref()),
+        );
+    }
     // What the dispositions were at this step (submit and approve need all of them).
     let entries = crate::review::entries(&a);
     if matches!(req.action, Action::Submit | Action::Approve) {

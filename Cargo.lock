@@ -884,6 +884,7 @@ dependencies = [
  "lp-evidence",
  "lp-i18n",
  "lp-report",
+ "lp-rules",
  "lp-spool",
  "lp-workflow",
  "rustix",

@@ -212,6 +212,7 @@ operate (nginx, Apache httpd, HAProxy, IIS ARR, ...) in front of it:
 | `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |
 | `audit_checkpoint_copy` | `null` (off) | A second folder for the signed audit checkpoint. It only helps where the service user can write new checkpoints but cannot put back an old one: another disk or share whose snapshots or retention the host owner controls (WORM, versioned share). Add it to the unit's `ReadWritePaths=` with a drop-in. Without it, use the journal head (see [Logs](#logs)). |
 | `two_admin_rule` | `false` | `true`: an approval is refused when one administrator, directly or through administrator accounts they set up, created, set the password of or granted the roles of both the author's and the approver's account; granting the administrator flag needs a second administrator's confirmation. Recommended wherever two or more people administer the server (it is not switched on automatically). Without it, one administrator can still create an account, log in as it and change its password so that it counts as self-set; the audit log shows these steps. |
+| `approver_may_disposition` | `false` | `false`: an approver who recorded, or last changed, the disposition of a blocking finding cannot approve that analysis (four-eyes per disposition, ADR-0034 Q-34-2). `true` allows it. The signed approval then names the policy `lp.four-eyes.approver-dispositions`. Set it only where a site has a single approver. |
 
 The unit limits the server and its analyses together to `MemoryMax=18G`
 (`analyzer.memory_mib` × `analyzer.max_parallel` + 2 GiB). If you change those two keys,
@@ -405,6 +406,13 @@ event in your change-management system.
    This is written to the audit log (`restore`, actor `lp-server.local-operator`). The same
    applies once to a data folder from an earlier M8 build whose log has entries after the
    sealed head (exports were not sealed then): the message lists them.
+6. From a build without safety rule checks in the server (before ADR-0038), or whenever a
+   new version brings another rule set: at the first start, every approved analysis made
+   with another rule set (or none) goes back to In review. Its approval is withdrawn
+   (`invalidation` audit entry by `lp-server`, `change: rule-set`, FR-054). The journal
+   line `N approval(s) withdrawn: made with another safety rule set (FR-054)` gives the
+   count. Such analyses
+   cannot be approved again: start new analyses of those changes.
 
 Old version folders stay in `/opt/logicproof/` for rollback. To roll back: stop the service,
 run the older bundle's `install.sh --allow-downgrade` (or re-point `current` with `ln -sfn

@@ -331,6 +331,7 @@ fn build(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
             .map_err(fail)?;
     }
     rep.diagrams = diagrams;
+    rep.projects_read = a.old.is_some() && a.new.is_some();
     let bytes = rep.render(format, lang).map_err(fail)?;
     write_new(out, &bytes).map_err(|e| Outcome::Usage(format!("logicproof report: {e}")))?;
     let mut msg = format!(
