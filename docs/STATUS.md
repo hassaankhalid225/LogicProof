@@ -125,7 +125,13 @@
 - 2026-12-16: Pre-pilot, Rockwell alias gaps merged (`lp-analysis/4`): register references through an alias resolve to the ultimate base (`RefError::AliasUnresolved` for undeclared bases and cycles → unknown, never not affected); writes through aliases with undeclared bases are widened; CL-03 is one summary finding. SYNTHETIC isolation fixture before → after: alias `Valve_Out` with changed base not affected (V5) → affected (V2); `Ghost` (undeclared base) and `Loop_A` (cycle) not affected → unknown; write through undeclared alias base not affected → unknown (V3). Evals unchanged (open 403/403, holdout 102/102, holdout2 547/547; Q-07 0 %; holdout2 unexpected unknown 3.4 %). Lead re-ran: `just ci` 768 Rust tests (+10 ignored), 3 new alias CLI tests. ADR-0028 GuardLogix conditions closed (vendor behaviour still UNVERIFIED, L-45).
 
 ## In progress (parallel agents)
-None. All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16).
+All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16). v1 build-out, wave 1 (started 2026-12-16; founder: "implement everything that remains"):
+- Review workflow (ADR-0034): per-finding dispositions FR-052/FR-040/AN-10, disposition-change invalidation FR-054, comments FR-056, approval statement version bump, sandbox fields on the analysis page
+- Reports and rendering (ADR-0035): lp-i18n, lp-render (LAD/FBD SVG + diffs, SCL line diff, FR-051), lp-report (HTML/JSON/SARIF; PDF via Typst per ADR-0020 if licences and reproducibility allow, FR-060), `logicproof report|render`
+- Rule engine and core (ADR-0036): lp-rules v1 rule set FR-041 (F-037 candidates), AOI-call false flag, snapshot analysis version, Incompleteness reasons in V3 explanations
+- Platform and assurance (ADR-0037): `pnpm audit` + secret scan in CI, cross-OS determinism (FR-042, 100 runs), aarch64 runtime test, fuzz ≥ 0.5 h per parser, backup/restore (FR-084)
+
+Wave 2 (after wave 1 merges): release pack EP-01..EP-15 with manifest and offline verify (FR-061..FR-063, FR-067..FR-069, lp-cas), serial mapping (FR-064), retention (FR-066), traceability graph + table (FR-055), lp-incr (ADR-0019), SSO/PostgreSQL/TLS-proxy integration tests.
 
 ## Next steps
 1. Before the first pilot (ADR-0030 conditions still open, founder/human): run `deploy/CLEAN_VM_RUNBOOK.md` on real VMs with stock kernels (bundle via `just bundle-el9`, kit via `just clean-vm-kit`); human screen-reader test; German UI review by a native speaker; D-09 release-key custody decision; second review of the Windows `unsafe` module and a run on a real Windows host before any Windows pilot (pilots stay Linux-only until then). Technical follow-ups: `register.input-not-read-by-safety` fires for AOI-call actual reads; AN-10 (per-difference decisions not recorded); `pnpm audit` in CI; show sandbox fields in the web UI; aarch64 runtime test.
