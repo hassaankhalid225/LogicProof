@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs a command with aarch64 ELF binaries executable through qemu-user, without changing the
-# host: a new user + mount namespace gets its own binfmt_misc instance (Linux >= 6.7 allows a
-# binfmt_misc mount per user namespace) with one qemu-aarch64 entry. Child processes that the
+# host: a new user + mount namespace gets its own binfmt_misc instance (a binfmt_misc mount per
+# user namespace works on Linux 6.18, where this was written; the first kernel version that
+# allows it is UNVERIFIED) with one qemu-aarch64 entry. Child processes that the
 # command starts (e.g. tests that spawn lp-analyzer) run under qemu too.
 #
 # LIMITED EVIDENCE (docs/security/AARCH64.md): qemu-user runs aarch64 code on the HOST kernel.
