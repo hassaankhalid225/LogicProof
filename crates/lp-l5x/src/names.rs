@@ -28,7 +28,7 @@ pub(crate) struct AoiSig {
     pub name: String,
     /// Required parameters other than `EnableIn`/`EnableOut`, in definition order:
     /// (name, section `Input`/`Output`/`InOut`). The rung operands after the instance bind
-    /// to them in this order (UNVERIFIED, `DESIGN_NOTES.md` L5-13).
+    /// to them in this order (UNVERIFIED, `DESIGN_NOTES.md` L5-14).
     pub required: Vec<(String, &'static str)>,
 }
 
