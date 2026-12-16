@@ -12,42 +12,7 @@ use lp_safety::{Boundary, Hints, Register, Resolver};
 use lp_slice::feeder::FeederTrace;
 use lp_slice::{Criterion, CriterionKind, Incompleteness, SliceMode, SliceReport, Slicer};
 
-use crate::{Io, Outcome};
-
-/// Usage text of `slice`.
-pub(crate) const USAGE: &str = "\
-USAGE:
-    logicproof slice [OPTIONS] <folder>
-
-Builds the scan dependence graph of a folder of exports linked into one project and prints,
-for each criterion, the ops and value sources it may depend on (outputs: backward slice;
-inputs: forward slice), how precise each part is, and shortest witness paths. It first says
-whether the project holds missing information (unresolved calls, variable-index writes,
-opaque code); each slice then lists the part of it that reaches the slice. Slices are
-written as they are computed. The result is evidence for review by a qualified person; it
-does not certify anything.
-
-CRITERIA (at least one source, or --feeders):
-    --criterion <ref>   A location, e.g. '\"Tag\"' or '\"DB\".member[3]' (repeatable)
-    --kind <kind>       Kind of the --criterion locations: safety-output (default),
-                        safety-input, standard-tag-read-by-safety, safety-domain-output
-    --register <file>   Criteria of the confirmed safety functions of a register (JSON)
-    --boundary          Criteria of the safety boundary ($boundary: K2 and K4)
-
-OPTIONS:
-    --mode <mode>       ci, is or ci+refine (default ci+refine)
-    --hints <file>      Model hints (OB kinds, F-runtime groups, F-I/O channels)
-    --feeders           Also print the standard-to-safety feeder trace
-    --witness           Print witness paths
-    --no-kills          Analysis option analysis.kills = off (A-08)
-    --json              Canonical JSON instead of text
-
-EXIT CODES:
-    0  done
-    1  done, with findings to review: a criterion location without node, a refinement that
-       fell back to ci, an incomplete boundary (AN-02) or blocking project diagnostics
-    2  usage or I/O error, invalid hints or register, or an internal graph error (output
-       written before the error is incomplete)";
+use crate::{Io, Outcome, i18n};
 
 #[allow(
     clippy::struct_excessive_bools,
@@ -69,7 +34,7 @@ struct Args {
 }
 
 fn usage(msg: &str) -> Outcome {
-    Outcome::Usage(format!("logicproof slice: {msg}\n\n{USAGE}"))
+    i18n::usage_error("slice", msg)
 }
 
 fn parse_args(args: &[String]) -> Result<Args, Outcome> {
@@ -79,7 +44,7 @@ fn parse_args(args: &[String]) -> Result<Args, Outcome> {
         let mut value = |name: &str| {
             it.next()
                 .cloned()
-                .ok_or_else(|| usage(&format!("{name} needs a value")))
+                .ok_or_else(|| usage(&tr!("cli-needs-value", option = name)))
         };
         match arg.as_str() {
             "--criterion" => a.criteria.push(value("--criterion")?),
@@ -92,10 +57,10 @@ fn parse_args(args: &[String]) -> Result<Args, Outcome> {
             "--witness" => a.witness = true,
             "--no-kills" => a.no_kills = true,
             "--json" => a.json = true,
-            s if s.starts_with('-') => return Err(usage(&format!("unknown option: {s}"))),
+            s if s.starts_with('-') => return Err(usage(&tr!("cli-unknown-option", option = s))),
             s => {
                 if a.folder.replace(s.to_owned()).is_some() {
-                    return Err(usage("more than one folder given"));
+                    return Err(usage(&tr!("cli-one-folder")));
                 }
             }
         }
@@ -104,8 +69,8 @@ fn parse_args(args: &[String]) -> Result<Args, Outcome> {
 }
 
 fn read_text(io: &Io<'_>, path: &str) -> Result<String, Outcome> {
-    let bytes = (io.read)(path).map_err(|e| usage(&format!("{path}: {e}")))?;
-    String::from_utf8(bytes).map_err(|_| usage(&format!("{path}: not UTF-8")))
+    let bytes = (io.read)(path).map_err(|e| usage(&i18n::io_error(path, &e)))?;
+    String::from_utf8(bytes).map_err(|_| usage(&tr!("cli-not-utf8", path = path)))
 }
 
 /// `logicproof slice …`.
@@ -115,7 +80,7 @@ fn read_text(io: &Io<'_>, path: &str) -> Result<String, Outcome> {
 )]
 pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome {
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-slice"));
     }
     let a = match parse_args(args) {
         Ok(a) => a,
@@ -125,23 +90,29 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
         None => SliceMode::CiRefine,
         Some(m) => match SliceMode::parse(m) {
             Some(m) => m,
-            None => return usage(&format!("unknown mode: {m}")),
+            None => return usage(&tr!("cli-unknown-mode", mode = m)),
         },
     };
     let kind = match a.kind.as_deref() {
         None => CriterionKind::SafetyOutput,
         Some(k) => match CriterionKind::parse(k) {
             Some(k) => k,
-            None => return usage(&format!("unknown kind: {k}")),
+            None => return usage(&tr!("cli-slice-unknown-kind", kind = k)),
         },
     };
     if a.criteria.is_empty() && a.register.is_none() && !a.boundary && !a.feeders {
-        return usage("no criterion given (--criterion, --register, --boundary or --feeders)");
+        return usage(&tr!("cli-slice-no-criterion"));
     }
     let hints = match &a.hints {
         Some(p) => match read_text(io, p).map(|t| Hints::parse(&t)) {
             Ok(Ok(h)) => h,
-            Ok(Err(e)) => return usage(&format!("{p} is not valid: {}", e.join("; "))),
+            Ok(Err(e)) => {
+                return usage(&tr!(
+                    "cli-invalid-file",
+                    path = p.as_str(),
+                    errors = e.join("; ")
+                ));
+            }
             Err(o) => return o,
         },
         None => Hints::none(),
@@ -149,18 +120,24 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
     let register = match &a.register {
         Some(p) => match read_text(io, p).map(|t| Register::parse(&t)) {
             Ok(Ok(r)) => Some(r),
-            Ok(Err(e)) => return usage(&format!("{p} is not valid: {}", e.join("; "))),
+            Ok(Err(e)) => {
+                return usage(&tr!(
+                    "cli-invalid-file",
+                    path = p.as_str(),
+                    errors = e.join("; ")
+                ));
+            }
             Err(o) => return o,
         },
         None => None,
     };
     let Some(path) = a.folder.clone() else {
-        return usage("no folder given");
+        return usage(&tr!("cli-no-folder"));
     };
     let source = match (io.folder)(&path) {
         Some(Ok(s)) => s,
-        Some(Err(e)) => return usage(&format!("{path}: {e}")),
-        None => return usage(&format!("{path}: not a folder")),
+        Some(Err(e)) => return usage(&tr!("cli-folder-error", path = path.as_str(), error = e)),
+        None => return usage(&tr!("cli-not-folder", path = path.as_str())),
     };
     let options = IngestOptions {
         hints: hints.model_hints(),
@@ -169,7 +146,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
     let p = lp_intake::ingest(source.as_ref(), &options);
     let project_sem = match p.project_sem() {
         Ok(h) => h.to_hex(),
-        Err(e) => return Outcome::Usage(format!("logicproof slice: internal error: {e}")),
+        Err(e) => return i18n::internal("slice", &e),
     };
     let mut findings = p.has_blocking();
     // Criteria.
@@ -183,7 +160,13 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
                 locations: vec![res.location],
                 kind,
             }),
-            Err(e) => return usage(&format!("criterion {r}: {}", e.message())),
+            Err(e) => {
+                return usage(&tr!(
+                    "cli-slice-criterion-invalid",
+                    criterion = r.as_str(),
+                    error = e.message()
+                ));
+            }
         }
     }
     if let Some(reg) = &register {
@@ -200,7 +183,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
     }
     let catalog = match lp_catalog::Catalogue::builtin() {
         Ok(c) => c,
-        Err(e) => return Outcome::Usage(format!("logicproof slice: internal error: {e}")),
+        Err(e) => return i18n::internal("slice", &e),
     };
     let gopts = GraphOptions {
         kills: !a.no_kills,
@@ -242,15 +225,16 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
         Ok(f) => Outcome::Written {
             findings: findings || f,
         },
-        Err(Failure::Io(e)) => {
-            Outcome::Usage(format!("logicproof slice: cannot write the output: {e}"))
-        }
+        Err(Failure::Io(e)) => i18n::error(
+            "slice",
+            &tr!("cli-cannot-write-output", reason = i18n::io_reason(&e)),
+        ),
         Err(Failure::Graph(e)) => internal(&e),
     }
 }
 
 fn internal(e: &dyn std::fmt::Display) -> Outcome {
-    Outcome::Usage(format!("logicproof slice: internal error: {e}"))
+    i18n::internal("slice", e)
 }
 
 /// Why streaming stopped.
@@ -548,7 +532,7 @@ mod tests {
             run_args(&["--criterion", "\"NoSuchTag\"", &f]),
             Outcome::Usage(_)
         ));
-        let t = USAGE.to_lowercase();
+        let t = tr!("cli-help-slice").to_lowercase();
         assert!(!t.contains("guarantee") && !t.contains("certifies"));
     }
 }

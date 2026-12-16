@@ -1,0 +1,34 @@
+AUFRUF:
+    logicproof audit init <Protokoll> --pubkey <Datei> --actor <ID> --at <Zeit>
+    logicproof audit append <Protokoll> --actor <ID> --action <Code> --object-type <Typ>
+                     --object-id <ID> --object-hash <sha256-hex> --at <Zeit>
+                     [--details <JSON-Datei>]
+    logicproof audit verify <Protokoll> [--checkpoint <Datei>] [--anchor-from <Freigabe>]
+                     [--pubkey <Datei>] [--expect-head <seq>:<entry_hash>]
+    logicproof audit checkpoint <Protokoll> --key <Datei> --at <Zeit> --out <Datei>
+
+Eine hashverkettete Audit-Protokolldatei, an die nur angehängt wird: ein kanonischer
+JSON-Eintrag je Zeile, jeder mit dem Hash des vorigen Eintrags. `init` schreibt den
+Anfangseintrag mit dem Signaturschlüssel; `append` prüft zuerst die ganze Kette und verweigert
+das Erweitern eines beschädigten Protokolls; `verify` nennt den ersten beschädigten Eintrag
+und erkennt mit einem signierten Checkpoint (lp-server schreibt `audit.checkpoint` neben das
+Protokoll) oder einer Freigabeerklärung, die das Protokollende enthält (`--anchor-from`,
+Freigaben von lp-server), auch am Ende abgeschnittene Einträge oder ein neu geschriebenes
+Protokoll; beides braucht --pubkey; `checkpoint` signiert das aktuelle Ende.
+`--expect-head` prüft, ob das Protokoll den Eintrag mit dieser Folgenummer und diesem
+Eintrags-Hash noch enthält: entnehmen Sie ihn einer Stelle, die das Konto des Servers nicht
+umschreiben kann, etwa den Zeilen `audit checkpoint: head seq ...` von lp-server im
+Systemjournal, um einen ganzen Datenordner zu erkennen, der auf eine ältere, in sich
+stimmige Kopie zurückgesetzt wurde (M8-Nachprüfung N-05). Akteure sollten pseudonyme IDs
+sein, keine Namen. Zeiten sind RFC 3339 und werden vom Aufrufer angegeben.
+
+Aktionen: genesis (nur init), import, mapping, disposition, record, decision, approval,
+release, export, reconciliation, role-change, checkpoint, restore, project-create,
+user-create, user-update, product-defect, comment, invalidation, sso.login, sso.link,
+sso.unlink, sso.reauth, sso.refused, sso.request, sso.request-dismiss.
+
+EXIT-CODES:
+    0  fertig; bei verify: jede Prüfung, die laufen konnte, wurde bestanden
+    1  verify: eine Prüfung ist FAILED; append/checkpoint: das vorhandene Protokoll ist
+       beschädigt
+    2  Aufruf- oder E/A-Fehler

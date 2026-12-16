@@ -6,35 +6,83 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-const USAGE: &str = "\
-USAGE:
-    lp-server serve --config <file>
-    lp-server user-add --config <file> --username <name> --display-name <text> [--admin]
-    lp-server reseal --config <file>
-    lp-server verify-store --config <file>
-    lp-server store-import --config <file> --from <data folder>
+use lp_i18n::{Arg, Lang, select};
 
-serve      Runs the server (loopback by default; see services/api/README.md).
-user-add   Adds a local account to the data folder; reads the password from the first line
-           of standard input. Run it while the server is stopped. The creation is written to
-           the audit log (action user-create, actor lp-server.local-operator).
-reseal     Seals the current state.json after you have checked it (an upgrade from a server
-           without the state seal, or a restore). Run it while the server is stopped. Writes
-           an audit entry (action restore, actor lp-server.local-operator). The server refuses
-           to start when the state does not match its seal, the audit log is missing, or the
-           log is shorter than its signed checkpoint (M8 review F-07).
-verify-store
-           Checks the configured store after a restore (FR-084), with every server stopped:
-           the audit chain, its signed checkpoints and the state seal (as at start-up), then
-           every object the state refers to against its SHA-256. Exit 0 only when all pass.
-store-import
-           Copies a file-store data folder (checked as at start-up) into the empty PostgreSQL
-           database of the configuration (store.kind = postgres), verbatim: the same audit
-           log and state, so checkpoints and approvals still verify. Run it with every server
-           stopped; see docs/user-guide/postgresql-store.md.
+/// Language of the operator messages (help, argument errors, results of `user-add`, `reseal`,
+/// `verify-store`, `store-import`; ADR-0048). The `serve` log lines stay English.
+static LANG: std::sync::OnceLock<Lang> = std::sync::OnceLock::new();
 
-The configuration is a JSON file: bind, data_dir, input_root, input_root_label, signing_key,
-web_dist, behind_tls, analyzer, audit_checkpoint_copy, store. The server makes no outbound network connection and sends no telemetry.";
+/// A message of `locales/*/server.ftl` in the chosen language.
+fn t(id: &str, args: &[(&str, Arg)]) -> String {
+    let lang = LANG.get().copied().unwrap_or(Lang::En);
+    lp_i18n::catalog().map_or_else(|e| format!("[{id}: {e}]"), |c| c.fmt(lang, id, args))
+}
+
+/// An argument error and where to find the usage.
+fn usage_error(msg: &str) -> String {
+    format!("{msg}\n{}", t("server-see-help", &[]))
+}
+
+/// Takes `--lang <l>` / `--lang=<l>` out of the arguments and chooses the language: the
+/// option, else `LOGICPROOF_LANG`, else the locale, else English (`lp_i18n::select`). An error
+/// about the choice itself is given in the language of the environment, ignoring
+/// `LOGICPROOF_LANG`.
+fn take_lang(args: Vec<String>) -> Result<Vec<String>, String> {
+    let env = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
+    let fallback = || {
+        let _ = LANG.set(select::fallback(&env));
+    };
+    let (mut rest, mut value) = (Vec::with_capacity(args.len()), None::<String>);
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        let v = if a == "--lang" {
+            if let Some(v) = it.next() {
+                v
+            } else {
+                fallback();
+                return Err(usage_error(&t(
+                    "server-needs-value",
+                    &[("option", Arg::from("--lang"))],
+                )));
+            }
+        } else if let Some(v) = a.strip_prefix("--lang=") {
+            v.to_owned()
+        } else {
+            rest.push(a);
+            continue;
+        };
+        if value.replace(v).is_some() {
+            fallback();
+            return Err(usage_error(&t(
+                "server-given-twice",
+                &[("option", Arg::from("--lang"))],
+            )));
+        }
+    }
+    match select::choose(value.as_deref(), &env) {
+        Ok(c) => {
+            let _ = LANG.set(c.lang);
+            Ok(rest)
+        }
+        Err(select::ChoiceError::Option(v)) => {
+            fallback();
+            Err(usage_error(&t(
+                "server-lang-invalid",
+                &[("value", Arg::from(v))],
+            )))
+        }
+        Err(select::ChoiceError::Variable(v)) => {
+            fallback();
+            Err(t(
+                "server-lang-env-invalid",
+                &[
+                    ("variable", Arg::from(select::LANG_VAR)),
+                    ("value", Arg::from(v)),
+                ],
+            ))
+        }
+    }
+}
 
 struct Args {
     cmd: String,
@@ -47,7 +95,10 @@ struct Args {
 
 fn parse(args: &[String]) -> Result<Args, String> {
     let mut it = args.iter();
-    let cmd = it.next().cloned().ok_or_else(|| USAGE.to_owned())?;
+    let cmd = it
+        .next()
+        .cloned()
+        .ok_or_else(|| usage_error(&t("server-no-command", &[])))?;
     let mut a = Args {
         cmd,
         config: None,
@@ -60,7 +111,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         let mut val = || {
             it.next()
                 .cloned()
-                .ok_or_else(|| format!("{x} needs a value\n\n{USAGE}"))
+                .ok_or_else(|| usage_error(&t("server-needs-value", &[("option", Arg::from(x))])))
         };
         match x.as_str() {
             "--config" => a.config = Some(PathBuf::from(val()?)),
@@ -68,7 +119,12 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--display-name" => a.display_name = Some(val()?),
             "--admin" => a.admin = true,
             "--from" => a.from = Some(PathBuf::from(val()?)),
-            other => return Err(format!("unknown argument {other}\n\n{USAGE}")),
+            other => {
+                return Err(usage_error(&t(
+                    "server-unknown-argument",
+                    &[("argument", Arg::from(other))],
+                )));
+            }
         }
     }
     Ok(a)
@@ -144,16 +200,22 @@ fn out(msg: &str) {
 }
 
 fn user_add(a: &Args, config: &lp_server::Config) -> Result<(), String> {
-    let username = a.username.as_deref().ok_or("--username is required")?;
+    let required = |o: &str| t("server-required", &[("option", Arg::from(o))]);
+    let username = a
+        .username
+        .as_deref()
+        .ok_or_else(|| required("--username"))?;
     let display = a
         .display_name
         .as_deref()
-        .ok_or("--display-name is required")?;
+        .ok_or_else(|| required("--display-name"))?;
     let mut line = zeroize::Zeroizing::new(String::new());
-    std::io::stdin()
-        .lock()
-        .read_line(&mut line)
-        .map_err(|e| format!("reading the password from standard input: {e}"))?;
+    std::io::stdin().lock().read_line(&mut line).map_err(|e| {
+        t(
+            "server-password-read-failed",
+            &[("error", Arg::from(e.to_string()))],
+        )
+    })?;
     let pw = line.trim_end_matches(['\r', '\n']);
     let id = lp_server::add_user(
         config,
@@ -163,21 +225,37 @@ fn user_add(a: &Args, config: &lp_server::Config) -> Result<(), String> {
         pw,
         a.admin,
     )?;
-    out(&format!("added {username} as {id}"));
+    out(&t(
+        "server-user-added",
+        &[
+            ("username", Arg::from(username)),
+            ("id", Arg::from(id.clone())),
+        ],
+    ));
     Ok(())
 }
 
 fn verify_store(config: &lp_server::Config) -> Result<(), String> {
     let r = lp_server::verify_store(config, &lp_server::SystemClock)?;
-    out(&format!(
-        "store {}: audit log {} entries, head seq {} entry_hash {}; chain, checkpoints and state seal verified",
-        r.kind, r.audit_entries, r.head.0, r.head.1
+    out(&t(
+        "server-store-verified",
+        &[
+            ("kind", Arg::from(r.kind.to_string())),
+            ("entries", Arg::from(r.audit_entries)),
+            ("seq", Arg::from(r.head.0)),
+            ("entry_hash", Arg::from(r.head.1.clone())),
+        ],
     ));
-    out(&format!("state sha256 {}", r.state_sha256));
-    out(&format!(
-        "objects referenced by the state: {}, {} problem(s)",
-        r.objects_referenced,
-        r.problems.len()
+    out(&t(
+        "server-state-sha256",
+        &[("sha256", Arg::from(r.state_sha256.clone()))],
+    ));
+    out(&t(
+        "server-objects",
+        &[
+            ("objects", Arg::from(r.objects_referenced)),
+            ("problems", Arg::from(r.problems.len())),
+        ],
     ));
     for p in &r.problems {
         out(&format!("FAILED {p}"));
@@ -191,26 +269,38 @@ fn verify_store(config: &lp_server::Config) -> Result<(), String> {
 }
 
 fn store_import(a: &Args, config: &lp_server::Config) -> Result<(), String> {
-    let from = a
-        .from
-        .as_deref()
-        .ok_or("--from <data folder> is required")?;
+    let from = a.from.as_deref().ok_or_else(|| {
+        t(
+            "server-required",
+            &[("option", Arg::from("--from <data folder>"))],
+        )
+    })?;
     let r = lp_server::import_file_store(config, from, &lp_server::SystemClock)?;
-    out(&format!(
-        "imported {} audit entries and the state (sha256 {}); {} object(s) copied. Run `lp-server verify-store --config <file>` next.",
-        r.audit_entries, r.state_sha256, r.objects_copied
+    out(&t(
+        "server-store-imported",
+        &[
+            ("entries", Arg::from(r.audit_entries)),
+            ("sha256", Arg::from(r.state_sha256.clone())),
+            ("objects", Arg::from(r.objects_copied)),
+        ],
     ));
     Ok(())
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = match take_lang(std::env::args().skip(1).collect()) {
+        Ok(a) => a,
+        Err(e) => {
+            log(&e);
+            return ExitCode::from(2);
+        }
+    };
     if matches!(
         args.first().map(String::as_str),
         None | Some("--help" | "-h")
     ) {
-        out(USAGE);
+        out(&t("server-help", &[]));
         return ExitCode::SUCCESS;
     }
     let a = match parse(&args) {
@@ -221,7 +311,10 @@ async fn main() -> ExitCode {
         }
     };
     let Some(cfg_path) = &a.config else {
-        log(&format!("--config is required\n\n{USAGE}"));
+        log(&usage_error(&t(
+            "server-required",
+            &[("option", Arg::from("--config"))],
+        )));
         return ExitCode::from(2);
     };
     let config = match lp_server::Config::load(cfg_path) {
@@ -234,12 +327,19 @@ async fn main() -> ExitCode {
     let r = match a.cmd.as_str() {
         "serve" => serve(config).await,
         "user-add" => user_add(&a, &config),
-        "reseal" => lp_server::reseal(&config, &lp_server::SystemClock)
-            .map(|digest| out(&format!("sealed state.json (sha256 {digest})"))),
+        "reseal" => lp_server::reseal(&config, &lp_server::SystemClock).map(|digest| {
+            out(&t(
+                "server-sealed",
+                &[("sha256", Arg::from(digest.clone()))],
+            ));
+        }),
         "verify-store" => verify_store(&config),
         "store-import" => store_import(&a, &config),
         other => {
-            log(&format!("unknown command {other}\n\n{USAGE}"));
+            log(&usage_error(&t(
+                "server-unknown-command",
+                &[("command", Arg::from(other))],
+            )));
             return ExitCode::from(2);
         }
     };

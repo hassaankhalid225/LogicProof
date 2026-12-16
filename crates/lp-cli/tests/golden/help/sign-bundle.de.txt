@@ -1,0 +1,16 @@
+AUFRUF:
+    logicproof sign-bundle --key <Datei> --target <Triple> --source-date-epoch <Sekunden>
+                           [--source-commit <ID>] <Bundle-Ordner>
+
+Release-Schritt: hasht jede Datei des Bundle-Ordners, schreibt SHA256SUMS und das signierte
+Manifest MANIFEST.dsse.json (ein DSSE-Umschlag über eine in-toto-Aussage, die jede Datei mit
+SHA-256, Größe und Ausführungsbit sowie Produktversion, Ziel, Quell-Commit und
+SOURCE_DATE_EPOCH aufführt). Dieselben Dateien und derselbe Schlüssel ergeben eine
+byte-identische Ausgabe. Der Ordner darf nur normale Dateien und Ordner enthalten.
+Verwenden Sie den für diesen Build übergebenen Release-Schlüssel, nie einen im Repository
+gespeicherten Schlüssel.
+
+EXIT-CODES:
+    0  Manifest geschrieben
+    2  Aufruf- oder E/A-Fehler (zum Beispiel existiert bereits ein Manifest, oder ein Link
+       ist im Ordner)

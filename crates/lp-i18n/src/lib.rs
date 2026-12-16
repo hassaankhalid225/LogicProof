@@ -1,4 +1,5 @@
-//! Fluent message bundles for reports, CLI and API errors (EN/DE).
+//! Fluent message bundles for reports, the command line, operator commands and API errors
+//! (EN/DE).
 //!
 //! Reads the same `locales/{en,de}/*.ftl` files as the web app (ADR-0017), embedded at build
 //! time: no file, environment or host-locale access at run time, so the same message, language
@@ -23,6 +24,8 @@ use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use lp_canon::{Object, Value};
 use unic_langid::LanguageIdentifier;
+
+pub mod select;
 
 /// A report or UI language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -86,6 +89,30 @@ impl From<String> for Arg {
 impl From<i64> for Arg {
     fn from(n: i64) -> Self {
         Self::Int(n)
+    }
+}
+
+impl From<&String> for Arg {
+    fn from(s: &String) -> Self {
+        Self::Str(s.clone())
+    }
+}
+
+impl From<u64> for Arg {
+    fn from(n: u64) -> Self {
+        Self::Int(i64::try_from(n).unwrap_or(i64::MAX))
+    }
+}
+
+impl From<u32> for Arg {
+    fn from(n: u32) -> Self {
+        Self::Int(i64::from(n))
+    }
+}
+
+impl From<i32> for Arg {
+    fn from(n: i32) -> Self {
+        Self::Int(i64::from(n))
     }
 }
 
@@ -195,6 +222,21 @@ pub const SOURCES: &[Source] = &[
         text: include_str!("../../../locales/en/sso.ftl"),
     },
     Source {
+        lang: Lang::En,
+        file: "cli.ftl",
+        text: include_str!("../../../locales/en/cli.ftl"),
+    },
+    Source {
+        lang: Lang::En,
+        file: "cli-help.ftl",
+        text: include_str!("../../../locales/en/cli-help.ftl"),
+    },
+    Source {
+        lang: Lang::En,
+        file: "server.ftl",
+        text: include_str!("../../../locales/en/server.ftl"),
+    },
+    Source {
         lang: Lang::De,
         file: "web.ftl",
         text: include_str!("../../../locales/de/web.ftl"),
@@ -233,6 +275,21 @@ pub const SOURCES: &[Source] = &[
         lang: Lang::De,
         file: "sso.ftl",
         text: include_str!("../../../locales/de/sso.ftl"),
+    },
+    Source {
+        lang: Lang::De,
+        file: "cli.ftl",
+        text: include_str!("../../../locales/de/cli.ftl"),
+    },
+    Source {
+        lang: Lang::De,
+        file: "cli-help.ftl",
+        text: include_str!("../../../locales/de/cli-help.ftl"),
+    },
+    Source {
+        lang: Lang::De,
+        file: "server.ftl",
+        text: include_str!("../../../locales/de/server.ftl"),
     },
 ];
 

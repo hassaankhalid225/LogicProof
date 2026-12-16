@@ -1,0 +1,34 @@
+AUFRUF:
+    logicproof slice [OPTIONEN] <Ordner>
+
+Baut den Zyklus-Abhängigkeitsgraphen eines zu einem Projekt verknüpften Exportordners und
+gibt für jedes Kriterium die Operationen und Wertquellen aus, von denen es abhängen kann
+(Ausgänge: Rückwärts-Slice; Eingänge: Vorwärts-Slice), wie genau jeder Teil ist, und kürzeste
+Zeugenpfade. Zuerst steht, ob dem Projekt Informationen fehlen (nicht aufgelöste Aufrufe,
+Schreibzugriffe mit variablem Index, undurchsichtiger Code); jeder Slice nennt dann den Teil
+davon, der den Slice erreicht. Slices werden ausgegeben, sobald sie berechnet sind. Das
+Ergebnis ist ein Nachweis für die Prüfung durch eine qualifizierte Person; es ist keine
+Freigabe.
+
+KRITERIEN (mindestens eine Quelle oder --feeders):
+    --criterion <Ref>   Eine Stelle, z. B. '"Tag"' oder '"DB".member[3]' (mehrfach möglich)
+    --kind <Art>        Art der Stellen von --criterion: safety-output (Standard),
+                        safety-input, standard-tag-read-by-safety, safety-domain-output
+    --register <Datei>  Kriterien der bestätigten Sicherheitsfunktionen eines Registers (JSON)
+    --boundary          Kriterien der Sicherheitsgrenze ($boundary: K2 und K4)
+
+OPTIONEN:
+    --mode <Modus>      ci, is oder ci+refine (Standard ci+refine)
+    --hints <Datei>     Modellhinweise (OB-Arten, F-Ablaufgruppen, F-Peripheriekanäle)
+    --feeders           Zusätzlich die Spur von Standard- zu Sicherheitsdaten ausgeben
+    --witness           Zeugenpfade ausgeben
+    --no-kills          Analyseoption analysis.kills = off (A-08)
+    --json              Kanonisches JSON statt Text
+
+EXIT-CODES:
+    0  fertig
+    1  fertig, mit Befunden zur Prüfung: eine Kriteriumsstelle ohne Knoten, eine
+       Verfeinerung, die auf ci zurückfiel, eine unvollständige Grenze (AN-02) oder
+       blockierende Projektdiagnosen
+    2  Aufruf- oder E/A-Fehler, ungültige Hinweise oder ungültiges Register oder ein
+       interner Graphfehler (vor dem Fehler geschriebene Ausgabe ist unvollständig)

@@ -1,0 +1,33 @@
+AUFRUF:
+    logicproof report [OPTIONEN] --out <Datei> <Ergebnis-oder-Auswirkungsbericht>
+
+Schreibt den Änderungs-Auswirkungsbericht einer Analyse: Identifikation, Änderungen,
+Auswirkungsergebnisse mit Nachweispfaden, vorgeschlagener Umfang der Revalidierung,
+Abdeckung und Grenzen, Entscheidung und Freigaben, die Zuordnung zur Verordnung (nur
+wörtliche Zitate) und die Hashes, die zur Reproduktion nötig sind. Eingabe ist das
+Ergebnisdokument von `logicproof impact --json` (mit --revalidation für Abschnitt D) oder
+der Auswirkungsbericht, den ein Änderungsnachweis bindet (`record --report-out`). LogicProof
+markiert und schlägt vor; der Bericht ist ein Nachweis für eine Entscheidung durch eine
+qualifizierte Person, keine Abnahme.
+
+OPTIONEN:
+    --format <f>        html (Standard; eine eigenständige, druckbare Datei), json
+                        (kanonisch, sprachunabhängig, Schema logicproof.report/1), sarif
+                        (SARIF 2.1.0) oder pdf (in dieser Version nicht verfügbar, ADR-0035)
+    --lang <l>          en (Standard) oder de: Sprache des HTML-Berichts und der Meldungen;
+                        ändert nur die Darstellung, nie einen Hash. Nur diese Option legt
+                        die Berichtssprache fest (LOGICPROOF_LANG und die Locale nicht)
+    --out <Datei>       Zu schreibende Datei (darf nicht existieren)
+    --record <Datei>    Signierter Änderungsnachweis (`logicproof record`); er muss genau
+                        diesen Auswirkungsbericht binden
+    --approval <Datei>  Freigabeerklärung zu diesem Nachweis (Server); mehrfach möglich
+    --pubkey <Datei>    Vertrauenswürdiger öffentlicher Schlüssel: prüft die Signaturen von
+                        Nachweis und Freigabe und bricht bei einem Fehler ab (ohne ihn
+                        werden sie gelesen und als "nicht geprüft" markiert)
+    --old <Ordner>      Alte Version, für Diagramme der geänderten KOP/FUP-Netzwerke
+    --new <Ordner>      Neue Version (mit --old); beide müssen die analysierten Versionen
+                        sein
+    --hints <Datei>     Für die Analyse verwendete Modellhinweise (mit --old/--new)
+
+EXIT-CODES:
+    0  Bericht geschrieben   2  Aufruf-, Eingabe- oder Konsistenzfehler (nichts geschrieben)

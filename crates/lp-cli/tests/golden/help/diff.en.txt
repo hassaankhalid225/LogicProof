@@ -1,0 +1,23 @@
+USAGE:
+    logicproof diff [OPTIONS] <old-folder> <new-folder>
+
+Links each folder of exports into one project and lists the semantic changes between them:
+units, networks and ops are matched by identity, then signature, then similarity; comments,
+layout, UId renumbering and wire order are not changes. Each change names its categories
+(logic, parameter, timer-preset, wiring, io-address, interface, call-target, control-flow,
+order, attribute, hmi-access, added, removed, renamed, moved), restart-only and timing tags,
+and the old and new source references. The result is evidence for review by a qualified
+person.
+
+OPTIONS:
+    --hints <file>      Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
+    --json              Canonical JSON instead of text
+    --cache <dir>       Result cache folder (default: the user's cache folder; see
+                        `logicproof cache --help`)
+    --no-cache          Neither read nor write the result cache
+    --cache-max-mib <n> Size limit of the result cache (default 1024)
+
+EXIT CODES:
+    0  done (with or without changes)
+    1  done, with findings to review: blocking project diagnostics in either version
+    2  usage or I/O error, invalid hints, or an internal error

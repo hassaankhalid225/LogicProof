@@ -1,0 +1,13 @@
+USAGE:
+    logicproof verify-pack --pubkey <file> <pack-folder | pack.tar>
+
+Checks a release evidence pack offline: the signature of manifest.dsse.json against the
+trusted public key, the signed subjects against manifest.json, every file against the
+manifest (SHA-256 and size), files not listed, and the signed change records and approval
+statements inside the pack. Every check names the element (EP-xx) and file it covers. Use a
+public key obtained separately from the manufacturer; compare its key id with the one printed.
+
+EXIT CODES:
+    0  every check passed
+    1  a check FAILED: the pack is not as generated
+    2  usage or I/O error

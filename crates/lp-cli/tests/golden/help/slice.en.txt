@@ -1,0 +1,32 @@
+USAGE:
+    logicproof slice [OPTIONS] <folder>
+
+Builds the scan dependence graph of a folder of exports linked into one project and prints,
+for each criterion, the ops and value sources it may depend on (outputs: backward slice;
+inputs: forward slice), how precise each part is, and shortest witness paths. It first says
+whether the project holds missing information (unresolved calls, variable-index writes,
+opaque code); each slice then lists the part of it that reaches the slice. Slices are
+written as they are computed. The result is evidence for review by a qualified person; it
+is not an approval.
+
+CRITERIA (at least one source, or --feeders):
+    --criterion <ref>   A location, e.g. '"Tag"' or '"DB".member[3]' (repeatable)
+    --kind <kind>       Kind of the --criterion locations: safety-output (default),
+                        safety-input, standard-tag-read-by-safety, safety-domain-output
+    --register <file>   Criteria of the confirmed safety functions of a register (JSON)
+    --boundary          Criteria of the safety boundary ($boundary: K2 and K4)
+
+OPTIONS:
+    --mode <mode>       ci, is or ci+refine (default ci+refine)
+    --hints <file>      Model hints (OB kinds, F-runtime groups, F-I/O channels)
+    --feeders           Also print the standard-to-safety feeder trace
+    --witness           Print witness paths
+    --no-kills          Analysis option analysis.kills = off (A-08)
+    --json              Canonical JSON instead of text
+
+EXIT CODES:
+    0  done
+    1  done, with findings to review: a criterion location without node, a refinement that
+       fell back to ci, an incomplete boundary (AN-02) or blocking project diagnostics
+    2  usage or I/O error, invalid hints or register, or an internal graph error (output
+       written before the error is incomplete)

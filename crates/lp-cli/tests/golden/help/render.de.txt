@@ -1,0 +1,25 @@
+AUFRUF:
+    logicproof render [OPTIONEN] --unit <Name> --network <n> <Ordner>
+    logicproof render [OPTIONEN] --unit <Name> --network <n> <alter-Ordner> <neuer-Ordner>
+    logicproof render [OPTIONEN] <alter-Ordner> <neuer-Ordner>
+
+Zeichnet ein KOP/FUP-Netzwerk eines Exportordners als SVG (SCL/ST-Netzwerke als Text) oder
+die alte und neue Version eines Netzwerks nebeneinander, wobei geänderte, hinzugefügte und
+entfernte Elemente durch Form und Textbeschriftung markiert sind. Ohne --unit und --network
+werden die Netzwerke aufgelistet, die die Änderungsliste nennt. Die Zeichnung ist eine
+Darstellung der Exporte zur Prüfung; sie ist nicht die Ansicht des Hersteller-Editors.
+
+OPTIONEN:
+    --unit <Name>       Bausteinname (oder sein Identitätsschlüssel, wie ihn
+                        `logicproof diff --json` zeigt)
+    --network <n>       Netzwerknummer (ab 1)
+    --lang <l>          en (Standard) oder de: Sprache der Zeichnung und der Meldungen. Nur
+                        diese Option legt die Sprache der Zeichnung fest
+    --hints <Datei>     Modellhinweise (beide Versionen)
+    --table             Die Textalternative (eine Zeile je Element) statt SVG schreiben
+    --out <Datei>       Zu schreibende Datei (darf nicht existieren); Standard:
+                        Standardausgabe
+
+EXIT-CODES:
+    0  gezeichnet (oder, ohne --unit und --network, die Netzwerke aufgelistet)
+    2  Aufruf- oder E/A-Fehler, oder Baustein oder Netzwerk nicht vorhanden

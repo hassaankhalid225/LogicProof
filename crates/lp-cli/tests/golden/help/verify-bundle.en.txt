@@ -1,0 +1,13 @@
+USAGE:
+    logicproof verify-bundle --pubkey <file> <bundle-folder>
+
+Checks an offline release bundle before installation: the manifest's Ed25519 signature
+against the trusted public key, and every file of the folder against the manifest (nothing
+missing, nothing extra, SHA-256, size and executable bit). Use a logicproof binary you
+already trust (not the one inside the bundle being checked) and a public key received
+separately; compare its key id with the one printed here.
+
+EXIT CODES:
+    0  every check passed
+    1  a check FAILED: do not install this bundle
+    2  usage or I/O error

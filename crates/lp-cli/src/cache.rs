@@ -13,45 +13,10 @@ use lp_canon::Value;
 use lp_incr::{Key, Record, Store};
 use lp_intake::Inventory;
 
-use crate::Outcome;
+use crate::{Outcome, i18n};
 
 /// Default size limit of the cache (MiB); least recently used entries go first.
 pub(crate) const DEFAULT_MAX_MIB: u64 = 1024;
-
-/// Usage text of `cache`.
-pub(crate) const USAGE: &str = "\
-USAGE:
-    logicproof cache stats  [--cache <dir>]
-    logicproof cache verify [--cache <dir>] [--fix]
-    logicproof cache clear  [--cache <dir>]
-
-`logicproof diff` and `logicproof impact` can keep their results in a local cache, so that a
-run on the same input files with the same options and the same LogicProof build answers at
-once. The cache is off unless you give `--cache <dir>` or set LOGICPROOF_CACHE (`on` for the
-user's cache folder, or an absolute folder path).
-A cached answer is byte-for-byte the answer the analysis computes; any change to an input
-file, the register, the hints, an option or the LogicProof build is a new analysis. Every
-entry is checked (SHA-256) when it is read; a damaged entry is ignored and computed again.
-`record` and `verify` never use the cache.
-
-The cache holds analysis results derived from your project files. It stays on this computer.
-
-stats   number and size of the cached results
-verify  reads and checks every entry; --fix removes damaged entries
-clear   removes every cached result
-
-OPTIONS (also on `diff` and `impact`):
-    --cache <dir>         cache folder (`diff`/`impact`: turns the cache on; `cache ...`:
-                          default LOGICPROOF_CACHE's folder, else the user's cache folder,
-                          e.g. $XDG_CACHE_HOME/logicproof or ~/.cache/logicproof on Linux,
-                          %LOCALAPPDATA%\\LogicProof\\cache on Windows)
-    --no-cache            `diff`/`impact`: neither read nor write the cache
-    --cache-max-mib <n>   `diff`/`impact`: size limit after a write (default 1024 MiB)
-
-EXIT CODES:
-    0  done
-    1  `verify` found damaged entries
-    2  usage error, or the cache folder cannot be read";
 
 static DEFAULT_ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
 static DEFAULT_ON: OnceLock<bool> = OnceLock::new();
@@ -161,7 +126,7 @@ impl Flags {
                     v.parse::<u64>()
                         .ok()
                         .filter(|n| (1..=1024 * 1024).contains(n))
-                        .ok_or_else(|| format!("--cache-max-mib: not a size in MiB: {v}"))?,
+                        .ok_or_else(|| tr!("cli-cache-max-mib-invalid", value = v.as_str()))?,
                 );
             }
             _ => return Ok(false),
@@ -170,8 +135,9 @@ impl Flags {
     }
 
     /// `--no-cache` together with `--cache`.
-    pub(crate) fn conflict(&self) -> Option<&'static str> {
-        (self.off && self.dir.is_some()).then_some("--cache and --no-cache exclude each other")
+    pub(crate) fn conflict(&self) -> Option<String> {
+        (self.off && self.dir.is_some())
+            .then(|| tr!("cli-exclusive", first = "--cache", second = "--no-cache"))
     }
 }
 
@@ -271,19 +237,24 @@ fn record(o: &Outcome) -> Record {
         .with("findings", findings)
 }
 
+/// A size in MiB with one decimal, the decimal separator of the language (`1.5` / `1,5`).
 fn mib(bytes: u64) -> String {
     let tenths = bytes.saturating_mul(10) / (1024 * 1024);
-    format!("{}.{} MiB", tenths / 10, tenths % 10)
+    tr!(
+        "cli-cache-mib",
+        whole = lp_i18n::format_int(i18n::lang(), i64::try_from(tenths / 10).unwrap_or(i64::MAX)),
+        tenth = tenths % 10
+    )
 }
 
 /// `logicproof cache …`.
 pub(crate) fn run(args: &[String]) -> Outcome {
-    let usage = |m: &str| Outcome::Usage(format!("logicproof cache: {m}\n\n{USAGE}"));
+    let usage = |m: &str| i18n::usage_error("cache", m);
     let Some(cmd) = args.first().map(String::as_str) else {
-        return usage("expected stats, verify or clear");
+        return usage(&tr!("cli-no-subcommand", expected = "stats, verify, clear"));
     };
     if matches!(cmd, "--help" | "-h") {
-        return Outcome::Stdout(USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-cache"));
     }
     let mut dir: Option<String> = None;
     let mut fix = false;
@@ -292,33 +263,38 @@ pub(crate) fn run(args: &[String]) -> Outcome {
         match a.as_str() {
             "--cache" => match it.next() {
                 Some(v) => dir = Some(v.clone()),
-                None => return usage("--cache needs a value"),
+                None => return usage(&tr!("cli-needs-value", option = "--cache")),
             },
             "--fix" if cmd == "verify" => fix = true,
-            other => return usage(&format!("unknown argument: {other}")),
+            other => return usage(&tr!("cli-unknown-argument", argument = other)),
         }
     }
     let Some(root) = dir.map(PathBuf::from).or_else(default_root) else {
-        return usage("no cache folder (give --cache <dir>)");
+        return usage(&tr!("cli-cache-no-folder"));
     };
     let shown = root.display().to_string();
     let Ok(store) = Store::open(&root, lp_incr::Options::default()) else {
         return match cmd {
-            "stats" | "verify" | "clear" => Outcome::Stdout(format!(
-                "cache folder {shown}\nno cache here yet (nothing stored)"
+            "stats" | "verify" | "clear" => {
+                Outcome::Stdout(tr!("cli-cache-empty", folder = shown.as_str()))
+            }
+            other => usage(&tr!(
+                "cli-unknown-subcommand",
+                name = other,
+                expected = "stats, verify, clear"
             )),
-            other => usage(&format!("unknown command: {other}")),
         };
     };
-    let io_err = |e: std::io::Error| Outcome::Usage(format!("logicproof cache: {shown}: {e}"));
+    let io_err = |e: std::io::Error| i18n::error("cache", &i18n::io_error(&shown, &e));
     match cmd {
         "stats" => match store.stats() {
-            Ok(s) => Outcome::Stdout(format!(
-                "cache folder {shown}\nentries {} ({})\ntemporary files {} ({})",
-                s.entries,
-                mib(s.bytes),
-                s.tmp_files,
-                mib(s.tmp_bytes)
+            Ok(s) => Outcome::Stdout(tr!(
+                "cli-cache-stats",
+                folder = shown.as_str(),
+                entries = s.entries,
+                entries_size = mib(s.bytes),
+                tmp_files = s.tmp_files,
+                tmp_size = mib(s.tmp_bytes)
             )),
             Err(e) => io_err(e),
         },
@@ -327,22 +303,31 @@ pub(crate) fn run(args: &[String]) -> Outcome {
             Err(e) => io_err(e),
         },
         "clear" => match store.clear() {
-            Ok(n) => Outcome::Stdout(format!("cache folder {shown}\nremoved {n} file(s)")),
+            Ok(n) => Outcome::Stdout(tr!("cli-cache-cleared", folder = shown.as_str(), files = n)),
             Err(e) => io_err(e),
         },
-        other => usage(&format!("unknown command: {other}")),
+        other => usage(&tr!(
+            "cli-unknown-subcommand",
+            name = other,
+            expected = "stats, verify, clear"
+        )),
     }
 }
 
 fn verify_text(shown: &str, v: &lp_incr::Verified, fix: bool) -> Outcome {
     use std::fmt::Write as _;
-    let mut t = format!("cache folder {shown}\n");
+    let mut t = tr!("cli-cache-folder", folder = shown);
+    t.push('\n');
     let ok: u64 = v.ok.values().map(|x| x.0).sum();
-    let _ = writeln!(t, "entries checked and intact {ok}");
+    let _ = writeln!(t, "{}", tr!("cli-cache-verify-intact", entries = ok));
     for (q, (n, b)) in &v.ok {
         let _ = writeln!(t, "  {q}: {n} ({})", mib(*b));
     }
-    let _ = write!(t, "damaged entries {}", v.corrupt.len());
+    let _ = write!(
+        t,
+        "{}",
+        tr!("cli-cache-verify-damaged", entries = v.corrupt.len())
+    );
     for (name, why) in &v.corrupt {
         let _ = write!(t, "\n  {name}: {why}");
     }
@@ -351,8 +336,8 @@ fn verify_text(shown: &str, v: &lp_incr::Verified, fix: bool) -> Outcome {
     } else if fix {
         let _ = write!(
             t,
-            "\nremoved {} damaged entr(y/ies); they are computed again when needed",
-            v.removed
+            "\n{}",
+            tr!("cli-cache-verify-removed", entries = v.removed)
         );
         if v.removed == u64::try_from(v.corrupt.len()).unwrap_or(u64::MAX) {
             Outcome::Stdout(t)
@@ -360,7 +345,8 @@ fn verify_text(shown: &str, v: &lp_incr::Verified, fix: bool) -> Outcome {
             Outcome::Findings(t)
         }
     } else {
-        t.push_str("\nDamaged entries are never used (each read is checked). Run `logicproof cache verify --fix` to remove them.");
+        t.push('\n');
+        t.push_str(&tr!("cli-cache-verify-hint"));
         Outcome::Findings(t)
     }
 }
@@ -516,7 +502,7 @@ mod tests {
             Outcome::Stdout("again".into())
         );
         let cl = run_cache(&["clear", "--cache", &d.display().to_string()]);
-        assert!(text(&cl).contains("removed 2 file(s)"), "{}", text(&cl));
+        assert!(text(&cl).contains("removed 2 files"), "{}", text(&cl));
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -1,0 +1,59 @@
+USAGE:
+    logicproof impact [OPTIONS] --register <file> <old-folder> <new-folder>
+
+Diffs the two folders (see `logicproof diff --help`) and flags, for each confirmed safety
+function of the register, whether the changes may affect it: affected, not affected or
+unknown. Unknown is never reported as not affected. Each verdict comes with the rule that
+decided it, the changes on the path and a shortest explanation path; qualifiers say when
+the effect is restart-only, timing-only, context-merged or coarse. The report also lists
+unchanged units on a path from a change to a function, F-units reached by a change but by
+no mapped output, inputs that start or stop reaching a function, and, once, the calls of
+unknown code that limit verdicts to unknown. The result suggests where to look; a qualified
+person decides.
+
+With --revalidation, LogicProof also suggests which validation tests of the register to
+re-run, with the rule and reason for every test (also for tests it does not suggest), plus
+wiring, response-time and restart checks, and flags functions that need revalidation but
+have no test. A qualified person decides the final scope.
+
+With --vendor-compare, LogicProof reconciles its changes with a list of changed blocks that a
+person typed from the vendor compare (format logicproof.vendor-compare/1; a LogicProof file,
+not a vendor format). Every difference is a blocking finding that needs a disposition. A
+know-how-protected block within the compare scope that the list does not name counts as
+unchanged for rule V4, and the report names this source. This output is not bound as
+evidence: to bind the list (its SHA-256, its content hash and who typed it) into a signed
+record, use `logicproof record --vendor-compare <file> --vendor-compare-typed-by <id>`.
+
+With --rules, LogicProof also runs the safety rule checks of rule set
+logicproof.safety-rules on the new version (see `logicproof rules list`): RC-01 HMI- or
+communication-writable location on a safety path (writability from the export or from
+external_access in the hints file), RC-02 bypass, muting or override signal written in
+standard code on a safety path, RC-03 safety data written by standard code, RC-04 timer
+preset change on a safety path. Rules flag patterns for review; they never change a verdict.
+A rule that lacks a fact it needs says "not checked" and why.
+
+OPTIONS:
+    --register <file>         Safety-function register (JSON); only confirmed functions are used
+    --hints <file>            Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
+    --mode <mode>             ci, is or ci+refine (default ci+refine)
+    --no-kills                Analysis option analysis.kills = off (A-08)
+    --revalidation            Also suggest the revalidation scope (tests of the register)
+    --vendor-compare <file>   Also reconcile with a typed vendor-compare list (JSON)
+    --rules                   Also run the safety rule checks (rule set logicproof.safety-rules)
+    --json                    Canonical JSON instead of text
+    --cache <dir>             Result cache folder (default: the user's cache folder; see
+                              `logicproof cache --help`). A cached result is the same output
+                              for the same input files, options and LogicProof build
+    --no-cache                Neither read nor write the result cache
+    --cache-max-mib <n>       Size limit of the result cache (default 1024)
+
+EXIT CODES:
+    0  done: every confirmed function is not affected (and, with the options above, nothing
+       is suggested or flagged, the reconciliation has no finding and every rule was
+       checked without a finding)
+    1  done, with findings to review: a function is affected or unknown, the project is
+       incomplete (calls of unknown code), a version has blocking diagnostics, a test or
+       check is suggested or a function flagged, the reconciliation has a finding, or a
+       rule has a finding or was not fully checked
+    2  usage or I/O error, invalid hints, register or vendor-compare list, or an internal
+       graph error

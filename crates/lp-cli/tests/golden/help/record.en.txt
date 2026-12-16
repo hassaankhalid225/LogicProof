@@ -1,0 +1,38 @@
+USAGE:
+    logicproof record [OPTIONS] --register <file> --reviewer <id> --decision <decision>
+                      --reason <text> --at <time> --key <file> --out <file>
+                      <old-folder> <new-folder>
+
+Runs the impact analysis of the two folders (as `logicproof impact`) and writes a signed
+change record: a DSSE envelope over an in-toto statement that binds, by SHA-256, every input
+file of both versions, the register and hints files, the tool and analysis versions, the
+options, the change set and the impact report, together with the reviewer's decision. The
+record is evidence for review; the decision is stated by the caller and not authenticated by
+this tool. The same inputs, decision and key give a byte-identical record.
+
+OPTIONS:
+    --register <file>    Safety-function register (JSON); only confirmed functions are used
+    --hints <file>       Model hints, both versions
+    --mode <mode>        ci, is or ci+refine (default ci+refine)
+    --no-kills           Analysis option analysis.kills = off
+    --reviewer <id>      Who reviewed (a pseudonymous person id is recommended)
+    --decision <d>       approved, rejected or needs-analysis
+    --reason <text>      Why (required, not empty)
+    --at <time>          When the decision was taken, RFC 3339 (e.g. 2026-12-16T09:30:00Z)
+    --key <file>         Private key from `logicproof keygen`
+    --out <file>         Record file to write (must not exist)
+    --report-out <file>  Also write the impact report (canonical JSON) that the record binds
+    --vendor-compare <file>
+                         Also reconcile with a typed vendor-compare list (as `logicproof
+                         impact --vendor-compare`) and bind the list into the record: its
+                         SHA-256, its content hash and who typed it (binding schema 2)
+    --vendor-compare-typed-by <id>
+                         Who typed the vendor-compare list (required with --vendor-compare;
+                         a pseudonymous person id is recommended; stated, not authenticated)
+    --rules              Also run the safety rule checks (as `logicproof impact --rules`) and
+                         bind the rule set and its finding ids into the record (binding
+                         schema 3); rule findings flag for review and change no verdict
+
+EXIT CODES:
+    0  record written
+    2  usage or I/O error, invalid inputs or key, or an internal error

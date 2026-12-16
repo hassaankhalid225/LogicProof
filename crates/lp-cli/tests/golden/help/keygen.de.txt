@@ -1,0 +1,13 @@
+AUFRUF:
+    logicproof keygen --out <Präfix>
+
+Erzeugt ein Ed25519-Schlüsselpaar zum Signieren von Nachweisen: <Präfix>.key (privater
+Schlüssel, PKCS#8 PEM, Dateimodus 0600 unter Unix) und <Präfix>.pub (öffentlicher Schlüssel,
+PEM). Vorhandene Dateien werden nie überschrieben. Gibt die Schlüssel-ID aus (SHA-256 des
+öffentlichen Schlüssels). Halten Sie den privaten Schlüssel geheim: committen, mailen oder
+kopieren Sie ihn nirgendwohin. Geben Sie den öffentlichen Schlüssel allen, die Nachweise
+prüfen.
+
+EXIT-CODES:
+    0  Schlüsselpaar geschrieben
+    2  Aufruf- oder E/A-Fehler (zum Beispiel existiert eine Datei bereits)

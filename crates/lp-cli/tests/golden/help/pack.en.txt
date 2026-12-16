@@ -1,0 +1,32 @@
+USAGE:
+    logicproof pack --release <spec.json> --key <private-key> --program <final-folder>
+                    --out <folder | file.tar> [--hints <file>]
+    logicproof pack --check --release <spec.json> --key <private-key>
+
+Builds the release evidence pack (PRD J5): elements EP-01 to EP-15 and EP-17, each file
+listed with its SHA-256 in manifest.json, and manifest.dsse.json, a statement signed with
+--key over the manifest and every file. The release specification (schema
+logicproof.release-spec/1, see docs/user-guide/release-pack.md) names the release data, the
+register, the serial assignments and, per change since the previous release, the signed
+change record, the approval (if any), the analysis result and the recorded tests. Paths in it
+are relative to the specification file.
+
+Before anything is written the release preconditions are checked: every change has an
+approved, verifiable record whose result belongs to it, every suggested test has a recorded
+result (none failed), the changes form one chain from the previous release to the final
+version, the vendor signatures were confirmed and the identification manifest is not empty.
+If one is not met, nothing is written and every missing item is listed. --check only runs
+these checks.
+
+--program is the export folder of the final version. Its files must be exactly the new
+version of the last change record. The programming-logic archive (EP-17) gets its SCL/ST
+text files, a drawing of every LAD/FBD network and the other export files as they are.
+
+--out writes a new folder (the pack) or, if it ends in .tar, a deterministic tar archive. The
+same inputs and key give byte-identical output. PDF is not produced (ADR-0035): every page is
+HTML and can be printed.
+
+EXIT CODES:
+    0  pack written (or --check: every precondition met)
+    1  a release precondition is not met: the missing items are listed, nothing is written
+    2  usage or I/O error

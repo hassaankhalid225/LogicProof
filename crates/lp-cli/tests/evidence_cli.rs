@@ -116,6 +116,8 @@ impl Dir {
 
 fn run_owned(args: &[String]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_logicproof"))
+        // Messages in English whatever the locale of the machine (ADR-0048).
+        .env("LOGICPROOF_LANG", "en")
         .args(args)
         .output()
         .unwrap()

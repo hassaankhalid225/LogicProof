@@ -1,0 +1,26 @@
+AUFRUF:
+    logicproof diff [OPTIONEN] <alter-Ordner> <neuer-Ordner>
+
+Verknüpft jeden Exportordner zu einem Projekt und listet die semantischen Änderungen
+dazwischen auf: Einheiten, Netzwerke und Operationen werden nach Identität, dann Signatur,
+dann Ähnlichkeit zugeordnet; Kommentare, Anordnung, neu nummerierte UIds und die Reihenfolge
+von Verbindungen sind keine Änderungen. Jede Änderung nennt ihre Kategorien (logic,
+parameter, timer-preset, wiring, io-address, interface, call-target, control-flow, order,
+attribute, hmi-access, added, removed, renamed, moved), die Markierungen restart-only und
+timing sowie die alten und neuen Quellverweise. Das Ergebnis ist ein Nachweis für die
+Prüfung durch eine qualifizierte Person.
+
+OPTIONEN:
+    --hints <Datei>     Modellhinweise (OB-Arten, F-Ablaufgruppen, F-Peripheriekanäle), für
+                        beide Versionen
+    --json              Kanonisches JSON statt Text
+    --cache <Ordner>    Ordner des Ergebnis-Cache (Standard: der Cache-Ordner des Benutzers;
+                        siehe `logicproof cache --help`)
+    --no-cache          Den Ergebnis-Cache weder lesen noch schreiben
+    --cache-max-mib <n> Größengrenze des Ergebnis-Cache (Standard 1024)
+
+EXIT-CODES:
+    0  fertig (mit oder ohne Änderungen)
+    1  fertig, mit Befunden zur Prüfung: blockierende Projektdiagnosen in einer der
+       Versionen
+    2  Aufruf- oder E/A-Fehler, ungültige Hinweise oder ein interner Fehler

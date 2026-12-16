@@ -1,0 +1,36 @@
+AUFRUF:
+    logicproof pack --release <spez.json> --key <privater-Schlüssel> --program <End-Ordner>
+                    --out <Ordner | datei.tar> [--hints <Datei>]
+    logicproof pack --check --release <spez.json> --key <privater-Schlüssel>
+
+Erstellt das Release-Nachweispaket (PRD J5): die Elemente EP-01 bis EP-15 und EP-17, jede
+Datei mit ihrem SHA-256 in manifest.json aufgeführt, und manifest.dsse.json, eine mit --key
+signierte Aussage über das Manifest und jede Datei. Die Release-Spezifikation (Schema
+logicproof.release-spec/1, siehe docs/user-guide/release-pack.md) nennt die Release-Daten,
+das Register, die Seriennummernzuordnungen und je Änderung seit dem vorigen Release den
+signierten Änderungsnachweis, die Freigabe (falls vorhanden), das Analyseergebnis und die
+erfassten Tests. Pfade darin sind relativ zur Spezifikationsdatei.
+
+Bevor etwas geschrieben wird, werden die Release-Voraussetzungen geprüft: jede Änderung hat
+einen freigegebenen, prüfbaren Nachweis, dessen Ergebnis zu ihr gehört, jeder
+vorgeschlagene Test hat ein erfasstes Ergebnis (keines fehlgeschlagen), die Änderungen
+bilden eine Kette vom vorigen Release bis zur Endversion, die Herstellersignaturen wurden
+bestätigt, und die Identifikationsliste ist nicht leer. Ist eine davon nicht erfüllt, wird
+nichts geschrieben, und jeder fehlende Punkt wird aufgelistet. --check führt nur diese
+Prüfungen aus.
+
+--program ist der Exportordner der Endversion. Seine Dateien müssen genau die neue Version
+des letzten Änderungsnachweises sein. Das Archiv der Programmlogik (EP-17) erhält ihre
+SCL/ST-Textdateien, eine Zeichnung jedes KOP/FUP-Netzwerks und die übrigen Exportdateien
+unverändert.
+
+--out schreibt einen neuen Ordner (das Paket) oder, wenn der Name auf .tar endet, ein
+deterministisches tar-Archiv. Dieselben Eingaben und derselbe Schlüssel ergeben eine
+byte-identische Ausgabe. PDF wird nicht erzeugt (ADR-0035): jede Seite ist HTML und kann
+gedruckt werden.
+
+EXIT-CODES:
+    0  Paket geschrieben (oder --check: jede Voraussetzung erfüllt)
+    1  eine Release-Voraussetzung ist nicht erfüllt: die fehlenden Punkte werden
+       aufgelistet, nichts wird geschrieben
+    2  Aufruf- oder E/A-Fehler
