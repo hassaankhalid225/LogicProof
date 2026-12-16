@@ -164,7 +164,7 @@ async function main() {
     await f.getByRole("link", { name: /Release interlock/ }).click();
     const sf03 = f.getByRole("article", { name: /^SF-03/ });
     await sf03.getByText("Affected", { exact: true }).waitFor();
-    await sf03.getByRole("navigation", { name: "Evidence path for SF-03" }).waitFor();
+    await sf03.getByRole("group", { name: "Evidence path for SF-03" }).waitFor();
     await f.getByRole("article", { name: /^SF-01/ }).getByText("Not affected", { exact: true }).waitFor();
     await shot("05-analysis-affected-evidence");
 
