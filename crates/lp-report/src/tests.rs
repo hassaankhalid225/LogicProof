@@ -60,6 +60,7 @@ fn binding_for(r: &ResultInput) -> Binding {
         blocking: false,
     };
     Binding {
+        rules: None,
         tool_version: "0.0.0-test".to_owned(),
         tool_versions: lp_ir::ToolVersions::current("2026.12.1", "attr/1"),
         catalogue_version: "2026.12.1".to_owned(),
@@ -107,6 +108,7 @@ fn record_bytes(r: &ResultInput) -> Vec<u8> {
 
 fn approval_bytes(rec: &RecordInput) -> Vec<u8> {
     Approval {
+        dispositions: None,
         record_sha256: rec.file_sha256,
         record_hash: rec.record_hash,
         reviewer: Reviewer {
