@@ -3,6 +3,7 @@ import { ApiError, api } from "../api/client";
 import type { Dashboard, ProjectDashboard, StatusCounts, UserInfo } from "../api/types";
 import { StatusBadge, VerdictBadge, VerdictCountsView } from "../components/Badges";
 import { Banner } from "../components/Banner";
+import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 
@@ -93,7 +94,7 @@ function ProjectTile({ project: p }: { project: ProjectDashboard }) {
             {p.waiting_for_me.length === 0 ? (
               <p className="lp-prose">{t("dashboard-waiting-none")}</p>
             ) : (
-              <div className="lp-table-wrap">
+              <TableWrap label={t("dashboard-waiting")}>
                 <table className="lp-table" aria-labelledby={`${titleId}-waiting`}>
                   <thead>
                     <tr>
@@ -122,7 +123,7 @@ function ProjectTile({ project: p }: { project: ProjectDashboard }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </div>
           <div className="lp-subsection">
@@ -131,7 +132,7 @@ function ProjectTile({ project: p }: { project: ProjectDashboard }) {
             {p.recent_flags.length === 0 ? (
               <p className="lp-prose">{t("dashboard-flags-none")}</p>
             ) : (
-              <div className="lp-table-wrap">
+              <TableWrap label={t("dashboard-flags")}>
                 <table className="lp-table" aria-labelledby={`${titleId}-flags`}>
                   <thead>
                     <tr>
@@ -162,7 +163,7 @@ function ProjectTile({ project: p }: { project: ProjectDashboard }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </div>
         </>

@@ -32,6 +32,16 @@ export class ApiError extends Error {
 }
 
 let csrfToken = "";
+let lastRequestAt = Date.now();
+
+/**
+ * Time (ms since the epoch) of the last request the server answered without 401. The server
+ * resets a session's idle timer on every request (lp-auth `IDLE_TIMEOUT_SECS`), so this is
+ * when the idle period started as far as the page can tell.
+ */
+export function lastActivity(): number {
+  return lastRequestAt;
+}
 
 /** Window event fired when the server answers 401 (no or expired session). */
 export const UNAUTHORIZED_EVENT = "lp:unauthorized";
@@ -62,6 +72,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, "network.unreachable", [], "");
   }
+  if (res.status !== 401) lastRequestAt = Date.now();
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: unknown = null;

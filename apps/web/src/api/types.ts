@@ -17,12 +17,20 @@ export interface UserInfo {
   disabled?: boolean;
   /** The password in force was set by an administrator or the host operator, not the holder. */
   password_set_by_other?: boolean;
+  /**
+   * Two-admin rule (M8 re-check N-04): actor id of the administrator who asked for this account
+   * to become an administrator; a second, independent administrator confirms. Absent: nothing
+   * is pending.
+   */
+  admin_requested_by?: string | null;
 }
 
 export interface SessionInfo {
   user: UserInfo;
   csrf_token: string;
   idle_timeout_secs: number;
+  /** The site runs the two-admin rule (ADR-0032 decision 6); absent on older servers. */
+  two_admin_rule?: boolean;
 }
 
 export interface Person {
@@ -109,6 +117,8 @@ export interface AnalysisInputs {
   vendor_compare_typed_by?: string | null;
   /** The account behind `vendor_compare_typed_by`, when it is one. */
   vendor_compare_typist?: Person | null;
+  /** SHA-256 of the list file bound into the record (record-binding/2); absent on older analyses. */
+  vendor_compare_sha256?: string | null;
   old_snapshot: string;
   new_snapshot: string;
   old_files: number;
@@ -170,6 +180,12 @@ export interface AccountHistory {
   created_by: Person | null;
   password_set_by: Person | null;
   roles_granted_by: Person | null;
+  /**
+   * Every administrator who controls the account through the chain of password settings (and,
+   * under the two-admin rule, creations and role grants) (ADR-0032 decision 6). Empty or
+   * absent: none recorded.
+   */
+  controlled_by?: Person[];
 }
 
 export interface AnalysisDetail {
@@ -304,6 +320,8 @@ export interface DiffEdit {
 
 export interface DiffChange {
   id: string;
+  /** `false` for informational records (rename only, a move that changes no order). */
+  semantic?: boolean;
   categories: string[];
   tags: string[];
   edits: DiffEdit[];
@@ -376,6 +394,50 @@ export interface Revalidation {
   summary: { suggested: number; not_suggested: number; items: number; flags: number };
 }
 
+/** One block of the typed vendor-compare list (`logicproof.vendor-compare/1`). */
+export interface VendorEntry {
+  name: string;
+  number?: number;
+  note?: string;
+}
+
+/** The typed list as the reconciliation echoes it (not a vendor format). */
+export interface VendorCompareInput {
+  schema: string;
+  source?: string;
+  filter: string;
+  changed: VendorEntry[];
+  collective_signature_old?: string;
+  collective_signature_new?: string;
+}
+
+/** R1: vendor only; R2: LogicProof only; R3: no one-to-one match; R4: collective signatures. */
+export type ReconKind = "R1" | "R2" | "R3" | "R4";
+
+export interface ReconFinding {
+  kind: string;
+  subject: string;
+  text: string;
+  candidates: string[];
+  blocking: boolean;
+}
+
+/** `logicproof.reconciliation/1` (lp-impact reconcile, ANALYSIS_SPEC §i). */
+export interface Reconciliation {
+  schema: string;
+  analysis_version: string;
+  input: VendorCompareInput;
+  input_hash: string;
+  /** Listed and seen as changed within the compare scope: name → LogicProof's reasons. */
+  matched: Record<string, string[]>;
+  /** Content not visible and named by the list: unchanged status not established. */
+  invisible_named: string[];
+  /** Content not visible, in scope and not named: unchanged status from the list (V4); SIK → source. */
+  established_unchanged: Record<string, string>;
+  findings: ReconFinding[];
+  notes: string[];
+}
+
 export interface ResultDoc {
   impact: ImpactDoc;
   impact_hash: string;
@@ -384,6 +446,9 @@ export interface ResultDoc {
   register_hash: string;
   old_project_sem: string;
   new_project_sem: string;
+  /** Present when the analysis used a typed vendor-compare list. */
+  vendor_compare?: Reconciliation;
+  vendor_compare_hash?: string;
 }
 
 export interface UpdateUser {

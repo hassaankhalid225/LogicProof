@@ -180,6 +180,10 @@ pub struct Analysis {
     /// Who typed the vendor-compare list, as stated.
     #[serde(default)]
     pub vendor_compare_typed_by: Option<String>,
+    /// Plain SHA-256 of the vendor-compare list file bound into the record (EV-17); absent in
+    /// analyses stored before it was kept here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor_compare_sha256: Option<String>,
     /// Snapshot ids.
     pub old_snapshot: String,
     /// Snapshot id of the new version.

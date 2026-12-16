@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { ProjectSummary, UserInfo } from "../api/types";
 import { Banner } from "../components/Banner";
+import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 
@@ -54,7 +55,7 @@ export function ProjectsPage({ user }: { user: UserInfo }) {
         </section>
       )}
       {projects !== null && projects.length > 0 && (
-        <div className="lp-table-wrap">
+        <TableWrap label={t("projects-caption")}>
           <table className="lp-table">
             <caption>{t("projects-caption")}</caption>
             <thead>
@@ -87,7 +88,7 @@ export function ProjectsPage({ user }: { user: UserInfo }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {user.admin && (
         <form className="lp-card lp-form lp-form--inline" onSubmit={create}>

@@ -22,6 +22,9 @@ nav-projects = Projekte
 nav-users = Benutzer
 nav-account = Passwort
 home-disclaimer = Nur Entscheidungsunterstützung. LogicProof führt keine Abnahme von Änderungen durch; eine qualifizierte Person prüft und gibt jedes Ergebnis frei.
+# UX-Q11: neu (Barrierefreiheit, WCAG 2.2.1), Prüfung ausstehend.
+session-warning = Ihre Sitzung endet in etwa { $minutes } Minuten, weil keine Aktivität erfolgt ist. Eingegebener, noch nicht gesendeter Text geht dann verloren.
+session-stay = Angemeldet bleiben
 
 ## Bewertungen, Status, Rollen
 
@@ -155,6 +158,20 @@ user-reset-password = Neues Passwort
 user-reset-confirm = Neues Passwort wiederholen
 user-reset-submit = Neues Passwort setzen
 user-reset-done = Neues Passwort für { $username } gesetzt. Die Person sollte es auf der Seite „Passwort“ ändern.
+# UX-Q11: neu (ADR-0032, Zwei-Administratoren-Regel), Prüfung ausstehend.
+users-two-admin-on = Die Zwei-Administratoren-Regel ist eingeschaltet: Ein Konto wird erst Administrator, wenn eine Administration es beantragt und eine zweite, unabhängige Administration bestätigt.
+users-two-admin-off = Die Zwei-Administratoren-Regel ist ausgeschaltet: Eine Administration kann ein anderes Konto allein zum Administrator machen. Die Betriebsanleitung empfiehlt die Regel für Standorte mit zwei oder mehr Administrationen.
+user-you = Sie
+user-admin-pending = Nein; beantragt von { $name }, wartet auf eine zweite Administration
+user-admin-requested = Administratorrechte für { $username } beantragt. Eine zweite, unabhängige Administration muss bestätigen. Der Antrag steht im Audit-Protokoll.
+user-admin-confirmed = Administratorrechte für { $username } bestätigt. Die Änderung steht im Audit-Protokoll.
+user-admin-requested-by-you = Von Ihnen beantragt; eine andere Administration muss bestätigen.
+user-created-admin-requested = Administratorrechte sind beantragt; eine zweite Administration muss sie auf dieser Seite bestätigen.
+user-confirm-admin = Administrator bestätigen
+user-confirm-admin-for = Administrator bestätigen: { $username }
+user-pending-heading = Wartet auf eine zweite Administration ({ $n })
+user-pending-intro = Nach der Zwei-Administratoren-Regel bestätigt eine zweite Administration jeden Antrag. Der Server verweigert die Bestätigung durch eine Administration, die das Konto der beantragenden Person kontrolliert oder von ihr kontrolliert wird (eine hat die andere angelegt oder deren Passwort gesetzt).
+user-pending-item = { $name } ({ $username }): Administratorrechte beantragt von { $by }
 account-heading = Ihr Konto
 account-password-heading = Passwort ändern
 account-password-intro = Geben Sie Ihr aktuelles und ein neues Passwort ein. Ihre anderen Sitzungen werden beendet; diese bleibt angemeldet. Die Änderung steht im Audit-Protokoll.
@@ -306,6 +323,77 @@ ch-heading = Alle Änderungen ({ $n })
 ch-none = Die beiden Versionen unterscheiden sich semantisch nicht.
 download-result = Analyseergebnis herunterladen (JSON)
 
+## Abgleich mit dem Herstellervergleich (WEB-09)
+# UX-Q11: neue Texte (WEB-09, Barrierefreiheitsprüfung 2026-12-16) — Prüfung durch den Gründer / eine muttersprachliche Sicherheitsfachkraft ausstehend.
+
+recon-heading = Abgleich mit dem Herstellervergleich
+recon-none = Für diese Analyse wurde keine Liste aus dem Herstellervergleich angegeben; die Änderungen von LogicProof wurden daher nicht mit dem Herstellervergleich abgeglichen. Maßgeblich bleibt der Herstellervergleich; prüfen Sie ihn wie gewohnt.
+recon-intro = Eine Person hat die Bausteine, die der Herstellervergleich als geändert zeigt, in eine Liste übertragen. LogicProof vergleicht diese Liste mit den Bausteinen, die es als geändert erkennt, und markiert jede Abweichung zur Klärung durch eine Person. Maßgeblich bleibt der Herstellervergleich. Der Abgleich ändert keine Bewertung auf dieser Seite.
+recon-typed-by = Erfasst von
+recon-typed-by-author = { $name } (angemeldete Autorin bzw. angemeldeter Autor; vom Server festgehalten)
+recon-typed-by-stated = { $name } (angegeben, nicht authentifiziert)
+recon-filter = Vergleichsfilter
+recon-filter-f-blocks = Nur F-Bausteine
+recon-filter-f-cert = Nur F-Bausteine, engerer Herstellerfilter (welche Bausteine er umfasst, ist nicht verifiziert)
+recon-filter-standard-blocks = Nur Standardbausteine
+recon-filter-all = Kein Filter (alle Bausteine verglichen)
+recon-listed = Bausteine in der Liste
+recon-listed-n = { $n ->
+    [one] { $n } Baustein
+   *[other] { $n } Bausteine
+}
+recon-source = Quelle, wie erfasst
+recon-signatures = Gesamtsignatur F, alt und neu (wie erfasst)
+recon-to = geändert zu
+recon-differences = { $n ->
+    [one] LogicProof markiert { $n } Abweichung zwischen seinen Änderungen und der Liste
+   *[other] LogicProof markiert { $n } Abweichungen zwischen seinen Änderungen und der Liste
+}
+recon-differences-body = Jede Abweichung ist blockierend: Klären Sie sie mit der Entwicklung, bevor Sie entscheiden. Dieser Server hält noch keine Entscheidung je Abweichung fest; geben Sie daher in Ihrer Begründung an, wie Sie jede Abweichung geklärt haben.
+recon-no-differences = Keine Abweichung zwischen den Änderungen von LogicProof und der erfassten Liste innerhalb des Vergleichsfilters.
+recon-count = { $status }: { $n }
+recon-group-n = ({ $n ->
+    [one] { $n } Eintrag
+   *[other] { $n } Einträge
+})
+recon-status-only-vendor = Nur in der Herstellerliste
+recon-status-only-logicproof = Nur in LogicProof
+recon-status-no-match = Keine eindeutige Zuordnung
+recon-status-signature = Gesamtsignatur F weicht ab
+recon-status-matched = Übereinstimmend
+recon-status-out-of-scope = Außerhalb des Filters
+recon-meaning-only-vendor = Der Herstellervergleich zeigt eine Änderung, die LogicProof innerhalb des Vergleichsfilters nicht erkennt. Mögliche Ursachen: Der Export ist unvollständig, der Baustein wird vom System erzeugt, oder LogicProof hat eine Änderung übersehen. Prüfen Sie den Baustein im Herstellervergleich, bevor Sie entscheiden; hat LogicProof eine Änderung übersehen, melden Sie dies als Produktfehler.
+recon-meaning-only-logicproof = LogicProof erkennt eine Änderung, die die erfasste Liste nicht zeigt. Prüfen Sie, ob beim Erfassen ein Baustein ausgelassen wurde und ob der Herstellervergleich den Filter { $filter } verwendet hat.
+recon-meaning-no-match = Der erfasste Name oder die Bausteinnummer bezeichnet nicht genau einen Baustein; LogicProof kann ihn daher nicht zuordnen. Prüfen Sie Name und Nummer in der Liste.
+recon-meaning-signature = Die erfassten Gesamtsignaturen F passen nicht zu den Änderungen an F-Bausteinen, die LogicProof erkennt. Prüfen Sie die Signaturen anhand der Ausdrucke beider Versionen.
+recon-meaning-matched = Die Liste nennt den Baustein, und LogicProof erkennt eine Änderung darin. Hier ist nichts zu klären; die Auswirkung auf Sicherheitsfunktionen steht in den Bewertungen oben.
+recon-meaning-out-of-scope = LogicProof erkennt eine Änderung in diesen Bausteinen, nach der Einordnung von LogicProof liegen sie aber außerhalb des Vergleichsfilters ({ $filter }); die Liste bestätigt sie daher weder, noch widerspricht sie ihnen. Ihre Auswirkung auf Sicherheitsfunktionen steht in den Bewertungen oben. Diese Gruppe wird auf dieser Seite aus der Änderungsliste ermittelt; sie ist nicht Teil des signierten Abgleichsergebnisses.
+recon-number = Bausteinnummer { $n }
+recon-vendor-note = Anmerkung in der Liste:
+recon-seen = LogicProof erkennt:
+recon-seen-categories = Änderungen, die LogicProof erkennt:
+recon-candidates = { $n ->
+    [one] { $n } mögliche Erklärung (angeboten, nie automatisch angewendet)
+   *[other] { $n } mögliche Erklärungen (angeboten, nie automatisch angewendet)
+}
+recon-invisible-named = Nicht einsehbarer Inhalt, in der Liste genannt (unveränderter Zustand nicht belegt)
+recon-established = Nicht einsehbarer Inhalt, innerhalb des Filters und nicht genannt (unveränderter Zustand aus der Liste übernommen, Regel V4)
+recon-notes = Hinweise aus dem Abgleich
+recon-binding-heading = So bindet der Änderungsnachweis diese Liste
+recon-binding-intro = Der Änderungsnachweis bindet diese Liste (record-binding/2): den SHA-256 der Datei, den Hash ihres Inhalts und die Person, die sie erfasst hat. logicproof verify --vendor-compare berechnet beide Hashes neu und führt die Analyse mit der Liste erneut aus. Ändert sich die Listendatei nach der Analyse, verweigert der Server die Freigabe.
+recon-binding-file = Listendatei
+recon-binding-sha256 = SHA-256 der Datei
+recon-binding-sha256-older = für Analysen vor dieser Serverversion nicht angezeigt (siehe Audit-Protokolleintrag des Imports)
+recon-binding-content-hash = Inhalts-Hash
+recon-binding-typed-by = Erfasst von (pseudonyme Kennung)
+recon-binding-recon-hash = Abgleichs-Hash
+recon-banner = { $n ->
+    [one] LogicProof und die erfasste Herstellerliste weichen an { $n } Stelle ab
+   *[other] LogicProof und die erfasste Herstellerliste weichen an { $n } Stellen ab
+}
+recon-banner-body = Jede Abweichung ist blockierend. Lesen Sie den Abgleich, bevor Sie entscheiden.
+recon-banner-show = Abgleich anzeigen
+
 ## Prüfung
 
 review-aside-label = Prüfung und Nachweis
@@ -352,6 +440,9 @@ approval-approver-account = Konto der freigebenden Person
 account-history = angelegt von { $created }; Passwort gesetzt von { $password }; Rollen vergeben von { $roles }
 account-unknown = nicht erfasst
 account-local-operator = dem Betreiber des Servers (offline)
+# UX-Q11: neu (ADR-0032), Prüfung ausstehend.
+account-controlled-by = kontrollierende Administration: { $list }
+account-controlled-none = kontrollierende Administration: keine festgehalten
 verify-heading = Nachweis offline prüfen
 verify-intro = Führen Sie den Befehl auf einem Rechner mit denselben Eingabeordnern aus. Er berechnet die Analyse neu und prüft die Signaturen des Nachweises und der Freigabeerklärung; er nutzt kein Netzwerk.
 history-heading = Verlauf
@@ -376,6 +467,8 @@ error-auth-locked = Zu viele Fehlversuche. Warten Sie einige Minuten und versuch
 error-csrf-invalid = Die Anfrage wurde abgewiesen, weil die Seite veraltet ist. Laden Sie die Seite neu und versuchen Sie es erneut.
 error-login-missing = Geben Sie Benutzername und Passwort ein.
 error-input-missing = Füllen Sie alle Pflichtfelder aus.
+# UX-Q11: neu, Prüfung ausstehend.
+error-fields-missing = Füllen Sie die Pflichtfelder aus: { $fields }.
 error-input-name = Geben Sie einen Projektnamen ein (1 bis 120 Zeichen, keine Steuerzeichen).
 error-input-title = Geben Sie einen Titel ein (1 bis 200 Zeichen, keine Steuerzeichen).
 error-input-folder = Ein Projektordner konnte nicht als TIA-Portal-Export gelesen werden.

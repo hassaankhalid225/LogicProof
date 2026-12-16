@@ -1,6 +1,6 @@
 import { LocalizationProvider } from "@fluent/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, setCsrfToken, UNAUTHORIZED_EVENT } from "./api/client";
+import { api, lastActivity, setCsrfToken, UNAUTHORIZED_EVENT } from "./api/client";
 import type { SessionInfo, UserInfo } from "./api/types";
 import { createLocalization, type Locale, SUPPORTED_LOCALES } from "./i18n";
 import { useT } from "./i18n/useT";
@@ -43,7 +43,13 @@ export function App({ initialLocale, initialTheme }: AppProps) {
   );
 }
 
-type SessionState = { kind: "loading" } | { kind: "anonymous" } | { kind: "user"; user: UserInfo };
+type SessionState =
+  | { kind: "loading" }
+  | { kind: "anonymous"; expired: boolean }
+  | { kind: "user"; user: UserInfo; idleSecs: number; twoAdminRule: boolean };
+
+/** Seconds before the idle timeout at which the page warns (WCAG 2.2.1). */
+export const IDLE_WARNING_SECS = 120;
 
 function Shell({
   locale,
@@ -62,7 +68,12 @@ function Shell({
 
   const accept = useCallback((s: SessionInfo) => {
     setCsrfToken(s.csrf_token);
-    setSession({ kind: "user", user: s.user });
+    setSession({
+      kind: "user",
+      user: s.user,
+      idleSecs: s.idle_timeout_secs,
+      twoAdminRule: s.two_admin_rule ?? false,
+    });
   }, []);
 
   useEffect(() => {
@@ -71,10 +82,11 @@ function Shell({
       .then(accept)
       // 401: not signed in. Anything else (server down) also shows the login page, which
       // reports the error when the user tries to sign in.
-      .catch(() => setSession({ kind: "anonymous" }));
+      .catch(() => setSession({ kind: "anonymous", expired: false }));
     const onUnauthorized = () => {
       setCsrfToken("");
-      setSession({ kind: "anonymous" });
+      // A 401 while signed in means the session ended: say so on the sign-in page.
+      setSession((prev) => ({ kind: "anonymous", expired: prev.kind === "user" }));
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
@@ -108,6 +120,18 @@ function Shell({
     document.getElementById("main")?.focus();
   }, [route]);
 
+  // Signing in or out replaces the page and removes the control that had focus: move focus to
+  // the new main region instead of leaving it on the body (2.4.3). Not on the first load.
+  const signedIn = session.kind === "user";
+  const previous = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (session.kind === "loading") return;
+    if (previous.current !== null && previous.current !== signedIn) {
+      document.getElementById("main")?.focus();
+    }
+    previous.current = signedIn;
+  }, [signedIn, session.kind]);
+
   async function logout() {
     try {
       await api.logout();
@@ -115,7 +139,7 @@ function Shell({
       // Already signed out on the server.
     }
     setCsrfToken("");
-    setSession({ kind: "anonymous" });
+    setSession({ kind: "anonymous", expired: false });
   }
 
   return (
@@ -187,11 +211,14 @@ function Shell({
           <h2>{t("loading")}</h2>
         </main>
       )}
-      {session.kind === "anonymous" && <LoginPage onLogin={accept} />}
-      {session.kind === "user" && <Page route={route} user={session.user} />}
+      {session.kind === "anonymous" && <LoginPage onLogin={accept} expired={session.expired} />}
+      {session.kind === "user" && (
+        <Page route={route} user={session.user} twoAdminRule={session.twoAdminRule} />
+      )}
       <footer className="lp-footer">
         <p>{t("home-disclaimer")}</p>
       </footer>
+      {session.kind === "user" && <IdleWarning idleSecs={session.idleSecs} />}
     </div>
   );
 }
@@ -221,20 +248,92 @@ function MainNav({ route, user }: { route: Route; user: UserInfo }) {
   );
 }
 
-function Page({ route, user }: { route: Route; user: UserInfo }) {
+/**
+ * Session idle timeout (WCAG 2.2.1 timing adjustable). The server ends a session after
+ * `idle_timeout_secs` without a request. Keyboard or pointer use on the page counts as
+ * activity: once half the idle time has passed without a request, the next key press or
+ * click renews the session, so typing a long reason does not lose it. Without any activity
+ * the page warns two minutes before the end and offers to stay signed in.
+ */
+export function IdleWarning({ idleSecs }: { idleSecs: number }) {
+  const t = useT();
+  const [warn, setWarn] = useState(false);
+  const renewing = useRef(false);
+  const renew = useCallback(() => {
+    if (renewing.current) return;
+    renewing.current = true;
+    api
+      .session()
+      .then(() => setWarn(false))
+      .catch(() => undefined)
+      .finally(() => {
+        renewing.current = false;
+      });
+  }, []);
+  useEffect(() => {
+    const idleMs = idleSecs * 1000;
+    const onActive = () => {
+      if (Date.now() - lastActivity() > idleMs / 2) renew();
+    };
+    const tick = () => setWarn(Date.now() - lastActivity() > idleMs - IDLE_WARNING_SECS * 1000);
+    window.addEventListener("keydown", onActive);
+    window.addEventListener("pointerdown", onActive);
+    const timer = window.setInterval(tick, 5000);
+    return () => {
+      window.removeEventListener("keydown", onActive);
+      window.removeEventListener("pointerdown", onActive);
+      window.clearInterval(timer);
+    };
+  }, [idleSecs, renew]);
+  if (!warn) return null;
+  return (
+    <div className="lp-banner lp-banner--warning lp-session-warning" role="alert">
+      <span className="lp-banner__glyph" aria-hidden="true">
+        !
+      </span>
+      <div>
+        <p className="lp-banner__title">
+          {t("session-warning", { minutes: Math.round(IDLE_WARNING_SECS / 60) })}
+        </p>
+        <p>
+          <button type="button" className="lp-button lp-button--primary" onClick={renew}>
+            {t("session-stay")}
+          </button>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Page({
+  route,
+  user,
+  twoAdminRule,
+}: {
+  route: Route;
+  user: UserInfo;
+  twoAdminRule: boolean;
+}) {
   switch (route.name) {
     case "dashboard":
       return <DashboardPage user={user} />;
     case "projects":
       return <ProjectsPage user={user} />;
     case "users":
-      return user.admin ? <AdminUsersPage me={user} /> : <NotFound />;
+      return user.admin ? <AdminUsersPage me={user} twoAdminRule={twoAdminRule} /> : <NotFound />;
     case "account":
       return <AccountPage user={user} />;
     case "project":
       return <ProjectPage key={route.pid} pid={route.pid} user={user} />;
     case "analysis":
-      return <AnalysisPage key={`${route.pid}/${route.aid}`} pid={route.pid} aid={route.aid} />;
+      return (
+        <AnalysisPage
+          key={`${route.pid}/${route.aid}`}
+          pid={route.pid}
+          aid={route.aid}
+          username={user.username}
+        />
+      );
     default:
       return <NotFound />;
   }

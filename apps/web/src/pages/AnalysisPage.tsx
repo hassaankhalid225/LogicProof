@@ -11,7 +11,9 @@ import type {
 import { Hash, isVerdict, StatusBadge, VERDICT_ORDER, VerdictBadge } from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { EvidencePathView } from "../components/EvidencePath";
+import { blockingCount, ReconciliationView } from "../components/Reconciliation";
 import { ReviewPanel } from "../components/ReviewPanel";
+import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 
@@ -48,6 +50,7 @@ function AccountHistoryText({ history }: { history: AccountHistory }) {
       : p.actor_id === LOCAL_OPERATOR
         ? t("account-local-operator")
         : p.display_name;
+  const chain = history.controlled_by ?? [];
   return (
     <>
       {t("account-history", {
@@ -55,6 +58,10 @@ function AccountHistoryText({ history }: { history: AccountHistory }) {
         password: who(history.password_set_by),
         roles: who(history.roles_granted_by),
       })}
+      {"; "}
+      {chain.length === 0
+        ? t("account-controlled-none")
+        : t("account-controlled-by", { list: chain.map(who).join(", ") })}
     </>
   );
 }
@@ -245,7 +252,16 @@ function FunctionCard({ f, changes }: { f: FunctionResult; changes: Map<string, 
 }
 
 /** The change-analysis page (J3/J4): verdicts with evidence, findings, re-tests, review. */
-export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
+export function AnalysisPage({
+  pid,
+  aid,
+  username,
+}: {
+  pid: string;
+  aid: string;
+  /** The signed-in user (for the password manager field of the approval form). */
+  username?: string | undefined;
+}) {
   const t = useT();
   const errorText = useErrorText();
   const [detail, setDetail] = useState<AnalysisDetail | null>(null);
@@ -297,6 +313,12 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
   const reviewedSteps = ["draft", "in-review", "decision"] as const;
   const stepIndex = summary.status === "draft" ? 0 : summary.status === "in-review" ? 1 : 2;
   const vendorPath = inputs.vendor_compare_path ?? null;
+  const differences = blockingCount(result.vendor_compare);
+  const showRecon = () => {
+    const h = document.getElementById("recon-title");
+    h?.scrollIntoView({ block: "start" });
+    h?.focus();
+  };
   const verifyCmd = [
     "logicproof verify --pubkey logicproof-server.pub",
     `--old <${inputs.old_path}>`,
@@ -412,6 +434,16 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
         </div>
       </dl>
 
+      {vendorPath !== null && differences > 0 && (
+        <Banner kind="warning" title={t("recon-banner", { n: differences })}>
+          <p>{t("recon-banner-body")}</p>
+          <p>
+            <button type="button" className="lp-button" onClick={showRecon}>
+              {t("recon-banner-show")}
+            </button>
+          </p>
+        </Banner>
+      )}
       {(inputs.old_blocking || inputs.new_blocking) && (
         <Banner kind="warning" title={t("banner-blocking")}>
           <p>{t("banner-blocking-body")}</p>
@@ -462,6 +494,14 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
               </p>
             )}
           </section>
+
+          <ReconciliationView
+            recon={result.vendor_compare}
+            reconHash={result.vendor_compare_hash}
+            impact={impact}
+            inputs={inputs}
+            headingId="recon-title"
+          />
 
           <section aria-labelledby="ua-title" className="lp-section">
             <h3 id="ua-title">{t("ua-heading")}</h3>
@@ -528,7 +568,7 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
           <section aria-labelledby="rt-title" className="lp-section">
             <h3 id="rt-title">{t("rt-heading")}</h3>
             <p className="lp-note">{t("rt-intro")}</p>
-            <div className="lp-table-wrap">
+            <TableWrap label={t("rt-suggested", { n: suggested.length })}>
               <table className="lp-table">
                 <caption>{t("rt-suggested", { n: suggested.length })}</caption>
                 <thead>
@@ -564,9 +604,9 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
             {notSuggested.length > 0 && (
-              <div className="lp-table-wrap">
+              <TableWrap label={t("rt-not-suggested", { n: notSuggested.length })}>
                 <table className="lp-table">
                   <caption>{t("rt-not-suggested", { n: notSuggested.length })}</caption>
                   <thead>
@@ -598,7 +638,7 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
             {reval.items.length > 0 && (
               <>
@@ -639,7 +679,7 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
         </div>
 
         <aside className="lp-layout__side" aria-label={t("review-aside-label")}>
-          <ReviewPanel detail={detail} pid={pid} onChange={setDetail} />
+          <ReviewPanel detail={detail} pid={pid} onChange={setDetail} username={username} />
           {approval !== null && (
             <section className="lp-card lp-approval" aria-labelledby="approval-title">
               <h3 id="approval-title">{t("approval-heading")}</h3>

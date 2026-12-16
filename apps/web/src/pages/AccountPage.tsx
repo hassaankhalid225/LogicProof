@@ -19,6 +19,7 @@ export function AccountPage({ user }: { user: UserInfo }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set());
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -28,11 +29,21 @@ export function AccountPage({ user }: { user: UserInfo }) {
     setCurrent("");
     setNext("");
     setConfirm("");
-    if (body.current_password === "" || body.new_password === "") {
-      setError(errorText("input.missing"));
+    const missing = [
+      ...(body.current_password === "" ? ["current"] : []),
+      ...(body.new_password === "" ? ["new"] : []),
+    ];
+    setInvalid(new Set(missing));
+    if (missing.length > 0) {
+      const labels: Record<string, string> = {
+        current: t("account-password-current"),
+        new: t("account-password-new"),
+      };
+      setError(t("error-fields-missing", { fields: missing.map((m) => labels[m]).join(", ") }));
       return;
     }
     if (!same) {
+      setInvalid(new Set(["new", "confirm"]));
       setError(errorText("input.password-mismatch"));
       return;
     }
@@ -57,7 +68,7 @@ export function AccountPage({ user }: { user: UserInfo }) {
       <section className="lp-card" aria-labelledby={`${id}-title`}>
         <h3 id={`${id}-title`}>{t("account-password-heading")}</h3>
         <p className="lp-prose">{t("account-password-intro")}</p>
-        {error !== null && <Banner kind="danger" title={error} live />}
+        {error !== null && <Banner kind="danger" title={error} live id={`${id}-error`} />}
         <div aria-live="polite">
           {done && <Banner kind="success" title={t("account-password-changed")} />}
         </div>
@@ -76,6 +87,8 @@ export function AccountPage({ user }: { user: UserInfo }) {
             </label>
             <input
               id={`${id}-current`}
+              aria-invalid={invalid.has("current") || undefined}
+              aria-errormessage={invalid.has("current") ? `${id}-error` : undefined}
               type="password"
               className="lp-input"
               value={current}
@@ -89,6 +102,8 @@ export function AccountPage({ user }: { user: UserInfo }) {
             </label>
             <input
               id={`${id}-new`}
+              aria-invalid={invalid.has("new") || undefined}
+              aria-errormessage={invalid.has("new") ? `${id}-error` : undefined}
               type="password"
               className="lp-input"
               value={next}
@@ -106,6 +121,8 @@ export function AccountPage({ user }: { user: UserInfo }) {
             </label>
             <input
               id={`${id}-confirm`}
+              aria-invalid={invalid.has("confirm") || undefined}
+              aria-errormessage={invalid.has("confirm") ? `${id}-error` : undefined}
               type="password"
               className="lp-input"
               value={confirm}

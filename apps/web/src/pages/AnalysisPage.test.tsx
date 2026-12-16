@@ -60,7 +60,7 @@ describe("AnalysisPage", () => {
     ) as HTMLElement;
     expect(within(card).getByText("Timing")).toBeDefined();
     expect(within(card).getByText("Rule V2")).toBeDefined();
-    const path = within(card).getByRole("navigation", { name: "Evidence path for SF-03" });
+    const path = within(card).getByRole("group", { name: "Evidence path for SF-03" });
     expect(within(path).getByText("same scan")).toBeDefined();
     expect(screen.getByRole("rowheader", { name: /VT-03/ })).toBeDefined();
     expect(screen.getByText("SF-02")).toBeDefined();

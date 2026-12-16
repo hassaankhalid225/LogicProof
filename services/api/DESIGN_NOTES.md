@@ -44,7 +44,10 @@ a vendor-compare list (`vendor_compare_path`); it is then bound into the record
 `422 input.vendor-compare-typed-by`; the member stays in the request type only so that old
 clients get a clear error instead of `deny_unknown_fields`. The analysis detail returns the
 bound id (`inputs.vendor_compare_typed_by`) and the account behind it
-(`inputs.vendor_compare_typist`, a `Person`). The CLI keeps free text
+(`inputs.vendor_compare_typist`, a `Person`), plus the plain SHA-256 of the list file bound in
+the record (`inputs.vendor_compare_sha256`; absent for analyses stored before this field), so
+the page can show what the record binds. `SessionInfo.two_admin_rule` tells the web app
+whether administrator grants need a second administrator (ADR-0032). The CLI keeps free text
 (`--vendor-compare-typed-by`, "stated, not authenticated"). Codes:
 `input.vendor-compare-typed-by`, `input.vendor-compare-invalid`.
 

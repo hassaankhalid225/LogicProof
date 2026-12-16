@@ -172,6 +172,11 @@ pub struct SessionInfo {
     pub csrf_token: String,
     /// Idle timeout of the session in seconds.
     pub idle_timeout_secs: u64,
+    /// The site runs the two-admin rule (M8 re-check N-04): granting the administrator flag
+    /// takes a second, independent administrator, and creations and role grants count as
+    /// control in the four-eyes check. Shown so the UI can explain pending requests.
+    #[serde(default)]
+    pub two_admin_rule: bool,
 }
 
 /// A person as shown next to an action: pseudonymous id and display name.
@@ -390,6 +395,11 @@ pub struct AnalysisInputs {
     /// id of an account (the signed-in author).
     #[serde(default)]
     pub vendor_compare_typist: Option<Person>,
+    /// Plain SHA-256 of the vendor-compare list file as bound into the record
+    /// (`record-binding/2`, EV-17); `None` without a list and for analyses stored before the
+    /// server kept it (the audit entry `import` has it as `vendor_compare_sha256`).
+    #[serde(default)]
+    pub vendor_compare_sha256: Option<String>,
 }
 
 /// Whether the caller may perform an action, and if not, why (stable code).

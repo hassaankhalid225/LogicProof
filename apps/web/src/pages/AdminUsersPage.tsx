@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { UserInfo } from "../api/types";
 import { Banner } from "../components/Banner";
+import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
 
 type Form = { username: string; display_name: string; admin: boolean };
@@ -17,8 +18,19 @@ type Notice = { kind: "success" | "danger"; text: string } | null;
  * Account lifecycle (M8 review F-11): disable or enable an account, grant or remove the
  * administrator flag and reset a password; never for the signed-in admin's own account. Every
  * change is audited by the server and ends the account's sessions.
+ *
+ * Two-admin rule (ADR-0032 decision 6): making an account an administrator is a request
+ * (`202`, `admin_requested_by`) that a second, independent administrator confirms with the
+ * same action. Pending requests are listed with who asked; the requester sees no confirm
+ * button for their own request.
  */
-export function AdminUsersPage({ me }: { me?: UserInfo }) {
+export function AdminUsersPage({
+  me,
+  twoAdminRule = false,
+}: {
+  me?: UserInfo;
+  twoAdminRule?: boolean;
+}) {
   const t = useT();
   const errorText = useErrorText();
   const [users, setUsers] = useState<UserInfo[] | null>(null);
@@ -35,7 +47,16 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
   const [resetConfirm, setResetConfirm] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetDone, setResetDone] = useState<string | null>(null);
+  // Fields found empty or wrong on the last attempt (3.3.1).
+  const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set());
+  const [resetInvalid, setResetInvalid] = useState<ReadonlySet<string>>(new Set());
   const id = useId();
+  const nameOf = (actorId: string | null | undefined) => {
+    if (actorId === null || actorId === undefined) return "";
+    if (actorId === me?.actor_id) return t("user-you");
+    return users?.find((u) => u.actor_id === actorId)?.display_name ?? actorId;
+  };
+  const pending = (users ?? []).filter((u) => !u.admin && u.admin_requested_by);
 
   const load = useCallback(() => {
     api
@@ -51,8 +72,15 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
   async function update(u: UserInfo, body: { disabled?: boolean; admin?: boolean }) {
     setNotice(null);
     try {
-      await api.updateUser(u.username, body);
-      setNotice({ kind: "success", text: t("user-updated", { username: u.username }) });
+      const after = await api.updateUser(u.username, body);
+      // Under the two-admin rule a grant answers 202 with the request recorded.
+      const text =
+        body.admin === true && !after.admin && after.admin_requested_by
+          ? t("user-admin-requested", { username: u.username })
+          : body.admin === true && u.admin_requested_by && after.admin
+            ? t("user-admin-confirmed", { username: u.username })
+            : t("user-updated", { username: u.username });
+      setNotice({ kind: "success", text });
       load();
     } catch (err) {
       setNotice({
@@ -65,8 +93,19 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
   async function reset(e: FormEvent) {
     e.preventDefault();
     setResetDone(null);
-    if (resetUser === "" || resetPw === "") {
-      setResetError(errorText("input.missing"));
+    const missing = [
+      ...(resetUser === "" ? ["user"] : []),
+      ...(resetPw === "" ? ["password"] : []),
+    ];
+    setResetInvalid(new Set(missing));
+    if (missing.length > 0) {
+      const labels: Record<string, string> = {
+        user: t("user-reset-person"),
+        password: t("user-reset-password"),
+      };
+      setResetError(
+        t("error-fields-missing", { fields: missing.map((m) => labels[m]).join(", ") }),
+      );
       return;
     }
     const secret = resetPw;
@@ -74,6 +113,7 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
     setResetPw("");
     setResetConfirm("");
     if (!same) {
+      setResetInvalid(new Set(["password", "confirm"]));
       setResetError(errorText("input.password-mismatch"));
       return;
     }
@@ -93,13 +133,25 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setCreated(null);
-    if (form.username.trim() === "" || form.display_name.trim() === "" || password === "") {
-      setFormError(errorText("input.missing"));
+    const missing = [
+      ...(form.username.trim() === "" ? ["username"] : []),
+      ...(form.display_name.trim() === "" ? ["display"] : []),
+      ...(password === "" ? ["password"] : []),
+    ];
+    setInvalid(new Set(missing));
+    if (missing.length > 0) {
+      const labels: Record<string, string> = {
+        username: t("user-create-username"),
+        display: t("user-create-display-name"),
+        password: t("user-create-password"),
+      };
+      setFormError(t("error-fields-missing", { fields: missing.map((m) => labels[m]).join(", ") }));
       return;
     }
     if (password !== confirm) {
       setPassword("");
       setConfirm("");
+      setInvalid(new Set(["password", "confirm"]));
       setFormError(errorText("input.password-mismatch"));
       return;
     }
@@ -117,7 +169,11 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
         admin: form.admin,
       });
       setForm(EMPTY);
-      setCreated(t("user-created", { username: u.username }));
+      setCreated(
+        u.admin_requested_by
+          ? `${t("user-created", { username: u.username })} ${t("user-created-admin-requested")}`
+          : t("user-created", { username: u.username }),
+      );
       load();
     } catch (err) {
       setFormError(errorText(err instanceof ApiError ? err.code : "server.internal"));
@@ -130,6 +186,9 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
     <main className="lp-main" id="main" tabIndex={-1}>
       <h2>{t("users-heading")}</h2>
       <p className="lp-prose">{t("users-intro")}</p>
+      <p className="lp-prose">
+        {twoAdminRule ? t("users-two-admin-on") : t("users-two-admin-off")}
+      </p>
       {loadError !== null && <Banner kind="danger" title={loadError} live />}
       {users === null && loadError === null && (
         <p className="lp-note" aria-busy="true">
@@ -137,7 +196,7 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
         </p>
       )}
       {users !== null && (
-        <div className="lp-table-wrap">
+        <TableWrap label={t("users-caption")}>
           <table className="lp-table">
             <caption>{t("users-caption")}</caption>
             <thead>
@@ -156,7 +215,13 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
                     <span className="lp-code">{u.username}</span>
                   </th>
                   <td>{u.display_name}</td>
-                  <td>{u.admin ? t("yes") : t("no")}</td>
+                  <td>
+                    {u.admin
+                      ? t("yes")
+                      : u.admin_requested_by
+                        ? t("user-admin-pending", { name: nameOf(u.admin_requested_by) })
+                        : t("no")}
+                  </td>
                   <td>
                     {u.disabled ? t("user-status-disabled") : t("user-status-active")}
                     {u.password_set_by_other && (
@@ -178,19 +243,29 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
                         >
                           {u.disabled ? t("user-enable") : t("user-disable")}
                         </button>
-                        <button
-                          type="button"
-                          className="lp-button"
-                          aria-label={t(
-                            u.admin ? "user-revoke-admin-for" : "user-grant-admin-for",
-                            {
-                              username: u.username,
-                            },
-                          )}
-                          onClick={() => void update(u, { admin: !u.admin })}
-                        >
-                          {u.admin ? t("user-revoke-admin") : t("user-grant-admin")}
-                        </button>
+                        {u.admin_requested_by && u.admin_requested_by === me?.actor_id ? (
+                          <span className="lp-note">{t("user-admin-requested-by-you")}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="lp-button"
+                            aria-label={t(
+                              u.admin
+                                ? "user-revoke-admin-for"
+                                : u.admin_requested_by
+                                  ? "user-confirm-admin-for"
+                                  : "user-grant-admin-for",
+                              { username: u.username },
+                            )}
+                            onClick={() => void update(u, { admin: !u.admin })}
+                          >
+                            {u.admin
+                              ? t("user-revoke-admin")
+                              : u.admin_requested_by
+                                ? t("user-confirm-admin")
+                                : t("user-grant-admin")}
+                          </button>
+                        )}
                       </span>
                     )}
                   </td>
@@ -198,15 +273,53 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <div aria-live="polite">
         {notice !== null && <Banner kind={notice.kind} title={notice.text} />}
       </div>
 
+      {pending.length > 0 && (
+        <section className="lp-card lp-pending" aria-labelledby={`${id}-pending`}>
+          <h3 id={`${id}-pending`}>{t("user-pending-heading", { n: pending.length })}</h3>
+          <p className="lp-prose">{t("user-pending-intro")}</p>
+          <ul className="lp-list lp-list--cards">
+            {pending.map((u) => (
+              <li key={u.actor_id}>
+                <p>
+                  {t("user-pending-item", {
+                    name: u.display_name,
+                    username: u.username,
+                    by: nameOf(u.admin_requested_by),
+                  })}
+                </p>
+                {u.admin_requested_by === me?.actor_id ? (
+                  <p className="lp-note">{t("user-admin-requested-by-you")}</p>
+                ) : u.actor_id === me?.actor_id ? (
+                  <p className="lp-note">{t("user-is-you")}</p>
+                ) : (
+                  <p>
+                    <button
+                      type="button"
+                      className="lp-button lp-button--primary"
+                      aria-label={t("user-confirm-admin-for", { username: u.username })}
+                      onClick={() => void update(u, { admin: true })}
+                    >
+                      {t("user-confirm-admin")}
+                    </button>
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="lp-card" aria-labelledby={`${id}-title`}>
         <h3 id={`${id}-title`}>{t("user-create-heading")}</h3>
-        {formError !== null && <Banner kind="danger" title={formError} live />}
+        {formError !== null && (
+          <Banner kind="danger" title={formError} live id={`${id}-form-error`} />
+        )}
         {/* Polite live region present from the start, so the success message is announced. */}
         <div aria-live="polite">
           {created !== null && <Banner kind="success" title={created} />}
@@ -218,6 +331,8 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
             </label>
             <input
               id={`${id}-username`}
+              aria-invalid={invalid.has("username") || undefined}
+              aria-errormessage={invalid.has("username") ? `${id}-form-error` : undefined}
               name="new-username"
               className="lp-input lp-code"
               value={form.username}
@@ -238,6 +353,8 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
             </label>
             <input
               id={`${id}-display`}
+              aria-invalid={invalid.has("display") || undefined}
+              aria-errormessage={invalid.has("display") ? `${id}-form-error` : undefined}
               name="display-name"
               className="lp-input"
               value={form.display_name}
@@ -252,6 +369,8 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
             </label>
             <input
               id={`${id}-password`}
+              aria-invalid={invalid.has("password") || undefined}
+              aria-errormessage={invalid.has("password") ? `${id}-form-error` : undefined}
               name="new-password"
               type="password"
               className="lp-input"
@@ -270,6 +389,8 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
             </label>
             <input
               id={`${id}-confirm`}
+              aria-invalid={invalid.has("confirm") || undefined}
+              aria-errormessage={invalid.has("confirm") ? `${id}-form-error` : undefined}
               name="confirm-password"
               type="password"
               className="lp-input"
@@ -298,7 +419,9 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
       <section className="lp-card" aria-labelledby={`${id}-reset-title`}>
         <h3 id={`${id}-reset-title`}>{t("user-reset-heading")}</h3>
         <p className="lp-prose">{t("user-reset-intro")}</p>
-        {resetError !== null && <Banner kind="danger" title={resetError} live />}
+        {resetError !== null && (
+          <Banner kind="danger" title={resetError} live id={`${id}-reset-error`} />
+        )}
         <div aria-live="polite">
           {resetDone !== null && <Banner kind="success" title={resetDone} />}
         </div>
@@ -309,6 +432,8 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
             </label>
             <select
               id={`${id}-reset-user`}
+              aria-invalid={resetInvalid.has("user") || undefined}
+              aria-errormessage={resetInvalid.has("user") ? `${id}-reset-error` : undefined}
               className="lp-input"
               value={resetUser}
               onChange={(e) => setResetUser(e.target.value)}
@@ -327,6 +452,8 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
             </label>
             <input
               id={`${id}-reset-password`}
+              aria-invalid={resetInvalid.has("password") || undefined}
+              aria-errormessage={resetInvalid.has("password") ? `${id}-reset-error` : undefined}
               name="reset-password"
               type="password"
               className="lp-input"
@@ -342,6 +469,8 @@ export function AdminUsersPage({ me }: { me?: UserInfo }) {
             </label>
             <input
               id={`${id}-reset-confirm`}
+              aria-invalid={resetInvalid.has("confirm") || undefined}
+              aria-errormessage={resetInvalid.has("confirm") ? `${id}-reset-error` : undefined}
               name="reset-confirm"
               type="password"
               className="lp-input"

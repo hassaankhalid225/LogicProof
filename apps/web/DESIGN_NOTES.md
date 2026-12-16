@@ -74,21 +74,41 @@ navigation with `aria-current`, labelled form controls, role checkboxes in a fie
 legend, success messages in a polite live region, errors as `role=alert`, tables with
 captions or `aria-labelledby` and header scopes, the verify command wraps.
 
-**Still needs a manual pass (not automatable here):** screen reader (NVDA + Firefox, JAWS +
-Chrome, VoiceOver + Safari) on the dashboard stat tiles (`dl` read as term/value pairs),
-the live announcements "Account … added" and "Roles of … saved", the role checkboxes after a
-person is chosen (states are pre-set from the current roles), the approval form and its
-error summary, and the German pages; real 400 % browser zoom and text-spacing (WCAG 1.4.12)
-on Windows; Windows high-contrast / forced-colors mode; focus order review of the analysis
-page side panel at narrow widths.
+**Scripted WCAG 2.2 AA pass (2026-12-16):** `tests/e2e/wcag22.spec.ts` adds the following on
+every page:
+
+- a keyboard walk at 1440, 640 and 320 px and in forced colours: visible focus, focus not
+  obscured, no trap, skip link first;
+- ARIA snapshots: every control has a name;
+- headings and landmarks;
+- target size (2.5.8);
+- 200 % text and W3C text spacing;
+- reduced motion;
+- language of parts.
+
+It also checks focus after sign-in, sign-out and an approval decision, the approval error
+summary, paste into password fields, and the administrator chain on the approval card.
+
+The method, the per-criterion checklist (before and after), the fixes, the token contrast
+ratios and what still needs a person with NVDA, JAWS or VoiceOver are in
+`docs/user-guide/ACCESSIBILITY_REVIEW.md`. That pass does not replace the manual pass with
+assistive technology.
 
 ## WEB-09 Not in this slice
 
-Analysis comparison across versions, pagination, SSO sign-in button (the stub reports "not
-configured"), a progress percentage for long analyses (the job only reports its state,
-WEB-13), display of the vendor-compare reconciliation
-inside the analysis page (it is in the downloadable result), disabling or deleting accounts,
-password change.
+Still out of scope:
+
+- analysis comparison across versions;
+- pagination;
+- an SSO sign-in button (the stub reports "not configured");
+- a progress percentage for long analyses (the job only reports its state, WEB-13);
+- deleting accounts;
+- a recorded decision per reconciliation difference (AN-10; the page says so).
+
+These were listed here before and are now done:
+
+- the vendor-compare reconciliation on the analysis page (WEB-14);
+- disabling accounts and password change (WEB-11, M8 F-11).
 
 ## WEB-10 Dashboard (second slice)
 
@@ -127,3 +147,50 @@ left. There is no "Typed by" field any more: the server binds the signed-in auth
 person who typed the vendor-compare list (ADR-0027 condition 3), and the analysis page shows
 that person's display name (`inputs.vendor_compare_typist`), falling back to the stored text
 for analyses made before.
+
+## WEB-14 Vendor reconciliation, administrator chain, session timing (pre-pilot)
+
+**Reconciliation (ADR-0027 condition 6).** The analysis page shows the reconciliation of
+LogicProof's result with the typed vendor-compare list (`result.vendor_compare`,
+`logicproof.reconciliation/1`). It appears after the safety functions and has these parts:
+
+- **The list.** Who typed it: the signed-in author, as bound by the server; for older
+  analyses, the stored text marked "stated, not authenticated". Also the compare filter,
+  the number of listed blocks, the source and the collective F-signatures.
+- **Statuses.** Each block gets one status. Each status is a named region with a glyph,
+  text and colour, and a paragraph on what it means for the reviewer:
+  - only in the vendor list (R1);
+  - only in LogicProof (R2);
+  - no one-to-one match (R3);
+  - collective F-signature differs (R4);
+  - matched;
+  - out of scope.
+- **Out of scope** is derived on the page. These are units with a semantic change in the
+  diff that the reconciliation neither matched nor flagged.
+- **Engine text** stays English (`lang="en"`).
+- **Binding (record-binding/2).** How the change record binds the list: the list file and
+  its SHA-256 (`inputs.vendor_compare_sha256`, new in the API; absent for older analyses),
+  the content hash (`input_hash`), the typist's actor id and the reconciliation hash.
+- **Warning banner.** When there are differences, a banner at the top of the page names how
+  many. Its button moves focus to the section.
+- **No per-difference decision.** The server does not record a decision per difference
+  yet (AN-10), so the page asks the reviewer to say in the reason how each was resolved.
+
+**Administrator chain (ADR-0032).**
+
+- The approval card lists the administrators in control of the author's and of the
+  approver's account (`controlled_by`), or "none recorded".
+- With the two-admin rule (`SessionInfo.two_admin_rule`, new in the API), the users page
+  says that the rule is on. A grant then answers `202` and becomes a request
+  (`admin_requested_by`).
+- Pending requests are listed with the requester. Another administrator confirms with the
+  same `PUT {admin: true}`. The requester sees "You asked; another administrator must
+  confirm" instead of a button.
+
+**Session timing (WCAG 2.2.1).**
+
+- A key press or click renews the session (`GET /session`) once half the idle time has
+  passed since the last request. Two minutes before the idle timeout, a sticky
+  `role=alert` warning offers "Stay signed in".
+- After a timeout the sign-in page says that the session ended.
+- The absolute 12 h limit is not extended (ADR-0011).

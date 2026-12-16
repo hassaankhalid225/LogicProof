@@ -10,14 +10,17 @@ export function Banner({
   title,
   children,
   live = false,
+  id,
 }: {
   kind: Kind;
   title: string;
   children?: ReactNode;
   live?: boolean;
+  /** Lets a form field point at the error with `aria-describedby` (3.3.1). */
+  id?: string;
 }) {
   return (
-    <div className={`lp-banner lp-banner--${kind}`} role={live ? "alert" : undefined}>
+    <div id={id} className={`lp-banner lp-banner--${kind}`} role={live ? "alert" : undefined}>
       <span className="lp-banner__glyph" aria-hidden="true">
         {GLYPH[kind]}
       </span>
