@@ -30,8 +30,8 @@ session-stay = Angemeldet bleiben
 
 verdict-affected = Betroffen
 verdict-not-affected = Nicht betroffen
-verdict-unknown = Unbestimmt
-count-unknown = { $n } unbestimmt
+verdict-unknown = Unbekannt
+count-unknown = { $n } unbekannt
 count-affected = { $n } betroffen
 count-not-affected = { $n } nicht betroffen
 status-draft = Entwurf
@@ -96,8 +96,8 @@ dashboard-counts = Analysen nach Status
 dashboard-waiting = Wartet auf Ihre Entscheidung
 dashboard-waiting-none = Keine Prüfung wartet auf Ihre Entscheidung.
 dashboard-flags = Zuletzt markierte Sicherheitsfunktionen
-dashboard-flags-intro = Bewertungen „Betroffen“ und „Unbestimmt“ aus den neuesten Analysen.
-dashboard-flags-none = Keine Bewertung „Betroffen“ oder „Unbestimmt“.
+dashboard-flags-intro = Bewertungen „Betroffen“ und „Unbekannt“ aus den neuesten Analysen.
+dashboard-flags-none = Keine Bewertung „Betroffen“ oder „Unbekannt“.
 col-function = Sicherheitsfunktion
 col-verdict = Bewertung
 
@@ -223,7 +223,7 @@ meta-typed-by = erfasst von { $name }
 meta-impact-hash = Hash der Auswirkungsanalyse
 meta-record-hash = Hash des Änderungsnachweises
 banner-blocking = Einige Eingabedateien konnten nicht vollständig gelesen werden
-banner-blocking-body = Bewertungen, die von nicht lesbaren Inhalten abhängen, werden als Unbestimmt angezeigt. Prüfen Sie den Einlesebericht, bevor Sie sich auf diese Analyse stützen.
+banner-blocking-body = Bewertungen, die von nicht lesbaren Inhalten abhängen, werden als Unbekannt angezeigt. Prüfen Sie den Einlesebericht, bevor Sie sich auf diese Analyse stützen.
 banner-incomplete = { $n ->
     [one] { $n } Aufruf konnte nicht aufgelöst werden
    *[other] { $n } Aufrufe konnten nicht aufgelöst werden
@@ -234,7 +234,7 @@ version-name = { $version ->
    *[other] { $version }
 }
 sf-heading = Sicherheitsfunktionen
-sf-summary = { $affected } betroffen, { $unknown } unbestimmt, { $notAffected } nicht betroffen; insgesamt { $changes ->
+sf-summary = { $affected } betroffen, { $unknown } unbekannt, { $notAffected } nicht betroffen; insgesamt { $changes ->
     [one] { $changes } Änderung
    *[other] { $changes } Änderungen
 }.
@@ -539,7 +539,7 @@ action-print = Drucken
 analysis-go-review = Zur Prüfung
 verdict-help-summary = Was bedeuten die Bewertungen?
 verdict-help-more = Alle Begriffe in der Hilfe
-help-verdict-unknown = LogicProof kann nicht entscheiden, zum Beispiel weil Code fehlt, geschützt ist oder nicht analysiert werden konnte. Eine Person muss diese Sicherheitsfunktion prüfen. Unbestimmt wird nie als nicht betroffen behandelt.
+help-verdict-unknown = LogicProof kann nicht entscheiden, zum Beispiel weil Code fehlt, geschützt ist oder nicht analysiert werden konnte. Eine Person muss diese Sicherheitsfunktion prüfen. Unbekannt wird nie als nicht betroffen behandelt.
 help-verdict-affected = Mindestens eine Änderung erreicht über einen Nachweispfad einen Ausgang dieser Sicherheitsfunktion. Die vorgeschlagenen Nachprüfungen sind ein Ausgangspunkt; den Umfang entscheidet eine Person.
 help-verdict-not-affected = Im analysierten Code erreicht keine Änderung einen Ausgang dieser Sicherheitsfunktion. Das gilt nur für die Eingaben, die LogicProof erhalten hat.
 

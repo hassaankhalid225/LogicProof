@@ -56,7 +56,7 @@ The locale test fails on "certif", "guarantee", "ensur…", "prove(s)", "complia
 "compliance" (EN) and "zertifizi", "garantier", "gewährleist", "Konformität", "konform",
 "stellt sicher", "beweist" (DE). The approval statement says LogicProof is decision support
 and the decision belongs to the person approving. German follows the glossary (Betroffen,
-Nicht betroffen, Unbestimmt, Nachweispfad, Freigeben, Prüfer, Revalidierungsumfang,
+Nicht betroffen, Unbekannt, Nachweispfad, Freigeben, Prüfer, Revalidierungsumfang,
 Audit-Protokoll); it is a working translation pending native safety-engineer review (UX-Q11).
 
 ## WEB-08 Accessibility checks

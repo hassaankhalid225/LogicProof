@@ -29,7 +29,7 @@ describe("VerdictBadge", () => {
 
   it("shows unexpected values as Unknown, never as Not affected", () => {
     const { container } = wrap(<VerdictBadge verdict="maybe" />, "de");
-    expect(container.textContent).toBe("?Unbestimmt");
+    expect(container.textContent).toBe("?Unbekannt");
     expect(container.querySelector(".lp-pattern-unknown")).not.toBeNull();
   });
 });

@@ -47,7 +47,7 @@ trace-collapsed-label = { $n ->
   }
 
 trace-impact-affected = Betroffen
-trace-impact-unknown = Unbestimmt
+trace-impact-unknown = Unbekannt
 trace-impact-none = Nicht auf einem Änderungspfad
 trace-basis-change-path = Eine Änderung erreicht über dieses Element die Ausgänge der Funktion auf einem nicht erweiterten Pfad.
 trace-basis-widened-change-path = Nur ein erweiterter (überapproximierter) Pfad verbindet es mit einer Änderung; die Analyse kann es nicht ausschließen.
@@ -85,7 +85,7 @@ trace-legend-source = Gestrichelt: externes Schreiben, Startwerte, Uhr oder unde
 trace-legend-collapsed = Gestapelt: mehrere nicht betroffene Bausteine in Folge, zusammengefasst
 trace-legend-actuator = Spitz: Aktor oder Ausgang
 trace-legend-affected = Dicke durchgezogene Linie und ▲: betroffen
-trace-legend-unknown = Gestrichelte Linie und ?: unbestimmt
+trace-legend-unknown = Gestrichelte Linie und ?: unbekannt
 trace-legend-none = Dünne Linie: nicht auf einem Änderungspfad
 trace-legend-step = Zahl im Kreis: Schritt des Änderungspfads
 trace-legend-changed = Gepunkteter Rahmen und ~: geändertes Element

@@ -56,8 +56,8 @@ report-field-files = { $count ->
 report-field-blocking = Blockierende Probleme beim Einlesen
 report-field-hints-sha256 = Hinweisdatei (SHA-256)
 report-field-register-sha256 = Registerdatei (SHA-256)
-report-a-versions-from-record = Versionen und Momentaufnahmen stammen aus dem signierten Änderungsdatensatz.
-report-a-versions-no-record = Dieser Bericht enthält keinen Änderungsdatensatz; Werkzeug- und Katalogversion des Analyselaufs sind daher hier nicht angegeben. Die Analyseversion oben ist Teil des analysierten Ergebnisses.
+report-a-versions-from-record = Versionen und Momentaufnahmen stammen aus dem signierten Änderungsnachweis.
+report-a-versions-no-record = Dieser Bericht enthält keinen Änderungsnachweis; Werkzeug- und Katalogversion des Analyselaufs sind daher hier nicht angegeben. Die Analyseversion oben ist Teil des analysierten Ergebnisses.
 
 ## B. Änderungen
 
@@ -166,11 +166,11 @@ report-lim-L16 = Kein Ersatz für Herstellervergleich, Sicherheitsausdruck, Funk
 ## G. Entscheidung und Freigaben
 
 report-g-none = Dieser Bericht enthält keine Entscheidung und keine Freigabe.
-report-g-record = Signierter Änderungsdatensatz
+report-g-record = Signierter Änderungsnachweis
 report-g-sig-verified = Signatur mit dem vertrauenswürdigen Schlüssel { $key } geprüft: gültig.
 report-g-sig-not-checked = Signatur nicht geprüft (kein öffentlicher Schlüssel angegeben). Prüfen mit: logicproof verify.
-report-g-record-consistent = Der Datensatz bindet genau den Auswirkungsbericht, der in diesem Bericht gezeigt wird (SHA-256 und Analyse-Hash stimmen überein).
-report-g-reviewer-note = Die Kommandozeile authentifiziert die im Änderungsdatensatz genannte prüfende Person nicht; eine Freigabeerklärung hält eine vom Server authentifizierte freigebende Person fest.
+report-g-record-consistent = Der Änderungsnachweis bindet genau den Auswirkungsbericht, der in diesem Bericht gezeigt wird (SHA-256 und Analyse-Hash stimmen überein).
+report-g-reviewer-note = Die Kommandozeile authentifiziert die im Änderungsnachweis genannte prüfende Person nicht; eine Freigabeerklärung hält eine vom Server authentifizierte freigebende Person fest.
 report-field-reviewer = Prüfende Person
 report-field-decision = Entscheidung
 report-field-reason = Begründung
@@ -179,7 +179,7 @@ report-field-role = Rolle
 report-field-policy = Vier-Augen-Regel
 report-field-reauth = Erneute Anmeldung
 report-field-audit-anchor = Position im Prüfprotokoll
-report-field-record-hash = Datensatz-Hash
+report-field-record-hash = Nachweis-Hash
 report-field-file-sha256 = Datei (SHA-256)
 report-field-key = Signaturschlüssel
 report-decision-approved = freigegeben
