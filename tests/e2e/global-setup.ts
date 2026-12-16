@@ -62,7 +62,8 @@ async function waitForHealth(base: string): Promise<void> {
 export default async function globalSetup(): Promise<() => Promise<void>> {
   if (process.env.LP_E2E_SKIP_BUILD === undefined) {
     run("pnpm", ["--filter", "@logicproof/web", "build"]);
-    run("cargo", ["build", "--locked", "-p", "lp-server", "-p", "lp-cli"]);
+    // lp-server starts the sibling lp-analyzer binary for every analysis job.
+    run("cargo", ["build", "--locked", "-p", "lp-server", "-p", "lp-analyzer", "-p", "lp-cli"]);
   }
   const target = process.env.CARGO_TARGET_DIR ?? join(ROOT, "target");
   const server = join(target, "debug", "lp-server");

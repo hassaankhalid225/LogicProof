@@ -100,7 +100,11 @@ describe("AnalysisPage", () => {
         inputs: {
           ...base.inputs,
           vendor_compare_path: "press/vc.json",
-          vendor_compare_typed_by: "Erik Engineer",
+          vendor_compare_typed_by: "person-00000000000000ee",
+          vendor_compare_typist: {
+            actor_id: "person-00000000000000ee",
+            display_name: "Erik Engineer",
+          },
         },
         approval: {
           approver: { actor_id: "person-2", display_name: "Rita Reviewer" },

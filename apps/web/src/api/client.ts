@@ -1,6 +1,7 @@
 // Same-origin JSON client for /api/v1. No third-party hosts, no telemetry (NFR-030).
 import type {
   AnalysisDetail,
+  AnalysisJob,
   CreateAnalysis,
   CreateUser,
   Dashboard,
@@ -94,8 +95,11 @@ export const api = {
   projects: () => request<ProjectSummary[]>("GET", `${base}/projects`),
   createProject: (name: string) => request<ProjectSummary>("POST", `${base}/projects`, { name }),
   project: (pid: string) => request<ProjectDetail>("GET", `${base}/projects/${enc(pid)}`),
+  /** Starts an analysis job (202); poll it with `job`. */
   createAnalysis: (pid: string, body: CreateAnalysis) =>
-    request<AnalysisDetail>("POST", `${base}/projects/${enc(pid)}/analyses`, body),
+    request<AnalysisJob>("POST", `${base}/projects/${enc(pid)}/analyses`, body),
+  job: (pid: string, jid: string) =>
+    request<AnalysisJob>("GET", `${base}/projects/${enc(pid)}/jobs/${enc(jid)}`),
   analysis: (pid: string, aid: string) =>
     request<AnalysisDetail>("GET", `${base}/projects/${enc(pid)}/analyses/${enc(aid)}`),
   decide: (pid: string, aid: string, body: DecisionRequest) =>

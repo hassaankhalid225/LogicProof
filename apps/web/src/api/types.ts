@@ -74,7 +74,23 @@ export interface CreateAnalysis {
   register_path: string;
   hints_path: string | null;
   vendor_compare_path?: string | null;
-  vendor_compare_typed_by?: string | null;
+}
+
+/** State of an analysis job (`POST …/analyses` answers 202 with a queued job). */
+export type JobState = "queued" | "running" | "done" | "failed";
+
+export interface JobError {
+  code: string;
+  detail: string;
+}
+
+export interface AnalysisJob {
+  id: string;
+  project_id: string;
+  state: JobState;
+  created_at: string;
+  analysis_id: string | null;
+  error: JobError | null;
 }
 
 export interface AnalysisInputs {
@@ -83,7 +99,10 @@ export interface AnalysisInputs {
   register_path: string;
   hints_path: string | null;
   vendor_compare_path?: string | null;
+  /** As bound into the record: the author's pseudonymous id (free text in older analyses). */
   vendor_compare_typed_by?: string | null;
+  /** The account behind `vendor_compare_typed_by`, when it is one. */
+  vendor_compare_typist?: Person | null;
   old_snapshot: string;
   new_snapshot: string;
   old_files: number;

@@ -1,22 +1,38 @@
-import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
-import type { ProjectDetail, Role, UserInfo } from "../api/types";
+import type { AnalysisJob, JobState, ProjectDetail, Role, UserInfo } from "../api/types";
 import { StatusBadge, VerdictCountsView } from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { useErrorText, useT } from "../i18n/useT";
 import { href, navigate } from "../router";
 
 type Field =
-  | "title"
-  | "old_path"
-  | "new_path"
-  | "register_path"
-  | "hints_path"
-  | "vendor_compare_path"
-  | "vendor_compare_typed_by";
+  "title" | "old_path" | "new_path" | "register_path" | "hints_path" | "vendor_compare_path";
 const FIELDS: readonly Field[] = ["title", "old_path", "new_path", "register_path", "hints_path"];
-const VENDOR_FIELDS: readonly Field[] = ["vendor_compare_path", "vendor_compare_typed_by"];
+const VENDOR_FIELDS: readonly Field[] = ["vendor_compare_path"];
 const OPTIONAL: ReadonlySet<Field> = new Set(["hints_path", ...VENDOR_FIELDS]);
+
+/** How often a running analysis job is asked for its state. */
+export const JOB_POLL_MS = 500;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Polls a job until it is done or failed; `onState` sees every state on the way. */
+async function waitForJob(
+  pid: string,
+  job: AnalysisJob,
+  onState: (s: JobState) => void,
+  alive: () => boolean,
+): Promise<AnalysisJob> {
+  let j = job;
+  while (j.state === "queued" || j.state === "running") {
+    onState(j.state);
+    await sleep(JOB_POLL_MS);
+    if (!alive()) return j;
+    j = await api.job(pid, j.id);
+  }
+  return j;
+}
 
 export const ROLES: readonly Role[] = [
   "viewer",
@@ -40,9 +56,16 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
     register_path: "",
     hints_path: "",
     vendor_compare_path: "",
-    vendor_compare_typed_by: "",
   });
   const [busy, setBusy] = useState(false);
+  const [jobState, setJobState] = useState<JobState | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const [formError, setFormError] = useState<string | null>(null);
   const baseId = useId();
 
@@ -62,38 +85,46 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
 
   async function run(e: FormEvent) {
     e.preventDefault();
+    // One job at a time from this form (the button stays focusable while busy).
+    if (busy) return;
     const missing = FIELDS.filter((f) => !OPTIONAL.has(f) && form[f].trim() === "");
     if (missing.length > 0) {
       setFormError(errorText("input.missing"));
       return;
     }
     const opt = (f: Field) => (form[f].trim() === "" ? null : form[f].trim());
-    if ((opt("vendor_compare_path") === null) !== (opt("vendor_compare_typed_by") === null)) {
-      setFormError(errorText("input.vendor-compare-path"));
-      return;
-    }
     setBusy(true);
     setFormError(null);
     try {
-      const d = await api.createAnalysis(pid, {
+      const started = await api.createAnalysis(pid, {
         title: form.title,
         old_path: form.old_path.trim(),
         new_path: form.new_path.trim(),
         register_path: form.register_path.trim(),
         hints_path: opt("hints_path"),
         vendor_compare_path: opt("vendor_compare_path"),
-        vendor_compare_typed_by: opt("vendor_compare_typed_by"),
       });
-      navigate({ name: "analysis", pid, aid: d.summary.id });
+      const j = await waitForJob(pid, started, setJobState, () => alive.current);
+      if (!alive.current) return;
+      if (j.state === "done" && j.analysis_id !== null) {
+        navigate({ name: "analysis", pid, aid: j.analysis_id });
+        return;
+      }
+      setFormError(errorText(j.error?.code ?? "analysis.internal"));
     } catch (err) {
-      setFormError(errorText(err instanceof ApiError ? err.code : "server.internal"));
+      if (alive.current) {
+        setFormError(errorText(err instanceof ApiError ? err.code : "server.internal"));
+      }
     } finally {
-      setBusy(false);
+      if (alive.current) {
+        setBusy(false);
+        setJobState(null);
+      }
     }
   }
 
   function field(f: Field) {
-    const path = f !== "title" && f !== "vendor_compare_typed_by";
+    const path = f !== "title";
     const help = [
       ...(path ? [`${baseId}-paths-help`] : []),
       ...(VENDOR_FIELDS.includes(f) ? [`${baseId}-vendor-help`] : []),
@@ -218,8 +249,9 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
             <button type="submit" className="lp-button lp-button--primary" aria-busy={busy}>
               {busy ? t("new-analysis-busy") : t("new-analysis-submit")}
             </button>
-            <p className="lp-visually-hidden" aria-live="polite">
-              {busy ? t("new-analysis-busy") : ""}
+            {/* Polite live region present from the start: announces queued / running. */}
+            <p className="lp-note" aria-live="polite" data-testid="job-state">
+              {busy && jobState !== null ? t(`job-state-${jobState}`) : ""}
             </p>
           </form>
         </section>

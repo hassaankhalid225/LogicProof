@@ -1,7 +1,7 @@
 import { LocalizationProvider } from "@fluent/react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ProjectDetail, UserInfo } from "../api/types";
+import type { AnalysisJob, ProjectDetail, UserInfo } from "../api/types";
 import { createLocalization } from "../i18n";
 import { ENGINEER, fetchStub } from "../test/fixtures";
 import { AdminUsersPage } from "./AdminUsersPage";
@@ -147,20 +147,7 @@ describe("ProjectPage members", () => {
     expect(put?.headers["X-CSRF-Token"]).toBeDefined();
   });
 
-  it("shows members read-only to non-administrators and offers the vendor list fields", async () => {
-    const stub = fetchStub({
-      "GET /api/v1/projects/P-0001": {
-        status: 200,
-        body: project({ my_roles: ["author"], can_create_analysis: true }),
-      },
-    });
-    vi.stubGlobal("fetch", vi.fn(stub.impl));
-    wrap(<ProjectPage pid="P-0001" user={ENGINEER.user} />);
-    expect(await screen.findByRole("rowheader", { name: "Erik Engineer" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Save roles" })).toBeNull();
-    expect(stub.calls.some((c) => c.url === "/api/v1/users")).toBe(false);
-    const vendor = screen.getByRole("group", { name: "Vendor compare list (optional)" });
-    // Only one of the two vendor fields: refused locally.
+  function fillForm(vendor = "") {
     for (const [label, value] of [
       [/^Title/, "t"],
       [/^Old version folder/, "press/old"],
@@ -169,16 +156,101 @@ describe("ProjectPage members", () => {
     ] as const) {
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
     }
-    fireEvent.change(within(vendor).getByLabelText(/^Vendor compare list \(JSON\)/), {
-      target: { value: "press/vc.json" },
+    if (vendor !== "") {
+      const group = screen.getByRole("group", { name: "Vendor compare list (optional)" });
+      fireEvent.change(within(group).getByLabelText(/^Vendor compare list \(JSON\)/), {
+        target: { value: vendor },
+      });
+    }
+  }
+
+  const job = (over: Partial<AnalysisJob> = {}): AnalysisJob => ({
+    id: "job-0123456789abcdef01234567",
+    project_id: "P-0001",
+    state: "queued",
+    created_at: "2026-12-16T09:30:00Z",
+    analysis_id: null,
+    error: null,
+    ...over,
+  });
+
+  it("starts an analysis job with the vendor list, announces it and opens the result", async () => {
+    window.location.hash = "";
+    const stub = fetchStub({
+      "GET /api/v1/projects/P-0001": {
+        status: 200,
+        body: project({ my_roles: ["author"], can_create_analysis: true }),
+      },
+      "POST /api/v1/projects/P-0001/analyses": { status: 202, body: job() },
+      "GET /api/v1/projects/P-0001/jobs/job-0123456789abcdef01234567": {
+        status: 200,
+        body: job({ state: "done", analysis_id: "CA-0007" }),
+      },
     });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<ProjectPage pid="P-0001" user={ENGINEER.user} />);
+    expect(await screen.findByRole("rowheader", { name: "Erik Engineer" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Save roles" })).toBeNull();
+    expect(stub.calls.some((c) => c.url === "/api/v1/users")).toBe(false);
+    // Who typed the list is the signed-in author: there is no field for it.
+    expect(screen.queryByLabelText(/^Typed by/)).toBeNull();
+    fillForm("press/vc.json");
+    fireEvent.click(screen.getByRole("button", { name: "Run analysis" }));
+    const live = await screen.findByText(
+      "The analysis is queued and starts when an analysis slot is free.",
+    );
+    expect(live.getAttribute("aria-live")).toBe("polite");
+    await waitFor(() => expect(window.location.hash).toBe("#/projects/P-0001/analyses/CA-0007"), {
+      timeout: 3000,
+    });
+    const post = stub.calls.find((c) => c.method === "POST");
+    expect(post?.body).toEqual({
+      title: "t",
+      old_path: "press/old",
+      new_path: "press/new",
+      register_path: "press/register.json",
+      hints_path: null,
+      vendor_compare_path: "press/vc.json",
+    });
+    window.location.hash = "";
+  });
+
+  it("shows why a job failed", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/projects/P-0001": {
+        status: 200,
+        body: project({ my_roles: ["author"], can_create_analysis: true }),
+      },
+      "POST /api/v1/projects/P-0001/analyses": {
+        status: 202,
+        body: job({ state: "running" }),
+      },
+      "GET /api/v1/projects/P-0001/jobs/job-0123456789abcdef01234567": {
+        status: 200,
+        body: job({
+          state: "failed",
+          error: { code: "analysis.timeout", detail: "took longer than 1800 s" },
+        }),
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<ProjectPage pid="P-0001" user={ENGINEER.user} />);
+    await screen.findByRole("rowheader", { name: "Erik Engineer" });
+    fillForm();
     fireEvent.click(screen.getByRole("button", { name: "Run analysis" }));
     expect(
       await screen.findByText(
-        "Give the vendor compare list together with who typed it, or leave both empty.",
+        "The analysis is running. This page opens the result when it is ready.",
       ),
     ).toBeDefined();
-    expect(stub.calls.filter((c) => c.method === "POST")).toEqual([]);
+    expect(
+      await screen.findByText(
+        "The analysis took longer than the time limit set by the administrator and was stopped.",
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeDefined();
+    expect(stub.calls.filter((c) => c.method === "POST")).toHaveLength(1);
   });
 });
 
