@@ -627,6 +627,11 @@ impl<'a> Builder<'a> {
             }
         }
         // Step 5a: linkage steps (Ai(c, g) for REF ∪ MOD, Ao(c, g) for MOD).
+        //
+        // Alias-only globals of a callee, grouped by storage root, so that a call site finds
+        // the ones under its bound actuals without scanning every alias global of the callee
+        // (a shared FC has one per call site: scanning them per site was quadratic, S-03).
+        let mut alias_roots: Vec<Option<BTreeMap<Root, Vec<u32>>>> = vec![None; nf];
         for f in 0..nf {
             let fu = u32of(f);
             let n_ops = bodies[f].ops.len();
@@ -637,27 +642,42 @@ impl<'a> Builder<'a> {
                 let (net, op) = (bodies[f].ops[oi].net, bodies[f].ops[oi].op);
                 let call_node = bodies[f].ops[oi].primary.unwrap_or(u32::MAX);
                 let callee = call.callee as usize;
-                let site = self.site_actuals.get(&(fu, net, op));
-                let written = &self.alias_written[callee];
-                // `g` is (under) an actual bound at this site; for copy-out, bound to a
-                // formal whose alias targets the callee defines.
-                let bound = |g: u32, out: bool| {
-                    self.locs.key(g).is_some_and(|k| {
-                        site.is_some_and(|acts| {
-                            acts.iter().any(|(p, a)| {
-                                (!out || written.contains(p))
-                                    && a.root == k.loc.root
-                                    && k.loc.path.starts_with(&a.path)
-                            })
-                        })
-                    })
-                };
                 let mut ins: BTreeSet<u32> = refs[callee].clone();
                 ins.extend(mods[callee].iter().copied());
-                ins.extend(ref_a[callee].iter().copied().filter(|&g| bound(g, false)));
-                ins.extend(mod_a[callee].iter().copied().filter(|&g| bound(g, false)));
                 let mut outs: BTreeSet<u32> = mods[callee].clone();
-                outs.extend(mod_a[callee].iter().copied().filter(|&g| bound(g, true)));
+                // `g` (an alias-only global of the callee) is linked if it is (under) an
+                // actual bound at this site; for copy-out, bound to a formal whose alias
+                // targets the callee defines.
+                if let Some(acts) = self.site_actuals.get(&(fu, net, op)) {
+                    let written = &self.alias_written[callee];
+                    let index = alias_roots[callee].get_or_insert_with(|| {
+                        let mut m: BTreeMap<Root, Vec<u32>> = BTreeMap::new();
+                        for &g in ref_a[callee].union(&mod_a[callee]) {
+                            if let Some(k) = self.locs.key(g) {
+                                m.entry(k.loc.root.clone()).or_default().push(g);
+                            }
+                        }
+                        m
+                    });
+                    for (p, a) in acts {
+                        let Some(cands) = index.get(&a.root) else {
+                            continue;
+                        };
+                        for &g in cands {
+                            if !self
+                                .locs
+                                .key(g)
+                                .is_some_and(|k| k.loc.path.starts_with(&a.path))
+                            {
+                                continue;
+                            }
+                            ins.insert(g);
+                            if written.contains(p) && mod_a[callee].contains(&g) {
+                                outs.insert(g);
+                            }
+                        }
+                    }
+                }
                 let mut link_steps = Vec::new();
                 for g in ins {
                     let node = self.nodes.node(NodeKind::Link {
