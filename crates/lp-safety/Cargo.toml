@@ -13,6 +13,7 @@ lp-canon = { workspace = true }
 lp-catalog = { workspace = true }
 lp-ir = { workspace = true }
 lp-model = { workspace = true }
+lp-slice = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
