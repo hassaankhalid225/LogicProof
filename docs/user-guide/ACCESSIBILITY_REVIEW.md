@@ -269,9 +269,13 @@ assistive technology.** Before the pilot, a person should do the following:
 - **Duplicate confirm buttons.** Under the two-admin rule, a pending request offers
   "Confirm administrator: <user>" both in the users table and in the pending list. They are
   the same action. Check that this is not confusing (screen-reader step above).
-- **No per-difference decision in the reconciliation.** The server does not record a
-  decision per difference yet (AN-10), and the page says so. This is a product gap, not an
-  accessibility gap.
+- **Per-finding dispositions, comments and notifications (ADR-0034) were added after this
+  pass.** The scripted checks now cover them (axe on the findings section, the disposition
+  error state, the notifications panel and the withdrawn approval, in EN and DE; a
+  keyboard-only disposition with Tab and the arrow keys in `tests/e2e/journey.spec.ts`; a
+  radio group counts as one tab stop in the keyboard walk). The human screen-reader pass still
+  needs to check them: how the radio group, its error text and "Copy into the justification"
+  are announced, and the notifications disclosure.
 
 ## Evidence
 

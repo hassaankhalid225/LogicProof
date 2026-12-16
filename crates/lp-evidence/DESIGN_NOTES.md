@@ -39,6 +39,14 @@ pub struct Verification { checks: Vec<Check> }  // ok / failed / skipped / compa
 pub struct AuditEntry; pub struct EntryInput; pub fn verify_chain(bytes) -> Result<Vec<AuditEntry>, ChainError>;
 pub fn sign_checkpoint(log, time, &dyn Signer) -> Result<Vec<u8>>; pub fn verify_log(log, Option<(checkpoint, &PublicKey)>) -> Verification;
 pub fn check_rfc3339(&str) -> Result<(), String>;
+// Findings and dispositions (findings.rs, EV-23)
+pub enum FindingSource { Reconciliation, Verdict, Rule }
+pub struct Finding { id, source, kind, subject, text, candidates, blocking }
+pub fn finding_id(FindingSource, &Value) -> String; pub fn finding_id_ok(&str) -> bool;
+pub fn findings_of_result(&Value) -> Result<Vec<Finding>, String>;
+pub struct DispositionEntry { finding_id, source, finding_kind, disposition, justification, by, role, at }
+pub fn dispositions_value(&[DispositionEntry]) -> Value; pub fn dispositions_sha256(..) -> String;
+pub fn check_dispositions(&mut Verification, Option<&[DispositionEntry]>, result: &Value);
 ```
 
 The crate does no file, network or clock access; the only randomness is `FileSigner::generate`.
@@ -291,6 +299,28 @@ Tests: `bundle.rs` (deterministic signing, every single-byte manifest change, ch
 missing and extra files, executable bits, another key, bad paths) and `lp-cli` `bundle.rs`
 (sign, verify, tamper, links refused).
 
+**EV-23 Findings, dispositions and `approval/v3` (ADR-0034).** `findings.rs` derives the
+findings that need a disposition from a result document (`logicproof impact --json`, as the
+server stores it): every `vendor_compare.findings` entry (R1–R4, always blocking, RC-05) and
+every `impact.functions` entry whose verdict is not exactly `not affected`. The id is `f-` +
+SHA-256 hex of canonical `{"content", "domain": "logicproof.finding-id/1", "source"}` (pinned
+by the test `pinned_id`). `approval/v3` (predicate type `<base>/approval/v3`, schema
+`logicproof.approval/3`, its own notice) is v2 plus `dispositions`: entries `{finding_id,
+source, finding_kind, disposition, justification, by, role, at}` strictly sorted by
+`finding_id`, each checked (id form, known source and kind, R1 not `confirmed`, justification
+rules as lp-workflow WF-04 except the policy-dependent sentence length, RFC 3339 time). A v3
+statement must carry the array (possibly empty) and no display name; v1 and v2 must not carry
+it; mixing versions under one signature is refused as before. `verify_approval` adds the line
+`approval.dispositions` (count per kind and `dispositions_sha256`, the SHA-256 of canonical
+`{"items": [...], "schema": "logicproof.dispositions/1"}`); it is skipped for v1 and v2.
+`check_dispositions` cross-checks the entries against the findings of a re-run result
+(`approval.dispositions-complete`: every blocking finding has exactly one entry, no entry
+names an unknown finding, source and kind agree); `logicproof verify --approval` runs it when
+`analysis.rerun` ran and matched the recorded impact hash, else reports it skipped. The change
+record is unchanged. Audit `ACTIONS` gain `product-defect`, `comment`, `invalidation` (19
+codes). Tests: `findings.rs` unit tests; `tests/tamper.rs` runs the binding, every-leaf
+tamper and version-swap tests for v1, v2 and v3.
+
 ## Verification checks
 
 | Check | Recomputes | Needs |
@@ -306,6 +336,8 @@ missing and extra files, executable bits, another key, bad paths) and `lp-cli` `
 | `hints` | file SHA-256 | `--hints` |
 | `report.file`, `report.analysis-hash` | file SHA-256; `analysis` hash | `--report` |
 | `analysis.rerun`, `analysis.*.project-sem`, `analysis.catalogue`, `analysis.diff-hash`, `analysis.impact-hash` | the whole analysis with the recorded options | `--old --new --register` (+ `--hints`) |
+| `approval.*` (`signature`, `record-file`, `record-hash`, `reviewer`, `decision`, `dispositions`) | approval statement against the record (EV-18, EV-20, EV-23) | `--approval` |
+| `approval.dispositions-complete` | approval/3 dispositions against the re-run's findings (EV-23) | `--approval` + re-run inputs |
 | `audit.chain`, `audit.checkpoint*` | chain; checkpoint signature, entry hash, prefix SHA-256 | `audit verify` |
 
 ## Tamper-test coverage (M6 gate "tamper test detects any modification")

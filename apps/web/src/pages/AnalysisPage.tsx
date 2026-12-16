@@ -11,8 +11,10 @@ import type {
 import { Hash, isVerdict, StatusBadge, VERDICT_ORDER, VerdictBadge } from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { EvidencePathView } from "../components/EvidencePath";
+import { FindingsSection } from "../components/Findings";
 import { blockingCount, ReconciliationView } from "../components/Reconciliation";
 import { ReviewPanel } from "../components/ReviewPanel";
+import { SandboxView } from "../components/Sandbox";
 import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
@@ -35,7 +37,14 @@ const CATEGORIES = new Set([
   "renamed",
   "moved",
 ]);
-const HISTORY = new Set(["created", "submit", "approve", "reject", "needs-analysis"]);
+const HISTORY = new Set([
+  "created",
+  "submit",
+  "approve",
+  "reject",
+  "needs-analysis",
+  "invalidated",
+]);
 const KNOWN_RULES = new Set(["V1", "V2", "V3", "V4", "V5"]);
 
 /** Actor id of accounts added offline by the host operator (`lp-server user-add`). */
@@ -432,6 +441,14 @@ export function AnalysisPage({
             <Hash value={detail.record_hash} />
           </dd>
         </div>
+        {detail.sandbox && (
+          <div>
+            <dt>{t("sbx-label")}</dt>
+            <dd>
+              <SandboxView sandbox={detail.sandbox} />
+            </dd>
+          </div>
+        )}
       </dl>
 
       {vendorPath !== null && differences > 0 && (
@@ -501,6 +518,13 @@ export function AnalysisPage({
             impact={impact}
             inputs={inputs}
             headingId="recon-title"
+          />
+
+          <FindingsSection
+            detail={detail}
+            pid={pid}
+            onChange={setDetail}
+            headingId="findings-title"
           />
 
           <section aria-labelledby="ua-title" className="lp-section">
@@ -740,6 +764,32 @@ export function AnalysisPage({
                     <Hash value={approval.key_id} />
                   </dd>
                 </div>
+                {approval.statement_version && (
+                  <div>
+                    <dt>{t("approval-statement")}</dt>
+                    <dd>
+                      <code className="lp-code">
+                        {t("approval-statement-version", { v: approval.statement_version })}
+                      </code>
+                    </dd>
+                  </div>
+                )}
+                {approval.dispositions_sha256 && (
+                  <div>
+                    <dt>{t("approval-dispositions")}</dt>
+                    <dd>
+                      <Hash value={approval.dispositions_sha256} />
+                    </dd>
+                  </div>
+                )}
+                {approval.sandbox && (
+                  <div>
+                    <dt>{t("sbx-approval-label")}</dt>
+                    <dd>
+                      <SandboxView sandbox={approval.sandbox} />
+                    </dd>
+                  </div>
+                )}
               </dl>
               <p className="lp-button-row">
                 <a
@@ -766,6 +816,32 @@ export function AnalysisPage({
               <h4>{t("verify-heading")}</h4>
               <p className="lp-note">{t("verify-intro")}</p>
               <pre className="lp-code lp-pre">{verifyCmd}</pre>
+            </section>
+          )}
+          {(detail.superseded_approvals ?? []).length > 0 && (
+            <section className="lp-card" aria-labelledby="superseded-title">
+              <h3 id="superseded-title">{t("superseded-heading")}</h3>
+              <ol className="lp-history">
+                {(detail.superseded_approvals ?? []).map((a) => (
+                  <li key={`${a.at}-${a.approval_sha256 ?? a.record_sha256}`}>
+                    <p>{t("superseded-item", { name: a.approver.display_name, at: a.at })}</p>
+                    {a.invalidated && (
+                      <p className="lp-note">
+                        {t("superseded-why", {
+                          when: a.invalidated.at,
+                          by: a.invalidated.by.display_name,
+                          seq: a.invalidated.audit_seq,
+                        })}
+                      </p>
+                    )}
+                    {a.approval_sha256 && (
+                      <p className="lp-note">
+                        {t("approval-statement")} <Hash value={a.approval_sha256} />
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
             </section>
           )}
           <section className="lp-card" aria-labelledby="history-title">

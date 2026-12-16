@@ -403,7 +403,7 @@ pub struct AnalysisInputs {
 }
 
 /// Whether the caller may perform an action, and if not, why (stable code).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Allowed {
     /// The action is allowed now.
     pub allowed: bool,
@@ -422,6 +422,12 @@ pub struct AnalysisActions {
     pub reject: Allowed,
     /// Needs analysis.
     pub needs_analysis: Allowed,
+    /// Record or change the disposition of a finding (ADR-0034). Absent from older servers.
+    #[serde(default)]
+    pub disposition: Allowed,
+    /// Comment on a finding (FR-056). Absent from older servers.
+    #[serde(default)]
+    pub comment: Allowed,
 }
 
 /// The four-eyes policy in force (FR-053; printed with every approval).
@@ -496,6 +502,242 @@ pub struct ApprovalInfo {
     /// (Q-AZ-5); `None` for approvals stored before it was recorded.
     #[serde(default)]
     pub sandbox: Option<AnalysisSandbox>,
+    /// Version of the signed approval statement (`approval/3` binds the dispositions,
+    /// ADR-0034); `None` for approvals stored before it was recorded (`approval/2` or older).
+    #[serde(default)]
+    pub statement_version: Option<u8>,
+    /// Plain SHA-256 of the canonical disposition list the approval binds
+    /// (`logicproof.dispositions/1`); `None` before `approval/3`.
+    #[serde(default)]
+    pub dispositions_sha256: Option<String>,
+    /// Set when the approval was invalidated by a later change (FR-054): it then appears in
+    /// [`AnalysisDetail::superseded_approvals`], not as the current approval.
+    #[serde(default)]
+    pub invalidated: Option<Invalidation>,
+}
+
+/// Why an approval no longer stands (FR-054).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Invalidation {
+    /// When (RFC 3339, server clock).
+    pub at: String,
+    /// Who made the change.
+    pub by: Person,
+    /// What changed: `disposition` (a finding's disposition was recorded or changed).
+    pub change: String,
+    /// The finding whose disposition changed, if the change is about one.
+    #[serde(default)]
+    pub finding_id: Option<String>,
+    /// Audit-log sequence number of the `invalidation` entry.
+    pub audit_seq: u64,
+}
+
+/// Where a finding that needs a disposition comes from (ADR-0034).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FindingSource {
+    /// A difference between the typed vendor-compare list and LogicProof (R1–R4, FR-040).
+    Reconciliation,
+    /// A safety-function verdict other than not affected (FR-052).
+    Verdict,
+    /// A rule-check finding (FR-041; reserved, not produced yet).
+    Rule,
+}
+
+impl FindingSource {
+    /// The kebab-case spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Reconciliation => "reconciliation",
+            Self::Verdict => "verdict",
+            Self::Rule => "rule",
+        }
+    }
+}
+
+/// The disposition of a finding (ADR-0034; PRD J3 step 5, FR-040, FR-052).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DispositionKind {
+    /// "Change confirmed": the finding is correct and the change it shows is intended; the
+    /// review handles it (affected function agreed, difference explained by a real change).
+    Confirmed,
+    /// "Not relevant": the finding needs no action, with a justification of at least one
+    /// sentence (FR-052).
+    NotRelevant,
+    /// "Product defect": LogicProof is wrong here (for R1: a vendor-listed change LogicProof
+    /// missed, FR-040 P0). Logged as a `product-defect` audit entry.
+    ProductDefect,
+}
+
+impl DispositionKind {
+    /// Every kind, in display order.
+    pub const ALL: [Self; 3] = [Self::Confirmed, Self::NotRelevant, Self::ProductDefect];
+
+    /// The kebab-case spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Confirmed => "confirmed",
+            Self::NotRelevant => "not-relevant",
+            Self::ProductDefect => "product-defect",
+        }
+    }
+
+    /// Parses the kebab-case spelling.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+}
+
+/// A recorded disposition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DispositionInfo {
+    /// The disposition.
+    pub kind: DispositionKind,
+    /// Justification as entered (empty where none is required).
+    pub justification: String,
+    /// Who recorded it.
+    pub by: Person,
+    /// The role they acted in.
+    pub role: Option<Role>,
+    /// When (RFC 3339, server clock).
+    pub at: String,
+    /// Audit-log sequence number of the `disposition` entry.
+    pub audit_seq: u64,
+}
+
+/// A comment on a finding (FR-056): plain text, shown as text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentInfo {
+    /// Who wrote it.
+    pub by: Person,
+    /// When (RFC 3339, server clock).
+    pub at: String,
+    /// The text (plain text; never interpreted as HTML or markdown).
+    pub text: String,
+    /// Project members it mentions (`@username`); each got an in-app notification.
+    pub mentions: Vec<Person>,
+    /// Audit-log sequence number of the `comment` entry (the comment's id).
+    pub audit_seq: u64,
+}
+
+/// A finding of the analysis that needs a disposition (ADR-0034).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindingInfo {
+    /// Stable id derived from the finding's canonical content (`f-` + SHA-256 hex).
+    pub id: String,
+    /// Source.
+    pub source: FindingSource,
+    /// Kind within the source (`R1`..`R4`; `affected`, `unknown`).
+    pub kind: String,
+    /// Block name or function id.
+    pub subject: String,
+    /// What the analysis says (engine text, English).
+    pub text: String,
+    /// Candidate explanations (RC-05): offered, never applied automatically.
+    pub candidates: Vec<String>,
+    /// Submission and approval are refused while it has no disposition.
+    pub blocking: bool,
+    /// The dispositions this finding accepts.
+    pub allowed: Vec<DispositionKind>,
+    /// The dispositions that need a justification (FR-040, FR-052).
+    pub justification_required: Vec<DispositionKind>,
+    /// The disposition in force, if any.
+    pub disposition: Option<DispositionInfo>,
+    /// Comments, oldest first.
+    pub comments: Vec<CommentInfo>,
+}
+
+/// How far the findings are dispositioned ("N of M findings dispositioned").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindingsStatus {
+    /// Number of findings.
+    pub total: u32,
+    /// Number of blocking findings.
+    pub blocking: u32,
+    /// Number of findings with a disposition.
+    pub dispositioned: u32,
+    /// Ids of the blocking findings without a disposition (submission and approval are
+    /// refused while any is left).
+    pub open_blocking: Vec<String>,
+    /// Plain SHA-256 of the canonical disposition list in force (`logicproof.dispositions/1`):
+    /// what an approval now would bind. The approval request may send it back
+    /// (`DecisionRequest::dispositions_sha256`) so that the server refuses to sign
+    /// dispositions the approver did not see.
+    pub dispositions_sha256: String,
+}
+
+/// `PUT …/analyses/{aid}/findings/{fid}/disposition`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DispositionRequest {
+    /// The disposition.
+    pub kind: DispositionKind,
+    /// Justification (required for `not-relevant`, `product-defect`, and for every
+    /// reconciliation finding; at least one sentence for `not-relevant`).
+    #[serde(default)]
+    pub justification: Option<String>,
+}
+
+/// `POST …/analyses/{aid}/findings/{fid}/comments`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommentRequest {
+    /// Plain text, 1 to 2000 characters, no control characters except line breaks. `@username`
+    /// mentions a project member.
+    pub text: String,
+}
+
+/// What an in-app notification is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotificationKind {
+    /// Someone mentioned the user in a comment on a finding (FR-056).
+    Mention,
+}
+
+/// An in-app notification (no e-mail).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notification {
+    /// Id, unique per user.
+    pub id: u64,
+    /// Kind.
+    pub kind: NotificationKind,
+    /// When (RFC 3339, server clock).
+    pub at: String,
+    /// Who caused it.
+    pub by: Person,
+    /// Project id.
+    pub project_id: String,
+    /// Analysis id.
+    pub analysis_id: String,
+    /// Finding id, for a comment on a finding.
+    pub finding_id: Option<String>,
+    /// The start of the comment (plain text, at most 200 characters).
+    pub excerpt: String,
+    /// The user marked it as read.
+    pub read: bool,
+}
+
+/// `GET /api/v1/notifications`: the caller's notifications, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotificationList {
+    /// Number of unread notifications.
+    pub unread: u32,
+    /// Notifications, newest first (the newest 200 are kept).
+    pub items: Vec<Notification>,
+}
+
+/// `POST /api/v1/notifications/read`: marks notifications as read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkNotificationsRead {
+    /// Ids to mark.
+    #[serde(default)]
+    pub ids: Vec<u64>,
+    /// Mark every notification.
+    #[serde(default)]
+    pub all: bool,
 }
 
 /// One layer of the analyzer's operating-system sandbox and its state.
@@ -592,6 +834,16 @@ pub struct AnalysisDetail {
     /// stored before it was recorded.
     #[serde(default)]
     pub sandbox: Option<AnalysisSandbox>,
+    /// Findings that need a disposition (ADR-0034), in result order. Empty when the result
+    /// cannot be read (then `findings_status` is `None` and nothing can be submitted).
+    #[serde(default)]
+    pub findings: Vec<FindingInfo>,
+    /// How far the findings are dispositioned.
+    #[serde(default)]
+    pub findings_status: Option<FindingsStatus>,
+    /// Approvals invalidated by a later change (FR-054), oldest first.
+    #[serde(default)]
+    pub superseded_approvals: Vec<ApprovalInfo>,
 }
 
 /// `POST /api/v1/projects/{pid}/analyses/{id}/decisions`.
@@ -609,6 +861,10 @@ pub struct DecisionRequest {
     /// The approver confirms the approval statement (required for approve).
     #[serde(default)]
     pub statement_confirmed: bool,
+    /// For approve: the `findings_status.dispositions_sha256` the approver saw. When given and
+    /// the dispositions changed since, the approval is refused (`409 dispositions.changed`).
+    #[serde(default)]
+    pub dispositions_sha256: Option<String>,
 }
 
 /// `GET /api/v1/keys/server`: the public key that signs records.
@@ -756,6 +1012,10 @@ pub struct Problem {
     /// Further stable codes (e.g. every four-eyes rule that failed).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub violations: Vec<String>,
+    /// Finding ids the refusal is about (`disposition.missing`: the blocking findings without
+    /// a disposition).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<String>,
 }
 
 #[cfg(test)]
@@ -807,5 +1067,32 @@ mod tests {
         let d: DecisionRequest = serde_json::from_str(r#"{"action":"submit"}"#).unwrap();
         assert_eq!(d.action, Action::Submit);
         assert!(!d.statement_confirmed);
+        let r: Result<DispositionRequest, _> =
+            serde_json::from_str(r#"{"kind":"confirmed","by":"someone"}"#);
+        assert!(r.is_err());
+        let r: Result<CommentRequest, _> = serde_json::from_str(r#"{"text":"a","html":true}"#);
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn disposition_kinds_round_trip() {
+        for k in DispositionKind::ALL {
+            assert_eq!(DispositionKind::parse(k.as_str()), Some(k));
+            assert_eq!(
+                serde_json::to_string(&k).unwrap(),
+                format!("\"{}\"", k.as_str())
+            );
+        }
+        for s in [
+            FindingSource::Reconciliation,
+            FindingSource::Verdict,
+            FindingSource::Rule,
+        ] {
+            assert_eq!(
+                serde_json::to_string(&s).unwrap(),
+                format!("\"{}\"", s.as_str())
+            );
+        }
+        assert_eq!(DispositionKind::parse("agree"), None);
     }
 }

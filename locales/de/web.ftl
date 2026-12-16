@@ -349,7 +349,7 @@ recon-differences = { $n ->
     [one] LogicProof markiert { $n } Abweichung zwischen seinen Änderungen und der Liste
    *[other] LogicProof markiert { $n } Abweichungen zwischen seinen Änderungen und der Liste
 }
-recon-differences-body = Jede Abweichung ist blockierend: Klären Sie sie mit der Entwicklung, bevor Sie entscheiden. Dieser Server hält noch keine Entscheidung je Abweichung fest; geben Sie daher in Ihrer Begründung an, wie Sie jede Abweichung geklärt haben.
+recon-differences-body = Jede Abweichung ist blockierend: Klären Sie sie mit der Entwicklung und erfassen Sie für jede eine Bewertung unter „Befunde und Bewertungen“, bevor die Analyse zur Prüfung gesendet oder freigegeben wird.
 recon-no-differences = Keine Abweichung zwischen den Änderungen von LogicProof und der erfassten Liste innerhalb des Vergleichsfilters.
 recon-count = { $status }: { $n }
 recon-group-n = ({ $n ->

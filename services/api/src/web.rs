@@ -50,6 +50,7 @@ pub(crate) async fn host_check(
             code: "host.not-allowed".to_owned(),
             detail: "this server does not answer to that host name (allowed_hosts)".to_owned(),
             violations: Vec::new(),
+            findings: Vec::new(),
         };
         let mut res = (StatusCode::MISDIRECTED_REQUEST, axum::Json(body)).into_response();
         res.headers_mut().insert(

@@ -16,8 +16,16 @@
 //! - reject / needs-analysis need the Safety reviewer or Safety approver role;
 //! - approve needs the Safety approver role, an approver who is not a reviewer of the same
 //!   analysis (configurable), re-authentication, the statement confirmed and a reason;
-//! - global admins never author, review or approve.
+//! - global admins never author, review or approve;
+//! - submit and approve are refused while a blocking finding has no disposition
+//!   ([`Violation::Dispositions`], FR-052, AN-10; ADR-0034). Dispositions and comments are in
+//!   [`review`]; a disposition recorded or changed after approval returns the analysis to in
+//!   review ([`review::after_disposition_change`], FR-054).
+//!
+//! Decisions: `DESIGN_NOTES.md` (WF-xx).
 #![forbid(unsafe_code)]
+
+pub mod review;
 
 use lp_api_types::{Action, PolicyInfo, Role, Status};
 
@@ -110,6 +118,20 @@ pub enum Violation {
     Reauthentication,
     /// The approval statement was not confirmed.
     Statement,
+    /// A blocking finding has no disposition (FR-052, AN-10).
+    Dispositions,
+    /// The disposition is not one this finding accepts (an R1 finding cannot be confirmed).
+    DispositionKind,
+    /// The disposition needs a justification and none was given (FR-040, FR-052).
+    JustificationMissing,
+    /// "Not relevant" needs a justification of at least one sentence (FR-052).
+    JustificationSentence,
+    /// The justification is too long or contains control characters.
+    JustificationInvalid,
+    /// The comment is empty.
+    CommentEmpty,
+    /// The comment is too long or contains control characters.
+    CommentInvalid,
 }
 
 impl Violation {
@@ -128,6 +150,13 @@ impl Violation {
             Self::ReasonInvalid => "reason.invalid",
             Self::Reauthentication => "reauth.failed",
             Self::Statement => "statement.unconfirmed",
+            Self::Dispositions => "disposition.missing",
+            Self::DispositionKind => "disposition.kind",
+            Self::JustificationMissing => "justification.missing",
+            Self::JustificationSentence => "justification.sentence",
+            Self::JustificationInvalid => "justification.invalid",
+            Self::CommentEmpty => "comment.empty",
+            Self::CommentInvalid => "comment.invalid",
         }
     }
 
@@ -166,6 +195,8 @@ pub struct Subject<'a> {
     pub author_id: &'a str,
     /// Person ids of everyone who took a review action (reject / needs-analysis) on it.
     pub reviewer_ids: &'a [String],
+    /// Number of blocking findings without a disposition ([`review::undispositioned`]).
+    pub undispositioned: usize,
 }
 
 /// What the actor supplies with the action.
@@ -224,6 +255,9 @@ pub fn availability(
         v.push(Violation::Role);
     }
     let is_author = actor.actor_id == subject.author_id;
+    if matches!(action, Action::Submit | Action::Approve) && subject.undispositioned > 0 {
+        v.push(Violation::Dispositions);
+    }
     match action {
         Action::Submit => {
             if !is_author {
@@ -297,6 +331,7 @@ mod tests {
             status,
             author_id: AUTHOR,
             reviewer_ids: reviewers,
+            undispositioned: 0,
         }
     }
 
@@ -497,6 +532,33 @@ mod tests {
     }
 
     #[test]
+    fn undispositioned_findings_block_submit_and_approve_only() {
+        let p = Policy::default_policy();
+        let open = Subject {
+            undispositioned: 2,
+            ..subject(Status::Draft, &[])
+        };
+        assert_eq!(
+            availability(&p, actor(AUTHOR, &[Role::Author]), open, Action::Submit),
+            vec![Violation::Dispositions]
+        );
+        let review = Subject {
+            undispositioned: 1,
+            ..subject(Status::InReview, &[])
+        };
+        let approver = actor(APPROVER, &[Role::SafetyApprover]);
+        assert_eq!(
+            evaluate(&p, approver, review, Action::Approve, ok_attempt()),
+            vec![Violation::Dispositions]
+        );
+        // Sending back stays possible: that is how a reviewer asks for the missing ones.
+        for a in [Action::Reject, Action::NeedsAnalysis] {
+            assert!(evaluate(&p, approver, review, a, ok_attempt()).is_empty());
+        }
+        assert!(!Violation::Dispositions.is_authorisation());
+    }
+
+    #[test]
     fn codes_are_unique_and_policy_label() {
         let all = [
             Violation::Status,
@@ -511,6 +573,13 @@ mod tests {
             Violation::ReasonInvalid,
             Violation::Reauthentication,
             Violation::Statement,
+            Violation::Dispositions,
+            Violation::DispositionKind,
+            Violation::JustificationMissing,
+            Violation::JustificationSentence,
+            Violation::JustificationInvalid,
+            Violation::CommentEmpty,
+            Violation::CommentInvalid,
         ];
         let mut codes: Vec<&str> = all.iter().map(|v| v.code()).collect();
         codes.sort_unstable();
