@@ -407,8 +407,7 @@ fn analyse_both(
     Ok((co, cn))
 }
 
-fn record_ids(changes: &ChangeSet, seeds: &SeedMap, nodes: &BTreeSet<u32>) -> BTreeSet<usize> {
-    let _ = changes;
+fn record_ids(seeds: &SeedMap, nodes: &BTreeSet<u32>) -> BTreeSet<usize> {
     nodes
         .iter()
         .filter_map(|n| seeds.nodes.get(n))
@@ -616,7 +615,7 @@ pub fn impact(
             f.verdict = Verdict::Affected;
             f.rule = String::from("V2");
             for (s, d) in [(Side::Old, dold), (Side::New, dnew)] {
-                recs.extend(record_ids(changes, seeds_of(s, d), &d.r.affected));
+                recs.extend(record_ids(seeds_of(s, d), &d.r.affected));
             }
             let all_tag = |t: Tag| recs.iter().all(|i| changes.records[*i].tags.contains(&t));
             if all_tag(Tag::RestartOnly) {
@@ -643,7 +642,7 @@ pub fn impact(
             // V3.
             f.verdict = Verdict::Unknown;
             for (s, d) in [(Side::Old, dold), (Side::New, dnew)] {
-                recs.extend(record_ids(changes, seeds_of(s, d), &d.r.widened));
+                recs.extend(record_ids(seeds_of(s, d), &d.r.widened));
             }
             let p = best_path(&|r: &SideResult| !r.widened.is_empty());
             let top = p.as_ref().is_some_and(|(_, p)| p.top);
@@ -832,13 +831,12 @@ pub fn impact(
             }
             hit.entry(f).or_insert(false);
         }
+        let back_frames: BTreeSet<u32> = back
+            .iter()
+            .filter_map(|n| g.node(u32::try_from(n).ok()?)?.kind.frame())
+            .collect();
         for (f, slot) in &mut hit {
-            let in_back = g
-                .nodes()
-                .iter()
-                .enumerate()
-                .any(|(n, x)| x.kind.frame() == Some(*f) && back.contains(n));
-            *slot = in_back;
+            *slot = back_frames.contains(f);
         }
         for (f, reached_output) in hit {
             if !reached_output && let Some(fr) = g.frames().get(f as usize) {
