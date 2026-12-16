@@ -62,8 +62,8 @@ describe("AdminUsersPage", () => {
     fireEvent.change(confirm, { target: { value: "a-long-secret-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Add user" }));
     expect(
-      await screen.findAllByText("Account rita added. The password is not shown again."),
-    ).toHaveLength(2);
+      await screen.findByText("Account rita added. The password is not shown again."),
+    ).toBeDefined();
     const post = stub.calls.find((c) => c.method === "POST");
     expect(post?.body).toEqual({
       username: "rita",
@@ -141,7 +141,7 @@ describe("ProjectPage members", () => {
     fireEvent.click(within(roles).getByLabelText("Safety reviewer"));
     fireEvent.click(within(roles).getByLabelText("Safety approver"));
     fireEvent.click(screen.getByRole("button", { name: "Save roles" }));
-    expect(await screen.findAllByText("Roles of Rita Reviewer saved.")).toHaveLength(2);
+    expect(await screen.findByText("Roles of Rita Reviewer saved.")).toBeDefined();
     const put = stub.calls.find((c) => c.method === "PUT");
     expect(put?.body).toEqual({ roles: ["safety-reviewer", "safety-approver"] });
     expect(put?.headers["X-CSRF-Token"]).toBeDefined();

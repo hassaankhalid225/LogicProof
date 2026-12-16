@@ -319,10 +319,8 @@ function Members({
           <h4 id={`${id}-edit`}>{t("members-edit-heading")}</h4>
           <p className="lp-note">{t("members-edit-intro")}</p>
           {error !== null && <Banner kind="danger" title={error} live />}
-          <p className="lp-visually-hidden" aria-live="polite">
-            {saved ?? ""}
-          </p>
-          {saved !== null && <Banner kind="success" title={saved} />}
+          {/* Polite live region present from the start, so the success message is announced. */}
+          <div aria-live="polite">{saved !== null && <Banner kind="success" title={saved} />}</div>
           {users !== null && users.length === 0 ? (
             <p className="lp-prose">{t("members-no-users")}</p>
           ) : (

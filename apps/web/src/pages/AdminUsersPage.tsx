@@ -111,10 +111,10 @@ export function AdminUsersPage() {
       <section className="lp-card" aria-labelledby={`${id}-title`}>
         <h3 id={`${id}-title`}>{t("user-create-heading")}</h3>
         {formError !== null && <Banner kind="danger" title={formError} live />}
-        <p className="lp-visually-hidden" aria-live="polite">
-          {created ?? ""}
-        </p>
-        {created !== null && <Banner kind="success" title={created} />}
+        {/* Polite live region present from the start, so the success message is announced. */}
+        <div aria-live="polite">
+          {created !== null && <Banner kind="success" title={created} />}
+        </div>
         <form className="lp-form" onSubmit={submit} noValidate autoComplete="off">
           <div className="lp-field">
             <label htmlFor={`${id}-username`}>
