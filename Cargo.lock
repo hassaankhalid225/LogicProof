@@ -522,6 +522,8 @@ dependencies = [
  "lp-safety",
  "lp-slice",
  "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -19,6 +19,8 @@
 
 mod analyse;
 mod map;
+pub mod reconcile;
+pub mod scope;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -50,6 +52,10 @@ pub struct ImpactOptions {
     /// Invisible-content units whose unchanged status a person attested (V4 hook,
     /// `DESIGN_NOTES.md` IM-07), by SIK or name.
     pub attested_unchanged: BTreeSet<String>,
+    /// Invisible-content units whose unchanged status another source of §g.3 establishes
+    /// (the vendor compare list, `reconcile` RC-07), by SIK or name → the source as shown in
+    /// the report (`DESIGN_NOTES.md` RC-07).
+    pub unchanged_evidence: BTreeMap<String, String>,
 }
 
 impl Default for ImpactOptions {
@@ -58,6 +64,7 @@ impl Default for ImpactOptions {
             mode: SliceMode::CiRefine,
             graph: GraphOptions::default(),
             attested_unchanged: BTreeSet::new(),
+            unchanged_evidence: BTreeMap::new(),
         }
     }
 }
@@ -190,6 +197,18 @@ pub struct UnchangedAffected {
     pub path: Option<(Side, Vec<String>)>,
 }
 
+/// An invisible-content unit whose unchanged status is established (§g.3 V4), with the
+/// sources that establish it (IM-07, RC-07).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnchangedStatus {
+    /// Unit name.
+    pub name: String,
+    /// Unit SIKs (either version).
+    pub units: BTreeSet<Sik>,
+    /// Sources (user attestation, vendor compare ...), as shown in the evidence.
+    pub sources: BTreeSet<String>,
+}
+
 /// The impact report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImpactReport {
@@ -212,6 +231,10 @@ pub struct ImpactReport {
     pub unmapped_seeds: BTreeSet<String>,
     /// Changes inside units that are not called in a version (IM-16).
     pub not_called: Vec<NotCalled>,
+    /// Invisible-content units whose unchanged status a source establishes (IM-07, RC-07),
+    /// by name. Empty unless an attestation or vendor-compare evidence is given; then the
+    /// JSON has `unchanged_status`.
+    pub unchanged_status: Vec<UnchangedStatus>,
 }
 
 /// Resolution of one function's outputs in one version.
@@ -288,6 +311,8 @@ struct Version<'a> {
     ci_seeds: SeedMap,
     is: Option<(ScanDg, SeedMap)>,
     invisible: BTreeSet<Sik>,
+    /// Invisible units whose unchanged status is established: SIK → (name, sources).
+    established: BTreeMap<Sik, (String, BTreeSet<String>)>,
 }
 
 impl<'a> Version<'a> {
@@ -307,14 +332,18 @@ impl<'a> Version<'a> {
             .map_err(|error| ImpactError::Graph { side, error })?;
         let ci_seeds = map_seeds(&ci, changes, side);
         let mut invisible = BTreeSet::new();
+        let mut established = BTreeMap::new();
         if let Some(dev) = model.project.devices.get(&model.device) {
             for (sik, u) in &dev.units {
                 if let Some(Body::Opaque(o)) = &u.body
                     && o.content_status == ContentStatus::Invisible
-                    && !opts.attested_unchanged.contains(sik.as_str())
-                    && !opts.attested_unchanged.contains(&u.name)
                 {
-                    invisible.insert(sik.clone());
+                    let sources = unchanged_sources(opts, sik, &u.name);
+                    if sources.is_empty() {
+                        invisible.insert(sik.clone());
+                    } else {
+                        established.insert(sik.clone(), (u.name.clone(), sources));
+                    }
                 }
             }
         }
@@ -326,6 +355,7 @@ impl<'a> Version<'a> {
             ci_seeds,
             is: None,
             invisible,
+            established,
         })
     }
 
@@ -355,6 +385,21 @@ impl<'a> Version<'a> {
             _ => (&self.ci, &self.ci_seeds),
         }
     }
+}
+
+/// The sources that establish the unchanged status of an invisible unit (§g.3 V4): a user
+/// attestation (IM-07) or other evidence such as the vendor compare list (RC-07).
+fn unchanged_sources(opts: &ImpactOptions, sik: &Sik, name: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    if opts.attested_unchanged.contains(sik.as_str()) || opts.attested_unchanged.contains(name) {
+        out.insert(String::from("user attestation"));
+    }
+    for key in [sik.as_str(), name] {
+        if let Some(src) = opts.unchanged_evidence.get(key) {
+            out.insert(src.clone());
+        }
+    }
+    out
 }
 
 /// One function in one version: the result and the graph mode it came from.
@@ -668,11 +713,16 @@ pub fn impact(
             let hidden: BTreeSet<&Sik> = p
                 .as_ref()
                 .map(|(s, p)| {
-                    let inv = match s {
-                        Side::Old => &vo.invisible,
-                        Side::New => &vn.invisible,
+                    let v = match s {
+                        Side::Old => &vo,
+                        Side::New => &vn,
                     };
-                    p.units.iter().filter(|u| inv.contains(*u)).collect()
+                    // An established unchanged status clears V4 only; the body still has
+                    // unknown operands, so V3 names it too (IM-08, RC-07).
+                    p.units
+                        .iter()
+                        .filter(|u| v.invisible.contains(*u) || v.established.contains_key(*u))
+                        .collect()
                 })
                 .unwrap_or_default();
             if !hidden.is_empty() {
@@ -952,6 +1002,20 @@ pub fn impact(
         .map(|s| format!("{} ({})", s.id, s.status.as_str()))
         .collect();
     not_analysed.sort();
+    let mut status: BTreeMap<String, UnchangedStatus> = BTreeMap::new();
+    for v in [&vo, &vn] {
+        for (sik, (name, sources)) in &v.established {
+            let e = status
+                .entry(name.clone())
+                .or_insert_with(|| UnchangedStatus {
+                    name: name.clone(),
+                    units: BTreeSet::new(),
+                    sources: BTreeSet::new(),
+                });
+            e.units.insert(sik.clone());
+            e.sources.extend(sources.iter().cloned());
+        }
+    }
     // Never report less for missing nodes: an unmapped seed of a removed or added element is
     // expected; others are listed for review.
     Ok(ImpactReport {
@@ -964,7 +1028,22 @@ pub fn impact(
         incomplete,
         unmapped_seeds,
         not_called,
+        unchanged_status: status.into_values().collect(),
     })
+}
+
+impl UnchangedStatus {
+    /// Canonical JSON form: name, unit SIKs and sources.
+    fn to_value(&self) -> Value {
+        let mut x = Object::new();
+        x.insert("name", self.name.as_str());
+        x.insert(
+            "units",
+            Value::Array(self.units.iter().map(|s| Value::from(s.as_str())).collect()),
+        );
+        x.insert("sources", strs(&self.sources));
+        Value::Object(x)
+    }
 }
 
 impl NotCalled {
@@ -1026,6 +1105,7 @@ impl ImpactReport {
     }
 
     /// The canonical JSON value.
+    #[allow(clippy::too_many_lines, reason = "one member per part of the report")]
     pub fn to_value(&self) -> Value {
         let mut o = Object::new();
         o.insert("schema", SCHEMA);
@@ -1114,6 +1194,19 @@ impl ImpactReport {
             "not_called",
             Value::Array(self.not_called.iter().map(NotCalled::to_value).collect()),
         );
+        // Only present when a source establishes an unchanged status (IM-07, RC-07), so the
+        // report form without attestations or vendor-compare evidence is unchanged.
+        if !self.unchanged_status.is_empty() {
+            o.insert(
+                "unchanged_status",
+                Value::Array(
+                    self.unchanged_status
+                        .iter()
+                        .map(UnchangedStatus::to_value)
+                        .collect(),
+                ),
+            );
+        }
         let mut s = Object::new();
         for v in [Verdict::Affected, Verdict::Unknown, Verdict::NotAffected] {
             s.insert(
@@ -1281,6 +1374,17 @@ impl ImpactReport {
                     c.element,
                     vs.join("; ")
                 );
+            }
+        }
+        if !self.unchanged_status.is_empty() {
+            let _ = writeln!(
+                s,
+                "\nUnits with invisible content whose unchanged status is established (rule V4 \
+                 does not apply to them):"
+            );
+            for u in &self.unchanged_status {
+                let src: Vec<&str> = u.sources.iter().map(String::as_str).collect();
+                let _ = writeln!(s, "  {}: {}", u.name, src.join("; "));
             }
         }
         if !self.unmapped_seeds.is_empty() {
