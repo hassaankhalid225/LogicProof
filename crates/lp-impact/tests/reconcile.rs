@@ -558,3 +558,19 @@ fn wording_flags_and_never_certifies() {
     }
     assert!(r.render_text().contains("not a vendor file"));
 }
+
+#[test]
+fn o27_established_status_does_not_clear_v3() {
+    // A change that reaches the protected body (it may read anything) stays V3, named after
+    // the protected unit, even when the vendor list establishes its unchanged status (IM-08).
+    let old = khp(O27);
+    let new = khp(&O27.replace("\"lamp\" := \"c\"", "\"lamp\" := \"a\""));
+    let r = rec(&old, &new, &list("all", &["Main"], None));
+    assert!(r.findings.is_empty(), "{}", r.render_text());
+    assert_eq!(r.established.len(), 1);
+    let after = khp_impact(&old, &new, Some(&r));
+    let f = after.function("SF-1").unwrap();
+    assert_eq!(f.verdict, Verdict::Unknown, "{}", after.render_text());
+    assert_eq!(f.rule, "V3 content-not-visible");
+    assert!(f.reason.contains("FB_Lib"));
+}

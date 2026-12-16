@@ -713,11 +713,16 @@ pub fn impact(
             let hidden: BTreeSet<&Sik> = p
                 .as_ref()
                 .map(|(s, p)| {
-                    let inv = match s {
-                        Side::Old => &vo.invisible,
-                        Side::New => &vn.invisible,
+                    let v = match s {
+                        Side::Old => &vo,
+                        Side::New => &vn,
                     };
-                    p.units.iter().filter(|u| inv.contains(*u)).collect()
+                    // An established unchanged status clears V4 only; the body still has
+                    // unknown operands, so V3 names it too (IM-08, RC-07).
+                    p.units
+                        .iter()
+                        .filter(|u| v.invisible.contains(*u) || v.established.contains_key(*u))
+                        .collect()
                 })
                 .unwrap_or_default();
             if !hidden.is_empty() {
