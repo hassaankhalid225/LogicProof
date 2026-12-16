@@ -452,6 +452,11 @@ dependencies = [
 [[package]]
 name = "lp-audit"
 version = "0.1.0"
+dependencies = [
+ "lp-api-types",
+ "lp-canon",
+ "lp-evidence",
+]
 
 [[package]]
 name = "lp-auth"
@@ -726,6 +731,9 @@ dependencies = [
 [[package]]
 name = "lp-workflow"
 version = "0.1.0"
+dependencies = [
+ "lp-api-types",
+]
 
 [[package]]
 name = "lp-xml"

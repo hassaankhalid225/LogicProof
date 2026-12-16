@@ -1,8 +1,517 @@
-//! Review, disposition and approval workflow state machines.
+//! Review and approval workflow of a change analysis, and the four-eyes policy (ADR-0011,
+//! FR-053, ADR-0021 D-12).
 //!
-//! Change records, findings, dispositions, approvals and stale-approval detection. Workflow
-//! objects are not part of any analysis output hash.
+//! Pure functions, no I/O, no clock: the server asks [`evaluate`] whether an actor may take an
+//! action, and gets back every rule that fails as a stable code ([`Violation`]). The same codes
+//! are shown in the web app (`error-<code>` Fluent messages) and written into the audit log, so
+//! a refusal is explainable.
 //!
-//! Status: skeleton (Phase 3). Implementation is planned in the milestones; see
-//! `docs/architecture/ARCHITECTURE.md` §5 and `ARCHITECTURE §14`.
+//! States (first slice of ARCHITECTURE §14): `draft → in-review → approved | rejected |
+//! needs-analysis`, and `needs-analysis → in-review` on resubmission. `approved` and
+//! `rejected` are final in this slice: rework is a new change analysis.
+//!
+//! Default policy ([`Policy::default_policy`]):
+//! - only the author submits;
+//! - nobody decides on their own analysis (author ≠ reviewer, D-12; author ≠ approver);
+//! - reject / needs-analysis need the Safety reviewer or Safety approver role;
+//! - approve needs the Safety approver role, an approver who is not a reviewer of the same
+//!   analysis (configurable), re-authentication, the statement confirmed and a reason;
+//! - global admins never author, review or approve.
 #![forbid(unsafe_code)]
+
+use lp_api_types::{Action, PolicyInfo, Role, Status};
+
+/// The four-eyes policy (configurable by Admin in later milestones; printed with every
+/// approval).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Policy {
+    /// Policy id.
+    pub id: String,
+    /// Version; any change of the policy bumps it.
+    pub version: u32,
+    /// Role needed to approve.
+    pub approver_role: Role,
+    /// Roles that may reject or ask for more analysis.
+    pub reviewer_roles: Vec<Role>,
+    /// The author may decide on their own analysis (default false, D-12).
+    pub author_may_decide: bool,
+    /// A reviewer of the analysis may also approve it (default false, FR-053).
+    pub reviewer_may_approve: bool,
+    /// Approval needs re-authentication (default true).
+    pub reauthentication: bool,
+    /// Minimum characters of a reason (default 15, design system §7.6).
+    pub min_reason_chars: u32,
+}
+
+/// Maximum characters of a reason (as `lp-evidence` accepts in a record).
+pub const MAX_REASON_CHARS: usize = 4000;
+
+impl Policy {
+    /// The default policy `lp.four-eyes.default` version 1.
+    pub fn default_policy() -> Self {
+        Self {
+            id: "lp.four-eyes.default".to_owned(),
+            version: 1,
+            approver_role: Role::SafetyApprover,
+            reviewer_roles: vec![Role::SafetyReviewer, Role::SafetyApprover],
+            author_may_decide: false,
+            reviewer_may_approve: false,
+            reauthentication: true,
+            min_reason_chars: 15,
+        }
+    }
+
+    /// `id@version`, as printed with approvals.
+    pub fn label(&self) -> String {
+        format!("{}@{}", self.id, self.version)
+    }
+
+    /// The API form.
+    pub fn info(&self) -> PolicyInfo {
+        PolicyInfo {
+            id: self.id.clone(),
+            version: self.version,
+            approver_role: self.approver_role,
+            reviewer_roles: self.reviewer_roles.clone(),
+            author_may_decide: self.author_may_decide,
+            reauthentication: self.reauthentication,
+            min_reason_chars: self.min_reason_chars,
+        }
+    }
+}
+
+/// A rule that blocks an action. [`Violation::code`] is stable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Violation {
+    /// The action is not possible in the current status.
+    Status,
+    /// The actor lacks the role the action needs.
+    Role,
+    /// Global admins do not author, review or approve.
+    Admin,
+    /// Only the author submits their analysis.
+    NotAuthor,
+    /// The author cannot decide on their own analysis (D-12).
+    Author,
+    /// A reviewer of the analysis cannot also approve it.
+    Reviewer,
+    /// No reason given.
+    ReasonMissing,
+    /// The reason is shorter than the policy minimum.
+    ReasonTooShort,
+    /// The reason is too long or contains control characters.
+    ReasonInvalid,
+    /// Re-authentication is missing or failed.
+    Reauthentication,
+    /// The approval statement was not confirmed.
+    Statement,
+}
+
+impl Violation {
+    /// Stable code (API `Problem.violations`, Fluent id suffix, audit details).
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Status => "workflow.status",
+            Self::Role => "rbac.role",
+            Self::Admin => "rbac.admin",
+            Self::NotAuthor => "workflow.not-author",
+            Self::Author => "four-eyes.author",
+            Self::Reviewer => "four-eyes.reviewer",
+            Self::ReasonMissing => "reason.missing",
+            Self::ReasonTooShort => "reason.too-short",
+            Self::ReasonInvalid => "reason.invalid",
+            Self::Reauthentication => "reauth.failed",
+            Self::Statement => "statement.unconfirmed",
+        }
+    }
+
+    /// `true` for violations of who may act (403); the others are input errors (422) or
+    /// state conflicts (409).
+    pub const fn is_authorisation(self) -> bool {
+        matches!(
+            self,
+            Self::Role | Self::Admin | Self::NotAuthor | Self::Author | Self::Reviewer
+        )
+    }
+}
+
+/// The acting user.
+#[derive(Debug, Clone, Copy)]
+pub struct Actor<'a> {
+    /// Pseudonymous person id.
+    pub actor_id: &'a str,
+    /// Global admin.
+    pub admin: bool,
+    /// Roles on the analysis's project.
+    pub roles: &'a [Role],
+}
+
+/// The analysis as far as the rules need it.
+#[derive(Debug, Clone, Copy)]
+pub struct Subject<'a> {
+    /// Current status.
+    pub status: Status,
+    /// Author's person id.
+    pub author_id: &'a str,
+    /// Person ids of everyone who took a review action (reject / needs-analysis) on it.
+    pub reviewer_ids: &'a [String],
+}
+
+/// What the actor supplies with the action.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Attempt<'a> {
+    /// Reason text.
+    pub reason: Option<&'a str>,
+    /// The server verified the actor's password within this request.
+    pub reauthenticated: bool,
+    /// The approval statement checkbox was ticked.
+    pub statement_confirmed: bool,
+}
+
+/// The status after `action`, if the action is possible from `status`.
+pub const fn next_status(status: Status, action: Action) -> Option<Status> {
+    match (status, action) {
+        (Status::Draft | Status::NeedsAnalysis, Action::Submit) => Some(Status::InReview),
+        (Status::InReview, Action::Approve) => Some(Status::Approved),
+        (Status::InReview, Action::Reject) => Some(Status::Rejected),
+        (Status::InReview, Action::NeedsAnalysis) => Some(Status::NeedsAnalysis),
+        _ => None,
+    }
+}
+
+/// The role an actor acts in for `action`: the most specific role that grants it.
+pub fn acting_role(policy: &Policy, roles: &[Role], action: Action) -> Option<Role> {
+    match action {
+        Action::Submit => roles.contains(&Role::Author).then_some(Role::Author),
+        Action::Approve => roles
+            .contains(&policy.approver_role)
+            .then_some(policy.approver_role),
+        Action::Reject | Action::NeedsAnalysis => policy
+            .reviewer_roles
+            .iter()
+            .find(|r| roles.contains(r))
+            .copied(),
+    }
+}
+
+/// Every rule that blocks `actor` from taking `action` on `subject` **now**, without the
+/// per-request inputs (reason, re-authentication, statement). Empty = available.
+pub fn availability(
+    policy: &Policy,
+    actor: Actor<'_>,
+    subject: Subject<'_>,
+    action: Action,
+) -> Vec<Violation> {
+    let mut v = Vec::new();
+    if next_status(subject.status, action).is_none() {
+        v.push(Violation::Status);
+    }
+    if actor.admin {
+        v.push(Violation::Admin);
+    }
+    if acting_role(policy, actor.roles, action).is_none() {
+        v.push(Violation::Role);
+    }
+    let is_author = actor.actor_id == subject.author_id;
+    match action {
+        Action::Submit => {
+            if !is_author {
+                v.push(Violation::NotAuthor);
+            }
+        }
+        Action::Approve | Action::Reject | Action::NeedsAnalysis => {
+            if is_author && !policy.author_may_decide {
+                v.push(Violation::Author);
+            }
+            if action == Action::Approve
+                && !policy.reviewer_may_approve
+                && subject.reviewer_ids.iter().any(|r| r == actor.actor_id)
+            {
+                v.push(Violation::Reviewer);
+            }
+        }
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Every rule that blocks the attempt: [`availability`] plus the reason, re-authentication and
+/// statement rules. Empty = the action may be taken.
+pub fn evaluate(
+    policy: &Policy,
+    actor: Actor<'_>,
+    subject: Subject<'_>,
+    action: Action,
+    attempt: Attempt<'_>,
+) -> Vec<Violation> {
+    let mut v = availability(policy, actor, subject, action);
+    if action != Action::Submit {
+        match attempt.reason.map(str::trim) {
+            None | Some("") => v.push(Violation::ReasonMissing),
+            Some(r) => {
+                let n = r.chars().count();
+                if n < usize::try_from(policy.min_reason_chars).unwrap_or(usize::MAX) {
+                    v.push(Violation::ReasonTooShort);
+                }
+                if n > MAX_REASON_CHARS || r.chars().any(|c| c.is_control() && c != '\n') {
+                    v.push(Violation::ReasonInvalid);
+                }
+            }
+        }
+    }
+    if action == Action::Approve {
+        if policy.reauthentication && !attempt.reauthenticated {
+            v.push(Violation::Reauthentication);
+        }
+        if !attempt.statement_confirmed {
+            v.push(Violation::Statement);
+        }
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AUTHOR: &str = "person-a";
+    const REVIEWER: &str = "person-r";
+    const APPROVER: &str = "person-p";
+
+    fn subject(status: Status, reviewers: &[String]) -> Subject<'_> {
+        Subject {
+            status,
+            author_id: AUTHOR,
+            reviewer_ids: reviewers,
+        }
+    }
+
+    fn actor<'a>(id: &'a str, roles: &'a [Role]) -> Actor<'a> {
+        Actor {
+            actor_id: id,
+            admin: false,
+            roles,
+        }
+    }
+
+    fn ok_attempt() -> Attempt<'static> {
+        Attempt {
+            reason: Some("Reviewed the path to SF-03; re-test VT-03."),
+            reauthenticated: true,
+            statement_confirmed: true,
+        }
+    }
+
+    #[test]
+    fn transitions() {
+        use Action::{Approve, Reject, Submit};
+        use Status::{Approved, Draft, InReview, Rejected};
+        assert_eq!(next_status(Draft, Submit), Some(InReview));
+        assert_eq!(next_status(Status::NeedsAnalysis, Submit), Some(InReview));
+        assert_eq!(next_status(InReview, Approve), Some(Approved));
+        assert_eq!(next_status(InReview, Reject), Some(Rejected));
+        assert_eq!(
+            next_status(InReview, Action::NeedsAnalysis),
+            Some(Status::NeedsAnalysis)
+        );
+        for s in [Draft, Approved, Rejected, Status::NeedsAnalysis] {
+            assert_eq!(next_status(s, Approve), None, "{s:?}");
+        }
+        for s in [InReview, Approved, Rejected] {
+            assert_eq!(next_status(s, Submit), None, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn author_cannot_approve_own_analysis_even_with_the_role() {
+        let p = Policy::default_policy();
+        let roles = [Role::Author, Role::SafetyApprover];
+        let v = evaluate(
+            &p,
+            actor(AUTHOR, &roles),
+            subject(Status::InReview, &[]),
+            Action::Approve,
+            ok_attempt(),
+        );
+        assert_eq!(v, vec![Violation::Author]);
+        for a in [Action::Reject, Action::NeedsAnalysis] {
+            let v = evaluate(
+                &p,
+                actor(AUTHOR, &roles),
+                subject(Status::InReview, &[]),
+                a,
+                ok_attempt(),
+            );
+            assert_eq!(v, vec![Violation::Author], "{a:?}");
+        }
+        // Relaxed policy (configurable; printed).
+        let relaxed = Policy {
+            author_may_decide: true,
+            ..Policy::default_policy()
+        };
+        assert!(
+            evaluate(
+                &relaxed,
+                actor(AUTHOR, &roles),
+                subject(Status::InReview, &[]),
+                Action::Approve,
+                ok_attempt()
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn approver_needs_role_and_independence_from_reviewers() {
+        let p = Policy::default_policy();
+        let reviewers = vec![REVIEWER.to_owned()];
+        let ok = evaluate(
+            &p,
+            actor(APPROVER, &[Role::SafetyApprover]),
+            subject(Status::InReview, &reviewers),
+            Action::Approve,
+            ok_attempt(),
+        );
+        assert!(ok.is_empty(), "{ok:?}");
+        let v = evaluate(
+            &p,
+            actor(REVIEWER, &[Role::SafetyReviewer]),
+            subject(Status::InReview, &reviewers),
+            Action::Approve,
+            ok_attempt(),
+        );
+        assert_eq!(v, vec![Violation::Role, Violation::Reviewer]);
+        let v = evaluate(
+            &p,
+            actor(REVIEWER, &[Role::SafetyApprover]),
+            subject(Status::InReview, &reviewers),
+            Action::Approve,
+            ok_attempt(),
+        );
+        assert_eq!(v, vec![Violation::Reviewer]);
+        let v = evaluate(
+            &p,
+            actor(APPROVER, &[Role::Viewer, Role::Auditor]),
+            subject(Status::InReview, &[]),
+            Action::Reject,
+            ok_attempt(),
+        );
+        assert_eq!(v, vec![Violation::Role]);
+    }
+
+    #[test]
+    fn admin_never_decides() {
+        let p = Policy::default_policy();
+        let a = Actor {
+            actor_id: APPROVER,
+            admin: true,
+            roles: &[Role::SafetyApprover],
+        };
+        let v = evaluate(
+            &p,
+            a,
+            subject(Status::InReview, &[]),
+            Action::Approve,
+            ok_attempt(),
+        );
+        assert_eq!(v, vec![Violation::Admin]);
+    }
+
+    #[test]
+    fn approval_needs_reason_reauth_and_statement() {
+        let p = Policy::default_policy();
+        let a = actor(APPROVER, &[Role::SafetyApprover]);
+        let s = subject(Status::InReview, &[]);
+        let v = evaluate(&p, a, s, Action::Approve, Attempt::default());
+        assert_eq!(
+            v,
+            vec![
+                Violation::ReasonMissing,
+                Violation::Reauthentication,
+                Violation::Statement
+            ]
+        );
+        let short = Attempt {
+            reason: Some("ok"),
+            ..ok_attempt()
+        };
+        assert_eq!(
+            evaluate(&p, a, s, Action::Approve, short),
+            vec![Violation::ReasonTooShort]
+        );
+        let ctrl = Attempt {
+            reason: Some("fifteen chars long\u{0}"),
+            ..ok_attempt()
+        };
+        assert_eq!(
+            evaluate(&p, a, s, Action::Approve, ctrl),
+            vec![Violation::ReasonInvalid]
+        );
+        let ws = Attempt {
+            reason: Some("     "),
+            ..ok_attempt()
+        };
+        assert_eq!(
+            evaluate(&p, a, s, Action::Reject, ws),
+            vec![Violation::ReasonMissing]
+        );
+    }
+
+    #[test]
+    fn submit_only_by_author_from_draft_or_needs_analysis() {
+        let p = Policy::default_policy();
+        let author = actor(AUTHOR, &[Role::Author]);
+        assert!(availability(&p, author, subject(Status::Draft, &[]), Action::Submit).is_empty());
+        assert!(
+            availability(
+                &p,
+                author,
+                subject(Status::NeedsAnalysis, &[]),
+                Action::Submit
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            availability(&p, author, subject(Status::InReview, &[]), Action::Submit),
+            vec![Violation::Status]
+        );
+        let other = actor("person-x", &[Role::Author]);
+        assert_eq!(
+            availability(&p, other, subject(Status::Draft, &[]), Action::Submit),
+            vec![Violation::NotAuthor]
+        );
+    }
+
+    #[test]
+    fn codes_are_unique_and_policy_label() {
+        let all = [
+            Violation::Status,
+            Violation::Role,
+            Violation::Admin,
+            Violation::NotAuthor,
+            Violation::Author,
+            Violation::Reviewer,
+            Violation::ReasonMissing,
+            Violation::ReasonTooShort,
+            Violation::ReasonInvalid,
+            Violation::Reauthentication,
+            Violation::Statement,
+        ];
+        let mut codes: Vec<&str> = all.iter().map(|v| v.code()).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        assert_eq!(codes.len(), all.len());
+        assert_eq!(Policy::default_policy().label(), "lp.four-eyes.default@1");
+        assert_eq!(
+            acting_role(
+                &Policy::default_policy(),
+                &[Role::SafetyApprover],
+                Action::Reject
+            ),
+            Some(Role::SafetyApprover)
+        );
+    }
+}
