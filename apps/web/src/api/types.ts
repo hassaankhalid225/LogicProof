@@ -69,6 +69,8 @@ export interface ProjectDetail {
   analyses: AnalysisSummary[];
   can_create_analysis: boolean;
   input_root_label: string;
+  /** Folder under the input root the project reads from (M8 review F-08). */
+  input_folder?: string | null;
 }
 
 export interface CreateAnalysis {

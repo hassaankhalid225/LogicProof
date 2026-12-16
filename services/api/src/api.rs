@@ -560,17 +560,31 @@ async fn create_project(
             "name: 1 to 120 characters without control characters",
         ));
     }
+    let input_folder = req
+        .input_folder
+        .as_deref()
+        .map(|f| f.trim().trim_end_matches('/'))
+        .filter(|f| !f.is_empty())
+        .map(str::to_owned);
+    if let Some(f) = &input_folder {
+        // An existing folder beneath the root, reached without links (as analyses will be).
+        paths::open_dir(&s.input_root, f).map_err(|e| path_error(&e, "input folder"))?;
+    }
     let id = format!("P-{:04}", inner.state.next_project + 1);
     let p = Project {
         id: id.clone(),
         name: req.name.trim().to_owned(),
         members: std::collections::BTreeMap::new(),
         granted_by: std::collections::BTreeMap::new(),
+        input_folder: input_folder.clone(),
     };
     // Logged before the state changes (API-09). The project name stays out of the chain like
     // every other free text that may name people; the hash covers the id only.
     let mut d = Object::new();
     d.insert("project", id.as_str());
+    if let Some(f) = &input_folder {
+        d.insert("input_folder", f.as_str());
+    }
     let hash = lp_canon::hash_value(lp_canon::HashKind::AuditEntry, &Value::Object(d.clone()));
     audit(
         &s,
@@ -655,7 +669,11 @@ async fn get_project(
         members,
         analyses,
         can_create_analysis: !c.admin && lp_auth::permits(&roles, Permission::Author),
-        input_root_label: s.config.input_root_label.clone(),
+        input_root_label: match &p.input_folder {
+            Some(f) => format!("{} / {f}", s.config.input_root_label),
+            None => s.config.input_root_label.clone(),
+        },
+        input_folder: p.input_folder.clone(),
     }))
 }
 
@@ -1310,6 +1328,8 @@ fn detail(
 /// The input paths of an analysis (relative to the input root) and who typed the vendor list.
 #[derive(Debug, Clone)]
 struct InputPaths {
+    /// The project's input folder (F-08): the other paths are relative to it.
+    folder: Option<String>,
     old: String,
     new: String,
     register: String,
@@ -1318,8 +1338,13 @@ struct InputPaths {
 }
 
 impl InputPaths {
-    fn of(a: &Analysis) -> Self {
+    fn of(inner: &Inner, a: &Analysis) -> Self {
         Self {
+            folder: inner
+                .state
+                .projects
+                .get(&a.project_id)
+                .and_then(|p| p.input_folder.clone()),
             old: a.old_path.clone(),
             new: a.new_path.clone(),
             register: a.register_path.clone(),
@@ -1343,23 +1368,39 @@ struct Resolved {
 
 fn resolve_inputs(s: &AppState, p: &InputPaths) -> ApiResult<Resolved> {
     let root = &s.input_root;
+    // Beneath the project's input folder (F-08). The path rules apply to each path before it
+    // is joined, so `..` cannot climb out of the folder.
+    let under = |rel: &str| -> Result<String, PathError> {
+        paths::check_relative(rel)?;
+        Ok(match &p.folder {
+            Some(f) => format!("{f}/{rel}"),
+            None => rel.to_owned(),
+        })
+    };
+    let dir = |rel: &str, which: &str| {
+        under(rel)
+            .and_then(|r| paths::open_dir(root, &r))
+            .map_err(|e| path_error(&e, which))
+    };
+    let file = |rel: &str, which: &str| {
+        under(rel)
+            .and_then(|r| paths::read_file(root, &r, MAX_INPUT_FILE))
+            .map_err(|e| path_error(&e, which))
+    };
     Ok(Resolved {
-        old: paths::open_dir(root, &p.old).map_err(|e| path_error(&e, "old folder"))?,
-        new: paths::open_dir(root, &p.new).map_err(|e| path_error(&e, "new folder"))?,
-        register: paths::read_file(root, &p.register, MAX_INPUT_FILE)
-            .map_err(|e| path_error(&e, "register file"))?,
+        old: dir(&p.old, "old folder")?,
+        new: dir(&p.new, "new folder")?,
+        register: file(&p.register, "register file")?,
         hints: p
             .hints
             .as_deref()
-            .map(|h| paths::read_file(root, h, MAX_INPUT_FILE))
-            .transpose()
-            .map_err(|e| path_error(&e, "hints file"))?,
+            .map(|h| file(h, "hints file"))
+            .transpose()?,
         vendor_compare: p
             .vendor_compare
             .as_ref()
-            .map(|(v, by)| paths::read_file(root, v, MAX_INPUT_FILE).map(|b| (b, by.clone())))
-            .transpose()
-            .map_err(|e| path_error(&e, "vendor-compare list"))?,
+            .map(|(v, by)| file(v, "vendor-compare list").map(|b| (b, by.clone())))
+            .transpose()?,
     })
 }
 
@@ -1631,7 +1672,12 @@ async fn create_analysis(
         ));
     }
     let vendor_compare = blank(&req.vendor_compare_path).map(|p| (p, author.actor_id.clone()));
+    let folder = {
+        let inner = s.lock();
+        project_of(&inner, &pid)?.input_folder.clone()
+    };
     let paths_in = InputPaths {
+        folder,
         old: req.old_path.clone(),
         new: req.new_path.clone(),
         register: req.register_path.clone(),
@@ -1828,7 +1874,7 @@ async fn decide(
     let rerun = if req.action == Action::Approve {
         let inputs = {
             let inner = s.lock();
-            InputPaths::of(analysis_of(&inner, &pid, &aid)?)
+            InputPaths::of(&inner, analysis_of(&inner, &pid, &aid)?)
         };
         let attempt = Attempt {
             reason: req.reason.as_deref(),

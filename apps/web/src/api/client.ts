@@ -95,7 +95,13 @@ export const api = {
     request<SessionInfo>("POST", `${base}/session`, { username, password }),
   logout: () => request<void>("DELETE", `${base}/session`),
   projects: () => request<ProjectSummary[]>("GET", `${base}/projects`),
-  createProject: (name: string) => request<ProjectSummary>("POST", `${base}/projects`, { name }),
+  /** `input_folder`: the folder under the input root the project reads from (empty: the root). */
+  createProject: (name: string, input_folder = "") =>
+    request<ProjectSummary>(
+      "POST",
+      `${base}/projects`,
+      input_folder.trim() === "" ? { name } : { name, input_folder: input_folder.trim() },
+    ),
   project: (pid: string) => request<ProjectDetail>("GET", `${base}/projects/${enc(pid)}`),
   /** Starts an analysis job (202); poll it with `job`. */
   createAnalysis: (pid: string, body: CreateAnalysis) =>

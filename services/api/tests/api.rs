@@ -2102,6 +2102,53 @@ async fn account_lifecycle_disable_revoke_reset_and_change() {
     }
 }
 
+/// M8 review F-08: a project with an input folder reads only beneath it.
+#[tokio::test]
+async fn a_project_input_folder_confines_its_analyses() {
+    let h = harness("input-folder", false);
+    let admin = h.login("admin").await;
+    for (folder, code) in [("nope", "path.not-found"), ("../press", "path.invalid")] {
+        let r = h
+            .post(
+                "/api/v1/projects",
+                &admin,
+                json!({"name": "Line", "input_folder": folder}),
+            )
+            .await;
+        assert_eq!(r.code(), code, "{folder}");
+    }
+    let r = h
+        .post(
+            "/api/v1/projects",
+            &admin,
+            json!({"name": "Press", "input_folder": "press"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let pid = r.json()["id"].as_str().unwrap().to_owned();
+    grant(&h, &admin, &pid, "alice", json!(["author"])).await;
+    let alice = h.login("alice").await;
+    let d = h
+        .get(&format!("/api/v1/projects/{pid}"), &alice)
+        .await
+        .json();
+    assert_eq!(d["input_folder"], "press");
+    assert_eq!(d["input_root_label"], "test inputs / press");
+    let body = |old: &str| json!({"title": "In folder", "old_path": old, "new_path": "new", "register_path": "register.json", "hints_path": "hints.json"});
+    let r = h.analysis(&pid, &alice, body("old")).await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    // Root-relative paths and climbing out are refused.
+    let r = h.analysis(&pid, &alice, body("press/old")).await;
+    assert_eq!(r.code(), "path.not-found");
+    let r = h.analysis(&pid, &alice, body("../press/old")).await;
+    assert_eq!(r.code(), "path.invalid");
+}
+
 /// M8 review F-15: only the configured host names (default: loopback names) are answered.
 #[tokio::test]
 async fn requests_for_other_host_names_are_refused() {

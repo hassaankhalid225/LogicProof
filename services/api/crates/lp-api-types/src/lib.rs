@@ -199,6 +199,11 @@ pub struct ProjectSummary {
 pub struct CreateProject {
     /// Name, 1 to 120 characters.
     pub name: String,
+    /// Folder under the input root that this project's analyses read from (M8 review F-08):
+    /// analysis paths are then relative to it and cannot reach other projects' folders.
+    /// Absent: the whole input root.
+    #[serde(default)]
+    pub input_folder: Option<String>,
 }
 
 /// `PUT /api/v1/projects/{id}/members/{username}` (admin): the roles replace the old ones; an
@@ -269,8 +274,11 @@ pub struct ProjectDetail {
     /// The caller may create change analyses (Author role).
     pub can_create_analysis: bool,
     /// Help text: server-side input root that analysis paths are relative to (shown as a name
-    /// only, never as an absolute path).
+    /// only, never as an absolute path), with the project's input folder if it has one.
     pub input_root_label: String,
+    /// The project's input folder under the input root (F-08); `None`: the whole root.
+    #[serde(default)]
+    pub input_folder: Option<String>,
 }
 
 /// `POST /api/v1/projects/{id}/analyses`: paths are relative to the configured input root.

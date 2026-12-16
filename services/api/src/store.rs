@@ -55,6 +55,10 @@ pub struct Project {
     /// Who set each member's current roles (an admin's person id; M8 review F-05).
     #[serde(default)]
     pub granted_by: BTreeMap<String, String>,
+    /// Folder under the input root this project's analyses read from (M8 review F-08);
+    /// `None`: the whole input root.
+    #[serde(default)]
+    pub input_folder: Option<String>,
 }
 
 /// One step of an analysis's history.
