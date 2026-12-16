@@ -29,24 +29,64 @@ fn is_hub(g: &ScanDg, n: u32) -> bool {
     matches!(g.node(n).map(|x| &x.kind), Some(NodeKind::Hub { .. }))
 }
 
-/// Cost of edge `e` entering node `into` (in data-flow direction).
-fn edge_cost(g: &ScanDg, e: u32) -> Cost {
-    let Some(edge) = g.edge(e) else {
-        return UNREACHED;
-    };
-    let f = g.flags(edge.flags);
-    let widened_dst = g.node(edge.dst).is_some_and(|x| x.widened);
-    let hub_hop = is_hub(g, edge.src) && is_hub(g, edge.dst);
-    [
-        u32::from(f.w != 0 || widened_dst),
-        u32::from(edge.kind == EdgeKind::X && hub_hop),
-        u32::from(matches!(edge.kind, EdgeKind::Ns | EdgeKind::Do)),
-        u32::from(f.m != 0),
-        u32::from(!f.k.is_empty()),
-        u32::from(matches!(edge.kind, EdgeKind::E | EdgeKind::R)),
-        // Hubs collapse to one X hop: only the hub-to-hub edge counts as a hop.
-        u32::from(edge.kind != EdgeKind::X || hub_hop),
-    ]
+/// Per-graph tables for edge costs: flag classes per interned flag set, widened and hub
+/// nodes (looked up once instead of per edge relaxation).
+struct EdgeCosts {
+    /// Per flag set: `(w, m, k)` present.
+    flags: Vec<(bool, bool, bool)>,
+    widened: lp_graph::BitSet,
+    hub: lp_graph::BitSet,
+}
+
+impl EdgeCosts {
+    fn new(g: &ScanDg) -> Self {
+        let n = g.node_count();
+        let mut widened = lp_graph::BitSet::new(n);
+        let mut hub = lp_graph::BitSet::new(n);
+        for (i, x) in g.nodes().iter().enumerate() {
+            if x.widened {
+                widened.insert(i);
+            }
+            if matches!(x.kind, NodeKind::Hub { .. }) {
+                hub.insert(i);
+            }
+        }
+        Self {
+            flags: g
+                .flag_sets()
+                .iter()
+                .map(|f| (f.w != 0, f.m != 0, !f.k.is_empty()))
+                .collect(),
+            widened,
+            hub,
+        }
+    }
+
+    /// Cost of `edge` (in data-flow direction).
+    fn of(&self, g: &ScanDg, edge: &lp_graph::Edge) -> Cost {
+        let (w, m, k) = self
+            .flags
+            .get(edge.flags as usize)
+            .copied()
+            .unwrap_or_else(|| {
+                let f = g.flags(edge.flags);
+                (f.w != 0, f.m != 0, !f.k.is_empty())
+            });
+        let widened_dst = self.widened.contains(edge.dst as usize);
+        let hub_hop = self.hub.contains(edge.src as usize) && self.hub.contains(edge.dst as usize);
+        let kind = edge.kind;
+        // `(w, x, ns, m, k, ext, hops)`, §g.5.
+        [
+            u32::from(w || widened_dst),
+            u32::from(kind == EdgeKind::X && hub_hop),
+            u32::from(matches!(kind, EdgeKind::Ns | EdgeKind::Do)),
+            u32::from(m),
+            u32::from(k),
+            u32::from(matches!(kind, EdgeKind::E | EdgeKind::R)),
+            // Hubs collapse to one X hop: only the hub-to-hub edge counts as a hop.
+            u32::from(kind != EdgeKind::X || hub_hop),
+        ]
+    }
 }
 
 /// The shortest-path tree of one criterion.
@@ -77,9 +117,39 @@ impl WitnessTree {
     /// Runs Dijkstra from the seeds. `Backward`: paths lead from any node to a seed (data flow
     /// towards the criterion); `Forward`: from a seed to any node.
     pub fn new(g: &ScanDg, seeds: &[Seed], dir: Direction) -> Self {
+        Self::search(g, seeds, dir, None)
+    }
+
+    /// As [`WitnessTree::new`], but the search stops once every node of `targets` is settled.
+    /// Costs and paths of the targets (and of every node on their paths) are exactly those of
+    /// [`WitnessTree::new`]: Dijkstra settles nodes in `(cost, index)` order and a settled
+    /// node never changes, so the full search only continues past this point. Other nodes may
+    /// be unreached.
+    pub fn new_for(
+        g: &ScanDg,
+        seeds: &[Seed],
+        dir: Direction,
+        targets: &std::collections::BTreeSet<u32>,
+    ) -> Self {
+        Self::search(g, seeds, dir, Some(targets))
+    }
+
+    fn search(
+        g: &ScanDg,
+        seeds: &[Seed],
+        dir: Direction,
+        targets: Option<&std::collections::BTreeSet<u32>>,
+    ) -> Self {
         let n = g.node_count();
         let mut dist = vec![UNREACHED; n];
         let mut next = vec![u32::MAX; n];
+        if targets.is_some_and(std::collections::BTreeSet::is_empty) {
+            return Self { dir, dist, next };
+        }
+        let mut remaining = targets.map_or(usize::MAX, |t| {
+            t.iter().filter(|&&x| (x as usize) < n).count()
+        });
+        let costs = EdgeCosts::new(g);
         let mut via = vec![u32::MAX; n];
         let mut done = vec![false; n];
         let mut heap: BinaryHeap<Reverse<(Cost, u32)>> = BinaryHeap::new();
@@ -95,6 +165,14 @@ impl WitnessTree {
                 continue;
             }
             done[vu] = true;
+            if let Some(t) = targets
+                && t.contains(&v)
+            {
+                remaining -= 1;
+                if remaining == 0 {
+                    break;
+                }
+            }
             let adj = match dir {
                 Direction::Backward => g.in_edges(v),
                 Direction::Forward => g.out_edges(v),
@@ -109,7 +187,7 @@ impl WitnessTree {
                 if done[uu] {
                     continue;
                 }
-                let nc = add(&c, &edge_cost(g, e));
+                let nc = add(&c, &costs.of(g, edge));
                 if nc < dist[uu] || (nc == dist[uu] && v < via[uu]) {
                     dist[uu] = nc;
                     next[uu] = e;

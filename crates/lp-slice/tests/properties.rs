@@ -1,6 +1,8 @@
 //! Property tests over random synthetic SCL programs: adding an
 //! unrelated statement never shrinks a slice, more edges (kills off) never shrink a slice, IS
-//! is contained in CI (AN-03), tiers are nested, and output is deterministic.
+//! is contained in CI (AN-03), tiers are nested, and output is deterministic. The one-pass tier
+//! computation equals one reachability run per tier, and witness searches that stop at their
+//! targets give the same paths as full searches.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -211,5 +213,51 @@ proptest! {
         let g1 = common::graph(&ing, lp_graph::Mode::Ci, &[]);
         let g2 = common::graph(&ing, lp_graph::Mode::Ci, &[]);
         prop_assert_eq!(g1.digest(), g2.digest());
+    }
+
+    #[test]
+    fn tiers_equal_nested_reach_and_witnesses_equal_full_search(
+        main in prop::collection::vec(stmt(), 0..8),
+        cyc in prop::collection::vec(stmt(), 0..4),
+        missing in any::<bool>(),
+        forward in any::<bool>(),
+    ) {
+        let mut src = program(&main, &cyc, false);
+        if missing {
+            // A call of a missing block: `Top` read and write, widened nodes.
+            src.push_str("ORGANIZATION_BLOCK \"Opq\"\nBEGIN\n  \"Missing\"(a := \"i1\", q => \"D\".v2);\nEND_ORGANIZATION_BLOCK\n");
+        }
+        let ing = ingest_scl(&src, &TAGS);
+        let c = if forward {
+            crit(&ing, CriterionKind::SafetyInput, &["\"i0\""])
+        } else {
+            crit(&ing, CriterionKind::SafetyOutput, &["\"Q_SF1\""])
+        };
+        for mode in [lp_graph::Mode::Ci, lp_graph::Mode::Is] {
+            let g = common::graph(&ing, mode, &c.locations);
+            let seeds = lp_slice::seeds(&g, &c);
+            let dir = lp_slice::direction(c.kind);
+            let best = lp_slice::tiers(&g, &seeds.seeds, dir);
+            for t in Tier::ALL {
+                let r = lp_slice::reach(&g, &seeds.seeds, dir, t);
+                for (n, b) in best.iter().enumerate() {
+                    prop_assert_eq!(r.contains(n), b.is_some_and(|b| b >= t), "node {} tier {:?}", n, t);
+                }
+            }
+            let full = lp_slice::WitnessTree::new(&g, &seeds.seeds, dir);
+            let targets: BTreeSet<u32> = (0..g.node_count())
+                .filter_map(|n| u32::try_from(n).ok())
+                .filter(|n| {
+                    g.node(*n).is_some_and(|x| {
+                        x.widened || matches!(x.kind, lp_graph::NodeKind::In(_) | lp_graph::NodeKind::Out(_))
+                    })
+                })
+                .collect();
+            let part = lp_slice::WitnessTree::new_for(&g, &seeds.seeds, dir, &targets);
+            for &t in &targets {
+                prop_assert_eq!(full.cost(t), part.cost(t));
+                prop_assert_eq!(full.path(&g, t), part.path(&g, t));
+            }
+        }
     }
 }

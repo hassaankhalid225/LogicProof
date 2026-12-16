@@ -195,19 +195,42 @@ pub fn ops_of(g: &ScanDg, set: &BitSet) -> BTreeSet<OpRef> {
 pub fn op_tiers(g: &ScanDg, c: &Criterion) -> BTreeMap<OpRef, Tier> {
     let seed = seeds(g, c);
     let best = tiers(g, &seed.seeds, direction(c.kind));
-    let mut out: BTreeMap<OpRef, Tier> = BTreeMap::new();
+    op_tiers_of(g, &best)
+}
+
+/// The ops of node tiers `best` with their best tier (keys borrowed while collecting).
+fn op_tiers_of(g: &ScanDg, best: &[Option<Tier>]) -> BTreeMap<OpRef, Tier> {
+    let mut acc: BTreeMap<(&lp_ir::Sik, u32, u32), Tier> = BTreeMap::new();
     for (node, tier) in best.iter().enumerate() {
         let (Some(tier), Ok(node)) = (tier, u32::try_from(node)) else {
             continue;
         };
-        if let Some(op) = g.op_ref(node) {
-            let slot = out.entry(op).or_insert(*tier);
+        if let Some(key) = g.op_key(node) {
+            let slot = acc.entry(key).or_insert(*tier);
             if *tier > *slot {
                 *slot = *tier;
             }
         }
     }
-    out
+    acc.into_iter()
+        .map(|((unit, net, op), t)| {
+            (
+                OpRef {
+                    unit: unit.clone(),
+                    net,
+                    op,
+                },
+                t,
+            )
+        })
+        .collect()
+}
+
+/// Seeds and node tiers of a criterion in one graph.
+fn sliced(g: &ScanDg, c: &Criterion) -> (Seeds, Vec<Option<Tier>>) {
+    let s = seeds(g, c);
+    let best = tiers(g, &s.seeds, direction(c.kind));
+    (s, best)
 }
 
 /// Builds graphs on demand and slices criteria.
@@ -280,8 +303,11 @@ impl<'a> Slicer<'a> {
             SliceMode::Is => Ok(SliceReport::compute(self.graph(Mode::Is)?, c, "is")),
             SliceMode::CiRefine => {
                 // Decide on op tiers first; build the full report (witness tree, sources)
-                // only for the graph whose slice is returned.
-                let ci_tiers = op_tiers(self.graph(Mode::Ci)?, c);
+                // only for the graph whose slice is returned, from the tiers already computed.
+                self.graph(Mode::Ci)?;
+                let ci = self.ci.as_ref().ok_or(GraphError::NoDevice)?;
+                let (ci_seeds, ci_best) = sliced(ci, c);
+                let ci_tiers = op_tiers_of(ci, &ci_best);
                 let ci_ops: BTreeSet<OpRef> = ci_tiers.keys().cloned().collect();
                 let refine = |triggered: bool, is_ops: usize, projection_ok: bool| Refine {
                     triggered,
@@ -290,20 +316,24 @@ impl<'a> Slicer<'a> {
                     projection_ok,
                 };
                 if !ci_tiers.values().any(|t| *t == Tier::Unwidened) {
-                    let mut r = SliceReport::compute(self.graph(Mode::Ci)?, c, "ci+refine");
+                    let mut r = SliceReport::from_tiers(ci, c, "ci+refine", ci_seeds, &ci_best);
                     r.refine = Some(refine(false, ci_ops.len(), true));
                     return Ok(r);
                 }
-                let is_ops: BTreeSet<OpRef> =
-                    op_tiers(self.graph(Mode::Is)?, c).into_keys().collect();
+                self.graph(Mode::Is)?;
+                let (Some(ci), Some(is)) = (self.ci.as_ref(), self.is.as_ref()) else {
+                    return Err(GraphError::NoDevice);
+                };
+                let (is_seeds, is_best) = sliced(is, c);
+                let is_ops: BTreeSet<OpRef> = op_tiers_of(is, &is_best).into_keys().collect();
                 // AN-03: π(Slice_is) ⊆ Slice_ci. If it does not hold (an internal error), keep
                 // the larger ci slice: never report less because of a refinement.
                 if !is_ops.is_subset(&ci_ops) {
-                    let mut r = SliceReport::compute(self.graph(Mode::Ci)?, c, "ci+refine");
+                    let mut r = SliceReport::from_tiers(ci, c, "ci+refine", ci_seeds, &ci_best);
                     r.refine = Some(refine(true, is_ops.len(), false));
                     return Ok(r);
                 }
-                let mut r = SliceReport::compute(self.graph(Mode::Is)?, c, "ci+refine");
+                let mut r = SliceReport::from_tiers(is, c, "ci+refine", is_seeds, &is_best);
                 r.refine = Some(refine(true, is_ops.len(), true));
                 Ok(r)
             }

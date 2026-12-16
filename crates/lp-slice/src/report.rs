@@ -131,9 +131,26 @@ impl SliceReport {
         reason = "assembles every section of the report; names follow the spec notation"
     )]
     pub fn compute(g: &ScanDg, c: &Criterion, requested: &str) -> Self {
-        let dir = direction(c.kind);
         let s = seeds(g, c);
-        let best = tiers(g, &s.seeds, dir);
+        let best = tiers(g, &s.seeds, direction(c.kind));
+        Self::from_tiers(g, c, requested, s, &best)
+    }
+
+    /// The report of `c` in `g` from its seeds and node tiers (as [`seeds`] and
+    /// [`crate::tiers`] compute them), so a caller that already has them does not slice twice.
+    #[allow(
+        clippy::too_many_lines,
+        clippy::many_single_char_names,
+        reason = "assembles every section of the report; names follow the spec notation"
+    )]
+    pub(crate) fn from_tiers(
+        g: &ScanDg,
+        c: &Criterion,
+        requested: &str,
+        s: crate::Seeds,
+        best: &[Option<Tier>],
+    ) -> Self {
+        let dir = direction(c.kind);
         let mut nodes = BitSet::new(g.node_count());
         let mut counts = TierCounts::default();
         for (i, t) in best.iter().enumerate() {
@@ -150,17 +167,21 @@ impl SliceReport {
                 counts.fine += 1;
             }
         }
-        // Ops.
-        let mut ops: BTreeMap<OpRef, (OpLine, BTreeSet<&str>)> = BTreeMap::new();
+        // Ops (keyed by borrowed `(unit, network, op)`: the order of `OpRef`).
+        let mut ops: BTreeMap<(&lp_ir::Sik, u32, u32), (OpLine, BTreeSet<&str>)> = BTreeMap::new();
         for n in nodes.iter() {
             let n32 = u32::try_from(n).unwrap_or(u32::MAX);
-            let Some(op) = g.op_ref(n32) else { continue };
+            let Some(key) = g.op_key(n32) else { continue };
             let tier = best[n].unwrap_or(Tier::All);
-            let (line, src) = ops.entry(op).or_insert_with_key(|op| {
+            let (line, src) = ops.entry(key).or_insert_with(|| {
                 let fr = g.frame_of(n32);
                 (
                     OpLine {
-                        op: op.clone(),
+                        op: OpRef {
+                            unit: key.0.clone(),
+                            net: key.1,
+                            op: key.2,
+                        },
                         unit_name: fr.map(|f| f.unit_name.clone()).unwrap_or_default(),
                         tier,
                         f_unit: fr.is_some_and(|f| f.f_unit),
@@ -176,32 +197,40 @@ impl SliceReport {
                 src.extend(x.source.iter().map(String::as_str));
             }
         }
-        let ops: BTreeMap<OpRef, OpLine> = ops
-            .into_iter()
-            .map(|(k, (mut line, src))| {
+        let ops: Vec<OpLine> = ops
+            .into_values()
+            .map(|(mut line, src)| {
                 line.source = src.into_iter().map(str::to_owned).collect();
-                (k, line)
+                line
             })
             .collect();
-        // Flags on edges inside the slice.
-        let mut flags: BTreeMap<String, usize> = BTreeMap::new();
+        // Flags on edges inside the slice: counted per interned flag set, then spelled.
+        let mut per_set: Vec<usize> = vec![0; g.flag_sets().len()];
         for e in g.edges() {
             if !nodes.contains(e.src as usize) || !nodes.contains(e.dst as usize) {
                 continue;
             }
-            let f = g.flags(e.flags);
+            if let Some(c) = per_set.get_mut(e.flags as usize) {
+                *c += 1;
+            }
+        }
+        let mut flags: BTreeMap<String, usize> = BTreeMap::new();
+        for (i, &count) in per_set.iter().enumerate() {
+            if count == 0 {
+                continue;
+            }
+            let f = g.flags(u32::try_from(i).unwrap_or(u32::MAX));
             for r in f.w_reasons() {
-                *flags.entry(format!("W({})", r.as_str())).or_default() += 1;
+                *flags.entry(format!("W({})", r.as_str())).or_default() += count;
             }
             for r in f.m_reasons() {
-                *flags.entry(format!("M({})", r.as_str())).or_default() += 1;
+                *flags.entry(format!("M({})", r.as_str())).or_default() += count;
             }
             for k in &f.k {
-                *flags.entry(format!("K({k})")).or_default() += 1;
+                *flags.entry(format!("K({k})")).or_default() += count;
             }
         }
         // Widened nodes, sources and witnesses.
-        let tree = WitnessTree::new(g, &s.seeds, dir);
         let mut widened = Vec::new();
         let mut sources = Sources::default();
         let mut wit_targets: BTreeSet<u32> = BTreeSet::new();
@@ -246,6 +275,9 @@ impl SliceReport {
                 _ => {}
             }
         }
+        // The shortest-path search stops once every target is settled: their paths are the
+        // ones a full search gives (`WitnessTree::new_for`).
+        let tree = WitnessTree::new_for(g, &s.seeds, dir, &wit_targets);
         let mut witnesses = Vec::new();
         for t in wit_targets {
             let (Some(cost), Some(hops)) = (tree.cost(t), tree.path(g, t)) else {
@@ -269,7 +301,7 @@ impl SliceReport {
             seeds: s.seeds.len(),
             unmatched: s.unmatched,
             tiers: counts,
-            ops: ops.into_values().collect(),
+            ops,
             flags,
             widened,
             sources,
