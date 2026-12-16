@@ -16,6 +16,7 @@ path = "src/main.rs"
 lp-canon = { workspace = true }
 lp-catalog = { workspace = true }
 lp-diff = { workspace = true }
+lp-evidence = { workspace = true }
 lp-graph = { workspace = true }
 lp-impact = { workspace = true }
 lp-intake = { workspace = true }
@@ -27,6 +28,8 @@ lp-sd = { workspace = true }
 lp-slice = { workspace = true }
 lp-simaticml = { workspace = true }
 lp-st = { workspace = true }
+serde_json = { workspace = true }
+zeroize = { workspace = true }
 
 [lints]
 workspace = true

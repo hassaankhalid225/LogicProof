@@ -442,6 +442,7 @@ dependencies = [
  "lp-canon",
  "lp-catalog",
  "lp-diff",
+ "lp-evidence",
  "lp-graph",
  "lp-impact",
  "lp-intake",
@@ -453,6 +454,8 @@ dependencies = [
  "lp-simaticml",
  "lp-slice",
  "lp-st",
+ "serde_json",
+ "zeroize",
 ]
 
 [[package]]

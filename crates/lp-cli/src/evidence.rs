@@ -1,0 +1,1105 @@
+//! `logicproof keygen`, `record`, `verify` and `audit init|append|verify|checkpoint`: signed
+//! change records and the hash-chained audit log (M6-lite; `lp-evidence`, ADR-0009,
+//! ADR-0010).
+//!
+//! `record` runs the impact analysis itself (the same pipeline as `logicproof impact`), so
+//! every hash in the record comes from one run of this tool on the files given (EV-08). The
+//! analysis reads no clock: the decision time is supplied with `--at`. Files are written with
+//! "create new" and are never overwritten; private keys get mode 0600 on Unix and are never
+//! printed.
+
+use std::fmt::Write as _;
+use std::io::Write as _;
+
+use lp_canon::{HashKind, Object, Sha256Digest, Value, is_canonical, semantic_hash, sha256};
+use lp_diff::{ChangeSet, DiffOptions};
+use lp_evidence::audit::{self, AuditEntry, EntryInput};
+use lp_evidence::{
+    Binding, ChangeRecord, Decision, DecisionKind, FileSigner, FunctionVerdict, InputVersion,
+    PublicKey, Signer as _, Verification, check_files, verify_record,
+};
+use lp_impact::{ImpactOptions, ImpactReport};
+use lp_intake::{IngestOptions, Ingested};
+use lp_safety::{Hints, Register};
+use lp_slice::SliceMode;
+
+use crate::{Io, Outcome};
+
+/// Usage text of `keygen`.
+pub(crate) const KEYGEN_USAGE: &str = "\
+USAGE:
+    logicproof keygen --out <prefix>
+
+Generates an Ed25519 key pair for signing evidence: <prefix>.key (private key, PKCS#8 PEM,
+file mode 0600 on Unix) and <prefix>.pub (public key, PEM). Existing files are never
+overwritten. Prints the key id (SHA-256 of the public key). Keep the private key secret: never
+commit it, mail it or paste it anywhere. Give the public key to whoever verifies records.
+
+EXIT CODES:
+    0  key pair written
+    2  usage or I/O error (for example a file already exists)";
+
+/// Usage text of `record`.
+pub(crate) const RECORD_USAGE: &str = "\
+USAGE:
+    logicproof record [OPTIONS] --register <file> --reviewer <id> --decision <decision>
+                      --reason <text> --at <time> --key <file> --out <file>
+                      <old-folder> <new-folder>
+
+Runs the impact analysis of the two folders (as `logicproof impact`) and writes a signed
+change record: a DSSE envelope over an in-toto statement that binds, by SHA-256, every input
+file of both versions, the register and hints files, the tool and analysis versions, the
+options, the change set and the impact report, together with the reviewer's decision. The
+record is evidence for review; the decision is stated by the caller and not authenticated by
+this tool. The same inputs, decision and key give a byte-identical record.
+
+OPTIONS:
+    --register <file>    Safety-function register (JSON); only confirmed functions are used
+    --hints <file>       Model hints, both versions
+    --mode <mode>        ci, is or ci+refine (default ci+refine)
+    --no-kills           Analysis option analysis.kills = off
+    --reviewer <id>      Who reviewed (a pseudonymous person id is recommended)
+    --decision <d>       approved, rejected or needs-analysis
+    --reason <text>      Why (required, not empty)
+    --at <time>          When the decision was taken, RFC 3339 (e.g. 2026-12-16T09:30:00Z)
+    --key <file>         Private key from `logicproof keygen`
+    --out <file>         Record file to write (must not exist)
+    --report-out <file>  Also write the impact report (canonical JSON) that the record binds
+
+EXIT CODES:
+    0  record written
+    2  usage or I/O error, invalid inputs or key, or an internal error";
+
+/// Usage text of `verify`.
+pub(crate) const VERIFY_USAGE: &str = "\
+USAGE:
+    logicproof verify [OPTIONS] --pubkey <file> <record>
+
+Checks a change record offline and lists each check as ok, FAILED (with the reason) or
+skipped (with why it could not be run): the envelope form, the Ed25519 signature against the
+trusted public key, the record hash, and every hash that can be recomputed from the files
+given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
+analysis with the recorded options and compares project.sem, the change-set hash and the
+impact-report hash. A valid signature shows that the record is unchanged since signing and
+who signed it; it does not show that the analysis is correct.
+
+OPTIONS:
+    --pubkey <file>      Trusted public key (PEM)
+    --old <folder>       Old version: compare every file with the record
+    --new <folder>       New version: compare every file with the record
+    --register <file>    Register file to compare
+    --hints <file>       Hints file to compare
+    --report <file>      Impact report file (from `record --report-out`) to compare
+
+EXIT CODES:
+    0  every check that could be run passed
+    1  a check FAILED: do not rely on the record
+    2  usage or I/O error";
+
+/// Usage text of `audit`.
+pub(crate) const AUDIT_USAGE: &str = "\
+USAGE:
+    logicproof audit init <log> --pubkey <file> --actor <id> --at <time>
+    logicproof audit append <log> --actor <id> --action <code> --object-type <type>
+                     --object-id <id> --object-hash <sha256-hex> --at <time>
+                     [--details <json-file>]
+    logicproof audit verify <log> [--checkpoint <file> --pubkey <file>]
+    logicproof audit checkpoint <log> --key <file> --at <time> --out <file>
+
+A hash-chained, append-only audit log file: one canonical JSON entry per line, each with the
+previous entry's hash. `init` writes the genesis entry naming the signing key; `append`
+checks the whole chain first and refuses to extend a broken log; `verify` names the first
+broken entry and, with a signed checkpoint, also detects entries cut off the end;
+`checkpoint` signs the current head. Actors should be pseudonymous ids, not names. Times are
+RFC 3339 and supplied by the caller.
+
+Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
+release, export, reconciliation, role-change, checkpoint, restore.
+
+EXIT CODES:
+    0  done; for verify: every check that could be run passed
+    1  verify: a check FAILED; append/checkpoint: the existing log is broken
+    2  usage or I/O error";
+
+fn usage(cmd: &str, text: &str, msg: &str) -> Outcome {
+    Outcome::Usage(format!("logicproof {cmd}: {msg}\n\n{text}"))
+}
+
+/// Parsed `--name value` options and positional arguments.
+struct Opts {
+    values: Vec<(String, String)>,
+    flags: Vec<String>,
+    positional: Vec<String>,
+}
+
+impl Opts {
+    fn parse(
+        cmd: &str,
+        text: &str,
+        args: &[String],
+        with_value: &[&str],
+        flags: &[&str],
+    ) -> Result<Self, Outcome> {
+        let mut o = Self {
+            values: Vec::new(),
+            flags: Vec::new(),
+            positional: Vec::new(),
+        };
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            if with_value.contains(&a.as_str()) {
+                let Some(v) = it.next() else {
+                    return Err(usage(cmd, text, &format!("{a} needs a value")));
+                };
+                if o.values.iter().any(|(k, _)| k == a) {
+                    return Err(usage(cmd, text, &format!("{a} given twice")));
+                }
+                o.values.push((a.clone(), v.clone()));
+            } else if flags.contains(&a.as_str()) {
+                o.flags.push(a.clone());
+            } else if a.starts_with('-') {
+                return Err(usage(cmd, text, &format!("unknown option: {a}")));
+            } else {
+                o.positional.push(a.clone());
+            }
+        }
+        Ok(o)
+    }
+
+    fn get(&self, name: &str) -> Option<&str> {
+        self.values
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn need(&self, cmd: &str, text: &str, name: &str) -> Result<&str, Outcome> {
+        self.get(name)
+            .ok_or_else(|| usage(cmd, text, &format!("{name} is required")))
+    }
+
+    fn flag(&self, name: &str) -> bool {
+        self.flags.iter().any(|f| f == name)
+    }
+}
+
+fn read(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<Vec<u8>, Outcome> {
+    (io.read)(path).map_err(|e| usage(cmd, text, &format!("{path}: {e}")))
+}
+
+fn read_text(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<String, Outcome> {
+    String::from_utf8(read(io, cmd, text, path)?)
+        .map_err(|_| usage(cmd, text, &format!("{path}: not UTF-8")))
+}
+
+/// Writes a new file; refuses to overwrite. `private` sets mode 0600 on Unix.
+fn write_new(path: &str, bytes: &[u8], private: bool) -> Result<(), String> {
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        if private {
+            o.mode(0o600);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut f = o.open(path).map_err(|e| format!("{path}: {e}"))?;
+    f.write_all(bytes)
+        .and_then(|()| f.sync_all())
+        .map_err(|e| format!("{path}: {e}"))
+}
+
+/// Reads a private key file. On Unix the file must not be accessible by group or others.
+fn read_key(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<FileSigner, Outcome> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if let Ok(m) = std::fs::metadata(path) {
+            let mode = m.permissions().mode() & 0o777;
+            if mode & 0o077 != 0 {
+                return Err(usage(
+                    cmd,
+                    text,
+                    &format!(
+                        "{path}: private key file is accessible by other users (mode {mode:o}); run `chmod 600 {path}`"
+                    ),
+                ));
+            }
+        }
+    }
+    let t = zeroize::Zeroizing::new(read_text(io, cmd, text, path)?);
+    FileSigner::from_pem(&t).map_err(|e| usage(cmd, text, &format!("{path}: {e}")))
+}
+
+fn read_pubkey(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<PublicKey, Outcome> {
+    PublicKey::from_pem(&read_text(io, cmd, text, path)?)
+        .map_err(|e| usage(cmd, text, &format!("{path}: {e}")))
+}
+
+// ---------------------------------------------------------------- keygen
+
+/// `logicproof keygen …`.
+pub(crate) fn keygen(args: &[String]) -> Outcome {
+    let (cmd, text) = ("keygen", KEYGEN_USAGE);
+    if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
+        return Outcome::Stdout(KEYGEN_USAGE.to_owned());
+    }
+    let o = match Opts::parse(cmd, text, args, &["--out"], &[]) {
+        Ok(o) => o,
+        Err(e) => return e,
+    };
+    if !o.positional.is_empty() {
+        return usage(cmd, text, "unexpected argument");
+    }
+    let prefix = match o.need(cmd, text, "--out") {
+        Ok(p) => p.to_owned(),
+        Err(e) => return e,
+    };
+    let (key_path, pub_path) = (format!("{prefix}.key"), format!("{prefix}.pub"));
+    if std::fs::symlink_metadata(&pub_path).is_ok() {
+        return usage(cmd, text, &format!("{pub_path}: already exists"));
+    }
+    let signer = match FileSigner::generate() {
+        Ok(s) => s,
+        Err(e) => return usage(cmd, text, &e.to_string()),
+    };
+    if let Err(e) = write_new(&key_path, signer.to_pem().as_bytes(), true) {
+        return usage(cmd, text, &e);
+    }
+    let public = signer.public_key();
+    if let Err(e) = write_new(&pub_path, public.to_pem().as_bytes(), false) {
+        return usage(cmd, text, &e);
+    }
+    Outcome::Stdout(format!(
+        "key id       {}\nprivate key  {key_path} (keep secret; never commit or send it)\npublic key   {pub_path} (give this to whoever verifies records)",
+        public.key_id()
+    ))
+}
+
+// ---------------------------------------------------------------- analysis
+
+/// One run of the analysis, as `logicproof impact` does it.
+struct Run {
+    old: Ingested,
+    new: Ingested,
+    changes: ChangeSet,
+    register: Register,
+    report: ImpactReport,
+    catalogue_version: String,
+    catalogue_hash: Sha256Digest,
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the analysis inputs, as `impact` takes them"
+)]
+fn analyse(
+    cmd: &str,
+    text: &str,
+    io: &Io<'_>,
+    folders: [&str; 2],
+    register_text: &str,
+    hints_text: Option<&str>,
+    mode: SliceMode,
+    kills: bool,
+) -> Result<Run, Outcome> {
+    let internal = |e: String| Outcome::Usage(format!("logicproof {cmd}: internal error: {e}"));
+    let register = Register::parse(register_text).map_err(|e| {
+        usage(
+            cmd,
+            text,
+            &format!("register is not valid: {}", e.join("; ")),
+        )
+    })?;
+    let hints = match hints_text {
+        Some(t) => Hints::parse(t)
+            .map_err(|e| usage(cmd, text, &format!("hints are not valid: {}", e.join("; "))))?,
+        None => Hints::none(),
+    };
+    let options = IngestOptions {
+        hints: hints.model_hints(),
+        ..IngestOptions::default()
+    };
+    let mut out = Vec::new();
+    for path in folders {
+        let source = match (io.folder)(path) {
+            Some(Ok(s)) => s,
+            Some(Err(e)) => return Err(usage(cmd, text, &format!("{path}: {e}"))),
+            None => return Err(usage(cmd, text, &format!("{path}: not a folder"))),
+        };
+        out.push(lp_intake::ingest(source.as_ref(), &options));
+    }
+    let (Some(new), Some(old)) = (out.pop(), out.pop()) else {
+        return Err(usage(cmd, text, "expected an old and a new folder"));
+    };
+    let catalog = lp_catalog::Catalogue::builtin().map_err(|e| internal(e.to_string()))?;
+    let changes = lp_diff::diff(&old.model, &new.model, catalog, &DiffOptions::default())
+        .map_err(|e| internal(e.to_string()))?;
+    let opts = ImpactOptions {
+        mode,
+        graph: lp_graph::GraphOptions {
+            kills,
+            ..lp_graph::GraphOptions::default()
+        },
+        ..ImpactOptions::default()
+    };
+    let report = lp_impact::impact(&old.model, &new.model, &changes, &register, catalog, &opts)
+        .map_err(|e| internal(e.to_string()))?;
+    Ok(Run {
+        old,
+        new,
+        changes,
+        register,
+        report,
+        catalogue_version: catalog.version().to_owned(),
+        catalogue_hash: catalog.content_hash(),
+    })
+}
+
+fn files_of(i: &Ingested) -> Vec<(String, Sha256Digest)> {
+    i.inventory
+        .entries
+        .iter()
+        .filter_map(|e| e.sha256.map(|h| (e.path.clone(), h)))
+        .collect()
+}
+
+fn input_version(i: &Ingested, cmd: &str) -> Result<InputVersion, Outcome> {
+    let internal = |e: String| Outcome::Usage(format!("logicproof {cmd}: {e}"));
+    let snapshot_id = i.inventory.snapshot_id.ok_or_else(|| {
+        internal("a folder has no snapshot id (see `logicproof inventory`)".to_owned())
+    })?;
+    Ok(InputVersion {
+        files: files_of(i),
+        snapshot_id,
+        project_sem: i.project_sem().map_err(internal)?,
+        blocking: i.has_blocking(),
+    })
+}
+
+fn hex(s: &str) -> Result<Sha256Digest, String> {
+    s.parse()
+        .map_err(|_| format!("not a SHA-256 hex digest: {s:?}"))
+}
+
+fn report_bytes(r: &ImpactReport) -> Vec<u8> {
+    lp_canon::to_canonical_bytes(&r.to_value())
+}
+
+// ---------------------------------------------------------------- record
+
+/// `logicproof record …`.
+#[allow(
+    clippy::too_many_lines,
+    reason = "argument checks, analysis, record and output in order"
+)]
+pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
+    let (cmd, text) = ("record", RECORD_USAGE);
+    if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
+        return Outcome::Stdout(RECORD_USAGE.to_owned());
+    }
+    let o = match Opts::parse(
+        cmd,
+        text,
+        args,
+        &[
+            "--register",
+            "--hints",
+            "--mode",
+            "--reviewer",
+            "--decision",
+            "--reason",
+            "--at",
+            "--key",
+            "--out",
+            "--report-out",
+        ],
+        &["--no-kills"],
+    ) {
+        Ok(o) => o,
+        Err(e) => return e,
+    };
+    let [old_dir, new_dir] = o.positional.as_slice() else {
+        return usage(cmd, text, "expected an old and a new folder");
+    };
+    let mut req = Vec::new();
+    for name in [
+        "--register",
+        "--reviewer",
+        "--decision",
+        "--reason",
+        "--at",
+        "--key",
+        "--out",
+    ] {
+        match o.need(cmd, text, name) {
+            Ok(v) => req.push(v),
+            Err(e) => return e,
+        }
+    }
+    let [reg_path, reviewer, decision, reason, at, key_path, out_path] = req.as_slice() else {
+        return usage(cmd, text, "internal argument error");
+    };
+    let Some(decision) = DecisionKind::parse(decision) else {
+        return usage(
+            cmd,
+            text,
+            &format!("--decision {decision:?}: expected approved, rejected or needs-analysis"),
+        );
+    };
+    let mode = match o.get("--mode") {
+        None => SliceMode::CiRefine,
+        Some(m) => match SliceMode::parse(m) {
+            Some(m) => m,
+            None => return usage(cmd, text, &format!("unknown mode: {m}")),
+        },
+    };
+    let kills = !o.flag("--no-kills");
+    let decision = Decision {
+        reviewer: (*reviewer).to_owned(),
+        decision,
+        reason: (*reason).to_owned(),
+        at: (*at).to_owned(),
+    };
+    if let Err(e) = decision.check() {
+        return usage(cmd, text, &e.join("; "));
+    }
+    for p in [Some(*out_path), o.get("--report-out")]
+        .into_iter()
+        .flatten()
+    {
+        if std::fs::symlink_metadata(p).is_ok() {
+            return usage(
+                cmd,
+                text,
+                &format!("{p}: already exists (records are never overwritten)"),
+            );
+        }
+    }
+    let signer = match read_key(io, cmd, text, key_path) {
+        Ok(s) => s,
+        Err(e) => return e,
+    };
+    let reg_bytes = match read(io, cmd, text, reg_path) {
+        Ok(b) => b,
+        Err(e) => return e,
+    };
+    let Ok(reg_text) = std::str::from_utf8(&reg_bytes) else {
+        return usage(cmd, text, &format!("{reg_path}: not UTF-8"));
+    };
+    let hints = match o.get("--hints") {
+        Some(p) => match read(io, cmd, text, p) {
+            Ok(b) => Some(b),
+            Err(e) => return e,
+        },
+        None => None,
+    };
+    let hints_text = match hints.as_deref().map(std::str::from_utf8) {
+        Some(Ok(t)) => Some(t),
+        Some(Err(_)) => return usage(cmd, text, "hints file: not UTF-8"),
+        None => None,
+    };
+    let run = match analyse(
+        cmd,
+        text,
+        io,
+        [old_dir, new_dir],
+        reg_text,
+        hints_text,
+        mode,
+        kills,
+    ) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    if run.old.tool_versions != run.new.tool_versions {
+        return Outcome::Usage(format!(
+            "logicproof {cmd}: internal error: the two versions were read with different tool versions"
+        ));
+    }
+    let (old, new) = match (input_version(&run.old, cmd), input_version(&run.new, cmd)) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(e), _) | (_, Err(e)) => return e,
+    };
+    let rbytes = report_bytes(&run.report);
+    let diff_hash = match hex(&run.changes.hash()) {
+        Ok(h) => h,
+        Err(e) => return Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")),
+    };
+    let rec = ChangeRecord {
+        binding: Binding {
+            tool_version: env!("CARGO_PKG_VERSION").to_owned(),
+            tool_versions: run.old.tool_versions.clone(),
+            catalogue_version: run.catalogue_version.clone(),
+            catalogue_hash: run.catalogue_hash,
+            mode: mode.as_str().to_owned(),
+            kills,
+            old,
+            new,
+            register_sha256: sha256(&reg_bytes),
+            register_hash: run.register.hash(),
+            hints_sha256: hints.as_deref().map(sha256),
+            diff_hash,
+            impact_schema: lp_impact::SCHEMA.to_owned(),
+            impact_sha256: sha256(&rbytes),
+            impact_hash: semantic_hash(HashKind::Analysis, &rbytes),
+            functions: run
+                .report
+                .functions
+                .iter()
+                .map(|f| FunctionVerdict {
+                    id: f.id.clone(),
+                    verdict: f.verdict.as_str().to_owned(),
+                })
+                .collect(),
+            unresolved_calls: u64::try_from(run.report.unresolved_calls()).unwrap_or(u64::MAX),
+        },
+        decision,
+    };
+    let envelope = match rec.sign(&signer) {
+        Ok(b) => b,
+        Err(e) => return usage(cmd, text, &e.to_string()),
+    };
+    if let Some(p) = o.get("--report-out")
+        && let Err(e) = write_new(p, &rbytes, false)
+    {
+        return usage(cmd, text, &e);
+    }
+    if let Err(e) = write_new(out_path, &envelope, false) {
+        return usage(cmd, text, &e);
+    }
+    let mut s = format!(
+        "record      {out_path}\nrecord hash {}\nkey id      {}\nanalysis    {} (impact hash {})\ndecision    {} by {:?} at {}\n",
+        rec.binding.record_hash(),
+        signer.public_key().key_id(),
+        rec.binding.tool_versions.analysis,
+        rec.binding.impact_hash,
+        rec.decision.decision.as_str(),
+        rec.decision.reviewer,
+        rec.decision.at
+    );
+    for f in &rec.binding.functions {
+        let _ = writeln!(s, "  {}: {}", f.id, f.verdict);
+    }
+    if rec.binding.old.blocking || rec.binding.new.blocking || rec.binding.unresolved_calls > 0 {
+        s.push_str("note: the analysis reported blocking diagnostics or calls of unknown code; see `logicproof impact`\n");
+    }
+    s.push('\n');
+    s.push_str(lp_evidence::NOTICE);
+    Outcome::Stdout(s)
+}
+
+// ---------------------------------------------------------------- verify
+
+fn walk_files(io: &Io<'_>, path: &str) -> Result<Vec<(String, Sha256Digest)>, String> {
+    let source = match (io.folder)(path) {
+        Some(Ok(s)) => s,
+        Some(Err(e)) => return Err(format!("{path}: {e}")),
+        None => return Err(format!("{path}: not a folder")),
+    };
+    let inv = lp_intake::walk(source.as_ref(), lp_intake::IntakeLimits::DEFAULT);
+    Ok(inv
+        .entries
+        .iter()
+        .filter_map(|e| e.sha256.map(|h| (e.path.clone(), h)))
+        .collect())
+}
+
+/// `logicproof verify …`.
+#[allow(clippy::too_many_lines, reason = "one block per check, in order")]
+pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
+    let (cmd, text) = ("verify", VERIFY_USAGE);
+    if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
+        return Outcome::Stdout(VERIFY_USAGE.to_owned());
+    }
+    let opts = match Opts::parse(
+        cmd,
+        text,
+        args,
+        &[
+            "--pubkey",
+            "--old",
+            "--new",
+            "--register",
+            "--hints",
+            "--report",
+        ],
+        &[],
+    ) {
+        Ok(o) => o,
+        Err(e) => return e,
+    };
+    let [record_path] = opts.positional.as_slice() else {
+        return usage(cmd, text, "expected one record file");
+    };
+    let key = match opts
+        .need(cmd, text, "--pubkey")
+        .and_then(|p| read_pubkey(io, cmd, text, p))
+    {
+        Ok(k) => k,
+        Err(e) => return e,
+    };
+    let bytes = match read(io, cmd, text, record_path) {
+        Ok(b) => b,
+        Err(e) => return e,
+    };
+    let (mut checks, rec) = verify_record(&bytes, &key);
+    let Some(rec) = rec else {
+        return Outcome::Findings(checks.render_text());
+    };
+    let bind = &rec.binding;
+    // Input folders.
+    for (side, flag, recorded) in [("old", "--old", &bind.old), ("new", "--new", &bind.new)] {
+        match opts.get(flag) {
+            None => checks.skipped(
+                &format!("inputs.{side}.files"),
+                format!("no {flag} folder given"),
+            ),
+            Some(p) => match walk_files(io, p) {
+                Ok(files) => check_files(&mut checks, side, recorded, &files),
+                Err(e) => checks.failed(&format!("inputs.{side}.files"), e),
+            },
+        }
+    }
+    // Register.
+    let mut reg_text = None;
+    match opts.get("--register") {
+        None => checks.skipped("register", "no --register file given"),
+        Some(p) => match (io.read)(p) {
+            Err(e) => checks.failed("register", format!("{p}: {e}")),
+            Ok(rb) => {
+                checks.compare("register.file", &bind.register_sha256, &sha256(&rb));
+                match std::str::from_utf8(&rb).map(Register::parse) {
+                    Ok(Ok(r)) => checks.compare("register.content", &bind.register_hash, &r.hash()),
+                    _ => checks.failed("register.content", "not a valid register"),
+                }
+                reg_text = String::from_utf8(rb).ok();
+            }
+        },
+    }
+    // Hints.
+    let mut hints_text = None;
+    match (opts.get("--hints"), bind.hints_sha256) {
+        (None, None) => checks.ok("hints", "the record was made without hints"),
+        (None, Some(_)) => checks.skipped("hints", "the record used hints; no --hints file given"),
+        (Some(p), None) => checks.failed(
+            "hints",
+            format!("the record was made without hints, but {p} was given"),
+        ),
+        (Some(p), Some(h)) => match (io.read)(p) {
+            Err(e) => checks.failed("hints", format!("{p}: {e}")),
+            Ok(hb) => {
+                checks.compare("hints", &h, &sha256(&hb));
+                hints_text = String::from_utf8(hb).ok();
+            }
+        },
+    }
+    // Report file.
+    match opts.get("--report") {
+        None => checks.skipped("report", "no --report file given"),
+        Some(p) => match (io.read)(p) {
+            Err(e) => checks.failed("report", format!("{p}: {e}")),
+            Ok(rb) => {
+                checks.compare("report.file", &bind.impact_sha256, &sha256(&rb));
+                if is_canonical(&rb).unwrap_or(false) {
+                    checks.compare(
+                        "report.analysis-hash",
+                        &bind.impact_hash,
+                        &semantic_hash(HashKind::Analysis, &rb),
+                    );
+                } else {
+                    checks.failed("report.analysis-hash", "the report is not canonical JSON");
+                }
+            }
+        },
+    }
+    // Re-run.
+    rerun(
+        &mut checks,
+        io,
+        &opts,
+        &rec,
+        reg_text.as_deref(),
+        hints_text.as_deref(),
+    );
+    let text_out = checks.render_text();
+    if checks.passed() {
+        Outcome::Stdout(text_out)
+    } else {
+        Outcome::Findings(text_out)
+    }
+}
+
+fn rerun(
+    v: &mut Verification,
+    io: &Io<'_>,
+    o: &Opts,
+    rec: &ChangeRecord,
+    reg_text: Option<&str>,
+    hints_text: Option<&str>,
+) {
+    let b = &rec.binding;
+    let name = "analysis.rerun";
+    let (Some(old), Some(new), Some(reg)) = (o.get("--old"), o.get("--new"), reg_text) else {
+        v.skipped(name, "needs --old, --new and --register");
+        return;
+    };
+    if b.hints_sha256.is_some() && hints_text.is_none() {
+        v.skipped(name, "the record used hints; needs --hints");
+        return;
+    }
+    let catalogue = lp_catalog::Catalogue::builtin().ok();
+    let comparable = b.tool_versions.analysis == lp_ir::ANALYSIS_VERSION
+        && b.tool_versions.canon == lp_ir::CANON_VERSION
+        && catalogue.is_some_and(|c| c.content_hash() == b.catalogue_hash);
+    if !comparable {
+        v.skipped(
+            name,
+            format!(
+                "recorded with {} and catalogue {}; this tool runs {} and catalogue {}: results are not comparable, verify with the recorded tool version",
+                b.tool_versions.analysis,
+                b.catalogue_version,
+                lp_ir::ANALYSIS_VERSION,
+                catalogue.map_or("none", |c| c.version())
+            ),
+        );
+        return;
+    }
+    let Some(mode) = SliceMode::parse(&b.mode) else {
+        v.failed(name, format!("unknown recorded mode {:?}", b.mode));
+        return;
+    };
+    let run = match analyse(
+        "verify",
+        VERIFY_USAGE,
+        io,
+        [old, new],
+        reg,
+        hints_text,
+        mode,
+        b.kills,
+    ) {
+        Ok(r) => r,
+        Err(Outcome::Usage(e) | Outcome::Stdout(e) | Outcome::Findings(e)) => {
+            v.failed(name, e.lines().next().unwrap_or_default().to_owned());
+            return;
+        }
+        Err(Outcome::Written { .. }) => return,
+    };
+    if run.old.tool_versions != b.tool_versions || run.new.tool_versions != b.tool_versions {
+        v.skipped(
+            name,
+            "tool versions differ from the record; results are not comparable",
+        );
+        return;
+    }
+    v.ok(
+        name,
+        format!(
+            "re-ran the analysis with mode {} and kills {}",
+            b.mode, b.kills
+        ),
+    );
+    for (side, i, recorded) in [("old", &run.old, &b.old), ("new", &run.new, &b.new)] {
+        match i.project_sem() {
+            Ok(h) => v.compare(
+                &format!("analysis.{side}.project-sem"),
+                &recorded.project_sem,
+                &h,
+            ),
+            Err(e) => v.failed(&format!("analysis.{side}.project-sem"), e),
+        }
+    }
+    v.compare("analysis.catalogue", &b.catalogue_hash, &run.catalogue_hash);
+    match hex(&run.changes.hash()) {
+        Ok(h) => v.compare("analysis.diff-hash", &b.diff_hash, &h),
+        Err(e) => v.failed("analysis.diff-hash", e),
+    }
+    let rb = report_bytes(&run.report);
+    v.compare(
+        "analysis.impact-hash",
+        &b.impact_hash,
+        &semantic_hash(HashKind::Analysis, &rb),
+    );
+}
+
+// ---------------------------------------------------------------- audit
+
+/// `logicproof audit …`.
+pub(crate) fn audit(args: &[String], io: &Io<'_>) -> Outcome {
+    let (cmd, text) = ("audit", AUDIT_USAGE);
+    match args.first().map(String::as_str) {
+        Some("--help" | "-h") | None => Outcome::Stdout(AUDIT_USAGE.to_owned()),
+        Some("init") => audit_init(args.get(1..).unwrap_or_default(), io),
+        Some("append") => audit_append(args.get(1..).unwrap_or_default(), io),
+        Some("verify") => audit_verify(args.get(1..).unwrap_or_default(), io),
+        Some("checkpoint") => audit_checkpoint(args.get(1..).unwrap_or_default(), io),
+        Some(other) => usage(cmd, text, &format!("unknown subcommand: {other}")),
+    }
+}
+
+fn one_log(cmd: &str, o: &Opts) -> Result<String, Outcome> {
+    match o.positional.as_slice() {
+        [p] => Ok(p.clone()),
+        _ => Err(usage(cmd, AUDIT_USAGE, "expected one log file")),
+    }
+}
+
+fn audit_init(args: &[String], io: &Io<'_>) -> Outcome {
+    let (cmd, text) = ("audit init", AUDIT_USAGE);
+    let r = (|| {
+        let o = Opts::parse(cmd, text, args, &["--pubkey", "--actor", "--at"], &[])?;
+        let log = one_log(cmd, &o)?;
+        let key = read_pubkey(io, cmd, text, o.need(cmd, text, "--pubkey")?)?;
+        let g = AuditEntry::genesis(
+            &key,
+            env!("CARGO_PKG_VERSION"),
+            o.need(cmd, text, "--actor")?,
+            o.need(cmd, text, "--at")?,
+        )
+        .map_err(|e| usage(cmd, text, &e.to_string()))?;
+        write_new(&log, &g.line(), false).map_err(|e| usage(cmd, text, &e))?;
+        Ok(Outcome::Stdout(format!(
+            "audit log {log} created; genesis entry {} names key {}",
+            g.entry_hash,
+            key.key_id()
+        )))
+    })();
+    r.unwrap_or_else(|e| e)
+}
+
+fn audit_append(args: &[String], io: &Io<'_>) -> Outcome {
+    let (cmd, text) = ("audit append", AUDIT_USAGE);
+    let r = (|| {
+        let o = Opts::parse(
+            cmd,
+            text,
+            args,
+            &[
+                "--actor",
+                "--action",
+                "--object-type",
+                "--object-id",
+                "--object-hash",
+                "--at",
+                "--details",
+            ],
+            &[],
+        )?;
+        let log = one_log(cmd, &o)?;
+        let details = match o.get("--details") {
+            None => Object::new(),
+            Some(p) => {
+                let t = read_text(io, cmd, text, p)?;
+                let json: serde_json::Value =
+                    serde_json::from_str(&t).map_err(|e| usage(cmd, text, &format!("{p}: {e}")))?;
+                match Value::from_json(&json) {
+                    Ok(Value::Object(obj)) => obj,
+                    Ok(_) => return Err(usage(cmd, text, &format!("{p}: expected a JSON object"))),
+                    Err(e) => return Err(usage(cmd, text, &format!("{p}: {e}"))),
+                }
+            }
+        };
+        let input = EntryInput {
+            ts: o.need(cmd, text, "--at")?.to_owned(),
+            actor_id: o.need(cmd, text, "--actor")?.to_owned(),
+            action: o.need(cmd, text, "--action")?.to_owned(),
+            object_type: o.need(cmd, text, "--object-type")?.to_owned(),
+            object_id: o.need(cmd, text, "--object-id")?.to_owned(),
+            object_hash: hex(o.need(cmd, text, "--object-hash")?)
+                .map_err(|e| usage(cmd, text, &format!("--object-hash: {e}")))?,
+            details,
+        };
+        let bytes = read(io, cmd, text, &log)?;
+        let entries = match audit::verify_chain(&bytes) {
+            Ok(e) => e,
+            Err(e) => {
+                return Ok(Outcome::Findings(format!(
+                    "audit log {log} is broken; nothing appended.\n{e}"
+                )));
+            }
+        };
+        let e =
+            AuditEntry::new(entries.last(), input).map_err(|e| usage(cmd, text, &e.to_string()))?;
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&log)
+            .map_err(|e| usage(cmd, text, &format!("{log}: {e}")))?;
+        f.write_all(&e.line())
+            .and_then(|()| f.sync_all())
+            .map_err(|e| usage(cmd, text, &format!("{log}: {e}")))?;
+        Ok(Outcome::Stdout(format!(
+            "appended seq {} ({}) entry_hash {}",
+            e.seq, e.input.action, e.entry_hash
+        )))
+    })();
+    r.unwrap_or_else(|e| e)
+}
+
+fn audit_verify(args: &[String], io: &Io<'_>) -> Outcome {
+    let (cmd, text) = ("audit verify", AUDIT_USAGE);
+    let r = (|| {
+        let o = Opts::parse(cmd, text, args, &["--checkpoint", "--pubkey"], &[])?;
+        let log = one_log(cmd, &o)?;
+        let bytes = read(io, cmd, text, &log)?;
+        let cp = match (o.get("--checkpoint"), o.get("--pubkey")) {
+            (None, None) => None,
+            (Some(c), Some(k)) => Some((read(io, cmd, text, c)?, read_pubkey(io, cmd, text, k)?)),
+            _ => return Err(usage(cmd, text, "--checkpoint and --pubkey go together")),
+        };
+        let v = audit::verify_log(&bytes, cp.as_ref().map(|(c, k)| (c.as_slice(), k)));
+        let out = v.render_text();
+        Ok(if v.passed() {
+            Outcome::Stdout(out)
+        } else {
+            Outcome::Findings(out)
+        })
+    })();
+    r.unwrap_or_else(|e| e)
+}
+
+fn audit_checkpoint(args: &[String], io: &Io<'_>) -> Outcome {
+    let (cmd, text) = ("audit checkpoint", AUDIT_USAGE);
+    let r = (|| {
+        let o = Opts::parse(cmd, text, args, &["--key", "--at", "--out"], &[])?;
+        let log = one_log(cmd, &o)?;
+        let out = o.need(cmd, text, "--out")?;
+        if std::fs::symlink_metadata(out).is_ok() {
+            return Err(usage(cmd, text, &format!("{out}: already exists")));
+        }
+        let signer = read_key(io, cmd, text, o.need(cmd, text, "--key")?)?;
+        let bytes = read(io, cmd, text, &log)?;
+        if let Err(e) = audit::verify_chain(&bytes) {
+            return Ok(Outcome::Findings(format!(
+                "audit log {log} is broken; no checkpoint written.\n{e}"
+            )));
+        }
+        let cp = audit::sign_checkpoint(&bytes, o.need(cmd, text, "--at")?, &signer)
+            .map_err(|e| usage(cmd, text, &e.to_string()))?;
+        write_new(out, &cp, false).map_err(|e| usage(cmd, text, &e))?;
+        Ok(Outcome::Stdout(format!(
+            "checkpoint {out} signed by key {}; keep a copy outside this machine (anchor)",
+            signer.public_key().key_id()
+        )))
+    })();
+    r.unwrap_or_else(|e| e)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Words that claim more than decision support (FR-070). `approved` is a decision value,
+    /// so "prove" is matched as a word, not as a substring.
+    pub(crate) fn banned_words(text: &str) -> Vec<String> {
+        text.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| {
+                w.starts_with("certif")
+                    || w.starts_with("guarant")
+                    || w.starts_with("ensur")
+                    || w.starts_with("zertifiz")
+                    || w.starts_with("garantier")
+                    || matches!(*w, "prove" | "proves" | "proven" | "compliant" | "konform")
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn usage_texts_use_decision_support_wording() {
+        for u in [
+            KEYGEN_USAGE,
+            RECORD_USAGE,
+            VERIFY_USAGE,
+            AUDIT_USAGE,
+            lp_evidence::NOTICE,
+        ] {
+            assert_eq!(banned_words(u), Vec::<String>::new(), "{u}");
+        }
+        assert_eq!(
+            banned_words("It proves and ensures, certified."),
+            ["proves", "ensures", "certified"]
+        );
+        assert!(RECORD_USAGE.contains("evidence"));
+        assert!(VERIFY_USAGE.contains("does not show that the analysis is correct"));
+        assert!(lp_evidence::NOTICE.contains("does not show that the analysis is correct"));
+    }
+
+    fn io_none() -> Io<'static> {
+        Io {
+            read: &|_| Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no file")),
+            folder: &|_| None,
+        }
+    }
+
+    #[test]
+    fn usage_errors() {
+        let io = io_none();
+        let s = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+        for a in [
+            s(&["old", "new"]),
+            s(&["--register", "r", "old", "new"]),
+            s(&[
+                "--register",
+                "r",
+                "--reviewer",
+                "p",
+                "--decision",
+                "maybe",
+                "--reason",
+                "x",
+                "--at",
+                "2026-12-16T09:30:00Z",
+                "--key",
+                "k",
+                "--out",
+                "o",
+                "old",
+                "new",
+            ]),
+            s(&[
+                "--register",
+                "r",
+                "--reviewer",
+                "p",
+                "--decision",
+                "approved",
+                "--reason",
+                "x",
+                "--at",
+                "today",
+                "--key",
+                "k",
+                "--out",
+                "o",
+                "old",
+                "new",
+            ]),
+            s(&["--frobnicate"]),
+        ] {
+            assert!(matches!(record(&a, &io), Outcome::Usage(_)), "{a:?}");
+        }
+        assert!(matches!(verify(&s(&["rec.json"]), &io), Outcome::Usage(_)));
+        assert!(matches!(
+            verify(&s(&["--pubkey", "k"]), &io),
+            Outcome::Usage(_)
+        ));
+        assert!(matches!(keygen(&s(&[])), Outcome::Usage(_)));
+        assert!(matches!(audit(&s(&["bogus"]), &io), Outcome::Usage(_)));
+        assert!(matches!(
+            audit(&s(&["verify", "log", "--checkpoint", "c"]), &io),
+            Outcome::Usage(_)
+        ));
+        for help in [
+            record(&s(&["--help"]), &io),
+            verify(&s(&["-h"]), &io),
+            keygen(&s(&["--help"])),
+            audit(&s(&["--help"]), &io),
+        ] {
+            assert!(matches!(help, Outcome::Stdout(_)));
+        }
+    }
+}

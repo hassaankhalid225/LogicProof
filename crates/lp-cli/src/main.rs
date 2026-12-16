@@ -9,10 +9,12 @@
 //!
 //! Status: `--version`, `--help`, `ir` (lower one ST/SCL file to IR, M1; SimaticML and
 //! SIMATIC SD `.s7dcl`/`.s7res`, M2; a folder as one linked project), `inventory` and
-//! `safety boundary|suggest|check` and `slice` (M4), `diff` and `impact` (M5) exist.
+//! `safety boundary|suggest|check` and `slice` (M4), `diff` and `impact` (M5), `keygen`,
+//! `record`, `verify` and `audit` (M6-lite) exist.
 #![forbid(unsafe_code)]
 
 mod change;
+mod evidence;
 mod ir;
 mod project;
 mod safety;
@@ -45,6 +47,16 @@ USAGE:
                                        flags which confirmed safety functions the changes
                                        may affect, with evidence (see
                                        `logicproof impact --help`)
+    logicproof keygen --out <prefix>   Ed25519 key pair for signing evidence
+    logicproof record [OPTIONS] <old-folder> <new-folder>
+                                       runs the impact analysis and writes a signed change
+                                       record with the reviewer's decision (see
+                                       `logicproof record --help`)
+    logicproof verify [OPTIONS] --pubkey <file> <record>
+                                       checks a change record offline (see
+                                       `logicproof verify --help`)
+    logicproof audit init|append|verify|checkpoint ...
+                                       hash-chained audit log (see `logicproof audit --help`)
 
 Status: early. Analysis commands arrive with milestones M1-M6.";
 
@@ -89,6 +101,10 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("slice") => slice::run(args.get(1..).unwrap_or_default(), io, out),
         Some("diff") => change::diff(args.get(1..).unwrap_or_default(), io),
         Some("impact") => change::impact(args.get(1..).unwrap_or_default(), io),
+        Some("keygen") => evidence::keygen(args.get(1..).unwrap_or_default()),
+        Some("record") => evidence::record(args.get(1..).unwrap_or_default(), io),
+        Some("verify") => evidence::verify(args.get(1..).unwrap_or_default(), io),
+        Some("audit") => evidence::audit(args.get(1..).unwrap_or_default(), io),
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }
