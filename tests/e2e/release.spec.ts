@@ -21,6 +21,19 @@ import {
 } from "@playwright/test";
 import { PASSWORD } from "./global-setup";
 
+/** Optional screenshots and command output for people (`LP_E2E_SHOTS=<dir> just e2e`). */
+const shots = process.env.LP_E2E_SHOTS;
+async function shot(page: Page, name: string): Promise<void> {
+  if (shots === undefined) return;
+  mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
+}
+function keep(name: string, text: string): void {
+  if (shots === undefined) return;
+  mkdirSync(shots, { recursive: true });
+  writeFileSync(join(shots, name), text);
+}
+
 test.describe.configure({ mode: "serial" });
 
 const env = (name: string): string => {
@@ -211,6 +224,7 @@ test("the release manager creates a release and the pack verifies offline", asyn
   await expect(
     page.getByRole("status").filter({ hasText: "Release 2.3 was created" }),
   ).toBeVisible();
+  await shot(page, "rel-01-release-created");
 
   const releases = page.getByRole("table", { name: "Releases of this project" });
   const link = releases.getByRole("link", { name: /^Download pack lp-pack-/ });
@@ -226,6 +240,7 @@ test("the release manager creates a release and the pack verifies offline", asyn
   });
   expect(ok.status, `${ok.stdout}\n${ok.stderr}`).toBe(0);
   expect(ok.stdout).toMatch(/all \d+ checks passed/);
+  keep("rel-verify-pack-ok.txt", ok.stdout);
   // One changed byte in an element file fails and names the element (FR-063).
   const dir = join(tmp, "release-pack");
   rmSync(dir, { recursive: true, force: true });
@@ -246,6 +261,7 @@ test("the release manager creates a release and the pack verifies offline", asyn
     encoding: "utf8",
   });
   expect(no.status).not.toBe(0);
+  keep("rel-verify-pack-tampered.txt", `${no.stdout}${no.stderr}`);
   expect(`${no.stdout}${no.stderr}`).toMatch(
     /FAILED \(1 of \d+ checks\): EP-07 elements\/EP-07-revalidation\.json/,
   );
@@ -266,6 +282,7 @@ test("serial numbers and the serial timeline", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 2, name: "Serial number P-0099" })).toBeVisible();
   const timeline = page.getByRole("table", { name: "Release history of this serial number" });
   await expect(timeline.getByText("In force")).toBeVisible();
+  await shot(page, "rel-02-serial-timeline");
   await axe(page, "serial timeline");
   await noHorizontalScroll(page, "serial timeline");
   await page.getByRole("button", { name: "DE", exact: true }).click();
