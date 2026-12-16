@@ -1,4 +1,4 @@
-//! `logicproof ir`: lowers one ST/SCL, SimaticML or SIMATIC SD file and prints its IR.
+//! `logicproof ir`: lowers one ST/SCL, SimaticML, SIMATIC SD or L5X file and prints its IR.
 //!
 //! Output is deterministic (no clock, no environment, no network): the same file bytes and
 //! arguments give the same bytes on stdout.
@@ -79,6 +79,7 @@ enum Kind {
     SimaticMl,
     SdDcl,
     SdRes,
+    L5x,
 }
 
 fn kind_of(path: &str) -> Kind {
@@ -89,7 +90,22 @@ fn kind_of(path: &str) -> Kind {
         Some("s7dcl") => Kind::SdDcl,
         Some("s7res") => Kind::SdRes,
         Some("xml") => Kind::SimaticMl,
+        Some("l5x") => Kind::L5x,
         _ => Kind::Text,
+    }
+}
+
+/// The input kind: by extension, then XML content for other names (no `--dialect`/`--body`).
+fn detect_kind(path: &str, bytes: &[u8], a: &Args) -> Kind {
+    let kind = kind_of(path);
+    if kind != Kind::Text || a.dialect.is_some() || a.body {
+        kind
+    } else if lp_simaticml::looks_like_simaticml(bytes) {
+        Kind::SimaticMl
+    } else if lp_l5x::looks_like_l5x(bytes) {
+        Kind::L5x
+    } else {
+        kind
     }
 }
 
@@ -395,14 +411,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(b) => b,
         Err(e) => return Outcome::Usage(format!("logicproof ir: cannot read {path}: {e}")),
     };
-    let mut kind = kind_of(&path);
-    if kind == Kind::Text
-        && a.dialect.is_none()
-        && !a.body
-        && lp_simaticml::looks_like_simaticml(&bytes)
-    {
-        kind = Kind::SimaticMl;
-    }
+    let kind = detect_kind(&path, &bytes, &a);
     if kind != Kind::SimaticMl && a.nearest {
         return Outcome::Usage(format!(
             "logicproof ir: --nearest applies to SimaticML files only\n\n{USAGE}"
@@ -451,6 +460,10 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     let (lowered, sd_file) = match file {
         Some(f) => (f.lowered.clone(), Some(f)),
         None if kind == Kind::SimaticMl => (read_simaticml(&path, &bytes, a.nearest), None),
+        None if kind == Kind::L5x => (
+            lp_l5x::read_default(&bytes, &path.replace('\\', "/")).lowered,
+            None,
+        ),
         None => (lower(&path, &bytes, dialect, a.body), None),
     };
     let text = match a.mode {

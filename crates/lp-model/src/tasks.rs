@@ -18,6 +18,10 @@
 //!   hinted OB and group main block exists). Then such code is *not called* in this version
 //!   and is not analysed as executing (`DESIGN_NOTES.md` LM-18).
 //! - A context that may call unknown code (Top) may execute every code unit.
+//! - Formats that declare their tasks (L5X `Tasks`, `DESIGN_NOTES.md` LM-19) give tasks rooted
+//!   at their scheduled programs, with the exported kind, priority, rate and class. F-runtime
+//!   groups are a Siemens concept: program, routine and AOI units are never inferred as group
+//!   main blocks.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -235,6 +239,17 @@ impl TaskModel {
         calls: &CallGraph,
         hints: &ModelHints,
     ) -> Self {
+        Self::build_with_declared(device, units, &BTreeMap::new(), calls, hints)
+    }
+
+    /// [`Self::build`] with tasks declared by the export (L5X), keyed by SIK (LM-19).
+    pub fn build_with_declared(
+        device: &Sik,
+        units: &BTreeMap<Sik, Unit>,
+        declared: &BTreeMap<Sik, Task>,
+        calls: &CallGraph,
+        hints: &ModelHints,
+    ) -> Self {
         let mut m = Self::default();
         let all_code = code_units(units);
         let by_name: BTreeMap<&str, &Sik> = units
@@ -280,6 +295,8 @@ impl TaskModel {
             }
         }
 
+        m.declared_tasks(units, declared, calls, &all_code);
+
         // F-runtime groups.
         m.runtime_groups(device, units, calls, hints, &by_name, &all_code);
 
@@ -315,14 +332,84 @@ impl TaskModel {
         m
     }
 
+    /// Declared tasks (LM-19): rooted at their scheduled programs. A task whose program list
+    /// is not known may run every program; a scheduled program that is not in the export is
+    /// reported (its code is unknown to this analysis).
+    fn declared_tasks(
+        &mut self,
+        units: &BTreeMap<Sik, Unit>,
+        declared: &BTreeMap<Sik, Task>,
+        calls: &CallGraph,
+        all_code: &BTreeSet<Sik>,
+    ) {
+        let programs: BTreeSet<Sik> = units
+            .iter()
+            .filter(|(_, u)| u.kind == UnitKind::Program)
+            .map(|(s, _)| s.clone())
+            .collect();
+        for (tsik, t) in declared {
+            let roots: BTreeSet<Sik> = if let Some(r) = t.roots.value() {
+                for missing in r.iter().filter(|s| !units.contains_key(*s)) {
+                    self.diagnostics.push(diag(
+                        "model.task-program-missing",
+                        Severity::Warning,
+                        format!(
+                            "task {} schedules {}, which is not in the export",
+                            t.name,
+                            missing.as_str()
+                        ),
+                    ));
+                }
+                r.iter()
+                    .filter(|s| units.contains_key(*s))
+                    .cloned()
+                    .collect()
+            } else {
+                self.diagnostics.push(diag(
+                    "model.task-roots-unknown",
+                    Severity::Warning,
+                    format!(
+                        "the programs of task {} are not known; it may run every program",
+                        t.name
+                    ),
+                ));
+                programs.clone()
+            };
+            self.add_context(tsik.clone(), ContextKind::Task, roots, calls, all_code);
+            self.tasks.insert(tsik.clone(), t.clone());
+        }
+    }
+
     /// Task classes (after groups: a task that reaches safety code is a safety task, §4.5).
+    /// A class the export states (L5X `Class`) is kept; a standard task that reaches safety
+    /// code is reported.
     fn assign_classes(&mut self, units: &BTreeMap<Sik, Unit>) {
+        let mut reports = Vec::new();
         let classes: Vec<(Sik, Fact<TaskClass>)> = self
             .tasks
-            .keys()
-            .map(|t| {
+            .iter()
+            .map(|(t, task)| {
                 let c = &self.contexts[t];
                 let safety = c.reach.iter().filter_map(|s| units.get(s)).any(is_safety);
+                if let Fact::Known {
+                    value,
+                    source: FactSource::Export,
+                    ..
+                } = &task.class
+                {
+                    if safety && !c.may_call_unknown && *value == TaskClass::Standard {
+                        reports.push(diag(
+                            "model.standard-task-runs-safety-code",
+                            Severity::Warning,
+                            format!(
+                                "task {} has Class=Standard in the export but reaches \
+                                 safety-class code",
+                                task.name
+                            ),
+                        ));
+                    }
+                    return (t.clone(), task.class.clone());
+                }
                 let class = if safety {
                     Fact::known(TaskClass::Safety, FactSource::Inferred)
                 } else if c.may_call_unknown {
@@ -338,6 +425,7 @@ impl TaskModel {
                 task.class = c;
             }
         }
+        self.diagnostics.extend(reports);
     }
 
     /// LM-17: a call of an F-runtime group's main block is the group's activation (A-03: the
@@ -549,10 +637,19 @@ impl TaskModel {
             .filter(|(_, u)| is_safety(u))
             .map(|(s, _)| s)
             .collect();
-        // Candidate roots: F-code blocks that no other F-block calls (IR §4.4).
+        // Candidate roots: F-code blocks that no other F-block calls (IR §4.4). Logix
+        // programs, routines and AOIs are not F-blocks: their safety task is declared (LM-19).
         let candidates: Vec<&Sik> = safety
             .iter()
             .copied()
+            .filter(|s| {
+                !units.get(*s).is_some_and(|u| {
+                    matches!(
+                        u.kind,
+                        UnitKind::Program | UnitKind::Routine | UnitKind::Aoi
+                    )
+                })
+            })
             .filter(|s| {
                 !calls
                     .callers

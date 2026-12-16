@@ -1,7 +1,7 @@
 //! Format detection (ARCHITECTURE §8.2: by content, never by the extension alone).
 //!
 //! - XML formats by their root element: SimaticML (`Document` or `SW.*`, research/08 §1.1),
-//!   L5X (`RSLogix5000Content`, research/08 §3: detected, not yet supported).
+//!   L5X (`RSLogix5000Content`, research/08 §3; read by `lp-l5x`); L5K text → not supported.
 //! - Text formats by extension **and** content: the bytes must be text (no NUL in the first
 //!   64 KiB). `.s7dcl`/`.s7res` → SIMATIC SD; `.scl` → SCL source; `.db`/`.udt` → SCL source
 //!   only if they contain the matching block keyword (`DATA_BLOCK` / `TYPE`; TIA's use of these
@@ -155,12 +155,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Detection {
             return read(ArtefactFormat::SimaticMl);
         }
         if root == "RSLogix5000Content" {
-            return other(
-                Some(ArtefactFormat::L5x),
-                Status::NotSupported,
-                "format-not-supported: Rockwell L5X is detected but not read yet (milestone M3)",
-                Severity::Warning,
-            );
+            return read(ArtefactFormat::L5x);
         }
         if ext == "xml" || ext == "l5x" {
             return other(
@@ -185,6 +180,13 @@ pub fn detect(name: &str, bytes: &[u8]) -> Detection {
         "db" if contains_keyword(bytes, &["DATA_BLOCK"]) => read(ArtefactFormat::SclSource),
         "udt" if contains_keyword(bytes, &["TYPE"]) => read(ArtefactFormat::SclSource),
         "st" => read(ArtefactFormat::StSource),
+        "l5k" => other(
+            None,
+            Status::NotSupported,
+            "format-not-supported: Rockwell L5K text exports are not read (export the project \
+             or components as L5X)",
+            Severity::Warning,
+        ),
         "awl" | "stl" => other(
             None,
             Status::NotSupported,
@@ -233,8 +235,11 @@ mod tests {
             Some(ArtefactFormat::SimaticMl)
         );
         let l5x = detect("p.L5X", b"<RSLogix5000Content/>");
-        assert_eq!(l5x.status, Status::NotSupported);
+        assert_eq!(l5x.status, Status::Read);
         assert_eq!(l5x.format, Some(ArtefactFormat::L5x));
+        let l5k = detect("p.L5K", b"IE_VER := 2.25;\n");
+        assert_eq!(l5k.status, Status::NotSupported);
+        assert_eq!(l5k.format, None);
         assert_eq!(detect("x.xml", b"<Hmi/>").status, Status::Unrecognised);
         assert_eq!(
             detect("a.scl", b"FUNCTION_BLOCK \"A\"").format,

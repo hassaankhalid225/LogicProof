@@ -499,7 +499,8 @@ pub(crate) fn compute(
 }
 
 /// Instance roots of every user FB type, from the unit interfaces (IR §4.9, `lp-model` LM-07):
-/// instance DBs, FB-typed members of global DBs and FB-typed members of FBs (`InstT`).
+/// instance DBs, FB-typed members of global DBs and FB-typed members of FBs (`InstT`), and
+/// AOI-typed tags (L5X).
 pub(crate) fn instance_roots(
     units: &BTreeMap<Sik, lp_ir::Unit>,
     model: &lp_model::ProjectModel,
@@ -532,6 +533,24 @@ pub(crate) fn instance_roots(
             }
             out.entry(fb.clone()).or_default().insert(InstRoot {
                 root: root.clone(),
+                path,
+            });
+        }
+    }
+    // Tags typed with an AOI (L5X instance tags, `lp-l5x` L5-18): controller and program
+    // tags are the instance storage of the AOI.
+    if let Some(dev) = model.project.devices.get(&model.device) {
+        for (sik, d) in &dev.tags {
+            let Some(fb) = model.types.instance_fb(&d.ty) else {
+                continue;
+            };
+            let path = if matches!(d.ty, lp_ir::Type::Array { .. }) {
+                vec![Sel::AnyElem]
+            } else {
+                Vec::new()
+            };
+            out.entry(fb.clone()).or_default().insert(InstRoot {
+                root: Root::Decl { sik: sik.clone() },
                 path,
             });
         }

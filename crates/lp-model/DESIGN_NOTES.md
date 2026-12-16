@@ -223,6 +223,22 @@ candidate roots stand in for an *unknown* main block). It is uncalled code (LM-1
 that TIA inserts the main block's call into the calling OB (general knowledge, not checked
 against an export).
 
+## LM-19 Declared tasks (L5X, M3)
+Formats that export their tasks (L5X `Tasks/Task`, read by `lp-l5x`) hand them over as
+`LoweredArtefact::tasks` / `Linked::tasks` (keyed by task SIK). `link` merges them in input
+order: the first declaration of a SIK is kept, and a different later one gives Warning
+`link.task-conflict`. `tasks::build_with_declared` then roots one task at each scheduled program
+that is present, with the exported kind, priority, rate and class (`Fact::exported`, or
+`inferred` where `lp-l5x` derives it, e.g. the rate unit). A scheduled program missing from the
+input gives `model.task-program-missing`. A task with no known roots runs every program and
+gives `model.task-roots-unknown` (conservative). Exported task classes are kept. A Standard
+task that reaches safety-class code gives Warning `model.standard-task-runs-safety-code` (a
+flag for review, not a verdict). F-runtime groups are a Siemens concept: program, routine and
+AOI units are never inferred as group main blocks. The project vendor is Rockwell when any
+input is L5X. Siemens inputs keep LM-08..LM-18 unchanged. Not modelled: Logix event-task
+triggers and the GuardLogix rule that standard code cannot write safety tags (open question in
+`lp-l5x` DESIGN_NOTES).
+
 ## UNVERIFIED vendor facts used
 - `SecondaryType` values beyond `ProgramCycle`/`CyclicInterrupt`/`Startup` and their mapping.
 - `PriorityNumber` as the exported priority attribute.

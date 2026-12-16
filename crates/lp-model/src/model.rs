@@ -156,7 +156,7 @@ impl ProjectModel {
         }
         let calls = CallGraph::build(units, &linked.scope, &types);
         let mut instances = InstanceTree::build(units, &linked.scope, &types);
-        let tasks = TaskModel::build(&device, units, &calls, hints);
+        let tasks = TaskModel::build_with_declared(&device, units, &linked.tasks, &calls, hints);
         instances.assign_contexts(&tasks.pou_contexts, &tasks.unknown_contexts);
         let aliases = AliasModel::build(units, &linked.scope, &types);
         let globals = global_access(units, &aliases);
@@ -167,7 +167,16 @@ impl ProjectModel {
         dev.tags.clone_from(&linked.tags);
         dev.tasks.clone_from(&tasks.tasks);
         dev.runtime_groups.clone_from(&tasks.runtime_groups);
-        let mut project = Project::new(Vendor::Siemens);
+        // The vendor of the export formats (LM-19): L5X files make it a Rockwell project.
+        let rockwell = linked
+            .files
+            .iter()
+            .any(|f| f.source.format == lp_ir::ArtefactFormat::L5x);
+        let mut project = Project::new(if rockwell {
+            Vendor::Rockwell
+        } else {
+            Vendor::Siemens
+        });
         let versions: BTreeSet<&str> = linked
             .files
             .iter()

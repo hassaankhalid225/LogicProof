@@ -214,6 +214,7 @@ dependencies = [
  "lp-canon",
  "lp-intake",
  "lp-ir",
+ "lp-l5x",
  "lp-lower",
  "lp-model",
  "lp-sd",
@@ -228,6 +229,7 @@ version = "0.1.0"
 dependencies = [
  "lp-canon",
  "lp-ir",
+ "lp-l5x",
  "lp-lower",
  "lp-model",
  "lp-sd",
@@ -242,6 +244,19 @@ dependencies = [
  "lp-canon",
  "thiserror",
  "unicode-normalization",
+]
+
+[[package]]
+name = "lp-l5x"
+version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-ir",
+ "lp-lower",
+ "lp-model",
+ "lp-st",
+ "lp-xml",
 ]
 
 [[package]]

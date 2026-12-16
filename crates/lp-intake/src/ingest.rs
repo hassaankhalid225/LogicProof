@@ -1,5 +1,5 @@
 //! From a walked folder to one linked LPIR project: dispatch every artefact to its frontend
-//! (`lp-simaticml`, `lp-sd`, `lp-lower`), link them with [`lp_model::link`] and build the
+//! (`lp-simaticml`, `lp-sd`, `lp-lower`, `lp-l5x`), link them with [`lp_model::link`] and build the
 //! [`ProjectModel`] (`lp-model/DESIGN_NOTES.md` LM-01, LM-14).
 
 use std::collections::BTreeMap;
@@ -62,6 +62,7 @@ const fn lowers(format: ArtefactFormat) -> bool {
             | ArtefactFormat::SimaticSdDcl
             | ArtefactFormat::SclSource
             | ArtefactFormat::StSource
+            | ArtefactFormat::L5x
     )
 }
 
@@ -82,6 +83,8 @@ fn res_partner(dcl: &str) -> String {
 
 struct Frontends<'a> {
     catalog: LpCatalog<'static>,
+    l5x_catalog: lp_l5x::L5xCatalog,
+    l5x: lp_l5x::ReadOptions,
     simatic: ReadOptions,
     sd: SdOptions,
     resources: &'a BTreeMap<String, ResFile>,
@@ -120,6 +123,17 @@ impl Frontends<'_> {
                 let origin = TextOrigin::file(path, bytes, format);
                 from_lowered(lp_lower::lower_st_source_with(bytes, &origin, &opts, scope))
             }
+            ArtefactFormat::L5x => {
+                let f = lp_l5x::read(bytes, path, &self.l5x, scope, &self.l5x_catalog);
+                let mut out = from_lowered(f.lowered);
+                out.tasks = f.tasks;
+                if let Some(t) = f.target_type {
+                    out.format_keys
+                        .insert("l5x.target-type".to_owned(), [t].into_iter().collect());
+                }
+                out.engineering_version = f.software_revision;
+                out
+            }
             _ => LoweredArtefact::default(),
         }
     }
@@ -154,8 +168,12 @@ pub fn link_entries(
     simatic.try_nearest_version = options.nearest;
     let mut sd = SdOptions::default();
     DEFAULT_DEVICE.clone_into(&mut sd.device);
+    let mut l5x = lp_l5x::ReadOptions::default();
+    DEFAULT_DEVICE.clone_into(&mut l5x.device);
     let fe = Frontends {
         catalog: LpCatalog::builtin(),
+        l5x_catalog: lp_l5x::L5xCatalog::builtin(),
+        l5x,
         simatic,
         sd,
         resources,
@@ -209,7 +227,7 @@ pub fn ingest_inventory(inventory: Inventory, options: &IngestOptions) -> Ingest
         diagnostics.push(Diagnostic {
             code: "intake.no-artefacts".to_owned(),
             severity: Severity::Warning,
-            message: "the folder contains no SimaticML, SIMATIC SD, SCL or ST file".to_owned(),
+            message: "the folder contains no SimaticML, SIMATIC SD, SCL, ST or L5X file".to_owned(),
             source: None,
         });
     }

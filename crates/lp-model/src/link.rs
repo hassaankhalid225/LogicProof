@@ -17,7 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lp_canon::{HashKind, Object, Sha256Digest, Value, hash_value};
 use lp_ir::{
     ArtefactFormat, AttrClass, Body, ContentStatus, Declaration, Diagnostic, Fact, OpaqueBody,
-    OpaqueReason, Safety, SafetyClass, Severity, Sik, SourceRef, ToCanonical, Type, Unit, UnitKind,
+    OpaqueReason, Safety, SafetyClass, Scope, Severity, Sik, SourceRef, Task, ToCanonical, Type,
+    Unit, UnitKind,
 };
 
 use crate::scope::{GlobalScope, fold_key};
@@ -69,6 +70,9 @@ pub struct LoweredArtefact {
     pub format_keys: BTreeMap<String, BTreeSet<String>>,
     /// `Engineering version`, when the format has one (presentation).
     pub engineering_version: Option<String>,
+    /// Tasks declared by the artefact (L5X `Tasks`), by SIK. Formats without declared tasks
+    /// (SimaticML: OBs are the tasks) leave it empty.
+    pub tasks: BTreeMap<Sik, Task>,
 }
 
 impl LoweredArtefact {
@@ -153,6 +157,8 @@ pub struct Linked {
     pub units: BTreeMap<Sik, Unit>,
     /// Merged tags by SIK.
     pub tags: BTreeMap<Sik, Declaration>,
+    /// Declared tasks by SIK (first declaration in input order wins, LM-19).
+    pub tasks: BTreeMap<Sik, Task>,
     /// Where each unit and tag SIK is defined.
     pub definitions: BTreeMap<Sik, Definition>,
     /// Link diagnostics (duplicates, conflicts, case clashes, convergence).
@@ -233,6 +239,7 @@ where
         .map(|(source, lowered)| LinkedFile { source, lowered })
         .collect();
     let (units, tags, definitions) = merge(&linked_files, &mut diagnostics);
+    let tasks = merge_tasks(&linked_files, &mut diagnostics);
     case_clashes(&units, &tags, &mut diagnostics);
     Linked {
         files: linked_files,
@@ -241,8 +248,57 @@ where
         converged,
         units,
         tags,
+        tasks,
         definitions,
         diagnostics,
+    }
+}
+
+/// Declared tasks of all artefacts: the first declaration of a SIK in input order is kept; a
+/// different later declaration is reported (LM-19).
+fn merge_tasks(files: &[LinkedFile], diagnostics: &mut Vec<Diagnostic>) -> BTreeMap<Sik, Task> {
+    let mut tasks: BTreeMap<Sik, Task> = BTreeMap::new();
+    for f in files {
+        for (sik, t) in &f.lowered.tasks {
+            match tasks.get(sik) {
+                None => {
+                    tasks.insert(sik.clone(), t.clone());
+                }
+                Some(prev) => {
+                    let same = prev.kind == t.kind
+                        && prev.priority == t.priority
+                        && prev.period_ns == t.period_ns
+                        && prev.roots == t.roots
+                        && prev.class == t.class;
+                    if !same {
+                        diagnostics.push(Diagnostic {
+                            code: "link.task-conflict".to_owned(),
+                            severity: Severity::Warning,
+                            message: format!(
+                                "task {} is declared differently in {}; the first declaration \
+                                 is kept",
+                                sik.as_str(),
+                                f.source.path
+                            ),
+                            source: Some(src_ref(&f.source)),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    tasks
+}
+
+/// The name space of a scoped name: L5X routines and program tags are only visible inside
+/// their program, so their names are compared within the program (the SIK's parent).
+fn name_space(sik: &Sik, scoped: bool) -> String {
+    if scoped {
+        sik.as_str()
+            .rsplit_once('/')
+            .map_or_else(String::new, |(parent, _)| format!("{parent}/"))
+    } else {
+        String::new()
     }
 }
 
@@ -455,7 +511,7 @@ fn merge_tag(
         return (
             Declaration::new(
                 "",
-                lp_ir::Scope::GlobalTag,
+                Scope::GlobalTag,
                 Type::Opaque {
                     reason: "missing".to_owned(),
                 },
@@ -533,14 +589,16 @@ fn case_clashes(
             Some(ns) if !ns.is_empty() => format!("{ns}.{}", u.name),
             _ => u.name.clone(),
         };
+        let space = name_space(sik, u.kind == UnitKind::Routine);
         by_key
-            .entry((is_type, fold_key(&name)))
+            .entry((is_type, format!("{space}{}", fold_key(&name))))
             .or_default()
             .insert(sik.as_str());
     }
     for (sik, d) in tags {
+        let space = name_space(sik, d.scope == Scope::ProgramTag);
         by_key
-            .entry((false, format!("tag:{}", fold_key(&d.name))))
+            .entry((false, format!("tag:{space}{}", fold_key(&d.name))))
             .or_default()
             .insert(sik.as_str());
     }

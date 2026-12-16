@@ -28,6 +28,7 @@ lp-lower = { path = "crates/lp-lower" }
 lp-sd = { path = "crates/lp-sd" }
 lp-catalog = { path = "crates/lp-catalog" }
 lp-simaticml = { path = "crates/lp-simaticml" }
+lp-l5x = { path = "crates/lp-l5x" }
 lp-intake = { path = "crates/lp-intake" }
 lp-safety = { path = "crates/lp-safety" }
 lp-graph = { path = "crates/lp-graph" }
