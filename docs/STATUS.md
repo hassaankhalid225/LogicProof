@@ -99,9 +99,11 @@
 
 - 2026-12-16: M8 part B merged: in-analyzer sandbox on Linux (rlimits, no-new-privs, Landlock fs/net/scope, seccomp; `required` by default, server refuses to start without it; Windows not implemented → best-effort only), signed reproducible offline bundle (`just bundle`, DSSE manifest, `logicproof verify-bundle`), idempotent `install.sh`/`uninstall.sh`, hardened systemd unit (`systemd-analyze security` 1.2 OK), CycloneDX SBOMs, OpenVEX skeleton, `deploy/README.md` operator guide. Lead re-ran: `just ci` 683 Rust tests (+8 ignored), `just e2e` 8/8, `just bundle`, `just fresh-install-test` 1.3 s (empty prefix, env -i, loopback-only netns; not a different distro or systemd as PID 1); one byte changed in the bundle → verify-bundle FAILED, install.sh refused.
 
+- 2026-12-16: Second independent hold-out (`holdout2`) merged: new evaluator, 5 new SYNTHETIC machines (PAL, MIX Siemens; GLX, PRT L5X; DUO two F-runtime groups), 652 mutations, frozen corpus, `crates/lp-eval/RESULTS_HOLDOUT2.md`. Lead re-ran: identical `pairs.tsv`. Q-06 recall 99.8 % (546/547); Q-07 9.7 % overall but **Rockwell 26.9 %** (fails ≤20 %); noise failures 8/59; unexpected unknown 6.5 % (fails ≤5 %); PRT base vs copy unknown. **One safety-relevant miss (F-3), reproduced by the lead:** a change to a safety TIMER preset in L5X tag data (500→2000) is not in the semantic model ("No semantic changes"). Findings F-1..F-9 went to a fix agent; after the fixes, `holdout2` is no longer blind.
+
 ## In progress (parallel agents)
 - M8: independent security review (read-only; report + findings) for the M8 gate
-- Fresh `lp-eval` hold-out by a new independent evaluator (incl. L5X cases)
+- Fixes for holdout2 findings F-1..F-9 (F-3 TIMER preset miss first; F-2 verdicts unchanged because the GuardLogix claim is UNVERIFIED)
 
 ## Next steps
 1. M8: after part A, part B (installer/packaging, offline bundle, SBOM, hardening docs) and an independent security review; fresh install < 30 min. Before v0.5: ADR-0027 condition 1 (manual a11y), fresh `lp-eval` hold-out by a new evaluator (incl. L5X cases), GuardLogix flag (ADR-0028).
@@ -135,6 +137,6 @@
 | Parse coverage L5X | 98.9% (562/568 public files, 42 repositories) | ≥90% |
 | Slicing recall (seeded) | 100% (synthetic, same author; S-03) | ≥95% |
 | Slicing false-positive rate | 0% "affected" (ci+refine); "unknown" 1.9–100% with widening sources (S-03) | ≤20% |
-| Impact recall (mutation suite) | 100% open (403/403), 100% hold-out (102/102); Q-07 FP 0.0% after fixes (independent synthetic corpus) | ≥95% |
+| Impact recall (mutation suite) | 100% open (403/403), 100% hold-out (102/102); Q-07 FP 0.0% after fixes; holdout2 (new evaluator, 652 mutations): 99.8% (546/547), Q-07 9.7% (Rockwell 26.9%), before fixes | ≥95% |
 | Analysis time, 2,000 POUs | 34.6 s at 65k ops; 88.8 s at 159k ops (synthetic, 4-core container) | <5 min |
 | Crash-free fuzzing hours | st_parser 0.5 h; xml_reader/canon_json smoke only | ≥0.5 h per parser |
