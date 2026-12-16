@@ -283,9 +283,11 @@ VetPLC limited itself to one previous scan and noted it "may miss some dependenc
 
 | Mode | Bodies | FB storage | Parameters | Flags | Default |
 |---|---|---|---|---|---|
-| `ci` (context-insensitive) | one copy per unit | merged per FB type (`InstT`) | shared formals; may-alias to all actuals | `M` on merging edges | **yes** (brief) |
+| `ci` (context-insensitive) | one copy per unit | merged per FB type (`InstT`) | shared formals; may-alias to all actuals | `M` on merging edges | base of `ci+refine` |
 | `is` (instance-sensitive) | one clone per instance path (FB) and per call path (FC), from each task root | per instance (`Inst(path)`) | substitution | none | option |
-| `ci+refine` | `ci` first; then `is`, for each function whose `ci` verdict depends on an `M` edge | — | — | — | option; recommended for pilots (decide at GATE 2) |
+| `ci+refine` | `ci` first; then `is`, for each function whose `ci` verdict depends on an `M` edge | — | — | — | **default** (ADR-0021 D-08; confirmed by S-03, ADR-0024) |
+
+- **Implementation of `ci+refine` (M4, ADR-0024).** In `ci`, every member of an FB type with more than one instance is resolved to the merged storage `InstT(F)`; accesses from frames other than `F` are weak updates, and data, cross-task hub and `NS` edges on it carry `M(merged-instances)` (`crates/lp-graph/DESIGN_NOTES.md` G-10). Each criterion is sliced in `ci`; if any op is reached only through `M` edges, it is sliced again in `is`, AN-03 is checked, and one report is built from per-op tiers (`crates/lp-slice/DESIGN_NOTES.md`). Criteria are frame-free; caller-local actuals are reached through parameter boundary entries (S-07). The canonical merged storage costs `ci` precision for direct instance accesses; `ci+refine` recovers it.
 
 - **AN-03. Monotonicity.** Every `is` path projects onto a `ci` path with the same `W` flags. Hence `π(Slice_is(SF)) ⊆ Slice_ci(SF)`, and every `is` verdict is at least as precise as the `ci` verdict (oracles O-21, O-22).
 - **AN-04. Clone budget.** `is` stops cloning when the total cloned op count would exceed `analysis.is_clone_budget` (default 5,000,000). The remaining subtrees fall back to `ci`; the fallback is listed in the coverage report. The budget is a count, never a time (D-03).

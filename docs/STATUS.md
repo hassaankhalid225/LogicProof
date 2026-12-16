@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-16
-**Current phase:** M4: safety-relevance slicing (starting with project linking)
-**Next gate:** M4 gate (slicing recall ≥95% seeded, FP ≤20%)
+**Current phase:** M5: semantic diff + impact
+**Next gate:** M5 gate (mutation testing: ≥95% recall on seeded safety-path changes; deterministic results)
 
 ## Task list
 
@@ -71,13 +71,17 @@
 
 - 2026-12-16: M4 part B merged: `lp-safety` — safety boundary with evidence (F-units, F-DBs, F-I/O candidates until confirmed, F-runtime groups NOT CONFIRMED until in hints, standard data read by the safety program §c.3 with completeness flag), strict SF register (`logicproof.sf-register/1`, new additive `sf.register` hash kind), rule-based suggestions SG-01..05 (no ML; never criteria until confirmed, FR-022), strict hints file, criteria; CLI `logicproof safety boundary|suggest|check`. Lead re-ran: 391 tests, all gates; wording test bans "certif/guarantee/ensures/proves".
 
+- 2026-12-16: M4 core merged: `lp-graph` (ScanDG, ANALYSIS_SPEC §b; invariants checked fail-closed; decisions G-01..G-16) and `lp-slice` (backward/forward slices to a fixpoint, modes ci / ci+refine (default) / is, tiers precise ⊆ unmerged ⊆ unwidened ⊆ all, Dijkstra witness paths, feeder trace §e; criteria types now owned by lp-slice); CLI `logicproof slice`. Spike S-03 (`crates/lp-slice/SPIKE_S03.md`): recall 100 % on synthetic seeded paths; "affected" FP 0 % in ci+refine (71 % in plain ci); 2,000 POUs/65k ops in 64 s / 1.9 GB, 159k ops in 204 s / 4.7 GB. Lead re-ran: 425 tests (+5 ignored), all gates, public-sample check; ran `slice --boundary --feeders --witness` on the plant fixture.
+- 2026-12-16: **M4 gate passed with open conditions** (delegated; `docs/decisions/ADR-0024-m4-gate.md`): same-author synthetic corpus only; feeder trace vs Siemens §11.9 list needs a pilot project; "unknown"-tier flood from missing blocks must be reported once in M5; 159k-op headroom 96 s (< 120 s). ANALYSIS_SPEC §d.3 records the ci+refine implementation.
+
 ## In progress (parallel agents)
-- M4 core: `lp-graph` ScanDG + `lp-slice` (backward/forward slices, fixpoint, ci+refine, feeder trace, witness paths; spike S-03; synthetic seeded recall/FP)
+- M5 part A: `lp-diff` (§f semantic diff) + `lp-impact` (§g verdicts, explanation paths); CLI `logicproof diff|impact`
+- M5 part B: performance (SPIKE_S03 §5), incomplete-project reporting for the Top flood, FC return values in lp-lower, streaming slice output
 
 ## Next steps
-1. M4 prep done (project linking).
-2. Follow-ups: S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources.
-3. Then M4 slicing (spike S-03): dependence graph (`lp-graph`), conservative backward slices (`lp-slice`), standard-code feeder trace vs Siemens §11.9 list; seeded recall/FP evaluation (EVALUATION_PLAN).
+1. M5: after parts A/B merge, revalidation scope (§h), vendor-compare reconciliation (§i), and an **independent** mutation suite (EVALUATION_PLAN MO-01..MO-21) written by an agent that does not write the analysis; then the M5 gate.
+2. Follow-ups: S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
+3. Then M6-lite (record + verify), M7 web, M3 Rockwell, M8 (PRD §12.2 order).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
 5. CI hygiene: add a secret scan (gitleaks) to CI; observe the first GitHub Actions run.
 6. Founder, in parallel:
@@ -103,8 +107,8 @@
 | Parse coverage ST/SCL | 100% (470/470 in-scope public files, parse only; 97.9% incl. files judged invalid) | ≥95% |
 | Parse coverage SimaticML LAD/FBD | 49 hand-verified networks (31 public, 18 synthetic) | ≥30 hand-verified networks |
 | Parse coverage L5X | — | ≥90% |
-| Slicing recall (seeded) | — | ≥95% |
-| Slicing false-positive rate | — | ≤20% |
+| Slicing recall (seeded) | 100% (synthetic, same author; S-03) | ≥95% |
+| Slicing false-positive rate | 0% "affected" (ci+refine); "unknown" 1.9–100% with widening sources (S-03) | ≤20% |
 | Impact recall (mutation suite) | — | ≥95% |
-| Analysis time, 2,000 POUs | — | <5 min |
+| Analysis time, 2,000 POUs | 64 s at 65k ops; 204 s at 159k ops (synthetic, 4-core container) | <5 min |
 | Crash-free fuzzing hours | st_parser 0.5 h; xml_reader/canon_json smoke only | ≥0.5 h per parser |
