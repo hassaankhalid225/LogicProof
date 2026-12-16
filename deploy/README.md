@@ -68,8 +68,14 @@ See [Sandbox status](#sandbox-status).
    sudo ./install.sh                     # or: --verify-with <trusted logicproof> --pubkey release.pub
    ```
 
+   Unpack the bundle as root (or as the user who runs `sudo`) into a folder nobody else
+   can write, not a shared `/tmp`. The installer refuses a bundle folder with files writable
+   by others or owned by another user.
+
    The installer:
-   - checks every file against `SHA256SUMS` and refuses extra files or symbolic links;
+   - checks every file against `SHA256SUMS` and refuses extra files or symbolic links; it
+     reads `SHA256SUMS` once, checks the copy in `/opt` against that same list (and, with
+     `--verify-with`, checks the copy's signature again) before activating it;
    - creates the system user `logicproof` (no login shell, no home folder);
    - copies the bundle to `/opt/logicproof/<version>/` and points `/opt/logicproof/current`
      at it;
@@ -109,6 +115,12 @@ sudo systemctl enable --now logicproof
 
 Each creation is written to the audit log (action `user-create`). Further users, project
 membership and roles (author, safety approver, auditor) are then managed in the web app.
+There an administrator can also disable and enable accounts, grant and remove the
+administrator flag and reset passwords (never for their own account); every user changes
+their own password on the **Password** page. Each change is in the audit log
+(`user-update`) and ends the account's sessions. Ask people to change a password that an
+administrator set: while one administrator set the passwords of both the author and the
+approver of an analysis, the server refuses the approval (`four-eyes.same-admin`).
 
 ## TLS reverse proxy
 
@@ -131,6 +143,11 @@ operate (nginx, Apache httpd, HAProxy, IIS ARR, ...) in front of it:
   IPAddressAllow=192.0.2.10        # the proxy's address
   ```
 
+- `lp-server` answers only to the host names in `allowed_hosts` (default: `localhost`,
+  `127.0.0.1`, `::1` and the bind address; others get `421`). Proxies normally send the
+  upstream address (`proxy_pass http://127.0.0.1:8080` in nginx, `ProxyPreserveHost Off` in
+  Apache), which matches. If your proxy passes the original host on, list the name users
+  type, for example `"allowed_hosts": ["logicproof.plant.example"]`.
 - Restrict who can reach the proxy (OT/IT network zoning) and log access there. LogicProof
   logs sign-ins and decisions in its own audit log.
 
@@ -152,6 +169,13 @@ operate (nginx, Apache httpd, HAProxy, IIS ARR, ...) in front of it:
 | `analyzer.memory_mib` | `8192` | Resident memory per analysis |
 | `analyzer.max_parallel` | `2` | Further jobs are queued |
 | `analyzer.max_output_mib` | `512` | Per output file |
+| `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |
+| `audit_checkpoint_copy` | (not set) | A second folder for the signed audit checkpoint, ideally on another disk or a share only the host owner controls. Add it to the unit's `ReadWritePaths=` with a drop-in. |
+| `two_admin_rule` | `false` | `true`: an approval is refused when one administrator created, set the password of or granted the roles of both the author's and the approver's account. Needs a second administrator (or the host operator with `user-add`) for one side. |
+
+The unit limits the server and its analyses together to `MemoryMax=18G`
+(`analyzer.memory_mib` × `analyzer.max_parallel` + 2 GiB). If you change those two keys,
+change the limit with a drop-in (`systemctl edit logicproof`).
 
 Restart after changes: `sudo systemctl restart logicproof`. Engineers copy exported projects
 into the input share, for example `/srv/logicproof/inputs/<line>/<change>/old|new`. The
@@ -200,11 +224,23 @@ in the kernel.
 | Per-analysis messages | the same journal (an excerpt of the analyzer's stderr on failure); job folders under `data/spool/` are temporary |
 | Audit log (sign-ins, projects, analyses, decisions, approvals, user changes) | `/var/lib/logicproof/data/audit.log`, hash-chained, append-only |
 
-The audit log is part of the evidence. Do not rotate or truncate it. Check it at any time:
+The audit log is part of the evidence. Do not rotate or truncate it. The server signs a
+checkpoint of it (`data/audit.checkpoint`: sequence number and head hash) at start-up, every
+100 entries, after every approval and at shutdown, and refuses to start when `audit.log` is
+missing although the data folder has state, or is shorter than or differs from a checkpoint
+(in the data folder or in `audit_checkpoint_copy`). `state.json` is sealed the same way
+(`data/state.seal`); an edit outside the server stops the start too. Check the log at any
+time:
 
 ```sh
-sudo -u logicproof /opt/logicproof/current/bin/logicproof audit verify /var/lib/logicproof/data/audit.log
+sudo -u logicproof /opt/logicproof/current/bin/logicproof audit verify /var/lib/logicproof/data/audit.log \
+    --checkpoint /var/lib/logicproof/data/audit.checkpoint --pubkey /etc/logicproof/keys/server.pub
 ```
+
+`--anchor-from <CA-….approval.json>` also checks the log against the audit head that a
+signed approval names, so an approval file kept outside the host shows a later cut. This
+detects cuts and edits by anyone without the signing key; the host owner holds the key
+(see [Keys](#keys)), which is why copies of checkpoints and approvals should leave the host.
 
 Journal retention follows your `journald.conf` (`SystemMaxUse=`, `MaxRetentionSec=`). The
 journal is operational logging, not the evidence record.
@@ -214,8 +250,9 @@ journal is operational logging, not the evidence record.
 Back up these two folders together. They belong together because records are signed with
 the key in `/etc` and the audit log names that key:
 
-- `/var/lib/logicproof/data/`: `state.json` (users, projects, analyses, decisions),
-  `objects/` (content-addressed results and signed change records) and `audit.log`;
+- `/var/lib/logicproof/data/`: `state.json` and `state.seal` (users, projects, analyses,
+  decisions), `objects/` (content-addressed results and signed change records),
+  `audit.log` and `audit.checkpoint`;
 - `/etc/logicproof/`: `server.json` and `keys/` (the private signing key; see [Keys](#keys)).
 
 Consistent backup:
@@ -243,6 +280,9 @@ Restore on the same or a new host:
    /etc/logicproof/keys/server.key`).
 3. Run `logicproof audit verify` on the restored `audit.log` (with `--checkpoint` and
    `--pubkey /etc/logicproof/keys/server.pub` if you stored one). Then start the service.
+   If `audit_checkpoint_copy` holds a checkpoint newer than the backup, the server refuses
+   to start: the restore did cut the log. Record the restore in your change management,
+   move that checkpoint file aside (keep it), and start again.
 4. Optionally spot-check a downloaded change record with `logicproof verify`.
 
 Test a restore at least once before relying on the backup.
@@ -271,6 +311,11 @@ event in your change-management system.
    activate an older version unless you pass `--allow-downgrade`.
 4. `sudo systemctl restart logicproof`, then check `journalctl -u logicproof` for the sandbox
    line and `curl -s http://127.0.0.1:8080/healthz`.
+5. From a build before the state seal (no `data/state.seal`), the server refuses to start
+   once. Check the state (`logicproof audit verify` as above; users and projects as
+   expected), then seal it while the server is stopped:
+   `sudo -u logicproof /opt/logicproof/current/bin/lp-server reseal --config /etc/logicproof/server.json`.
+   This is written to the audit log (`restore`, actor `lp-server.local-operator`).
 
 Old version folders stay in `/opt/logicproof/` for rollback. To roll back: stop the service,
 run the older bundle's `install.sh --allow-downgrade` (or re-point `current` with `ln -sfn

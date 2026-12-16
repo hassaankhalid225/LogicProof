@@ -74,6 +74,12 @@ segments, a symbolic link at any segment (checked with `symlink_metadata` before
 are read with a size cap and a same-file check. Symlinks *inside* an analysed folder are left
 to lp-intake's safe walk, which skips them and marks the version blocking. The absolute
 root is never sent to clients; the UI shows `input_root_label`.
+Since the M8 security review (F-06) the checks run on file descriptors: the root is opened
+once and each request path is walked from it with `O_NOFOLLOW | O_DIRECTORY` (lp-spool
+`InputRoot`), and the capture reads relative to those descriptors, so a folder swapped for a
+link after the check is never followed. A project can have an `input_folder` beneath the root
+(F-08, set when an admin creates it): its analyses' paths are then relative to that folder,
+checked before joining, also at the approval re-run.
 
 ## API-07 Review workflow and four-eyes policy
 
@@ -85,6 +91,13 @@ may not decide (D-12), a person who sent the analysis back may not approve it la
 password (re-authentication). Admin is a global flag that cannot author, review or approve
 (ADR-0011). Every rule is checked on the server; the UI only displays what
 `actions.*.allowed/reason` says. All violations are returned at once (`violations`).
+Account independence (M8 review F-05, ADR-0031): the server records who created each
+account, who set the password in force and who granted each project role. An approval is
+refused with `four-eyes.same-admin` when one admin set the passwords of both the author and
+the approver (or is one of them and set the other's); with `two_admin_rule`, creation and
+role grants count too. Accounts added offline by the host operator do not count. Both
+accounts' history is stored with the approval (`author_account`, `approver_account` in the
+API) and written to the approval's audit entry (`details.accounts`).
 Before signing, the server re-runs the analysis on the current files and refuses with
 `409 inputs.changed` if the record hash differs from the one the reviewer saw.
 
@@ -120,6 +133,21 @@ account; a broken chain or a refused account leaves both files unchanged. Run it
 server is stopped (one process per data folder, API-02).
 `logicproof audit verify data/audit.log` checks the file offline.
 
+Since the M8 security review (F-07, ADR-0031): the server signs a checkpoint of the log
+(`audit.checkpoint`, DSSE, `logicproof.audit-checkpoint/1`) at start-up, every 100 entries,
+after every approval, after offline commands and at shutdown (SIGTERM or Ctrl-C), and copies
+it to `audit_checkpoint_copy` if set. `state.json` is sealed: `state.seal` is a signed
+statement over the state's SHA-256 (with the previous state's hash and the audit head),
+written before the state. At start-up (and in `user-add`) the server refuses a data folder
+where `state.json` exists but `audit.log` does not, where the log is shorter than or differs
+from any checkpoint found, or where `state.json` matches neither the seal nor its previous
+hash. `lp-server reseal` (server stopped, audited as `restore` by the local operator) seals
+a state after an operator checked it (an upgrade from an older server, or a restore). Each
+signed approval carries the audit head before its own entry (`audit_anchor`); `logicproof
+audit verify --anchor-from <approval>` fails on a log cut below it. RR-2 still applies: the
+host owner holds the signing key and can re-sign everything; the copy folder and exported
+approvals limit what a cut can hide from someone who kept them.
+
 ## API-10 Accounts, sessions, CSRF
 
 - Local accounts only. The first administrator is created with `lp-server user-add`
@@ -134,9 +162,21 @@ server is stopped (one process per data folder, API-02).
   `$argon2id$` hashes verify. Rules: at least 12 characters, at most 1024
   bytes, no control characters, not the username. Unknown users
   are checked against a dummy hash to keep timing similar. `PasswordHasher` is a trait.
-- Lockout: 5 failures → 5 minutes (`429 auth.locked`), per lowercased username.
-- Sessions: 256-bit random token in cookie `lp_session` (`HttpOnly; SameSite=Strict; Path=/`,
-  plus `Secure` when `behind_tls` is set); stored as SHA-256 only; idle 30 min, absolute 12 h.
+- Lockout: 5 failures → 5 minutes (`429 auth.locked`), per lowercased username. Since the
+  M8 review (F-02) every attempt is reserved under the lock before the hash runs (in-flight
+  attempts count), for logins, approval re-authentication and password changes. User names
+  over 64 bytes are refused before any lookup (F-04); the table holds at most 10 000 names
+  and drops expired entries. Password hashing runs on at most `min(CPUs, 4)` threads with at
+  most 64 waiting; more get `503 server.busy` (F-03).
+- Sessions: 256-bit random token in cookie `lp_session` (`HttpOnly; SameSite=Strict; Path=/`),
+  behind TLS `__Host-lp_session` with `Secure` (F-14); a request with two session cookies has
+  no session. Stored as SHA-256 only; idle 30 min, absolute 12 h.
+- Account lifecycle (F-11): `PUT /api/v1/users/{username}` (`disabled`, `admin`) and
+  `PUT /api/v1/users/{username}/password` (Admin, never their own account, `user.self`), and
+  `PUT /api/v1/session/password` for oneself (current password checked with the lockout).
+  Audited as `user-update` (details: `person` and `disabled`, `admin` or `password: reset |
+  changed`); the account's sessions end (on a change by the holder: the other sessions).
+  Disabled accounts cannot log in and are refused on every request.
 - CSRF: every state-changing request needs header `X-CSRF-Token` equal to the session's
   token (constant-time compare). Login itself only accepts `application/json` (forms get
   `415`), which a cross-site form cannot send; SameSite=Strict covers the rest.
@@ -147,6 +187,10 @@ server is stopped (one process per data folder, API-02).
 
 Default bind `127.0.0.1:8080`; a non-loopback bind is refused unless `behind_tls: true` (TLS
 terminates at a reverse proxy, ARCHITECTURE §14). No outbound connections, no telemetry.
+Requests whose `Host` is not in `allowed_hosts` (default: loopback names and the bind
+address) get `421 host.not-allowed` (F-15, DNS rebinding). `server.internal` answers carry an
+error id only; the detail goes to the server log (F-16). At most 4 open analysis jobs per
+author and 32 in all (`429 job.limit`, F-18).
 Responses carry CSP (same as `apps/web/index.html` plus `frame-ancestors 'none'`),
 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
 COOP/CORP same-origin; `/api/` responses are `Cache-Control: no-store`. The SPA is served

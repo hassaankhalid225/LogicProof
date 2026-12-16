@@ -21,8 +21,10 @@ use crate::verify::Verification;
 
 /// Stable action codes (ADR-0010 decision 1: "enum, stable codes"). Codes are only ever
 /// added. `project-create` and `user-create` were added with the second M7 slice (EV-19);
-/// member-role changes use `role-change`.
-pub const ACTIONS: [&str; 15] = [
+/// member-role changes use `role-change`. `user-update` (account disabled or enabled, admin
+/// flag granted or revoked, password reset or changed) was added with the M8 security fixes
+/// (F-11).
+pub const ACTIONS: [&str; 16] = [
     "genesis",
     "import",
     "mapping",
@@ -38,6 +40,7 @@ pub const ACTIONS: [&str; 15] = [
     "restore",
     "project-create",
     "user-create",
+    "user-update",
 ];
 
 /// `prev_hash` of the genesis entry.
@@ -487,4 +490,69 @@ pub fn verify_log(log: &[u8], checkpoint: Option<(&[u8], &PublicKey)>) -> Verifi
         ),
     }
     v
+}
+
+/// Checks the audit-log head an approval statement carries (M8 security review F-07): the
+/// approval's signature by `key`, then that the log still contains the anchored entry with the
+/// same `entry_hash`. Adds checks named `audit.anchor*` to `v`.
+pub fn verify_anchor_from_approval(
+    log: &[u8],
+    approval: &[u8],
+    key: &PublicKey,
+    v: &mut Verification,
+) {
+    let parsed = (|| -> Result<crate::approval::Approval, String> {
+        let env = Envelope::parse(approval).map_err(|e| e.to_string())?;
+        env.verify(key)?;
+        let st = Statement::parse(&env.payload).map_err(|e| e.to_string())?;
+        crate::approval::Approval::from_statement(&st).map_err(|e| e.to_string())
+    })();
+    let ap = match parsed {
+        Ok(a) => {
+            v.ok(
+                "audit.anchor.approval",
+                format!("approval signed by the trusted key {}", key.key_id()),
+            );
+            a
+        }
+        Err(e) => {
+            v.failed("audit.anchor.approval", e);
+            return;
+        }
+    };
+    let Some(anchor) = ap.audit_anchor else {
+        v.skipped(
+            "audit.anchor",
+            "the approval carries no audit-log anchor (signed before anchors, or by the CLI)",
+        );
+        return;
+    };
+    let Ok(entries) = verify_chain(log) else {
+        v.skipped("audit.anchor", "the chain is broken");
+        return;
+    };
+    match usize::try_from(anchor.seq).ok().and_then(|i| entries.get(i)) {
+        None => v.failed(
+            "audit.anchor",
+            format!(
+                "the approval names seq {}, but the log ends at seq {}: entries were cut off the end",
+                anchor.seq,
+                entries.len().saturating_sub(1)
+            ),
+        ),
+        Some(e) if e.entry_hash != anchor.entry_hash => v.failed(
+            "audit.anchor",
+            format!(
+                "entry {} has a different entry_hash than the approval names: the log was rewritten",
+                anchor.seq
+            ),
+        ),
+        Some(_) => v.ok(
+            "audit.anchor",
+            format!(
+                "entry {} has the entry_hash {} the approval names",
+                anchor.seq, anchor.entry_hash
+            ),
+        ),
+    }
 }

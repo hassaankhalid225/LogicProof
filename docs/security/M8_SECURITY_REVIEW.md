@@ -166,3 +166,90 @@ None of these are committed. All are under `/tmp/claude-0/s/794236087564/scratch
 2. **Approval independence depends entirely on administrator honesty** (F-05). For a product whose core promise is four-eyes evidence, that deserves a design decision at the next gate.
 3. **The audit trail can be shortened silently** until checkpoints and anchors exist (F-07).
 4. **TOCTOU on shared input folders** (F-06) is a class of bug. The CLI's `FsSource` walk follows the same pattern.
+
+## 7. Fix status (after the review)
+
+Added by the engineer who fixed the findings; the findings above are unchanged. Base:
+`9bb0c06` (branch `claude/admiring-allen-rf1fdz`); decisions in ADR-0031. "Fixed" means the
+reviewer's PoC (or the stated reasoning) no longer works and a regression test exists; it
+does not mean the area is free of further issues.
+
+| ID | Status | What changed | Evidence | Residual |
+|---|---|---|---|---|
+| F-01 | **Fixed (partly: same uid stays)** | seccomp also refuses `chmod`/`chown`/`*xattr`/`utime*` families, `readlink(at)`, `prlimit64` other than on itself, `setpriority`/`getpriority`, `sched_set*`, `ioprio_*`, `migrate_pages`, `move_pages`, set*id/capset, SysV IPC, `mq_*`, inotify, fanotify, `statmount`/`listmount`, `fcntl(F_SETOWN*)`, three `ioctl`s; x32 numbers too (`d283c84`). Output folder capped by file count and total size (`5b48c92`). `MemoryMax=` in the unit (`678db30`). | `crates/lp-analyzer/tests/sandbox_escape.rs` (the PoC as a self-exec test: chmod/chown/lchown on file and folder, readlink, prlimit on the parent; victim mode and parent limits unchanged); PoC re-run as root and uid 65534 (below). | Separate uid deferred to the v1 container worker (the server has no capability to switch uid; ADR-0031 §1). `stat` outside the job folder still answers (Landlock does not cover metadata). Denylist, not allowlist (ADR-0029). |
+| F-02 | **Fixed** | Each attempt is reserved under the lock before the hash (in-flight count), settled after it; also for approval re-authentication and password changes (`d3edd50`, `e69a620`). | `lp-auth` `parallel_attempts_are_reserved_before_the_check`; API `parallel_logins_cannot_bypass_the_lockout`; PoC below. | — |
+| F-03 | **Fixed** | Argon2 runs on at most min(CPUs, 4) threads, at most 64 waiting, 10 s wait; then `503 server.busy` (`d3edd50`). Login body capped at 16 KiB. `MemoryMax=18G` in the unit (`678db30`). | PoC below (reduced scale: the container is shared). | No per-source rate limit (the client address is the proxy's). |
+| F-04 | **Fixed** | Names over 64 bytes refused before lookup, hash or table entry; table bounded to 10 000 names, expired entries dropped, then the oldest idle one (`d3edd50`). | `lockout_table_is_bounded`; PoC below. | Under a flood of 10 000 fresh names an idle lock entry can be evicted early (about 5 more guesses per eviction; Argon2 bounds the rate). |
+| F-05 | **Fixed (partly; design decision)** | The server records creator, password setter and role granter. Approval refused (`four-eyes.same-admin`) when one admin set both passwords or is one side and set the other's; optional `two_admin_rule` also counts creation and role grants. Both accounts' history is stored with the approval, shown in the web app and in the approval's audit entry (`e69a620`, `5dbace2`; ADR-0031 §3). | API `one_admin_cannot_supply_both_sides_of_the_four_eyes_rule`, `the_two_admin_rule_needs_a_second_admin_for_role_grants`; PoC below. | Without the two-admin rule one admin can log in as a puppet and change its password (then "set by the holder"); visible in the audit log and the approval view. Person-level identity (SR-044) comes with SSO. |
+| F-06 | **Fixed (server); CLI open** | Input root opened once; request paths walked with `openat(O_NOFOLLOW\|O_DIRECTORY)`; capture reads relative to parent descriptors with `O_NOFOLLOW` + `fstat` identity check (`rustix`; `23139c8`, `5b48c92`). | `crates/lp-spool/tests/capture_race.rs` (RENAME_EXCHANGE swapper, 600 captures, no outside file captured; swapped name refused); PoC below. | `lp_intake::FsSource` (CLI only, outside this change's scope) still walks by path. |
+| F-07 | **Fixed (within RR-2)** | Signed `audit.checkpoint` at start-up, every 100 entries, after approvals, offline commands and shutdown (now also on SIGTERM), optional copy folder; signed `state.seal`; start-up refuses a missing log, a log shorter than or different from a checkpoint, an edited state; `lp-server reseal` (audited `restore`); approvals carry `audit_anchor`; `logicproof audit verify --checkpoint --anchor-from --pubkey` (`a44d2b6`, `943a633`). | API `a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up`, anchor check in `four_eyes_and_signed_record`; lp-audit and lp-evidence tests; PoC below. | The signing key is on the host: someone with the key and write access can re-sign (RR-2). Checkpoints in change records and packs, daily checkpoints and key separation are not done. |
+| F-08 | **Fixed (opt-in)** | Projects can get an `input_folder` under the root when created; their analyses resolve beneath it, also at the approval re-run (`8717e78`). | API `a_project_input_folder_confines_its_analyses`. | Projects without a folder (and all existing ones) still use the whole root; there is no route to change a project's folder later. |
+| F-09 | **Fixed** | Data folder 0700 (also narrowed at start-up), state/objects/spool files 0600, audit log 0600 (`5b48c92`). | API `data_files_are_private`. | — |
+| F-10 | **Fixed** | `install.sh` refuses bundle files writable by others/another group or owned by another user (as root); reads `SHA256SUMS` and the manifest once into a private folder; checks the copy against that list and re-runs `verify-bundle` on the copy before activating it (`678db30`). | Synthetic bundle with a swap during the signature check, below. `just fresh-install-test` not run (needs `just bundle`, release build and cargo-cyclonedx). | — |
+| F-11 | **Fixed** | Disable/enable, admin grant/revoke, admin password reset, own password change; audited `user-update`; sessions ended; disabled accounts refused on every request; web UI (`e69a620`, `5dbace2`). | API `account_lifecycle_disable_revoke_reset_and_change`; web tests in `admin.test.tsx`. | No account deletion (accounts stay for the audit trail; disable instead). |
+| F-12 | **Accepted, documented** | — (ADR-0031 §7). | — | Five bad attempts still lock a named account for 5 minutes. |
+| F-13 | **Fixed** | Analyzer (or launcher) started as a process-group leader; the group is killed at timeout, memory limit and after the job (`5b48c92`). | API `the_timeout_kills_the_whole_process_group`. | — |
+| F-14 | **Fixed** | `__Host-lp_session` behind TLS; two session cookies = no session (`276ee6a`). | API `secure_cookie_behind_tls_and_lockout`. | Plain loopback HTTP keeps `lp_session` (browsers refuse `__Host-` without `Secure`). |
+| F-15 | **Fixed** | `allowed_hosts` (default loopback names and the bind address); others `421 host.not-allowed` (`276ee6a`). | API `requests_for_other_host_names_are_refused`. | Requests without any Host (HTTP/1.0) pass. |
+| F-16 | **Fixed** | `server.internal` answers carry an error id; details go to the server log (`276ee6a`). | API `internal_errors_do_not_reveal_server_paths`. | Path errors on inputs still name the relative request path (by design). |
+| F-17 | **Accepted, documented** | — (ADR-0031 §7, AZ-07). | — | Stronger option: container or separate-uid worker. |
+| F-18 | **Fixed** | At most 4 open jobs per author and 32 in all, checked before inputs are captured (`429 job.limit`, `276ee6a`). | API `an_author_cannot_queue_jobs_without_bound`. | — |
+| F-19 | **Fixed** | Config paths made absolute at load; the data folder absolute in `AppState::open` (`5b48c92`). | API `a_relative_config_path_gives_absolute_paths`. | — |
+
+**Verification of the fixed tree:** `just ci` passes (fmt, clippy `-D warnings`, 708 Rust
+tests passed and 10 ignored, determinism vectors, `cargo deny`, web lint, typecheck and 29
+web tests, npm licences); `just e2e` 9 of 9 with headless Chrome, including a new step where
+the reviewer is refused by `four-eyes.same-admin` and sets her own password, and the axe
+scans of the new pages.
+
+### PoC re-runs, before and after
+
+All after-runs on this branch in the review container (Linux 6.18, Landlock ABI 7), debug
+builds, a server on a private port with throwaway keys; memory tests at reduced scale
+because the container is shared.
+
+**F-01** (`sandbox-poc`, run as root and as uid 65534 with the same output):
+
+| Attempt from the confined analyzer | Before | After |
+|---|---|---|
+| `chmod 0644` a 0600 file outside | `Ok`, victim became 0644 | `EPERM`, victim stays 0600 |
+| `readlink /proc/self/exe` | `Ok(path)` | `EPERM` |
+| `prlimit64(ppid, FSIZE=1)`, `NOFILE=3` | `0`, `0`; parent later crashed with `EMFILE` | `-1` (`EPERM`); parent limits unchanged |
+| `setpriority(ppid, 19)` | `0` | `-1`; nice 0 → 0 |
+| `shmget` | `2` | `-1` |
+| `stat /etc/shadow` | `Ok` | `Ok` (residual, metadata only) |
+
+**F-02** (`lockout_race.sh`, 100 parallel wrong passwords for one user): before 98 × 401,
+2 × 429; after **5 × 401, 95 × 429**.
+
+**F-03** (`argon_mem.sh`, unknown names): before, 3 waves of 400 got `lp-server` killed by the
+OOM killer; after, 3 waves of 100 (reduced scale): RSS 87.6 MB → peak 128.6 MB, and the
+server kept answering (30 parallel logins afterwards: all 401 as expected). Requests beyond
+the 64 waiting hashes get `503 server.busy` (by design; not counted in this run).
+
+**F-04** (`lockout_map_growth.sh`, 1.9 MB user names): before RSS 28 → 159 MB; after
+(50 requests) 87 556 → 87 628 kB.
+
+**F-05** (`admin_four_eyes_bypass.sh`): before every step 2xx including approve and the signed
+approval download; after `create 201, roles 204, job done, submit 200, approve 403
+(four-eyes.same-admin), approval download 404`. Residual shown separately: after the admin
+changes the puppet approver's password through the puppet's session, the approval goes
+through, and the approval view and audit entry show `created_by` and `roles_granted_by` = the
+admin for both accounts.
+
+**F-06** (`capture_race`, naive swapper, 2000 attempts): before, `server.key` from outside was
+captured at attempt 689; after, **0 hits**.
+
+**F-07** (`audit_truncation.sh` and start-up):
+
+| Step | Before | After |
+|---|---|---|
+| `audit verify` on a log with the last 2 entries cut | exit 0 | exit 0 without `--checkpoint`, now with "skipped audit.checkpoint: no checkpoint given: entries cut off the end of the log cannot be detected"; **exit 1** with `--checkpoint`: "the checkpoint names seq 3, but the log ends at seq 1: entries were cut off the end" |
+| Server start on the cut log | starts | **refuses**: "audit log broken: does not match its signed checkpoint …" |
+| Server start with `audit.log` deleted | new genesis, starts | **refuses**: "the audit log is missing although the server has state" |
+| `state.json` edited (admin flag) | not detected | **refuses** (state seal; API test) |
+| Data folder from before the seal | — | refuses once; `lp-server reseal` (audited `restore`) then starts |
+
+**F-10** (synthetic bundle; another user swaps `bin/lp-analyzer` and `SHA256SUMS` during the
+signature check): before, `installed …/9.9.9` with the swapped binary; after, "copy check
+failed: the bundle changed while it was copied", nothing installed.

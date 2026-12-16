@@ -74,14 +74,32 @@ case "$VERSION" in
     ""|*/*|*..*|*" "*) die "VERSION file is not valid" ;;
 esac
 
+# 0. Nobody else may change the bundle while it is checked and copied (M8 review F-10): the
+#    folder and its files must not be writable by others or by a group other than the
+#    invoking user's, and, when run as root, must belong to root or the invoking user.
+[ -z "$(find . -perm -0002 -print -quit)" ] || die "the bundle folder holds files writable by others: unpack it into a private folder (umask 022, not shared /tmp)"
+[ -z "$(find . -perm -0020 ! -group 0 ! -group "${SUDO_GID:-$(id -g)}" -print -quit)" ] || die "the bundle folder holds files writable by another group: unpack it into a private folder"
+if [ "$(id -u)" -eq 0 ]; then
+    others=$(find . ! -user 0 ! -user "${SUDO_UID:-0}" -print -quit)
+    [ -z "$others" ] || die "the bundle folder holds files of another user ($others): unpack it as root"
+fi
+
+# The file list and manifest are read once, into a private folder; every later check (the
+# copy check included) uses these copies, never the bundle folder's again.
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+cp SHA256SUMS "$WORK/SHA256SUMS"
+[ ! -f MANIFEST.dsse.json ] || cp MANIFEST.dsse.json "$WORK/MANIFEST.dsse.json"
+SUMS="$WORK/SHA256SUMS"
+
 # 1. Integrity: every listed file matches, and no unlisted file is present.
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum (coreutils) is required"
-sha256sum --quiet --strict -c SHA256SUMS || die "bundle files do not match SHA256SUMS: do not install"
-listed=$(sed 's/^[0-9a-f]*  //' SHA256SUMS | sort)
+sha256sum --quiet --strict -c "$SUMS" || die "bundle files do not match SHA256SUMS: do not install"
+listed=$(sed 's/^[0-9a-f]*  //' "$SUMS" | sort)
 present=$(find . -type f ! -path ./SHA256SUMS ! -path ./MANIFEST.dsse.json | sed 's|^\./||' | sort)
 [ "$listed" = "$present" ] || die "the bundle holds files that SHA256SUMS does not list (or misses some)"
 [ -z "$(find . -type l)" ] || die "the bundle contains symbolic links"
-say "integrity ok: $(wc -l < SHA256SUMS) files match SHA256SUMS"
+say "integrity ok: $(wc -l < "$SUMS") files match SHA256SUMS"
 if [ -n "$VERIFY_WITH" ]; then
     [ -n "$PUBKEY" ] || die "--verify-with needs --pubkey"
     "$VERIFY_WITH" verify-bundle --pubkey "$PUBKEY" "$BUNDLE" || die "bundle signature check FAILED: do not install"
@@ -121,7 +139,8 @@ if [ -L "$OPT/current" ]; then
     fi
 fi
 DEST="$OPT/$VERSION"
-if [ -d "$DEST" ] && (cd "$DEST" && sha256sum --quiet --strict -c SHA256SUMS >/dev/null 2>&1); then
+if [ -d "$DEST" ] && cmp -s "$SUMS" "$DEST/SHA256SUMS" \
+    && (cd "$DEST" && sha256sum --quiet --strict -c "$SUMS" >/dev/null 2>&1); then
     say "$DEST already holds this bundle"
 else
     [ ! -e "$DEST" ] || die "$DEST exists but differs from this bundle; move it away first"
@@ -134,11 +153,17 @@ else
         mode=0644
         [ -x "$f" ] && mode=0755
         install -D -m "$mode" "$f" "$TMP/$f"
-    done < SHA256SUMS
-    install -m 0644 SHA256SUMS "$TMP/SHA256SUMS"
-    [ -f MANIFEST.dsse.json ] && install -m 0644 MANIFEST.dsse.json "$TMP/MANIFEST.dsse.json"
+    done < "$SUMS"
+    install -m 0644 "$SUMS" "$TMP/SHA256SUMS"
+    [ ! -f "$WORK/MANIFEST.dsse.json" ] || install -m 0644 "$WORK/MANIFEST.dsse.json" "$TMP/MANIFEST.dsse.json"
     find "$TMP" -type d -exec chmod 0755 {} +
-    (cd "$TMP" && sha256sum --quiet --strict -c SHA256SUMS) || die "copy check failed"
+    # The copy is checked against the list read before the first check, and (with
+    # --verify-with) its signature again, so a file swapped in the bundle folder after the
+    # first check cannot reach the installed version.
+    (cd "$TMP" && sha256sum --quiet --strict -c "$SUMS") || { rm -rf "$TMP"; die "copy check failed: the bundle changed while it was copied"; }
+    if [ -n "$VERIFY_WITH" ]; then
+        "$VERIFY_WITH" verify-bundle --pubkey "$PUBKEY" "$TMP" || { rm -rf "$TMP"; die "signature check of the copy FAILED"; }
+    fi
     mv "$TMP" "$DEST"
     say "installed $DEST"
 fi

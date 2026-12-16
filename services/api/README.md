@@ -52,7 +52,10 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `input_root_label` | Name shown in the UI instead of the absolute path. |
 | `signing_key` | Ed25519 private key (PEM) from `logicproof keygen`; must not be group/world-readable. |
 | `web_dist` | Built web app to serve (optional). |
-| `behind_tls` | Set when a TLS reverse proxy fronts the server: cookies get `Secure`. |
+| `behind_tls` | Set when a TLS reverse proxy fronts the server: the cookie becomes `__Host-lp_session` with `Secure`. |
+| `allowed_hosts` | Host names the server answers to (others: `421 host.not-allowed`). Default: `localhost`, `127.0.0.1`, `::1` and the bind address, which is what a proxy sends unless it passes the original host on; then list the public name. |
+| `audit_checkpoint_copy` | A second folder (another disk or share) for the signed audit checkpoint; the server refuses to start when the log does not match a checkpoint there or in `data_dir`. |
+| `two_admin_rule` | `true`: an approval is also refused when one admin created or granted the roles of both the author's and the approver's account (default `false`: only when one admin set both passwords). |
 | `analyzer.program` | The `lp-analyzer` binary; default: next to `lp-server`. Must be the same version. |
 | `analyzer.launcher` | Optional argv in front of the analyzer for OS sandboxing (Linux examples below). |
 | `analyzer.timeout_secs` | Wall-clock limit per analysis, default 1800; the process is killed after it. |
@@ -95,7 +98,11 @@ comes with `GET/POST /api/v1/session`). Errors are problem objects with a stable
 | Method and path | Purpose |
 |---|---|
 | `GET/POST/DELETE /api/v1/session` | Current session / sign in (JSON only) / sign out |
-| `GET/POST /api/v1/projects` | Projects of the caller / create (Admin) |
+| `PUT /api/v1/session/password` | Change your own password (`{current_password, new_password}`) |
+| `GET/POST /api/v1/projects` | Projects of the caller / create (Admin; optional `input_folder` under the input root) |
+| `GET/POST /api/v1/users` | Accounts / add an account (Admin) |
+| `PUT /api/v1/users/{username}` | Disable or enable, grant or revoke admin (`{disabled?, admin?}`; Admin, not your own account) |
+| `PUT /api/v1/users/{username}/password` | Password reset (`{password}`; Admin, not your own account) |
 | `GET /api/v1/projects/{pid}` | Project with members and analyses |
 | `PUT /api/v1/projects/{pid}/members/{username}` | Set a member's roles (Admin) |
 | `POST /api/v1/projects/{pid}/analyses` | Start a change analysis from input paths (Author): `202` + job |
@@ -114,7 +121,9 @@ comes with `GET/POST /api/v1/session`). Errors are problem objects with a stable
 logicproof verify --pubkey logicproof-server.pub \
     --old <old folder> --new <new folder> --register <register.json> [--hints <hints.json>] \
     CA-0001.record.json
-logicproof audit verify /srv/logicproof/data/audit.log
+logicproof audit verify /srv/logicproof/data/audit.log \
+    --checkpoint /srv/logicproof/data/audit.checkpoint --anchor-from CA-0001.approval.json \
+    --pubkey logicproof-server.pub
 ```
 
 `verify` recomputes every hash from the files and checks the signature; exit code 0 means

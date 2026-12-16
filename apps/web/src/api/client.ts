@@ -2,6 +2,7 @@
 import type {
   AnalysisDetail,
   AnalysisJob,
+  ChangePassword,
   CreateAnalysis,
   CreateUser,
   Dashboard,
@@ -11,6 +12,7 @@ import type {
   ProjectSummary,
   Role,
   SessionInfo,
+  UpdateUser,
   UserInfo,
 } from "./types";
 
@@ -93,7 +95,13 @@ export const api = {
     request<SessionInfo>("POST", `${base}/session`, { username, password }),
   logout: () => request<void>("DELETE", `${base}/session`),
   projects: () => request<ProjectSummary[]>("GET", `${base}/projects`),
-  createProject: (name: string) => request<ProjectSummary>("POST", `${base}/projects`, { name }),
+  /** `input_folder`: the folder under the input root the project reads from (empty: the root). */
+  createProject: (name: string, input_folder = "") =>
+    request<ProjectSummary>(
+      "POST",
+      `${base}/projects`,
+      input_folder.trim() === "" ? { name } : { name, input_folder: input_folder.trim() },
+    ),
   project: (pid: string) => request<ProjectDetail>("GET", `${base}/projects/${enc(pid)}`),
   /** Starts an analysis job (202); poll it with `job`. */
   createAnalysis: (pid: string, body: CreateAnalysis) =>
@@ -111,6 +119,14 @@ export const api = {
   dashboard: () => request<Dashboard>("GET", `${base}/dashboard`),
   users: () => request<UserInfo[]>("GET", `${base}/users`),
   createUser: (body: CreateUser) => request<UserInfo>("POST", `${base}/users`, body),
+  /** Disable or enable an account, grant or revoke the admin flag (not your own account). */
+  updateUser: (username: string, body: UpdateUser) =>
+    request<UserInfo>("PUT", `${base}/users/${enc(username)}`, body),
+  /** Admin password reset for another account. */
+  resetPassword: (username: string, password: string) =>
+    request<void>("PUT", `${base}/users/${enc(username)}/password`, { password }),
+  /** The signed-in user changes their own password. */
+  changePassword: (body: ChangePassword) => request<void>("PUT", `${base}/session/password`, body),
   setMemberRoles: (pid: string, username: string, roles: Role[]) =>
     request<void>("PUT", `${base}/projects/${enc(pid)}/members/${enc(username)}`, { roles }),
   serverKey: () => request<KeyInfo>("GET", `${base}/keys/server`),

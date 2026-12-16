@@ -12,7 +12,9 @@ export function ProjectsPage({ user }: { user: UserInfo }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [folder, setFolder] = useState("");
   const nameId = useId();
+  const folderId = useId();
 
   const load = useCallback(() => {
     api
@@ -28,8 +30,9 @@ export function ProjectsPage({ user }: { user: UserInfo }) {
   async function create(e: FormEvent) {
     e.preventDefault();
     try {
-      await api.createProject(name);
+      await api.createProject(name, folder);
       setName("");
+      setFolder("");
       load();
     } catch (err) {
       setError(errorText(err instanceof ApiError ? err.code : "server.internal"));
@@ -98,6 +101,21 @@ export function ProjectsPage({ user }: { user: UserInfo }) {
               onChange={(e) => setName(e.target.value)}
               required
             />
+          </div>
+          <div className="lp-field">
+            <label htmlFor={folderId}>{t("project-create-folder")}</label>
+            <input
+              id={folderId}
+              className="lp-input lp-code"
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+              aria-describedby={`${folderId}-help`}
+              spellCheck={false}
+              autoCapitalize="none"
+            />
+            <p id={`${folderId}-help`} className="lp-note">
+              {t("project-create-folder-help")}
+            </p>
           </div>
           <button type="submit" className="lp-button lp-button--primary">
             {t("project-create-submit")}

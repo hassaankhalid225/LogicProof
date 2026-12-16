@@ -13,9 +13,11 @@
 //! copying it: the server answers `input.too-large` where the CLI would report a blocking
 //! diagnostic (`crates/lp-analyzer/DESIGN_NOTES.md` AZ-04).
 
-use std::io::{Read as _, Write as _};
-use std::path::{Path, PathBuf};
+use std::ffi::OsStr;
+use std::io::Write as _;
+use std::path::Path;
 
+use crate::beneath::{EntryKind, InputDir, Meta, ReadError};
 use crate::job::{FileContent, Listing, Node, NodeKind, ReadFailure, Tree};
 
 /// Ceilings of a capture. The defaults equal `lp_intake::IntakeLimits::DEFAULT` (checked by a
@@ -96,65 +98,47 @@ fn kind_message(e: &std::io::Error) -> String {
     e.kind().to_string()
 }
 
-#[cfg(unix)]
-fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    a.dev() == b.dev() && a.ino() == b.ino()
+/// Reads a listed regular file as `FsSource::read` does (no link followed, swapped entry
+/// detected, at most `max` bytes), relative to its folder's descriptor.
+fn read_file(
+    dir: &InputDir,
+    name: &OsStr,
+    listed: &Meta,
+    max: u64,
+) -> Result<Vec<u8>, ReadFailure> {
+    dir.read_child(name, listed, max).map_err(|e| match e {
+        ReadError::Changed => ReadFailure::Changed,
+        ReadError::TooLarge => ReadFailure::TooLarge,
+        ReadError::Io(message) => ReadFailure::Io { message },
+    })
 }
 
-#[cfg(not(unix))]
-fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
-    a.is_file() && b.is_file() && a.len() == b.len()
+/// A folder still to be listed.
+enum Pending {
+    Root(InputDir),
+    Child(InputDir, std::ffi::OsString),
 }
 
-/// Reads a regular file as `FsSource::read` does (no link followed, swapped entry detected,
-/// at most `max` bytes).
-fn read_file(path: &Path, max: u64) -> Result<Vec<u8>, ReadFailure> {
-    let io = |e: &std::io::Error| ReadFailure::Io {
-        message: kind_message(e),
-    };
-    let before = std::fs::symlink_metadata(path).map_err(|e| io(&e))?;
-    if !before.file_type().is_file() {
-        return Err(ReadFailure::Changed);
-    }
-    if before.len() > max {
-        return Err(ReadFailure::TooLarge);
-    }
-    let f = std::fs::File::open(path).map_err(|e| io(&e))?;
-    let after = f.metadata().map_err(|e| io(&e))?;
-    if !same_file(&before, &after) {
-        return Err(ReadFailure::Changed);
-    }
-    let mut bytes = Vec::new();
-    f.take(max.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(|e| io(&e))?;
-    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max {
-        return Err(ReadFailure::TooLarge);
-    }
-    Ok(bytes)
-}
-
-struct Listed {
+struct Entry {
     name: Result<String, String>,
-    path: PathBuf,
-    meta: Option<std::fs::Metadata>,
+    raw: std::ffi::OsString,
+    meta: Option<Meta>,
 }
 
-fn list(dir: &Path) -> Result<Vec<Listed>, String> {
-    let rd = std::fs::read_dir(dir).map_err(|e| kind_message(&e))?;
-    let mut out = Vec::new();
-    for e in rd {
-        let e = e.map_err(|e| kind_message(&e))?;
-        let name = e
-            .file_name()
-            .into_string()
-            .map_err(|os| os.to_string_lossy().into_owned());
-        let path = e.path();
-        // `symlink_metadata` never follows a link.
-        let meta = std::fs::symlink_metadata(&path).ok();
-        out.push(Listed { name, path, meta });
-    }
+fn list(dir: &InputDir) -> Result<Vec<Entry>, String> {
+    let mut out: Vec<Entry> = dir
+        .list()?
+        .into_iter()
+        .map(|l| Entry {
+            name: l
+                .raw
+                .clone()
+                .into_string()
+                .map_err(|os| os.to_string_lossy().into_owned()),
+            raw: l.raw,
+            meta: l.meta,
+        })
+        .collect();
     // Sorted as intake sorts (valid names first, by bytes), so the job bytes do not depend on
     // the order the file system returns.
     out.sort_by(|a, b| match (&a.name, &b.name) {
@@ -165,23 +149,53 @@ fn list(dir: &Path) -> Result<Vec<Listed>, String> {
     Ok(out)
 }
 
-/// Lists `root` (an existing folder; the caller has refused links and paths outside its input
-/// root) and copies every file intake may read into `blobs`.
+/// Lists the folder at `root` (opened by path: the caller vouches for it) and copies every
+/// file intake may read into `blobs`. The walk below `root` follows no link (see
+/// [`capture_dir`]).
+///
+/// # Errors
+/// [`CaptureError::TooLarge`] over a ceiling, [`CaptureError::Io`] when the folder cannot be
+/// opened or a blob cannot be written.
+pub fn capture(root: &Path, blobs: &Path, limits: &Limits) -> Result<Tree, CaptureError> {
+    match InputDir::open_root(root) {
+        Ok(dir) => capture_dir(&dir, blobs, limits),
+        // As a failed listing of the root before (FsSource reports the same).
+        Err(e) => Ok(Tree {
+            root: Listing::Error {
+                message: kind_message(&e),
+            },
+            nodes: Vec::new(),
+        }),
+    }
+}
+
+/// Lists an opened input folder (from [`crate::InputRoot::open_dir`]) and copies every file
+/// intake may read into `blobs`. Every sub-folder and file is opened relative to its parent's
+/// descriptor without following links, and a file must be the one that was listed (M8 review
+/// F-06): a folder swapped for a link while the walk runs is recorded as a listing error, a
+/// file swapped for a link as changed; nothing outside the folder is read.
 ///
 /// # Errors
 /// [`CaptureError::TooLarge`] over a ceiling, [`CaptureError::Io`] when a blob cannot be
 /// written.
-pub fn capture(root: &Path, blobs: &Path, limits: &Limits) -> Result<Tree, CaptureError> {
+pub fn capture_dir(root: &InputDir, blobs: &Path, limits: &Limits) -> Result<Tree, CaptureError> {
     let mut tree = Tree {
         root: Listing::Listed,
         nodes: Vec::new(),
     };
     let mut total: u64 = 0;
-    // (directory path on disk, node index or None for the root, depth of that directory)
-    let mut stack: Vec<(PathBuf, Option<u32>, usize)> = vec![(root.to_owned(), None, 0)];
-    while let Some((dir, parent, depth)) = stack.pop() {
-        let entries = match list(&dir) {
-            Ok(l) => l,
+    // (parent folder and the name of the folder in it, or the root; node index or None for
+    // the root; depth of that folder). Sub-folders are opened when they are listed, so at most
+    // one descriptor per level is open.
+    let mut stack: Vec<(Pending, Option<u32>, usize)> =
+        vec![(Pending::Root(root.clone()), None, 0)];
+    while let Some((pending, parent, depth)) = stack.pop() {
+        let opened = match pending {
+            Pending::Root(d) => Ok(d),
+            Pending::Child(p, name) => p.child_dir(&name).map_err(|e| kind_message(&e)),
+        };
+        let entries = match opened.and_then(|dir| list(&dir).map(|l| (dir, l))) {
+            Ok(x) => x,
             Err(message) => {
                 match parent.and_then(|p| tree.nodes.get_mut(usize::try_from(p).ok()?)) {
                     Some(n) => {
@@ -194,6 +208,7 @@ pub fn capture(root: &Path, blobs: &Path, limits: &Limits) -> Result<Tree, Captu
                 continue;
             }
         };
+        let (dir, entries) = entries;
         let mut subdirs = Vec::new();
         for e in entries {
             if tree.nodes.len() >= limits.max_entries {
@@ -208,13 +223,16 @@ pub fn capture(root: &Path, blobs: &Path, limits: &Limits) -> Result<Tree, Captu
                 Ok(n) => (n.clone(), false),
                 Err(lossy) => (lossy.clone(), true),
             };
-            let ft = e.meta.as_ref().map(std::fs::Metadata::file_type);
-            let entry = match (ft, &e.meta) {
-                (Some(t), _) if t.is_symlink() => NodeKind::Symlink,
-                (Some(t), _) if t.is_dir() => {
+            let entry = match e.meta {
+                Some(m) if m.kind == EntryKind::Symlink => NodeKind::Symlink,
+                Some(m) if m.kind == EntryKind::Dir => {
                     let descend = !bad_name && !name.starts_with('.') && depth < limits.max_depth;
                     if descend {
-                        subdirs.push((e.path.clone(), Some(index), depth + 1));
+                        subdirs.push((
+                            Pending::Child(dir.clone(), e.raw.clone()),
+                            Some(index),
+                            depth + 1,
+                        ));
                         NodeKind::Dir {
                             listing: Listing::Listed,
                         }
@@ -224,12 +242,12 @@ pub fn capture(root: &Path, blobs: &Path, limits: &Limits) -> Result<Tree, Captu
                         }
                     }
                 }
-                (Some(t), Some(m)) if t.is_file() => {
-                    let size = m.len();
+                Some(m) if m.kind == EntryKind::File => {
+                    let size = m.len;
                     let content = if bad_name || size > limits.max_file_bytes {
                         FileContent::NotRead
                     } else {
-                        match read_file(&e.path, limits.max_file_bytes) {
+                        match read_file(&dir, &e.raw, &m, limits.max_file_bytes) {
                             Ok(bytes) => {
                                 let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
                                 total = total.saturating_add(len);
@@ -271,6 +289,7 @@ pub fn capture(root: &Path, blobs: &Path, limits: &Limits) -> Result<Tree, Captu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn tmp(name: &str) -> PathBuf {
         let d =

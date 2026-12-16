@@ -7,12 +7,18 @@ import { useErrorText, useT } from "../i18n/useT";
 type Form = { username: string; display_name: string; admin: boolean };
 const EMPTY: Form = { username: "", display_name: "", admin: false };
 
+type Notice = { kind: "success" | "danger"; text: string } | null;
+
 /**
  * Accounts (administrators only): the list and a form to add a local account. The initial
  * password is entered twice in password fields, sent once over the same-origin API, cleared
  * from the form after every attempt and never shown again (the server stores Argon2id only).
+ *
+ * Account lifecycle (M8 review F-11): disable or enable an account, grant or remove the
+ * administrator flag and reset a password; never for the signed-in admin's own account. Every
+ * change is audited by the server and ends the account's sessions.
  */
-export function AdminUsersPage() {
+export function AdminUsersPage({ me }: { me?: UserInfo }) {
   const t = useT();
   const errorText = useErrorText();
   const [users, setUsers] = useState<UserInfo[] | null>(null);
@@ -23,6 +29,12 @@ export function AdminUsersPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [resetUser, setResetUser] = useState("");
+  const [resetPw, setResetPw] = useState("");
+  const [resetConfirm, setResetConfirm] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetDone, setResetDone] = useState<string | null>(null);
   const id = useId();
 
   const load = useCallback(() => {
@@ -35,6 +47,48 @@ export function AdminUsersPage() {
   }, [errorText]);
 
   useEffect(load, [load]);
+
+  async function update(u: UserInfo, body: { disabled?: boolean; admin?: boolean }) {
+    setNotice(null);
+    try {
+      await api.updateUser(u.username, body);
+      setNotice({ kind: "success", text: t("user-updated", { username: u.username }) });
+      load();
+    } catch (err) {
+      setNotice({
+        kind: "danger",
+        text: errorText(err instanceof ApiError ? err.code : "server.internal"),
+      });
+    }
+  }
+
+  async function reset(e: FormEvent) {
+    e.preventDefault();
+    setResetDone(null);
+    if (resetUser === "" || resetPw === "") {
+      setResetError(errorText("input.missing"));
+      return;
+    }
+    const secret = resetPw;
+    const same = resetPw === resetConfirm;
+    setResetPw("");
+    setResetConfirm("");
+    if (!same) {
+      setResetError(errorText("input.password-mismatch"));
+      return;
+    }
+    setResetError(null);
+    try {
+      await api.resetPassword(resetUser, secret);
+      setResetDone(t("user-reset-done", { username: resetUser }));
+      setResetUser("");
+      load();
+    } catch (err) {
+      setResetError(errorText(err instanceof ApiError ? err.code : "server.internal"));
+    }
+  }
+
+  const others = (users ?? []).filter((u) => u.actor_id !== me?.actor_id);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -91,6 +145,8 @@ export function AdminUsersPage() {
                 <th scope="col">{t("col-username")}</th>
                 <th scope="col">{t("col-display-name")}</th>
                 <th scope="col">{t("col-admin")}</th>
+                <th scope="col">{t("col-account-status")}</th>
+                <th scope="col">{t("col-account-actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -101,12 +157,52 @@ export function AdminUsersPage() {
                   </th>
                   <td>{u.display_name}</td>
                   <td>{u.admin ? t("yes") : t("no")}</td>
+                  <td>
+                    {u.disabled ? t("user-status-disabled") : t("user-status-active")}
+                    {u.password_set_by_other && (
+                      <span className="lp-note"> · {t("user-password-by-other")}</span>
+                    )}
+                  </td>
+                  <td>
+                    {u.actor_id === me?.actor_id ? (
+                      <span className="lp-note">{t("user-is-you")}</span>
+                    ) : (
+                      <span className="lp-button-row">
+                        <button
+                          type="button"
+                          className="lp-button"
+                          aria-label={t(u.disabled ? "user-enable-for" : "user-disable-for", {
+                            username: u.username,
+                          })}
+                          onClick={() => void update(u, { disabled: !u.disabled })}
+                        >
+                          {u.disabled ? t("user-enable") : t("user-disable")}
+                        </button>
+                        <button
+                          type="button"
+                          className="lp-button"
+                          aria-label={t(
+                            u.admin ? "user-revoke-admin-for" : "user-grant-admin-for",
+                            {
+                              username: u.username,
+                            },
+                          )}
+                          onClick={() => void update(u, { admin: !u.admin })}
+                        >
+                          {u.admin ? t("user-revoke-admin") : t("user-grant-admin")}
+                        </button>
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <div aria-live="polite">
+        {notice !== null && <Banner kind={notice.kind} title={notice.text} />}
+      </div>
 
       <section className="lp-card" aria-labelledby={`${id}-title`}>
         <h3 id={`${id}-title`}>{t("user-create-heading")}</h3>
@@ -194,6 +290,69 @@ export function AdminUsersPage() {
           <p>
             <button type="submit" className="lp-button lp-button--primary" aria-busy={busy}>
               {busy ? t("user-create-busy") : t("user-create-submit")}
+            </button>
+          </p>
+        </form>
+      </section>
+
+      <section className="lp-card" aria-labelledby={`${id}-reset-title`}>
+        <h3 id={`${id}-reset-title`}>{t("user-reset-heading")}</h3>
+        <p className="lp-prose">{t("user-reset-intro")}</p>
+        {resetError !== null && <Banner kind="danger" title={resetError} live />}
+        <div aria-live="polite">
+          {resetDone !== null && <Banner kind="success" title={resetDone} />}
+        </div>
+        <form className="lp-form" onSubmit={reset} noValidate autoComplete="off">
+          <div className="lp-field">
+            <label htmlFor={`${id}-reset-user`}>
+              {t("user-reset-person")} {t("required")}
+            </label>
+            <select
+              id={`${id}-reset-user`}
+              className="lp-input"
+              value={resetUser}
+              onChange={(e) => setResetUser(e.target.value)}
+            >
+              <option value="">{t("user-reset-choose")}</option>
+              {others.map((u) => (
+                <option key={u.actor_id} value={u.username}>
+                  {u.display_name} ({u.username})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="lp-field">
+            <label htmlFor={`${id}-reset-password`}>
+              {t("user-reset-password")} {t("required")}
+            </label>
+            <input
+              id={`${id}-reset-password`}
+              name="reset-password"
+              type="password"
+              className="lp-input"
+              value={resetPw}
+              onChange={(e) => setResetPw(e.target.value)}
+              aria-describedby={`${id}-password-help`}
+              autoComplete="new-password"
+            />
+          </div>
+          <div className="lp-field">
+            <label htmlFor={`${id}-reset-confirm`}>
+              {t("user-reset-confirm")} {t("required")}
+            </label>
+            <input
+              id={`${id}-reset-confirm`}
+              name="reset-confirm"
+              type="password"
+              className="lp-input"
+              value={resetConfirm}
+              onChange={(e) => setResetConfirm(e.target.value)}
+              autoComplete="new-password"
+            />
+          </div>
+          <p>
+            <button type="submit" className="lp-button">
+              {t("user-reset-submit")}
             </button>
           </p>
         </form>

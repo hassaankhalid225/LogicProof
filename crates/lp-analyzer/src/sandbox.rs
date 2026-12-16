@@ -7,8 +7,10 @@
 //!   optional address-space and file-size caps); Landlock (read only below the job folder,
 //!   write only into `out.tmp/`, no TCP bind/connect, no abstract UNIX sockets or signals
 //!   outside the sandbox); a seccomp filter that refuses socket, process-creation, `ptrace`,
-//!   namespace, mount, module, BPF, keyring and `io_uring` system calls and signals to other
-//!   processes; `no_new_privs`. The `unsafe` system calls stay inside the `landlock`,
+//!   namespace, mount, module, BPF, keyring and `io_uring` system calls, signals, resource
+//!   limits, priorities and scheduling of other processes, changes of file permissions,
+//!   owners, extended attributes and times (which Landlock does not control), System V and
+//!   POSIX IPC (M8 review F-01); `no_new_privs`. The `unsafe` system calls stay inside the `landlock`,
 //!   `seccompiler` and `rlimit` crates; this crate keeps `#![forbid(unsafe_code)]`.
 //! - **Windows and other systems:** nothing is enforced in-process yet (AZ-09: Job Objects
 //!   through `windows-sys` need `unsafe` in our code); the report says so.
@@ -348,16 +350,42 @@ mod linux {
 
     /// x32-only numbers of denied calls (`asm/unistd_x32.h`: `__X32_SYSCALL_BIT + n`).
     #[cfg(target_arch = "x86_64")]
-    const X32_ONLY: [i64; 13] = [
-        517, 518, 519, 520, 521, 528, 537, 538, 539, 540, 541, 542, 545,
+    const X32_ONLY: [i64; 16] = [
+        517, 518, 519, 520, 521, 527, 528, 531, 533, 537, 538, 539, 540, 541, 542, 545,
     ];
+
+    /// x32-only number of `ioctl` (filtered by request like the native call).
+    #[cfg(target_arch = "x86_64")]
+    const X32_IOCTL: i64 = 514;
 
     /// x32-only numbers of `rt_sigqueueinfo` and `rt_tgsigqueueinfo`.
     #[cfg(target_arch = "x86_64")]
     const X32_SIGNAL_ONLY: [i64; 2] = [524, 536];
 
+    // System calls of Linux 6.6 and later that `libc` 0.2.191 does not name for every target.
+    // Numbers from 424 on are the same on every architecture (`include/uapi/asm-generic/
+    // unistd.h`); a number the running kernel does not know is simply never called.
+    const SYS_FCHMODAT2: i64 = 452;
+    const SYS_STATMOUNT: i64 = 457;
+    const SYS_LISTMOUNT: i64 = 458;
+    const SYS_SETXATTRAT: i64 = 463;
+    const SYS_GETXATTRAT: i64 = 464;
+    const SYS_LISTXATTRAT: i64 = 465;
+    const SYS_REMOVEXATTRAT: i64 = 466;
+    const SYS_OPEN_TREE_ATTR: i64 = 467;
+
+    /// `fcntl` commands that make the kernel signal another process on I/O (`F_SETOWN`,
+    /// `F_SETOWN_EX`) and the `ioctl` requests with the same effect (`FIOSETOWN`,
+    /// `SIOCSPGRP`) or that inject terminal input (`TIOCSTI`).
+    const FCNTL_DENIED: [u64; 2] = [8, 15];
+    const IOCTL_DENIED: [u64; 3] = [0x8901, 0x8902, 0x5412];
+
     /// System calls refused outright with `EPERM`.
-    fn denied() -> Vec<i64> {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one flat, commented list of system calls is easier to review than fragments"
+    )]
+    pub(super) fn denied() -> Vec<i64> {
         let v = vec![
             // Network: no sockets of any family.
             libc::SYS_socket,
@@ -436,6 +464,91 @@ mod linux {
             libc::SYS_adjtimex,
             libc::SYS_syslog,
             libc::SYS_quotactl,
+            libc::SYS_quotactl_fd,
+            // File attributes outside the job folder (M8 review F-01): Landlock (ABI 6) has no
+            // right for permission, owner, extended-attribute or time changes, so a confined
+            // process could otherwise `chmod 0777` any file its user owns. The analyzer never
+            // changes attributes; it creates files with the default mode only.
+            libc::SYS_fchmod,
+            libc::SYS_fchmodat,
+            SYS_FCHMODAT2,
+            libc::SYS_fchown,
+            libc::SYS_fchownat,
+            libc::SYS_setxattr,
+            libc::SYS_lsetxattr,
+            libc::SYS_fsetxattr,
+            libc::SYS_removexattr,
+            libc::SYS_lremovexattr,
+            libc::SYS_fremovexattr,
+            SYS_SETXATTRAT,
+            SYS_REMOVEXATTRAT,
+            libc::SYS_getxattr,
+            libc::SYS_lgetxattr,
+            libc::SYS_fgetxattr,
+            libc::SYS_listxattr,
+            libc::SYS_llistxattr,
+            libc::SYS_flistxattr,
+            SYS_GETXATTRAT,
+            SYS_LISTXATTRAT,
+            libc::SYS_utimensat,
+            // Link targets outside the job folder (metadata disclosure; the job has no links).
+            libc::SYS_readlinkat,
+            // Other processes: priorities, scheduling, I/O priority, NUMA placement, robust
+            // futex lists, memory advice (F-01: `setpriority(getppid(), 19)` succeeded).
+            libc::SYS_setpriority,
+            libc::SYS_getpriority,
+            libc::SYS_sched_setscheduler,
+            libc::SYS_sched_setparam,
+            libc::SYS_sched_setaffinity,
+            libc::SYS_sched_setattr,
+            libc::SYS_ioprio_set,
+            libc::SYS_ioprio_get,
+            libc::SYS_migrate_pages,
+            libc::SYS_move_pages,
+            libc::SYS_get_robust_list,
+            libc::SYS_process_madvise,
+            libc::SYS_process_mrelease,
+            // Identity changes (meaningful only if the server runs as root).
+            libc::SYS_setuid,
+            libc::SYS_setgid,
+            libc::SYS_setreuid,
+            libc::SYS_setregid,
+            libc::SYS_setresuid,
+            libc::SYS_setresgid,
+            libc::SYS_setfsuid,
+            libc::SYS_setfsgid,
+            libc::SYS_setgroups,
+            libc::SYS_capset,
+            // System V and POSIX inter-process communication with same-user processes (F-01:
+            // `shmget` succeeded).
+            libc::SYS_shmget,
+            libc::SYS_shmat,
+            libc::SYS_shmdt,
+            libc::SYS_shmctl,
+            libc::SYS_msgget,
+            libc::SYS_msgsnd,
+            libc::SYS_msgrcv,
+            libc::SYS_msgctl,
+            libc::SYS_semget,
+            libc::SYS_semop,
+            libc::SYS_semtimedop,
+            libc::SYS_semctl,
+            libc::SYS_mq_open,
+            libc::SYS_mq_unlink,
+            libc::SYS_mq_timedsend,
+            libc::SYS_mq_timedreceive,
+            libc::SYS_mq_notify,
+            libc::SYS_mq_getsetattr,
+            // File-system watches and mount information outside the job folder.
+            libc::SYS_inotify_init1,
+            libc::SYS_inotify_add_watch,
+            libc::SYS_fanotify_init,
+            libc::SYS_fanotify_mark,
+            SYS_STATMOUNT,
+            SYS_LISTMOUNT,
+            SYS_OPEN_TREE_ATTR,
+            libc::SYS_lookup_dcookie,
+            libc::SYS_vhangup,
         ];
         #[cfg(target_arch = "x86_64")]
         let v = [
@@ -446,6 +559,17 @@ mod linux {
             libc::SYS_ioperm,
             libc::SYS_modify_ldt,
             libc::SYS_uselib,
+            libc::SYS_chmod,
+            libc::SYS_chown,
+            libc::SYS_lchown,
+            libc::SYS_utime,
+            libc::SYS_utimes,
+            libc::SYS_futimesat,
+            libc::SYS_readlink,
+            libc::SYS_inotify_init,
+            libc::SYS_ustat,
+            libc::SYS_sysfs,
+            libc::SYS__sysctl,
         ]
         .into_iter()
         .chain(v)
@@ -466,27 +590,64 @@ mod linux {
         ]
     }
 
-    fn filter() -> Result<BpfProgram, String> {
-        let own = u64::from(std::process::id());
+    fn cond(arg: u8, op: SeccompCmpOp, value: u64) -> Result<SeccompCondition, String> {
+        SeccompCondition::new(arg, SeccompCmpArgLen::Dword, op, value).map_err(|e| e.to_string())
+    }
+
+    fn rule(conds: Vec<SeccompCondition>) -> Result<SeccompRule, String> {
+        SeccompRule::new(conds).map_err(|e| e.to_string())
+    }
+
+    /// Calls refused only for some arguments: `(number, rules)`; a call matching any rule (all
+    /// conditions of that rule) is refused.
+    pub(super) fn argument_rules(own: u64) -> Result<Vec<(i64, Vec<SeccompRule>)>, String> {
         let not_me = || -> Result<Vec<SeccompRule>, String> {
-            let c = SeccompCondition::new(0, SeccompCmpArgLen::Dword, SeccompCmpOp::Ne, own)
-                .map_err(|e| e.to_string())?;
-            Ok(vec![SeccompRule::new(vec![c]).map_err(|e| e.to_string())?])
+            Ok(vec![rule(vec![cond(0, SeccompCmpOp::Ne, own)?])?])
         };
+        let mut v = Vec::new();
+        for nr in signal_calls() {
+            v.push((nr, not_me()?));
+        }
+        // prlimit64 on any process but this one (pid 0 or its own pid): F-01 showed
+        // `prlimit64(getppid(), RLIMIT_FSIZE=1)` killing the server at its next write.
+        v.push((
+            libc::SYS_prlimit64,
+            vec![rule(vec![
+                cond(0, SeccompCmpOp::Ne, 0)?,
+                cond(0, SeccompCmpOp::Ne, own)?,
+            ])?],
+        ));
+        let eq_any = |arg: u8, values: &[u64]| -> Result<Vec<SeccompRule>, String> {
+            values
+                .iter()
+                .map(|x| rule(vec![cond(arg, SeccompCmpOp::Eq, *x)?]))
+                .collect()
+        };
+        v.push((libc::SYS_fcntl, eq_any(1, &FCNTL_DENIED)?));
+        v.push((libc::SYS_ioctl, eq_any(1, &IOCTL_DENIED)?));
+        Ok(v)
+    }
+
+    pub(super) fn filter() -> Result<BpfProgram, String> {
+        let own = u64::from(std::process::id());
         let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
         for nr in denied() {
             rules.insert(nr, Vec::new());
         }
-        for nr in signal_calls() {
-            rules.insert(nr, not_me()?);
+        for (nr, r) in argument_rules(own)? {
+            rules.insert(nr, r);
         }
         #[cfg(target_arch = "x86_64")]
         {
             for nr in denied().into_iter().chain(X32_ONLY) {
                 rules.insert(X32 | nr, Vec::new());
             }
-            for nr in signal_calls().into_iter().chain(X32_SIGNAL_ONLY) {
-                rules.insert(X32 | nr, not_me()?);
+            for (nr, r) in argument_rules(own)? {
+                let nr = if nr == libc::SYS_ioctl { X32_IOCTL } else { nr };
+                rules.insert(X32 | nr, r);
+            }
+            for nr in X32_SIGNAL_ONLY {
+                rules.insert(X32 | nr, vec![rule(vec![cond(0, SeccompCmpOp::Ne, own)?])?]);
             }
         }
         #[cfg(target_arch = "x86_64")]
@@ -516,7 +677,9 @@ mod linux {
                     "seccomp",
                     "enforced",
                     "EPERM for sockets, exec, fork/clone, ptrace, namespaces, mounts, modules, \
-                     BPF, io_uring, keyrings and signals to other processes",
+                     BPF, io_uring, keyrings, signals, resource limits, priorities and \
+                     scheduling of other processes, permission/owner/xattr/time changes, \
+                     SysV and POSIX IPC",
                 ),
                 true,
             ),
@@ -559,5 +722,54 @@ mod tests {
         assert!(!missing.enforced);
         // A platform without core layers (Windows today) is never "enforced".
         assert!(!report(Mode::BestEffort, vec![], &[]).enforced);
+    }
+
+    /// M8 review F-01: every escape the reviewer's proof of concept showed, and the calls of the same kind,
+    /// are in the filter (the runtime test in `tests/sandbox_escape.rs` covers the calls that
+    /// have a safe Rust API).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn f01_calls_are_in_the_filter() {
+        let denied = linux::denied();
+        for nr in [
+            libc::SYS_fchmod,
+            libc::SYS_fchmodat,
+            libc::SYS_fchownat,
+            libc::SYS_setxattr,
+            libc::SYS_fsetxattr,
+            libc::SYS_removexattr,
+            libc::SYS_utimensat,
+            libc::SYS_setpriority,
+            libc::SYS_sched_setaffinity,
+            libc::SYS_ioprio_set,
+            libc::SYS_shmget,
+            libc::SYS_msgget,
+            libc::SYS_semget,
+            libc::SYS_mq_open,
+            libc::SYS_migrate_pages,
+            libc::SYS_move_pages,
+            libc::SYS_ptrace,
+            libc::SYS_process_vm_writev,
+            libc::SYS_pidfd_open,
+            libc::SYS_readlinkat,
+        ] {
+            assert!(denied.contains(&nr), "syscall {nr} not denied");
+        }
+        let args = linux::argument_rules(1234).unwrap();
+        for nr in [
+            libc::SYS_prlimit64,
+            libc::SYS_kill,
+            libc::SYS_tgkill,
+            libc::SYS_fcntl,
+            libc::SYS_ioctl,
+        ] {
+            assert!(
+                args.iter().any(|(n, _)| *n == nr),
+                "syscall {nr} unfiltered"
+            );
+        }
+        // No call is both denied outright and argument-filtered (the map keeps one entry).
+        assert!(args.iter().all(|(n, _)| !denied.contains(n)));
+        assert!(linux::filter().is_ok());
     }
 }

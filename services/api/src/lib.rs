@@ -23,12 +23,13 @@ pub mod analyzer;
 mod api;
 pub mod clock;
 pub mod config;
+pub mod integrity;
 pub mod paths;
 pub mod store;
 mod web;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use axum::{Json, Router, routing::get};
@@ -91,13 +92,15 @@ pub(crate) struct Inner {
     pub(crate) lockout: Lockout,
     pub(crate) audit: AuditLog,
     pub(crate) jobs: BTreeMap<String, JobEntry>,
+    /// SHA-256 of the state file as last written (the seal's `previous_sha256`, F-07).
+    pub(crate) state_sha256: Option<lp_canon::Sha256Digest>,
 }
 
 /// Everything the handlers share.
 pub struct AppState {
     pub(crate) config: Config,
-    /// Canonical input root.
-    pub(crate) input_root: PathBuf,
+    /// The input root, opened once at start-up (paths are resolved below its descriptor).
+    pub(crate) input_root: lp_spool::InputRoot,
     pub(crate) objects: Objects,
     pub(crate) signer: FileSigner,
     pub(crate) public_key: PublicKey,
@@ -111,6 +114,10 @@ pub struct AppState {
     pub(crate) analyzer: analyzer::Analyzer,
     /// Free analyzer slots (`analyzer.max_parallel`).
     pub(crate) slots: Arc<tokio::sync::Semaphore>,
+    /// Free password-hashing slots (M8 review F-03: each Argon2id call holds 19 MiB).
+    pub(crate) hash_slots: Arc<tokio::sync::Semaphore>,
+    /// Requests waiting for a hashing slot.
+    pub(crate) hash_waiting: std::sync::atomic::AtomicUsize,
     inner: Mutex<Inner>,
 }
 
@@ -121,6 +128,49 @@ impl std::fmt::Debug for AppState {
             .field("key_id", &self.public_key.key_id())
             .finish_non_exhaustive()
     }
+}
+
+/// Creates the data folder `0700` if missing; an existing folder that group or others can
+/// open is narrowed to `0700` (M8 review F-09: it holds password hashes and the audit log).
+///
+/// # Errors
+/// The folder cannot be created or narrowed.
+pub fn prepare_data_dir(dir: &Path) -> Result<(), String> {
+    store::create_private_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let m = std::fs::metadata(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mode = m.permissions().mode() & 0o7777;
+        if mode & 0o077 != 0 {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| {
+                format!(
+                    "{}: data folder is accessible by other users (mode {mode:o}) and cannot be narrowed: {e}",
+                    dir.display()
+                )
+            })?;
+            log_line(&format!(
+                "data folder {} was accessible by other users (mode {mode:o}); narrowed to 700",
+                dir.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::print_stderr, reason = "server log (stderr), as main.rs")]
+pub(crate) fn log_line(msg: &str) {
+    eprintln!("lp-server: {msg}");
+}
+
+/// Password hashes run at the same time: the CPU count, between 1 and 4 (M8 review F-03:
+/// at most 4 × 19 MiB for Argon2id, whatever the number of login requests).
+pub const MAX_HASH_SLOTS: usize = 4;
+
+fn hash_slots() -> usize {
+    std::thread::available_parallelism()
+        .map_or(2, std::num::NonZeroUsize::get)
+        .clamp(1, MAX_HASH_SLOTS)
 }
 
 /// Reads the signing key. On Unix the file must not be accessible by group or others.
@@ -183,28 +233,18 @@ impl AppState {
     ///
     /// # Errors
     /// A message naming the problem.
-    pub fn open(config: Config, clock: Arc<dyn Clock>) -> Result<Arc<Self>, String> {
-        std::fs::create_dir_all(&config.data_dir)
+    pub fn open(mut config: Config, clock: Arc<dyn Clock>) -> Result<Arc<Self>, String> {
+        // Absolute paths: the analyzer runs with the job folder as working directory (F-19).
+        config.data_dir = std::path::absolute(&config.data_dir)
             .map_err(|e| format!("{}: {e}", config.data_dir.display()))?;
-        let input_root = config
-            .input_root
-            .canonicalize()
+        prepare_data_dir(&config.data_dir)?;
+        let input_root = lp_spool::InputRoot::open(&config.input_root)
             .map_err(|e| format!("input_root {}: {e}", config.input_root.display()))?;
-        if !input_root.is_dir() {
-            return Err(format!("input_root {}: not a folder", input_root.display()));
-        }
         let signer = read_signing_key(&config.signing_key)?;
         let public_key = signer.public_key();
-        let state = State::load(&config.data_dir)?;
+        let now = clock::rfc3339(clock.now());
+        let data = DataFolder::open(&config, &signer, &now, true)?;
         let objects = Objects::open(&config.data_dir)?;
-        let audit = AuditLog::open(
-            &config.data_dir.join("audit.log"),
-            &public_key,
-            env!("CARGO_PKG_VERSION"),
-            SERVER_ACTOR,
-            &clock::rfc3339(clock.now()),
-        )
-        .map_err(|e| e.to_string())?;
         let analyzer = analyzer_of(&config)?;
         analyzer.check_program()?;
         let sandbox = analyzer.check_sandbox()?;
@@ -227,14 +267,57 @@ impl AppState {
             dummy_hash,
             analyzer,
             slots,
+            hash_slots: Arc::new(tokio::sync::Semaphore::new(hash_slots())),
+            hash_waiting: std::sync::atomic::AtomicUsize::new(0),
             inner: Mutex::new(Inner {
-                state,
+                state: data.state,
                 sessions: SessionStore::new(),
                 lockout: Lockout::new(),
-                audit,
+                audit: data.audit,
                 jobs: BTreeMap::new(),
+                state_sha256: data.state_sha256,
             }),
         }))
+        .inspect(|s| {
+            // A start-up checkpoint: the trail as this run found it.
+            let mut inner = s.lock();
+            if let Err(e) = s.write_checkpoint(&mut inner) {
+                log_line(&format!("audit checkpoint at start-up: {e}"));
+            }
+        })
+    }
+
+    /// Writes `state.json` and its seal (F-07): the seal first, then the state, both atomic,
+    /// so a stop in between leaves a state that matches the seal's `previous_sha256`.
+    pub(crate) fn persist(&self, inner: &mut Inner) -> Result<(), String> {
+        let now = clock::rfc3339(self.now());
+        persist_state(
+            &self.config.data_dir,
+            &inner.state,
+            &mut inner.state_sha256,
+            &inner.audit,
+            &self.signer,
+            &now,
+        )
+    }
+
+    /// Signs a checkpoint of the audit log and writes it to the data folder and the copy
+    /// folder (F-07). Called at start-up, every `CHECKPOINT_EVERY` entries, after approvals
+    /// and at shutdown.
+    ///
+    /// # Errors
+    /// Signing or writing failed (a failed copy is logged, not returned).
+    pub(crate) fn write_checkpoint(&self, inner: &mut Inner) -> Result<(), String> {
+        let now = clock::rfc3339(self.now());
+        write_checkpoint(&self.config, &inner.audit, &self.signer, &now)
+    }
+
+    /// Writes a final checkpoint (call at shutdown).
+    pub fn checkpoint_now(&self) {
+        let mut inner = self.lock();
+        if let Err(e) = self.write_checkpoint(&mut inner) {
+            log_line(&format!("audit checkpoint: {e}"));
+        }
     }
 
     /// Locks the mutable state. A poisoned lock (a handler panicked) is recovered: every
@@ -259,6 +342,186 @@ impl AppState {
     pub fn data_dir(&self) -> &Path {
         &self.config.data_dir
     }
+}
+
+/// The data folder's state and audit log, checked against each other (F-07).
+struct DataFolder {
+    state: State,
+    audit: AuditLog,
+    state_sha256: Option<lp_canon::Sha256Digest>,
+}
+
+impl DataFolder {
+    /// Loads `state.json` and opens `audit.log`, refusing a data folder whose trail was cut,
+    /// deleted or rewritten, or whose state was changed outside the server: the audit log must
+    /// exist when the state does, verify against every signed checkpoint found, and the state
+    /// must match its seal (`require_seal`; `reseal` alone opens without it).
+    fn open(
+        config: &Config,
+        signer: &FileSigner,
+        now: &str,
+        require_seal: bool,
+    ) -> Result<Self, String> {
+        let dir = &config.data_dir;
+        let key = signer.public_key();
+        let state_path = dir.join("state.json");
+        let state_bytes = match std::fs::read(&state_path) {
+            Ok(b) => Some(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{}: {e}", state_path.display())),
+        };
+        let state = State::load(dir)?;
+        let log_path = dir.join("audit.log");
+        let version = env!("CARGO_PKG_VERSION");
+        let audit = if state_bytes.is_some() {
+            AuditLog::open_existing(&log_path, &key, version, SERVER_ACTOR, now)
+        } else {
+            AuditLog::open(&log_path, &key, version, SERVER_ACTOR, now)
+        }
+        .map_err(|e| format!("{}: {e}", log_path.display()))?;
+        for cp in integrity::checkpoint_paths(dir, config.audit_checkpoint_copy.as_deref()) {
+            match std::fs::read(&cp) {
+                Ok(b) => audit.check_checkpoint(&b, &key).map_err(|e| {
+                    format!(
+                        "{}: {e} (checkpoint {}); the audit trail was cut or rewritten: restore the data folder from the backup",
+                        log_path.display(),
+                        cp.display()
+                    )
+                })?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("{}: {e}", cp.display())),
+            }
+        }
+        let mut state_sha256 = None;
+        if let Some(b) = &state_bytes {
+            state_sha256 = Some(lp_canon::sha256(b));
+            let seal_path = dir.join(integrity::SEAL_FILE);
+            match std::fs::read(&seal_path) {
+                Ok(seal) => {
+                    let log = std::fs::read(&log_path)
+                        .map_err(|e| format!("{}: {e}", log_path.display()))?;
+                    let entries = lp_evidence::audit::verify_chain(&log)
+                        .map_err(|e| format!("{}: {e}", log_path.display()))?;
+                    match integrity::check_seal(&seal, b, &key, &entries) {
+                        Ok(integrity::SealMatch::Current) => {}
+                        Ok(integrity::SealMatch::Previous) => log_line(
+                            "state.json is the state before the last seal (the server stopped while saving); continuing with it",
+                        ),
+                        Err(e) if require_seal => {
+                            return Err(format!(
+                                "{}: {e}. Refusing to start; restore the data folder from the backup",
+                                state_path.display()
+                            ));
+                        }
+                        Err(e) => log_line(&format!("state seal: {e} (resealing)")),
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && require_seal => {
+                    return Err(format!(
+                        "{}: no state seal ({}). The state was written by an older server, or the seal was removed. Check the state, then run `lp-server reseal --config <file>` (audited) with the server stopped",
+                        state_path.display(),
+                        integrity::SEAL_FILE
+                    ));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("{}: {e}", seal_path.display())),
+            }
+        }
+        Ok(Self {
+            state,
+            audit,
+            state_sha256,
+        })
+    }
+}
+
+/// Writes the seal, then `state.json` (both atomic, 0600).
+fn persist_state(
+    dir: &Path,
+    state: &State,
+    previous: &mut Option<lp_canon::Sha256Digest>,
+    audit: &AuditLog,
+    signer: &FileSigner,
+    now: &str,
+) -> Result<(), String> {
+    let bytes = state.to_bytes()?;
+    let seal = integrity::seal(&bytes, *previous, audit.head(), now, signer)?;
+    store::write_atomic(&dir.join(integrity::SEAL_FILE), &seal)?;
+    store::write_atomic(&dir.join("state.json"), &bytes)?;
+    *previous = Some(lp_canon::sha256(&bytes));
+    Ok(())
+}
+
+/// Signs and writes the audit checkpoint (data folder, then the copy folder).
+fn write_checkpoint(
+    config: &Config,
+    audit: &AuditLog,
+    signer: &FileSigner,
+    now: &str,
+) -> Result<(), String> {
+    let cp = audit
+        .sign_checkpoint(signer, now)
+        .map_err(|e| e.to_string())?;
+    let mut paths =
+        integrity::checkpoint_paths(&config.data_dir, config.audit_checkpoint_copy.as_deref())
+            .into_iter();
+    if let Some(main) = paths.next() {
+        store::write_atomic(&main, &cp)?;
+    }
+    for copy in paths {
+        if let Err(e) = store::write_atomic(&copy, &cp) {
+            log_line(&format!(
+                "audit checkpoint copy NOT written ({e}): the copy folder no longer protects against a cut log"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Seals the current `state.json` after an operator has checked it (`lp-server reseal`, run
+/// while the server is stopped): verifies the audit log and its checkpoints, writes an audit
+/// entry `restore` (actor [`LOCAL_OPERATOR`], details `{what: "state-reseal", state_sha256}`),
+/// then the seal. For data folders of servers before the seal, or after a restore.
+///
+/// # Errors
+/// A broken or cut audit log, an unreadable key, I/O.
+pub fn reseal(config: &Config, clock: &dyn Clock) -> Result<String, String> {
+    let signer = read_signing_key(&config.signing_key)?;
+    let now = clock::rfc3339(clock.now());
+    let mut data = DataFolder::open(config, &signer, &now, false)?;
+    let state_bytes = data.state.to_bytes()?;
+    let on_disk = std::fs::read(config.data_dir.join("state.json")).ok();
+    let digest = lp_canon::sha256(on_disk.as_deref().unwrap_or(&state_bytes));
+    let mut d = lp_canon::Object::new();
+    d.insert("what", "state-reseal");
+    d.insert("channel", "offline");
+    d.insert("state_sha256", digest.to_hex());
+    let hash = lp_canon::hash_value(
+        lp_canon::HashKind::AuditEntry,
+        &lp_canon::Value::Object(d.clone()),
+    );
+    data.audit
+        .append(lp_evidence::audit::EntryInput {
+            ts: now.clone(),
+            actor_id: LOCAL_OPERATOR.to_owned(),
+            action: "restore".to_owned(),
+            object_type: "server-state".to_owned(),
+            object_id: "state.json".to_owned(),
+            object_hash: hash,
+            details: d,
+        })
+        .map_err(|e| e.to_string())?;
+    let mut prev = None;
+    persist_state(
+        &config.data_dir,
+        &data.state,
+        &mut prev,
+        &data.audit,
+        &signer,
+        &now,
+    )?;
+    write_checkpoint(config, &data.audit, &signer, &now)?;
+    Ok(digest.to_hex())
 }
 
 /// Why a new local account was refused. [`NewUserError::code`] is stable (API error code).
@@ -352,22 +615,20 @@ pub fn add_user(
     admin: bool,
 ) -> Result<String, String> {
     let data_dir = &config.data_dir;
-    std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
-    let mut state = State::load(data_dir)?;
+    prepare_data_dir(data_dir)?;
+    let signer = read_signing_key(&config.signing_key)?;
+    let now = clock::rfc3339(clock.now());
+    // The same checks as at server start-up (F-07): a cut or missing log, or an edited state,
+    // refuses.
+    let DataFolder {
+        mut state,
+        mut audit,
+        mut state_sha256,
+    } = DataFolder::open(config, &signer, &now, true)?;
     let dn = check_new_user(&state, username, display_name, password).map_err(|e| match e {
         NewUserError::Exists => format!("user {username:?} exists already"),
         other => other.detail(),
     })?;
-    let public_key = read_signing_key(&config.signing_key)?.public_key();
-    let now = clock::rfc3339(clock.now());
-    let mut audit = AuditLog::open(
-        &data_dir.join("audit.log"),
-        &public_key,
-        env!("CARGO_PKG_VERSION"),
-        SERVER_ACTOR,
-        &now,
-    )
-    .map_err(|e| e.to_string())?;
     let actor_id = lp_auth::new_actor_id().map_err(|e| e.to_string())?;
     let password_hash = Argon2idHasher.hash(password).map_err(|e| e.to_string())?;
     let mut d = lp_canon::Object::new();
@@ -380,7 +641,7 @@ pub fn add_user(
     );
     audit
         .append(lp_evidence::audit::EntryInput {
-            ts: now,
+            ts: now.clone(),
             actor_id: LOCAL_OPERATOR.to_owned(),
             action: "user-create".to_owned(),
             object_type: "person".to_owned(),
@@ -397,19 +658,26 @@ pub fn add_user(
             display_name: dn,
             password_hash,
             admin,
+            disabled: false,
+            created_by: Some(LOCAL_OPERATOR.to_owned()),
+            password_set_by: Some(LOCAL_OPERATOR.to_owned()),
         },
     );
-    state.save(data_dir)?;
+    persist_state(data_dir, &state, &mut state_sha256, &audit, &signer, &now)?;
+    write_checkpoint(config, &audit, &signer, &now)?;
     Ok(actor_id)
 }
 
 /// Builds the application router: `/healthz`, `/api/v1/…` and, if configured, the web app.
 pub fn app(state: Arc<AppState>) -> Router {
     let web = state.config.web_dist.clone();
+    let hosts = Arc::new(state.config.host_names());
     let router = health_router().merge(api::router(state));
     let router = match web {
         Some(dist) => router.fallback(move |uri: axum::http::Uri| web::serve(dist.clone(), uri)),
         None => router,
     };
-    router.layer(axum::middleware::from_fn(web::security_headers))
+    router
+        .layer(axum::middleware::from_fn_with_state(hosts, web::host_check))
+        .layer(axum::middleware::from_fn(web::security_headers))
 }

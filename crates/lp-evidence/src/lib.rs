@@ -39,8 +39,8 @@ mod verify;
 
 pub use approval::{
     APPROVAL_NOTICE, APPROVAL_NOTICE_V2, APPROVAL_SCHEMA, APPROVAL_SCHEMA_V2, Approval,
-    MAX_DISPLAY_NAME_CHARS, Reviewer, SUBJECT_CHANGE_RECORD, approval_type, approval_type_v2,
-    verify_approval,
+    AuditAnchor, MAX_DISPLAY_NAME_CHARS, Reviewer, SUBJECT_CHANGE_RECORD, approval_type,
+    approval_type_v2, verify_approval,
 };
 pub use dsse::{Envelope, EnvelopeSignature, PAYLOAD_TYPE_IN_TOTO, pae};
 pub use keys::{FileSigner, PublicKey, Signer};

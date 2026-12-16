@@ -231,6 +231,14 @@ fn harness_with(
     behind_tls: bool,
     analyzer: impl FnOnce(&mut lp_server::config::AnalyzerConfig),
 ) -> H {
+    harness_config(name, |c| {
+        c.behind_tls = behind_tls;
+        analyzer(&mut c.analyzer);
+    })
+}
+
+/// [`harness`] with a changed server configuration.
+fn harness_config(name: &str, change: impl FnOnce(&mut lp_server::Config)) -> H {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lp-server-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     let root = dir.join("inputs");
@@ -270,7 +278,10 @@ fn harness_with(
         input_root_label: "test inputs".to_owned(),
         signing_key: key_path,
         web_dist: None,
-        behind_tls,
+        behind_tls: false,
+        audit_checkpoint_copy: None,
+        two_admin_rule: false,
+        allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -278,7 +289,7 @@ fn harness_with(
         },
     };
     let mut config = config;
-    analyzer(&mut config.analyzer);
+    change(&mut config);
     let clock = Arc::new(FixedClock(AtomicU64::new(1_797_413_400)));
     for (u, admin) in [
         ("admin", true),
@@ -619,11 +630,34 @@ async fn secure_cookie_behind_tls_and_lockout() {
             Some(json!({"username": "vera", "password": PW})),
         )
         .await;
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap().to_owned();
+    assert!(set.contains("; Secure"), "{set}");
+    // `__Host-` prefix behind TLS (M8 review F-14): no sub-domain can plant it.
     assert!(
-        r.headers[header::SET_COOKIE]
-            .to_str()
-            .unwrap()
-            .contains("; Secure")
+        set.starts_with("__Host-lp_session=") && set.contains("Path=/"),
+        "{set}"
+    );
+    let vera = Who {
+        cookie: set.split(';').next().unwrap().to_owned(),
+        csrf: r.json()["csrf_token"].as_str().unwrap().to_owned(),
+    };
+    assert_eq!(h.get("/api/v1/session", &vera).await.status, StatusCode::OK);
+    // The plain name is not a session behind TLS; a second session cookie voids the request.
+    let plain = Who {
+        cookie: vera.cookie.replacen("__Host-", "", 1),
+        csrf: vera.csrf.clone(),
+    };
+    assert_eq!(
+        h.get("/api/v1/session", &plain).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let tossed = Who {
+        cookie: format!("__Host-lp_session={}; {}", "ab".repeat(32), vera.cookie),
+        csrf: vera.csrf.clone(),
+    };
+    assert_eq!(
+        h.get("/api/v1/session", &tossed).await.status,
+        StatusCode::UNAUTHORIZED
     );
     for _ in 0..lp_auth::LOCKOUT_THRESHOLD {
         let r = h
@@ -1049,6 +1083,19 @@ async fn four_eyes_and_signed_record() {
     assert_eq!(st.reauthentication, "password");
     assert_eq!(st.reason, REASON);
     assert_eq!(st.record_hash, rec.binding.record_hash());
+    // The approval carries the audit-log head (F-07): the log verifies against it, and a log
+    // cut below it does not.
+    let anchor = st.audit_anchor.expect("audit anchor");
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let mut anchored = lp_evidence::Verification::default();
+    lp_evidence::audit::verify_anchor_from_approval(&log, &r.body, &h.key, &mut anchored);
+    assert!(anchored.passed(), "{}", anchored.render_text());
+    let lines: Vec<&[u8]> = log.split_inclusive(|b| *b == b'\n').collect();
+    let keep = usize::try_from(anchor.seq).unwrap() - 1;
+    let short: Vec<u8> = lines[..keep].concat();
+    let mut cut = lp_evidence::Verification::default();
+    lp_evidence::audit::verify_anchor_from_approval(&short, &r.body, &h.key, &mut cut);
+    assert!(!cut.passed(), "{}", cut.render_text());
     // Not approved: no approval statement.
     let other = h.create(&pid, &alice, PRESS).await.json()["summary"]["id"]
         .as_str()
@@ -1579,6 +1626,9 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         signing_key: h.dir.join("server.key"),
         web_dist: None,
         behind_tls: false,
+        audit_checkpoint_copy: None,
+        two_admin_rule: false,
+        allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             sandbox: sandbox_mode(),
             ..lp_server::config::AnalyzerConfig::default()
@@ -1611,6 +1661,614 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
     assert!(e.contains("audit"), "{e}");
     let state = std::fs::read_to_string(h.state.data_dir().join("state.json")).unwrap();
     assert!(!state.contains("paula"));
+}
+
+/// The configuration of a harness, rebuilt (for offline commands and restarts).
+fn offline_config(h: &H) -> lp_server::Config {
+    lp_server::Config {
+        bind: lp_server::DEFAULT_BIND.to_owned(),
+        data_dir: h.state.data_dir().to_owned(),
+        input_root: h.dir.join("inputs"),
+        input_root_label: "test inputs".to_owned(),
+        signing_key: h.dir.join("server.key"),
+        web_dist: None,
+        behind_tls: false,
+        audit_checkpoint_copy: None,
+        two_admin_rule: false,
+        allowed_hosts: Vec::new(),
+        analyzer: lp_server::config::AnalyzerConfig {
+            program: Some(analyzer_bin()),
+            sandbox: sandbox_mode(),
+            ..lp_server::config::AnalyzerConfig::default()
+        },
+    }
+}
+
+/// M8 review F-07: the server refuses a data folder whose audit log was deleted or cut below
+/// its signed checkpoint, or whose state was edited outside it; `reseal` is audited.
+#[tokio::test]
+async fn a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up() {
+    let h = harness("integrity", false);
+    h.login("alice").await;
+    h.state.checkpoint_now();
+    let dir = h.state.data_dir().to_owned();
+    let log_path = dir.join("audit.log");
+    let state_path = dir.join("state.json");
+    let log = std::fs::read(&log_path).unwrap();
+    let state = std::fs::read(&state_path).unwrap();
+    let mut config = offline_config(&h);
+    let clock = || Arc::new(FixedClock(AtomicU64::new(1_797_413_600)));
+    let open = |c: &lp_server::Config| lp_server::AppState::open(c.clone(), clock()).map(|_| ());
+    open(&config).unwrap();
+    let log = {
+        // The restart above appended its own start-up entry and checkpoint.
+        let now = std::fs::read(&log_path).unwrap();
+        assert!(now.len() >= log.len());
+        now
+    };
+
+    // The last entries cut away: shorter than the checkpoint.
+    let lines: Vec<&[u8]> = log.split_inclusive(|b| *b == b'\n').collect();
+    std::fs::write(&log_path, lines[..lines.len() - 2].concat()).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("checkpoint"), "{e}");
+    // Deleted.
+    std::fs::remove_file(&log_path).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("audit.log"), "{e}");
+    let e = lp_server::add_user(&config, clock().as_ref(), "otto", "Otto", PW, false).unwrap_err();
+    assert!(e.contains("audit.log"), "{e}");
+    std::fs::write(&log_path, &log).unwrap();
+    open(&config).unwrap();
+
+    // A copy folder: the checkpoint there catches a log and data-folder checkpoint cut together.
+    let copy = h.dir.join("checkpoint-copy");
+    std::fs::create_dir_all(&copy).unwrap();
+    config.audit_checkpoint_copy = Some(copy.clone());
+    open(&config).unwrap();
+    assert!(copy.join("audit.checkpoint").exists());
+    let log = std::fs::read(&log_path).unwrap();
+    let cp = std::fs::read(dir.join("audit.checkpoint")).unwrap();
+    let lines: Vec<&[u8]> = log.split_inclusive(|b| *b == b'\n').collect();
+    std::fs::write(&log_path, lines[..lines.len() - 1].concat()).unwrap();
+    std::fs::remove_file(dir.join("audit.checkpoint")).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("checkpoint-copy"), "{e}");
+    std::fs::write(&log_path, &log).unwrap();
+    std::fs::write(dir.join("audit.checkpoint"), &cp).unwrap();
+
+    // state.json edited outside the server (an extra admin flag).
+    let edited = String::from_utf8(state.clone()).unwrap().replacen(
+        "\"admin\": false",
+        "\"admin\": true",
+        1,
+    );
+    assert_ne!(edited.as_bytes(), state.as_slice());
+    let sealed = std::fs::read(&state_path).unwrap();
+    std::fs::write(&state_path, edited).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("seal"), "{e}");
+    std::fs::write(&state_path, &sealed).unwrap();
+    open(&config).unwrap();
+
+    // No seal (a data folder of an older server): refused until an operator reseals.
+    std::fs::remove_file(dir.join("state.seal")).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("reseal"), "{e}");
+    let digest = lp_server::reseal(&config, clock().as_ref()).unwrap();
+    assert_eq!(digest, lp_canon::sha256(&sealed).to_hex());
+    let entries = lp_evidence::audit::verify_chain(&std::fs::read(&log_path).unwrap()).unwrap();
+    let last = entries.last().unwrap();
+    assert_eq!(
+        (last.input.action.as_str(), last.input.actor_id.as_str()),
+        ("restore", lp_server::LOCAL_OPERATOR)
+    );
+    open(&config).unwrap();
+}
+
+/// Audit-entry details as JSON (through their canonical form).
+fn details_json(d: &lp_canon::Object) -> Value {
+    let v = lp_canon::Value::Object(d.clone());
+    serde_json::from_str(&lp_canon::to_canonical_string(&v)).unwrap()
+}
+
+/// Logs in with a given password; the session, or the error code.
+async fn login_with(h: &H, user: &str, password: &str) -> Result<Who, String> {
+    let r = h
+        .call(
+            Method::POST,
+            "/api/v1/session",
+            None,
+            false,
+            Some(json!({"username": user, "password": password})),
+        )
+        .await;
+    if r.status != StatusCode::OK {
+        return Err(r.code());
+    }
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap().to_owned();
+    Ok(Who {
+        cookie: set.split(';').next().unwrap().to_owned(),
+        csrf: r.json()["csrf_token"].as_str().unwrap().to_owned(),
+    })
+}
+
+async fn put(h: &H, path: &str, who: &Who, body: Value) -> Res {
+    h.call(Method::PUT, path, Some(who), true, Some(body)).await
+}
+
+/// Admin creates an account through the API (the admin sets its password).
+async fn api_user(h: &H, admin: &Who, name: &str, is_admin: bool) -> String {
+    let r = h
+        .post(
+            "/api/v1/users",
+            admin,
+            json!({"username": name, "display_name": format!("{name} Example"), "password": PW, "admin": is_admin}),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    r.json()["actor_id"].as_str().unwrap().to_owned()
+}
+
+async fn grant(h: &H, admin: &Who, pid: &str, user: &str, roles: Value) {
+    let r = put(
+        h,
+        &format!("/api/v1/projects/{pid}/members/{user}"),
+        admin,
+        json!({ "roles": roles }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{user}");
+}
+
+/// Author creates and submits an analysis; returns its id.
+async fn submitted(h: &H, pid: &str, author: &Who) -> String {
+    let r = h.create(pid, author, PRESS).await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let aid = r.json()["summary"]["id"].as_str().unwrap().to_owned();
+    let r = h
+        .decide(pid, &aid, author, json!({"action": "submit"}))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    aid
+}
+
+/// M8 review F-05 (`poc/admin_four_eyes_bypass.sh`): one admin creates an author and an
+/// approver account (so knows both passwords) and grants their roles. The approval is
+/// refused (`four-eyes.same-admin`) until one of them has set their own password; the account
+/// history of both is in the approval and its audit entry.
+#[tokio::test]
+async fn one_admin_cannot_supply_both_sides_of_the_four_eyes_rule() {
+    let h = harness("same-admin", false);
+    let pid = h.setup_project().await;
+    let admin = h.login("admin").await;
+    let admin_id = h.get("/api/v1/session", &admin).await.json()["user"]["actor_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    api_user(&h, &admin, "p2-author", false).await;
+    let p2p = api_user(&h, &admin, "p2-approver", false).await;
+    grant(&h, &admin, &pid, "p2-author", json!(["author"])).await;
+    grant(&h, &admin, &pid, "p2-approver", json!(["safety-approver"])).await;
+    let author = h.login("p2-author").await;
+    let approver = h.login("p2-approver").await;
+    let aid = submitted(&h, &pid, &author).await;
+    let path = format!("/api/v1/projects/{pid}/analyses/{aid}");
+    let d = h.get(&path, &approver).await.json();
+    assert_eq!(d["actions"]["approve"]["allowed"], false);
+    assert_eq!(d["actions"]["approve"]["reason"], "four-eyes.same-admin");
+    let r = h
+        .decide(&pid, &aid, &approver, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.same-admin")
+    );
+    // An approver whose password the author's creator did not set (offline account) may.
+    let bob = h.login("bob").await;
+    let d = h.get(&path, &bob).await.json();
+    assert_eq!(d["actions"]["approve"]["allowed"], true, "{d}");
+    // The approver sets their own password: the admin no longer knows both.
+    let new_pw = "a different long passphrase";
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &approver,
+        json!({"current_password": PW, "new_password": new_pw}),
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let r = h
+        .decide(&pid, &aid, &approver, approve_body(REASON, new_pw, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let ap = &r.json()["approval"];
+    assert_eq!(ap["author_account"]["created_by"]["actor_id"], admin_id);
+    assert_eq!(
+        ap["author_account"]["password_set_by"]["actor_id"],
+        admin_id
+    );
+    assert_eq!(
+        ap["author_account"]["roles_granted_by"]["actor_id"],
+        admin_id
+    );
+    assert_eq!(ap["approver_account"]["created_by"]["actor_id"], admin_id);
+    assert_eq!(ap["approver_account"]["password_set_by"]["actor_id"], p2p);
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let e = entries
+        .iter()
+        .rev()
+        .find(|e| e.input.action == "approval")
+        .unwrap();
+    let accounts = details_json(&e.input.details)["accounts"].clone();
+    assert_eq!(accounts["author"]["created_by"], admin_id.as_str());
+    assert_eq!(accounts["author"]["password_set_by"], admin_id.as_str());
+    assert_eq!(accounts["approver"]["password_set_by"], p2p.as_str());
+    assert_eq!(accounts["rule"], "password");
+}
+
+/// The two-admin rule (config `two_admin_rule`): one admin granting the roles of both the
+/// author and the approver is refused, even for accounts the host operator created.
+#[tokio::test]
+async fn the_two_admin_rule_needs_a_second_admin_for_role_grants() {
+    let h = harness_config("two-admins", |c| c.two_admin_rule = true);
+    let pid = h.setup_project().await;
+    let admin = h.login("admin").await;
+    let alice = h.login("alice").await;
+    let aid = submitted(&h, &pid, &alice).await;
+    let bob = h.login("bob").await;
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.same-admin")
+    );
+    // A second admin grants the approver role.
+    api_user(&h, &admin, "admin2", true).await;
+    let admin2 = h.login("admin2").await;
+    grant(&h, &admin2, &pid, "bob", json!(["safety-approver"])).await;
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(
+        r.json()["approval"]["approver_account"]["password_set_by"]["actor_id"],
+        lp_server::LOCAL_OPERATOR
+    );
+}
+
+/// M8 review F-11: disable, admin revoke, password reset and change; each audited, each
+/// ending the sessions it must end.
+#[tokio::test]
+async fn account_lifecycle_disable_revoke_reset_and_change() {
+    let h = harness("lifecycle", false);
+    let admin = h.login("admin").await;
+    let alice = h.login("alice").await;
+    // Not for non-admins, not for oneself.
+    let r = put(&h, "/api/v1/users/bob", &alice, json!({"disabled": true})).await;
+    assert_eq!(r.code(), "rbac.admin-only");
+    let r = put(&h, "/api/v1/users/admin", &admin, json!({"disabled": true})).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "user.self")
+    );
+    let r = put(&h, "/api/v1/users/nobody", &admin, json!({"admin": true})).await;
+    assert_eq!(r.code(), "user.not-found");
+    let r = put(&h, "/api/v1/users/bob", &admin, json!({})).await;
+    assert_eq!(r.code(), "input.missing");
+    // Disable: the session ends, no login; enable again.
+    let r = put(&h, "/api/v1/users/alice", &admin, json!({"disabled": true})).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["disabled"], true);
+    assert_eq!(
+        h.get("/api/v1/session", &alice).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        login_with(&h, "alice", PW).await.err().as_deref(),
+        Some("auth.invalid")
+    );
+    let r = put(
+        &h,
+        "/api/v1/users/alice",
+        &admin,
+        json!({"disabled": false}),
+    )
+    .await;
+    assert_eq!(r.json()["disabled"], false);
+    let alice = h.login("alice").await;
+    // Admin granted and revoked; the revoked admin's session ends.
+    put(&h, "/api/v1/users/bob", &admin, json!({"admin": true})).await;
+    let bob = h.login("bob").await;
+    assert_eq!(h.get("/api/v1/users", &bob).await.status, StatusCode::OK);
+    put(&h, "/api/v1/users/bob", &admin, json!({"admin": false})).await;
+    assert_eq!(
+        h.get("/api/v1/users", &bob).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let bob = h.login("bob").await;
+    assert_eq!(h.get("/api/v1/users", &bob).await.code(), "rbac.admin-only");
+    // Reset by the admin: sessions end, the old password stops working.
+    let reset = "reset by the admin today";
+    let r = put(
+        &h,
+        "/api/v1/users/alice/password",
+        &admin,
+        json!({"password": "short"}),
+    )
+    .await;
+    assert_eq!(r.code(), "input.password");
+    let r = put(
+        &h,
+        "/api/v1/users/alice/password",
+        &admin,
+        json!({"password": reset}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        h.get("/api/v1/session", &alice).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(login_with(&h, "alice", PW).await.is_err());
+    let alice = login_with(&h, "alice", reset).await.unwrap();
+    let me = h.get("/api/v1/session", &alice).await.json();
+    assert_eq!(me["user"]["password_set_by_other"], true);
+    // Change by the holder: the current password is checked; other sessions end.
+    let other = login_with(&h, "alice", reset).await.unwrap();
+    let mine = "alice chose this one herself";
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &alice,
+        json!({"current_password": "wrong one", "new_password": mine}),
+    )
+    .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "reauth.failed")
+    );
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &alice,
+        json!({"current_password": reset, "new_password": "alice"}),
+    )
+    .await;
+    assert_eq!(r.code(), "input.password");
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &alice,
+        json!({"current_password": reset, "new_password": mine}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        h.get("/api/v1/session", &other).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let me = h.get("/api/v1/session", &alice).await.json();
+    assert_eq!(me["user"]["password_set_by_other"], false);
+    login_with(&h, "alice", mine).await.unwrap();
+    // Audited (user-update), without names or passwords.
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let updates: Vec<Value> = entries
+        .iter()
+        .filter(|e| e.input.action == "user-update")
+        .map(|e| details_json(&e.input.details))
+        .collect();
+    assert_eq!(updates.len(), 6, "{updates:?}");
+    assert_eq!(updates[0]["disabled"], true);
+    assert_eq!(updates[2]["admin"], true);
+    assert_eq!(updates[4]["password"], "reset");
+    assert_eq!(updates[5]["password"], "changed");
+    let text = String::from_utf8(log).unwrap();
+    for secret in [reset, mine, "alice Example"] {
+        assert!(!text.contains(secret), "{secret}");
+    }
+}
+
+/// M8 review F-08: a project with an input folder reads only beneath it.
+#[tokio::test]
+async fn a_project_input_folder_confines_its_analyses() {
+    let h = harness("input-folder", false);
+    let admin = h.login("admin").await;
+    for (folder, code) in [("nope", "path.not-found"), ("../press", "path.invalid")] {
+        let r = h
+            .post(
+                "/api/v1/projects",
+                &admin,
+                json!({"name": "Line", "input_folder": folder}),
+            )
+            .await;
+        assert_eq!(r.code(), code, "{folder}");
+    }
+    let r = h
+        .post(
+            "/api/v1/projects",
+            &admin,
+            json!({"name": "Press", "input_folder": "press"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let pid = r.json()["id"].as_str().unwrap().to_owned();
+    grant(&h, &admin, &pid, "alice", json!(["author"])).await;
+    let alice = h.login("alice").await;
+    let d = h
+        .get(&format!("/api/v1/projects/{pid}"), &alice)
+        .await
+        .json();
+    assert_eq!(d["input_folder"], "press");
+    assert_eq!(d["input_root_label"], "test inputs / press");
+    let body = |old: &str| json!({"title": "In folder", "old_path": old, "new_path": "new", "register_path": "register.json", "hints_path": "hints.json"});
+    let r = h.analysis(&pid, &alice, body("old")).await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    // Root-relative paths and climbing out are refused.
+    let r = h.analysis(&pid, &alice, body("press/old")).await;
+    assert_eq!(r.code(), "path.not-found");
+    let r = h.analysis(&pid, &alice, body("../press/old")).await;
+    assert_eq!(r.code(), "path.invalid");
+}
+
+/// M8 review F-15: only the configured host names (default: loopback names) are answered.
+#[tokio::test]
+async fn requests_for_other_host_names_are_refused() {
+    let h = harness("hosts", false);
+    let get = |host: &'static str| {
+        let app = h.app.clone();
+        async move {
+            let req = Request::builder()
+                .uri("/healthz")
+                .header(header::HOST, host)
+                .body(Body::empty())
+                .unwrap();
+            app.oneshot(req).await.unwrap()
+        }
+    };
+    for ok in [
+        "localhost:8080",
+        "127.0.0.1:8080",
+        "[::1]:8080",
+        "LOCALHOST",
+    ] {
+        assert_eq!(get(ok).await.status(), StatusCode::OK, "{ok}");
+    }
+    for bad in [
+        "evil.example",
+        "evil.example:8080",
+        "localhost.evil.example",
+    ] {
+        let r = get(bad).await;
+        assert_eq!(r.status(), StatusCode::MISDIRECTED_REQUEST, "{bad}");
+        let body = r.into_body().collect().await.unwrap().to_bytes();
+        let v: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["code"], "host.not-allowed");
+    }
+    let h = harness_config("hosts-list", |c| {
+        c.allowed_hosts = vec!["LogicProof.Plant.Example".to_owned()];
+    });
+    let req = |host: &str| {
+        Request::builder()
+            .uri("/healthz")
+            .header(header::HOST, host)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let r = h
+        .app
+        .clone()
+        .oneshot(req("logicproof.plant.example"))
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+    let r = h.app.clone().oneshot(req("localhost")).await.unwrap();
+    assert_eq!(r.status(), StatusCode::MISDIRECTED_REQUEST);
+}
+
+/// M8 review F-16: an internal error names an error id, not a server path.
+#[tokio::test]
+async fn internal_errors_do_not_reveal_server_paths() {
+    let h = harness("internal", false);
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let r = h.create(&pid, &alice, PRESS).await;
+    let aid = r.json()["summary"]["id"].as_str().unwrap().to_owned();
+    let sha = r.json()["result_sha256"].as_str().unwrap().to_owned();
+    // The stored result vanished from the object store (objects/<2 hex>/<rest>).
+    let object = h
+        .state
+        .data_dir()
+        .join("objects")
+        .join(&sha[..2])
+        .join(&sha[2..]);
+    std::fs::remove_file(&object).unwrap();
+    let r = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/result"),
+            &alice,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(r.code(), "server.internal");
+    let text = String::from_utf8_lossy(&r.body).into_owned();
+    assert!(text.contains("internal error E"), "{text}");
+    assert!(
+        !text.contains(&*h.dir.to_string_lossy()) && !text.contains("objects"),
+        "{text}"
+    );
+}
+
+/// M8 review F-18: an author can have at most four analyses waiting or running.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_author_cannot_queue_jobs_without_bound() {
+    let h = harness_with("queue", false, |a| {
+        a.launcher = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "exec sleep 30".into(),
+            "sh".into(),
+        ];
+        a.max_parallel = 1;
+        a.timeout_secs = 30;
+    });
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let body = json!({
+        "title": "Queued",
+        "old_path": PRESS[0],
+        "new_path": PRESS[1],
+        "register_path": PRESS[2],
+    });
+    let path = format!("/api/v1/projects/{pid}/analyses");
+    for i in 0..4 {
+        let r = h.post(&path, &alice, body.clone()).await;
+        assert_eq!(r.status, StatusCode::ACCEPTED, "{i}");
+    }
+    let r = h.post(&path, &alice, body.clone()).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, "job.limit")
+    );
 }
 
 /// The spool folder holds no job folders (they are removed after every job).
@@ -1791,6 +2449,9 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         signing_key: h.dir.join("server.key"),
         web_dist: None,
         behind_tls: false,
+        audit_checkpoint_copy: None,
+        two_admin_rule: false,
+        allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(fake.clone()),
             sandbox: mode,
@@ -1882,4 +2543,194 @@ async fn launcher_wraps_the_analyzer_and_jobs_run_in_parallel() {
         );
     }
     assert!(spool_is_empty(&h));
+}
+
+/// M8 review F-13: a launcher that does not exec in place (its child keeps running) is killed
+/// with its whole process group at the timeout.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_timeout_kills_the_whole_process_group() {
+    let h = harness_with("pgroup", false, |a| {
+        // `$3` is the job folder; the grandchild's pid goes two levels up (the data folder).
+        a.launcher = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            r#"sleep 120 & echo $! > "$3/../../grandchild.pid"; wait"#.into(),
+            "sh".into(),
+        ];
+        a.timeout_secs = 1;
+    });
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let r = h.create(&pid, &alice, PRESS).await;
+    assert_eq!(r.json()["code"], "analysis.timeout", "{}", r.json());
+    let gc: u32 = std::fs::read_to_string(h.state.data_dir().join("grandchild.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    // Gone, or a zombie waiting for its new parent to reap it; never still sleeping.
+    let mut dead = false;
+    for _ in 0..200 {
+        match std::fs::read_to_string(format!("/proc/{gc}/stat")) {
+            Err(_) => dead = true,
+            Ok(s) => {
+                dead = s
+                    .rsplit(')')
+                    .next()
+                    .is_some_and(|r| r.trim_start().starts_with('Z'));
+            }
+        }
+        if dead {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(dead, "grandchild {gc} survived the timeout");
+}
+
+/// M8 review F-01 (output side): an analyzer that floods its output folder with files is
+/// stopped, whatever the size of each file.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_analyzer_flooding_its_output_folder_is_stopped() {
+    let e = failing_job(
+        "out-flood",
+        r#"mkdir -p "$3/out.tmp" && i=0; while [ $i -lt 200 ]; do : > "$3/out.tmp/f$i"; i=$((i+1)); done; sleep 30"#,
+        |a| a.timeout_secs = 20,
+    )
+    .await;
+    assert_eq!(e["code"], "analysis.output-too-large", "{e}");
+}
+
+/// M8 review F-09: the server's files are private whatever the umask.
+#[cfg(unix)]
+#[tokio::test]
+async fn data_files_are_private() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let h = harness("private", false);
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    assert_eq!(
+        h.create(&pid, &alice, PRESS).await.status,
+        StatusCode::CREATED
+    );
+    let d = h.state.data_dir();
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(d), 0o700);
+    assert_eq!(mode(&d.join("objects")), 0o700);
+    assert_eq!(mode(&d.join("spool")), 0o700);
+    assert_eq!(mode(&d.join("state.json")), 0o600);
+    assert_eq!(mode(&d.join("audit.log")), 0o600);
+    for e in std::fs::read_dir(d.join("objects")).unwrap() {
+        let sub = e.unwrap().path();
+        assert_eq!(mode(&sub), 0o700, "{}", sub.display());
+        for f in std::fs::read_dir(&sub).unwrap() {
+            assert_eq!(mode(&f.unwrap().path()), 0o600);
+        }
+    }
+    // A data folder that others can open is narrowed at the next start.
+    std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lp_server::prepare_data_dir(d).unwrap();
+    assert_eq!(mode(d), 0o700);
+}
+
+/// M8 review F-19: a configuration file named by a relative path gives absolute paths.
+#[test]
+fn a_relative_config_path_gives_absolute_paths() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lp-server-relcfg");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("server.json"),
+        r#"{"data_dir":"data","input_root":"inputs","signing_key":"server.key"}"#,
+    )
+    .unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    // A relative spelling of the file, when the target folder is below the working folder's
+    // ancestors (it is in this repository's layout).
+    let rel = cwd
+        .ancestors()
+        .enumerate()
+        .find_map(|(up, a)| {
+            dir.strip_prefix(a).ok().map(|rest| {
+                let mut p = PathBuf::new();
+                for _ in 0..up {
+                    p.push("..");
+                }
+                p.join(rest).join("server.json")
+            })
+        })
+        .unwrap();
+    assert!(rel.is_relative());
+    let c = lp_server::Config::load(&rel).unwrap();
+    assert!(c.data_dir.is_absolute(), "{}", c.data_dir.display());
+    assert!(c.input_root.is_absolute());
+    assert!(c.signing_key.is_absolute());
+}
+
+async fn raw_login(app: Router, body: Vec<u8>) -> (StatusCode, String) {
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/session")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    let status = res.status();
+    let b = res.into_body().collect().await.unwrap().to_bytes();
+    let code = serde_json::from_slice::<Value>(&b)
+        .ok()
+        .and_then(|v| v["code"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    (status, code)
+}
+
+/// M8 review F-02: parallel wrong passwords cannot get more than the threshold of guesses
+/// checked; F-04: over-long names are refused before any work and are not tracked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn parallel_logins_cannot_bypass_the_lockout() {
+    let h = harness("lockrace", false);
+    let mut set = tokio::task::JoinSet::new();
+    for _ in 0..40 {
+        let app = h.app.clone();
+        let body =
+            serde_json::to_vec(&json!({"username": "bob", "password": "wrong password!"})).unwrap();
+        set.spawn(raw_login(app, body));
+    }
+    let (mut checked, mut locked) = (0, 0);
+    while let Some(r) = set.join_next().await {
+        match r.unwrap() {
+            (StatusCode::UNAUTHORIZED, c) if c == "auth.invalid" => checked += 1,
+            (StatusCode::TOO_MANY_REQUESTS, c) if c == "auth.locked" => locked += 1,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    assert!(
+        checked <= lp_auth::LOCKOUT_THRESHOLD,
+        "{checked} guesses were checked"
+    );
+    assert_eq!(checked + locked, 40);
+    // The right password is refused too while locked.
+    let ok = serde_json::to_vec(&json!({"username": "bob", "password": PW})).unwrap();
+    assert_eq!(
+        raw_login(h.app.clone(), ok).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // Names longer than any account: refused at once, never counted (no lockout appears).
+    let long = "x".repeat(lp_auth::MAX_USERNAME_BYTES + 1);
+    for _ in 0..(lp_auth::LOCKOUT_THRESHOLD + 2) {
+        let b = serde_json::to_vec(&json!({"username": long, "password": "pw"})).unwrap();
+        assert_eq!(
+            raw_login(h.app.clone(), b).await,
+            (StatusCode::UNAUTHORIZED, "auth.invalid".to_owned())
+        );
+    }
+    // A huge body is refused by size before it is parsed.
+    let huge =
+        serde_json::to_vec(&json!({"username": "y".repeat(2_000_000), "password": "pw"})).unwrap();
+    assert_eq!(
+        raw_login(h.app.clone(), huge).await.0,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
 }

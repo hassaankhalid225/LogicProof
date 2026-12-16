@@ -1,0 +1,125 @@
+import { type FormEvent, useId, useState } from "react";
+import { ApiError, api } from "../api/client";
+import type { UserInfo } from "../api/types";
+import { Banner } from "../components/Banner";
+import { useErrorText, useT } from "../i18n/useT";
+
+/**
+ * The signed-in user's own password (M8 review F-05, F-11). The current password is checked by
+ * the server with the login lockout; the change is audited and ends the user's other
+ * sessions. Password fields are cleared after every attempt.
+ */
+export function AccountPage({ user }: { user: UserInfo }) {
+  const t = useT();
+  const errorText = useErrorText();
+  const id = useId();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setDone(false);
+    const body = { current_password: current, new_password: next };
+    const same = next === confirm;
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+    if (body.current_password === "" || body.new_password === "") {
+      setError(errorText("input.missing"));
+      return;
+    }
+    if (!same) {
+      setError(errorText("input.password-mismatch"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.changePassword(body);
+      setDone(true);
+    } catch (err) {
+      setError(errorText(err instanceof ApiError ? err.code : "server.internal"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="lp-main" id="main" tabIndex={-1}>
+      <h2>{t("account-heading")}</h2>
+      {user.password_set_by_other && !done && (
+        <Banner kind="warning" title={t("account-password-by-other")} />
+      )}
+      <section className="lp-card" aria-labelledby={`${id}-title`}>
+        <h3 id={`${id}-title`}>{t("account-password-heading")}</h3>
+        <p className="lp-prose">{t("account-password-intro")}</p>
+        {error !== null && <Banner kind="danger" title={error} live />}
+        <div aria-live="polite">
+          {done && <Banner kind="success" title={t("account-password-changed")} />}
+        </div>
+        <form className="lp-form" onSubmit={submit} noValidate>
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            value={user.username}
+            readOnly
+            hidden
+          />
+          <div className="lp-field">
+            <label htmlFor={`${id}-current`}>
+              {t("account-password-current")} {t("required")}
+            </label>
+            <input
+              id={`${id}-current`}
+              type="password"
+              className="lp-input"
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+              autoComplete="current-password"
+            />
+          </div>
+          <div className="lp-field">
+            <label htmlFor={`${id}-new`}>
+              {t("account-password-new")} {t("required")}
+            </label>
+            <input
+              id={`${id}-new`}
+              type="password"
+              className="lp-input"
+              value={next}
+              onChange={(e) => setNext(e.target.value)}
+              aria-describedby={`${id}-help`}
+              autoComplete="new-password"
+            />
+            <p id={`${id}-help`} className="lp-note">
+              {t("account-password-help")}
+            </p>
+          </div>
+          <div className="lp-field">
+            <label htmlFor={`${id}-confirm`}>
+              {t("user-create-password-confirm")} {t("required")}
+            </label>
+            <input
+              id={`${id}-confirm`}
+              type="password"
+              className="lp-input"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              autoComplete="new-password"
+            />
+          </div>
+          <p>
+            <button type="submit" className="lp-button lp-button--primary" aria-busy={busy}>
+              {busy ? t("account-password-busy") : t("account-password-submit")}
+            </button>
+          </p>
+        </form>
+      </section>
+    </main>
+  );
+}

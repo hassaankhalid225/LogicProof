@@ -10,14 +10,20 @@ const USAGE: &str = "\
 USAGE:
     lp-server serve --config <file>
     lp-server user-add --config <file> --username <name> --display-name <text> [--admin]
+    lp-server reseal --config <file>
 
 serve      Runs the server (loopback by default; see services/api/README.md).
 user-add   Adds a local account to the data folder; reads the password from the first line
            of standard input. Run it while the server is stopped. The creation is written to
            the audit log (action user-create, actor lp-server.local-operator).
+reseal     Seals the current state.json after you have checked it (an upgrade from a server
+           without the state seal, or a restore). Run it while the server is stopped. Writes
+           an audit entry (action restore, actor lp-server.local-operator). The server refuses
+           to start when the state does not match its seal, the audit log is missing, or the
+           log is shorter than its signed checkpoint (M8 review F-07).
 
 The configuration is a JSON file: bind, data_dir, input_root, input_root_label, signing_key,
-web_dist, behind_tls. The server makes no outbound network connection and sends no telemetry.";
+web_dist, behind_tls, analyzer, audit_checkpoint_copy. The server makes no outbound network connection and sends no telemetry.";
 
 struct Args {
     cmd: String,
@@ -54,10 +60,34 @@ fn parse(args: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
-async fn shutdown_signal() {
+async fn ctrl_c() {
     // If the signal handler cannot be installed, run until the process is killed.
     if tokio::signal::ctrl_c().await.is_err() {
         std::future::pending::<()>().await;
+    }
+}
+
+#[cfg(unix)]
+async fn terminate() {
+    use tokio::signal::unix::{SignalKind, signal};
+    match signal(SignalKind::terminate()) {
+        Ok(mut s) => {
+            s.recv().await;
+        }
+        Err(_) => std::future::pending::<()>().await,
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminate() {
+    std::future::pending::<()>().await;
+}
+
+/// Ctrl-C or SIGTERM (systemd's stop): stop accepting requests, finish the open ones.
+async fn shutdown_signal() {
+    tokio::select! {
+        () = ctrl_c() => {},
+        () = terminate() => {},
     }
 }
 
@@ -71,10 +101,14 @@ async fn serve(config: lp_server::Config) -> Result<(), String> {
         "listening on http://{addr} (signing key {})",
         state.key_id()
     ));
-    axum::serve(listener, lp_server::app(state))
+    let r = axum::serve(listener, lp_server::app(Arc::clone(&state)))
         .with_graceful_shutdown(shutdown_signal())
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string());
+    // A signed checkpoint of the audit log as this run leaves it (F-07).
+    state.checkpoint_now();
+    log("stopped; audit checkpoint written");
+    r
 }
 
 #[allow(
@@ -145,6 +179,8 @@ async fn main() -> ExitCode {
     let r = match a.cmd.as_str() {
         "serve" => serve(config).await,
         "user-add" => user_add(&a, &config),
+        "reseal" => lp_server::reseal(&config, &lp_server::SystemClock)
+            .map(|digest| out(&format!("sealed state.json (sha256 {digest})"))),
         other => {
             log(&format!("unknown command {other}\n\n{USAGE}"));
             return ExitCode::from(2);

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnalysisJob, ProjectDetail, UserInfo } from "../api/types";
 import { createLocalization } from "../i18n";
 import { ENGINEER, fetchStub } from "../test/fixtures";
+import { AccountPage } from "./AccountPage";
 import { AdminUsersPage } from "./AdminUsersPage";
 import { DashboardPage } from "./DashboardPage";
 import { ProjectPage } from "./ProjectPage";
@@ -98,6 +99,76 @@ describe("AdminUsersPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add user" }));
     expect(await screen.findByText("An account with this username already exists.")).toBeDefined();
     expect((screen.getByLabelText(/^Initial password/) as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("account lifecycle (M8 review F-11)", () => {
+  it("disables another account and offers no actions on one's own", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/users": { status: 200, body: [ADMIN, RITA] },
+      "PUT /api/v1/users/rita": { status: 200, body: { ...RITA, disabled: true } },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<AdminUsersPage me={ADMIN} />);
+    await screen.findByRole("cell", { name: "Rita Reviewer" });
+    expect(screen.queryByRole("button", { name: "Disable: admin" })).toBeNull();
+    expect(screen.getByText("Your account")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Disable: rita" }));
+    expect(await screen.findByText(/^Account rita changed\./)).toBeDefined();
+    const put = stub.calls.find((c) => c.method === "PUT");
+    expect(put?.url).toBe("/api/v1/users/rita");
+    expect(put?.body).toEqual({ disabled: true });
+  });
+
+  it("resets another account's password and clears the fields", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/users": { status: 200, body: [ADMIN, RITA] },
+      "PUT /api/v1/users/rita/password": { status: 204 },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<AdminUsersPage me={ADMIN} />);
+    await screen.findByRole("cell", { name: "Rita Reviewer" });
+    const who = screen.getByLabelText(/^Account/) as HTMLSelectElement;
+    // Only other accounts are offered.
+    expect(who.options).toHaveLength(2);
+    fireEvent.change(who, { target: { value: "rita" } });
+    const pw = screen.getByLabelText(/^New password/) as HTMLInputElement;
+    fireEvent.change(pw, { target: { value: "a-long-reset-1" } });
+    fireEvent.change(screen.getByLabelText(/^Repeat the new password/), {
+      target: { value: "a-long-reset-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Set new password" }));
+    expect(await screen.findByText(/^New password set for rita\./)).toBeDefined();
+    const put = stub.calls.find((c) => c.method === "PUT");
+    expect(put?.body).toEqual({ password: "a-long-reset-1" });
+    expect(pw.value).toBe("");
+    expect(document.body.textContent).not.toContain("a-long-reset-1");
+  });
+
+  it("lets a user change their own password", async () => {
+    const stub = fetchStub({ "PUT /api/v1/session/password": { status: 204 } });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<AccountPage user={{ ...RITA, password_set_by_other: true }} />);
+    expect(screen.getByText(/^Your password was set by an administrator/)).toBeDefined();
+    const fill = (label: RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    // Mismatch: nothing sent, fields cleared.
+    fill(/^Current password/, "old-secret-123");
+    fill(/^New password/, "new-secret-1234");
+    fill(/^Repeat the password/, "new-secret-9999");
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByText("The two passwords are not the same.")).toBeDefined();
+    expect(stub.calls).toEqual([]);
+    fill(/^Current password/, "old-secret-123");
+    fill(/^New password/, "new-secret-1234");
+    fill(/^Repeat the password/, "new-secret-1234");
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByText("Your password was changed.")).toBeDefined();
+    expect(stub.calls[0]?.body).toEqual({
+      current_password: "old-secret-123",
+      new_password: "new-secret-1234",
+    });
+    expect((screen.getByLabelText(/^Current password/) as HTMLInputElement).value).toBe("");
   });
 });
 

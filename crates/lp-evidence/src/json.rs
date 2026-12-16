@@ -74,6 +74,13 @@ impl<'a> Fields<'a> {
         Ok(v)
     }
 
+    /// A member that may be absent.
+    pub fn opt(&mut self, name: &str) -> Option<&'a Value> {
+        let (k, v) = self.obj.iter().find(|(k, _)| *k == name)?;
+        self.used.insert(k);
+        Some(v)
+    }
+
     /// A string member.
     ///
     /// # Errors

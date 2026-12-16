@@ -30,6 +30,17 @@ pub struct User {
     pub password_hash: String,
     /// Global admin.
     pub admin: bool,
+    /// Disabled accounts cannot log in and hold no session (M8 review F-11).
+    #[serde(default)]
+    pub disabled: bool,
+    /// Who created the account: an admin's person id, or `lp-server.local-operator` for the
+    /// offline `user-add` (M8 review F-05; absent in older state files).
+    #[serde(default)]
+    pub created_by: Option<String>,
+    /// Who set the current password: the creating or resetting admin (or the local
+    /// operator), or the person themselves after a password change (F-05, F-11).
+    #[serde(default)]
+    pub password_set_by: Option<String>,
 }
 
 /// A project.
@@ -41,6 +52,13 @@ pub struct Project {
     pub name: String,
     /// Roles per person id.
     pub members: BTreeMap<String, Vec<Role>>,
+    /// Who set each member's current roles (an admin's person id; M8 review F-05).
+    #[serde(default)]
+    pub granted_by: BTreeMap<String, String>,
+    /// Folder under the input root this project's analyses read from (M8 review F-08);
+    /// `None`: the whole input root.
+    #[serde(default)]
+    pub input_folder: Option<String>,
 }
 
 /// One step of an analysis's history.
@@ -85,6 +103,23 @@ pub struct Approval {
     /// first slice.
     #[serde(default)]
     pub approval_sha256: Option<String>,
+    /// Account history of the author at approval time (M8 review F-05).
+    #[serde(default)]
+    pub author_account: Option<AccountHistory>,
+    /// Account history of the approver at approval time (F-05).
+    #[serde(default)]
+    pub approver_account: Option<AccountHistory>,
+}
+
+/// Who set up an account: person ids (or `lp-server.local-operator`); `None` = not recorded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountHistory {
+    /// Who created the account.
+    pub created_by: Option<String>,
+    /// Who set the password in force.
+    pub password_set_by: Option<String>,
+    /// Who granted the roles on the project.
+    pub roles_granted_by: Option<String>,
 }
 
 /// A function an analysis flags as affected or unknown (for the dashboard).
@@ -209,13 +244,12 @@ impl State {
         }
     }
 
-    /// Writes `state.json` atomically.
+    /// The bytes of `state.json`.
     ///
     /// # Errors
-    /// I/O errors.
-    pub fn save(&self, dir: &Path) -> Result<(), String> {
-        let bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        write_atomic(&dir.join("state.json"), &bytes)
+    /// Serialisation errors.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
+        serde_json::to_vec_pretty(self).map_err(|e| e.to_string())
     }
 
     /// The user with this login name (case-insensitive).
@@ -242,6 +276,33 @@ impl State {
     }
 }
 
+/// Creates a folder (and its parents) that only the service user can open (`0700` on Unix;
+/// M8 review F-09: the process umask is not relied on).
+///
+/// # Errors
+/// I/O errors.
+pub fn create_private_dir(path: &Path) -> std::io::Result<()> {
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        b.mode(0o700);
+    }
+    b.create(path)
+}
+
+/// Options that create a file only the service user can read (`0600` on Unix; F-09).
+pub fn private_file() -> std::fs::OpenOptions {
+    let mut o = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        o.mode(0o600);
+    }
+    o
+}
+
 /// Writes `bytes` to `path` via a temporary file, `fsync` and rename.
 ///
 /// # Errors
@@ -254,7 +315,12 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     ));
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     {
-        let mut f = std::fs::File::create(&tmp).map_err(err)?;
+        let mut f = private_file()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp)
+            .map_err(err)?;
         f.write_all(bytes)
             .and_then(|()| f.sync_all())
             .map_err(err)?;
@@ -279,7 +345,7 @@ impl Objects {
     /// The folder cannot be created.
     pub fn open(dir: &Path) -> Result<Self, String> {
         let root = dir.join("objects");
-        std::fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+        create_private_dir(&root).map_err(|e| format!("{}: {e}", root.display()))?;
         Ok(Self { root })
     }
 
@@ -304,7 +370,7 @@ impl Objects {
             return Ok(key);
         }
         if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            create_private_dir(d).map_err(|e| format!("{}: {e}", d.display()))?;
         }
         write_atomic(&p, bytes)?;
         Ok(key)

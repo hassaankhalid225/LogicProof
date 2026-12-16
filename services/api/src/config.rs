@@ -36,6 +36,25 @@ pub struct Config {
     /// The analysis worker process and its limits (ADR-0006; `DESIGN_NOTES.md` API-14).
     #[serde(default)]
     pub analyzer: AnalyzerConfig,
+    /// A second folder for the signed audit checkpoint (`audit.checkpoint`), ideally on
+    /// another disk or a share the host owner controls (M8 review F-07, SR-040). At start-up
+    /// the log must match every checkpoint found. None: the data folder only.
+    #[serde(default)]
+    pub audit_checkpoint_copy: Option<PathBuf>,
+    /// The two-admin rule (threat model SR-043/SR-044, M8 review F-05): an approval is refused
+    /// when one administrator created, set the password of, or granted the project roles of
+    /// both the author's and the approver's account. Without it, only the password rule
+    /// applies (one admin set both passwords). Accounts added by the host operator
+    /// (`user-add`) do not count. Default off (a single-admin site could not approve).
+    #[serde(default)]
+    pub two_admin_rule: bool,
+    /// Host names (without port) the server answers to (M8 review F-15: DNS rebinding).
+    /// Requests with another `Host` get `421 host.not-allowed`. Empty: `localhost`,
+    /// `127.0.0.1`, `::1` and the bind address, which is what a reverse proxy sends unless it
+    /// passes the original host on; then list the names users type (e.g.
+    /// `logicproof.plant.example`).
+    #[serde(default)]
+    pub allowed_hosts: Vec<String>,
 }
 
 /// The `analyzer` section: how lp-server starts `lp-analyzer` for each analysis.
@@ -167,7 +186,10 @@ impl Config {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut c: Self =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        let base = path.parent().unwrap_or_else(|| Path::new("."));
+        // Relative paths become absolute (F-19: `--config server.json` left `data_dir`
+        // relative, and the analyzer, started in the job folder, could not find its job).
+        let file = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let base = file.parent().unwrap_or_else(|| Path::new("/"));
         for p in [&mut c.data_dir, &mut c.input_root, &mut c.signing_key] {
             if p.is_relative() {
                 *p = base.join(&*p);
@@ -179,6 +201,11 @@ impl Config {
             *w = base.join(&*w);
         }
         if let Some(p) = &mut c.analyzer.program
+            && p.is_relative()
+        {
+            *p = base.join(&*p);
+        }
+        if let Some(p) = &mut c.audit_checkpoint_copy
             && p.is_relative()
         {
             *p = base.join(&*p);
@@ -195,6 +222,34 @@ impl Config {
         self.bind
             .parse()
             .map_err(|e| format!("bind {:?}: {e}", self.bind))
+    }
+
+    /// The host names the server answers to (lower case, no port): `allowed_hosts`, or the
+    /// loopback names and the bind address.
+    pub fn host_names(&self) -> Vec<String> {
+        let mut v: Vec<String> = if self.allowed_hosts.is_empty() {
+            let mut d = vec![
+                "localhost".to_owned(),
+                "127.0.0.1".to_owned(),
+                "::1".to_owned(),
+            ];
+            if let Ok(a) = self.bind_addr() {
+                d.push(a.ip().to_string());
+            }
+            d
+        } else {
+            self.allowed_hosts.clone()
+        };
+        for h in &mut v {
+            *h = h
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .to_ascii_lowercase();
+        }
+        v.sort();
+        v.dedup();
+        v
     }
 
     /// Checks the secure defaults: a non-loopback bind needs TLS in front.
@@ -229,6 +284,9 @@ mod tests {
             web_dist: None,
             behind_tls: tls,
             analyzer: AnalyzerConfig::default(),
+            audit_checkpoint_copy: None,
+            two_admin_rule: false,
+            allowed_hosts: Vec::new(),
         }
     }
 
