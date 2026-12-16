@@ -1,0 +1,40 @@
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "FBD"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "SafetyMain"
+    VAR_INPUT
+        Ack : Bool;
+    END_VAR
+    VAR_OUTPUT
+        Enable : Bool;
+    END_VAR
+    VAR
+        es : ESTOP1;
+    END_VAR
+
+    { S7_Language := "FBD" }
+    NETWORK
+        RUNG
+            #es.ESTOP1(
+                E_STOP := "estop_ch",
+                ACK_NEC := TRUE,
+                ACK := #Ack,
+                Q => #Enable
+            )
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        "valve_a" := #Enable AND "Cell".running;
+        "valve_b" := #Enable AND "Cell".running;
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        "LockLogic"(closed := "door_closed", auto := "mode_auto", lock => "door_lock");
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        "SafeData".out := #Enable AND "SafeData".release;
+    END_NETWORK
+END_FUNCTION_BLOCK

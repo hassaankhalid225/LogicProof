@@ -1,0 +1,19 @@
+{
+  "schema": "logicproof.model-hints/1",
+  "source": "user",
+  "tasks": [
+    { "ob": "Cyclic", "kind": "cyclic" },
+    { "ob": "Main", "kind": "program-cycle" }
+  ],
+  "runtime_groups": [
+    { "id": "RTG1", "main_block": "SafetyMain", "calling_ob": "Cyclic" }
+  ],
+  "f_io": [
+    { "tag": "estop_ch", "direction": "in", "module": "F-DI 8x24VDC", "channel": "0" },
+    { "tag": "door_closed", "direction": "in", "module": "F-DI 8x24VDC", "channel": "1" },
+    { "tag": "valve_a", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "0" },
+    { "tag": "valve_b", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "1" },
+    { "tag": "door_lock", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "2" }
+  ],
+  "standard_io": ["ack_btn", "lamp"]
+}

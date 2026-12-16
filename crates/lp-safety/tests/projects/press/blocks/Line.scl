@@ -1,0 +1,12 @@
+// Synthetic fixture authored for lp-safety tests (not a vendor export).
+// Standard code: writes the safety DB "SafeData" and the mode tag the safety program reads.
+FUNCTION_BLOCK "Line"
+VERSION : 0.1
+   VAR_IN_OUT
+      rec : "Recipe";
+   END_VAR
+BEGIN
+	"Cell".running := #rec.enable;
+	"mode_auto" := #rec.enable AND NOT "Cell".running;
+	"SafeData".release := "Cell".running;
+END_FUNCTION_BLOCK

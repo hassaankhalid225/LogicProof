@@ -1,0 +1,15 @@
+{ S7_Optimized := "TRUE"; S7_Safety := "TRUE" }
+FUNCTION "LockLogic" : Void
+    VAR_INPUT
+        closed : Bool;
+        auto : Bool;
+    END_VAR
+    VAR_OUTPUT
+        lock : Bool;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        #lock := #closed AND NOT #auto;
+    END_NETWORK
+END_FUNCTION

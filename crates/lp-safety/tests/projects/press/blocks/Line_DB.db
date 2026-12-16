@@ -1,0 +1,6 @@
+// Synthetic fixture authored for lp-intake and lp-safety tests (not a vendor export).
+DATA_BLOCK "Line_DB"
+VERSION : 0.1
+"Line"
+BEGIN
+END_DATA_BLOCK

@@ -8,11 +8,13 @@
 //! Outputs: canonical JSON, SARIF 2.1.0 and an HTML report. Exit codes per FR-080.
 //!
 //! Status: `--version`, `--help`, `ir` (lower one ST/SCL file to IR, M1; SimaticML and
-//! SIMATIC SD `.s7dcl`/`.s7res`, M2; a folder as one linked project) and `inventory` exist.
+//! SIMATIC SD `.s7dcl`/`.s7res`, M2; a folder as one linked project), `inventory` and
+//! `safety boundary|suggest|check` (M4) exist.
 #![forbid(unsafe_code)]
 
 mod ir;
 mod project;
+mod safety;
 
 use std::process::ExitCode;
 
@@ -27,6 +29,9 @@ USAGE:
     logicproof ir [OPTIONS] <folder>   link a folder of exports into one project
     logicproof inventory [--json] <folder>
                                        list, hash and classify every file of a folder
+    logicproof safety boundary|suggest|check [OPTIONS] <folder>
+                                       safety boundary, draft safety-function suggestions,
+                                       register check (see `logicproof safety --help`)
 
 Status: early. Analysis commands arrive with milestones M1-M6.";
 
@@ -59,6 +64,7 @@ fn run(args: &[String], io: &Io<'_>) -> Outcome {
             _ => ir::run(args.get(1..).unwrap_or_default(), io),
         },
         Some("inventory") => project::inventory(args.get(1..).unwrap_or_default(), io),
+        Some("safety") => safety::run(args.get(1..).unwrap_or_default(), io),
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }

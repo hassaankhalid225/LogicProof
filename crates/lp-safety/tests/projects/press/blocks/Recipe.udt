@@ -1,0 +1,8 @@
+// Synthetic fixture authored for lp-intake and lp-safety tests (not a vendor export).
+TYPE "Recipe"
+VERSION : 0.1
+   STRUCT
+      speed : Int;
+      enable : Bool;
+   END_STRUCT;
+END_TYPE

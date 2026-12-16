@@ -389,6 +389,7 @@ dependencies = [
  "lp-ir",
  "lp-lower",
  "lp-model",
+ "lp-safety",
  "lp-sd",
  "lp-simaticml",
  "lp-st",

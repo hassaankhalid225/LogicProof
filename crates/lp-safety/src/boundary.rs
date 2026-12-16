@@ -1227,6 +1227,8 @@ impl Builder<'_> {
             let OpKind::Call {
                 in_bind,
                 inout_bind,
+                out_bind,
+                instance,
                 ..
             } = &op.kind
             else {
@@ -1250,8 +1252,51 @@ impl Builder<'_> {
             for (formal, p) in inout_bind {
                 if let PinOut::Loc(l) = p {
                     self.safety_read(l, Some(&site.unit), access(formal));
+                    self.passed_out(l, access(formal));
                 }
             }
+            for (formal, p) in out_bind {
+                if let PinOut::Loc(l) = p {
+                    self.passed_out(l, access(formal));
+                    if let Some(Location {
+                        root: Root::Db { sik },
+                        ..
+                    }) = instance
+                        && let Some(d) = self.b.f_dbs.get_mut(sik)
+                    {
+                        d.standard_reads.insert(access(formal));
+                    }
+                }
+            }
+        }
+    }
+
+    /// An F-block output (or in-out) copied to `loc` by the standard caller: safety data
+    /// leaving the safety domain (K2).
+    fn passed_out(&mut self, loc: &Location, a: Access) {
+        match &loc.root {
+            Root::Decl { sik } => {
+                if let Some(f) = self.b.f_io.get_mut(sik)
+                    && f.status.confirmed()
+                {
+                    f.standard_writes.insert(a);
+                } else {
+                    self.b
+                        .safety_writes_to_standard
+                        .entry(loc.clone())
+                        .or_default()
+                        .insert(a);
+                }
+            }
+            Root::Db { sik } if self.b.f_dbs.contains_key(sik) => {}
+            Root::Db { .. } | Root::Abs { .. } => {
+                self.b
+                    .safety_writes_to_standard
+                    .entry(loc.clone())
+                    .or_default()
+                    .insert(a);
+            }
+            _ => {}
         }
     }
 

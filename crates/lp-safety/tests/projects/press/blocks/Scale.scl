@@ -1,0 +1,12 @@
+// Synthetic fixture authored for lp-intake and lp-safety tests (not a vendor export).
+FUNCTION "Scale" : Void
+VERSION : 0.1
+   VAR_INPUT
+      x : Int;
+   END_VAR
+   VAR_OUTPUT
+      y : Int;
+   END_VAR
+BEGIN
+	#y := #x * 2;
+END_FUNCTION
