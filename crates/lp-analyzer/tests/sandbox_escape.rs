@@ -4,10 +4,10 @@
 //! link targets. Each attempt must fail with `EPERM` (seccomp) or `EACCES` (Landlock).
 //!
 //! The test re-runs its own binary as the "analyzer" (child) so that the sandbox, which is
-//! irreversible, never confines the test runner. The reviewer's PoC also tried `setpriority`,
-//! `shmget` and `setxattr`; this crate forbids `unsafe`, so those calls are covered by the
-//! filter-table test in `src/sandbox.rs` (`f01_calls_are_in_the_filter`) and by the external
-//! PoC run recorded in the review's fix status.
+//! irreversible, never confines the test runner. The reviewer's proof of concept also tried
+//! `setpriority`, `shmget` and `setxattr`; this crate forbids `unsafe`, so those calls are
+//! covered by the filter-table test in `src/sandbox.rs` (`f01_calls_are_in_the_filter`) and
+//! by the external proof-of-concept run recorded in the review's fix status.
 //!
 //! Linux only. Skips (passes with a note) where the sandbox cannot be enforced.
 #![cfg(target_os = "linux")]

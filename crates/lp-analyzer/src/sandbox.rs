@@ -381,6 +381,10 @@ mod linux {
     const IOCTL_DENIED: [u64; 3] = [0x8901, 0x8902, 0x5412];
 
     /// System calls refused outright with `EPERM`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one flat, commented list of system calls is easier to review than fragments"
+    )]
     pub(super) fn denied() -> Vec<i64> {
         let v = vec![
             // Network: no sockets of any family.
@@ -720,7 +724,7 @@ mod tests {
         assert!(!report(Mode::BestEffort, vec![], &[]).enforced);
     }
 
-    /// M8 review F-01: every escape the reviewer's PoC showed, and the calls of the same kind,
+    /// M8 review F-01: every escape the reviewer's proof of concept showed, and the calls of the same kind,
     /// are in the filter (the runtime test in `tests/sandbox_escape.rs` covers the calls that
     /// have a safe Rust API).
     #[cfg(target_os = "linux")]
