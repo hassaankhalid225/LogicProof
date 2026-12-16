@@ -12,6 +12,9 @@
 //!    working directory; every handle the server holds (listening socket, audit log, state)
 //!    is opened close-on-exec by the Rust standard library, so none is inherited; the signing
 //!    key is only in the server's memory;
+//!    The analyzer confines itself before it reads the job (`--sandbox`, Linux: Landlock,
+//!    seccomp, resource limits; `crates/lp-analyzer/DESIGN_NOTES.md` AZ-09); the server checks
+//!    the sandbox once at start-up (`lp-analyzer sandbox-status`) and in every job summary;
 //! 3. waits with a **wall-clock limit** and, on Linux, a **memory limit** on the resident set
 //!    read from `/proc/<pid>/status`; over either limit the process is killed;
 //! 4. reads `out/` through `lp_spool::output::read_output` (size cap, canonical form, job
@@ -29,7 +32,9 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use lp_evidence::Binding;
-use lp_spool::output::{OutputError, Produced, read_output};
+use lp_spool::output::{OutputError, Produced, SandboxReport, read_output};
+
+use crate::config::SandboxMode;
 use lp_spool::{BLOBS_DIR, CaptureError, JOB_FILE, Job, Limits};
 
 /// Name of the spool folder in the data folder.
@@ -53,6 +58,8 @@ pub struct Analyzer {
     pub max_output_bytes: u64,
     /// The spool folder.
     pub spool: PathBuf,
+    /// The analyzer's in-process sandbox mode.
+    pub sandbox: SandboxMode,
 }
 
 /// What an analysis reads: folders resolved under the input root, file bytes already read.
@@ -95,6 +102,8 @@ pub struct Output {
     pub unresolved_calls: u32,
     /// Functions flagged affected or unknown, in report order.
     pub flagged: Vec<Flagged>,
+    /// The sandbox the analyzer ran in.
+    pub sandbox: SandboxReport,
 }
 
 /// Why an analysis did not give a result. [`AnalysisError::code`] is stable.
@@ -228,6 +237,37 @@ impl Analyzer {
         std::fs::create_dir_all(&self.spool).map_err(|e| format!("{}: {e}", self.spool.display()))
     }
 
+    /// Runs `lp-analyzer sandbox-status --sandbox <mode>` (without the launcher) and answers
+    /// the report. In `required` mode a sandbox that cannot be enforced is an error, so the
+    /// server does not start; in `best-effort` mode the caller logs the gaps.
+    ///
+    /// # Errors
+    /// A message naming the problem.
+    pub fn check_sandbox(&self) -> Result<SandboxReport, String> {
+        let out = Command::new(&self.program)
+            .args(["sandbox-status", "--sandbox", self.sandbox.as_str()])
+            .env_clear()
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|e| format!("analyzer {}: {e}", self.program.display()))?;
+        let report: SandboxReport = serde_json::from_slice(out.stdout.trim_ascii_end())
+            .map_err(|e| format!("analyzer sandbox-status: unreadable report: {e}"))?;
+        match (self.sandbox, out.status.code(), report.enforced) {
+            (_, Some(0), true) | (SandboxMode::BestEffort, Some(0), false) => Ok(report),
+            (SandboxMode::Required, Some(3), false) => Err(format!(
+                "the analyzer sandbox is required (analyzer.sandbox) but not available on this \
+                 system: {}. Enable Landlock in the kernel, or set analyzer.sandbox to \
+                 \"best-effort\" to run analyses in a degraded sandbox",
+                report.gaps().join("; ")
+            )),
+            (_, code, _) => Err(format!(
+                "analyzer sandbox-status: unexpected answer (exit {code:?}, enforced {})",
+                report.enforced
+            )),
+        }
+    }
+
     /// Checks that the program is an `lp-analyzer` of this version (`--version`).
     ///
     /// # Errors
@@ -309,7 +349,14 @@ impl Analyzer {
         let stderr = std::fs::File::create(dir.join(STDERR_FILE)).map_err(internal)?;
         cmd.arg("run")
             .arg(dir)
-            .current_dir(dir)
+            .args(["--sandbox", self.sandbox.as_str()])
+            .arg("--max-output-mib")
+            .arg((self.max_output_bytes / (1024 * 1024)).max(1).to_string());
+        if let Some(m) = self.memory_bytes {
+            cmd.arg("--max-memory-mib")
+                .arg((m / (1024 * 1024)).max(1).to_string());
+        }
+        cmd.current_dir(dir)
             .env_clear()
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -346,6 +393,30 @@ impl Analyzer {
         }
     }
 
+    /// A job's sandbox report against the configured mode: in `required` mode a degraded
+    /// sandbox is refused (the analyzer should have refused the job itself); in `best-effort`
+    /// mode it is logged.
+    ///
+    /// # Errors
+    /// [`AnalysisError::OutputInvalid`] for a degraded sandbox in `required` mode.
+    pub fn check_job_sandbox(&self, report: &SandboxReport) -> Result<(), AnalysisError> {
+        if report.enforced {
+            return Ok(());
+        }
+        match self.sandbox {
+            SandboxMode::Required => Err(AnalysisError::OutputInvalid(
+                "the analyzer ran without the required sandbox".to_owned(),
+            )),
+            SandboxMode::BestEffort => {
+                log(&format!(
+                    "analysis ran in a DEGRADED sandbox (analyzer.sandbox = best-effort): {}",
+                    report.gaps().join("; ")
+                ));
+                Ok(())
+            }
+        }
+    }
+
     fn run_in(&self, dir: &Path, req: &Request) -> Result<Output, AnalysisError> {
         if std::fs::symlink_metadata(dir).is_ok() {
             return Err(internal("job folder exists already"));
@@ -356,6 +427,7 @@ impl Analyzer {
         match (status.code(), produced) {
             (Some(lp_spool::EXIT_DONE), Ok(Produced::Done(d))) => {
                 let s = d.summary;
+                self.check_job_sandbox(&s.sandbox)?;
                 Ok(Output {
                     result: d.result,
                     binding: d.binding,
@@ -370,6 +442,7 @@ impl Analyzer {
                             verdict: f.verdict,
                         })
                         .collect(),
+                    sandbox: s.sandbox,
                 })
             }
             (Some(lp_spool::EXIT_REFUSED), Ok(Produced::Refused { code, detail })) => {

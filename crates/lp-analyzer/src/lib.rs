@@ -14,12 +14,19 @@
 //! 4. writes `out/result.json`, `out/binding.json` and `out/summary.json` (or `out/error.json`)
 //!    through `out.tmp/` and one rename.
 //!
+//! Before step 1 it confines itself with the operating system's sandbox ([`sandbox`], AZ-09):
+//! on Linux Landlock (read only the job folder, write only `out.tmp/`, no TCP), a seccomp
+//! filter (no sockets, no new processes, no `ptrace`) and resource limits. In `required` mode
+//! (the default) a job is refused with `sandbox.unavailable` if a core layer cannot be
+//! enforced; in `best-effort` mode it runs and `summary.json` reports the gaps.
+//!
 //! The result bytes are those of `logicproof impact --json --revalidation [--vendor-compare]`
 //! for the same inputs (without the trailing newline), and the binding is the one `logicproof
 //! record` builds. The crate opens no socket, reads no key, no clock and no environment, and
 //! touches no file outside the job folder.
 #![forbid(unsafe_code)]
 
+pub mod sandbox;
 pub mod source;
 
 use std::io::Read as _;
@@ -29,8 +36,12 @@ use lp_impact::Verdict;
 use lp_impact::reconcile::VendorCompare;
 use lp_safety::{Hints, Register};
 use lp_spool::job::MAX_JOB_BYTES;
-use lp_spool::output::{Flagged, REFUSAL_SCHEMA, Refusal, SUMMARY_SCHEMA, Summary, canonical};
-use lp_spool::{BINDING_FILE, BLOBS_DIR, ERROR_FILE, JOB_FILE, Job, RESULT_FILE, SUMMARY_FILE};
+use lp_spool::output::{
+    Flagged, REFUSAL_SCHEMA, Refusal, SUMMARY_SCHEMA, SandboxReport, Summary, canonical,
+};
+use lp_spool::{
+    BINDING_FILE, BLOBS_DIR, ERROR_FILE, JOB_FILE, Job, OUT_TMP_DIR, RESULT_FILE, SUMMARY_FILE,
+};
 
 pub use source::SpoolSource;
 
@@ -133,11 +144,17 @@ pub fn read_job(job_dir: &Path) -> Result<(Job, String), (Refused, Option<String
     Ok((job, sha))
 }
 
-/// Analyses a job in this process (the body of `lp-analyzer run`).
+/// Analyses a job in this process (the body of `lp-analyzer run`). `sandbox` is the report of
+/// the sandbox this process runs in; it is copied into `summary.json` only.
 ///
 /// # Errors
 /// See [`Refused`].
-pub fn analyse(job_dir: &Path, job: &Job, job_sha256: &str) -> Result<Finished, Refused> {
+pub fn analyse(
+    job_dir: &Path,
+    job: &Job,
+    job_sha256: &str,
+    sandbox: &SandboxReport,
+) -> Result<Finished, Refused> {
     let internal = |e: lp_pipeline::PipelineError| refused("analysis.internal", e.0);
     let register_bytes = read_side_blob(job_dir, &job.register, "register")?;
     let hints_bytes = job
@@ -200,6 +217,7 @@ pub fn analyse(job_dir: &Path, job: &Job, job_sha256: &str) -> Result<Finished, 
                 verdict: f.verdict.as_str().to_owned(),
             })
             .collect(),
+        sandbox: sandbox.clone(),
     };
     Ok(Finished {
         result,
@@ -208,19 +226,86 @@ pub fn analyse(job_dir: &Path, job: &Job, job_sha256: &str) -> Result<Finished, 
     })
 }
 
-/// Runs one job and writes its output folder. Returns the process exit code
+/// Options of `lp-analyzer run`, set by the server from its configuration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunOptions {
+    /// Sandbox mode (default [`sandbox::Mode::Required`]).
+    pub sandbox: sandbox::Mode,
+    /// The server's resident-memory limit in MiB; the address space is capped at twice this
+    /// (address space is always larger than the resident set; the server's resident-set kill
+    /// stays the primary memory limit).
+    pub max_memory_mib: Option<u64>,
+    /// The server's cap per output file in MiB: no file larger than this can be written.
+    pub max_output_mib: Option<u64>,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            sandbox: sandbox::Mode::Required,
+            max_memory_mib: None,
+            max_output_mib: None,
+        }
+    }
+}
+
+const MIB: u64 = 1024 * 1024;
+
+/// Applies the sandbox for a job folder whose `out.tmp/` exists.
+pub fn sandbox_job(job_dir: &Path, opts: &RunOptions) -> SandboxReport {
+    let write_dir = job_dir.join(OUT_TMP_DIR);
+    sandbox::apply(
+        opts.sandbox,
+        &sandbox::Policy {
+            job_dir: Some(job_dir),
+            write_dir: Some(&write_dir),
+            max_address_space: opts
+                .max_memory_mib
+                .map(|m| m.saturating_mul(2).saturating_mul(MIB)),
+            max_file_size: opts.max_output_mib.map(|m| m.saturating_mul(MIB)),
+        },
+    )
+}
+
+#[allow(
+    clippy::print_stderr,
+    reason = "worker log line (the server keeps stderr)"
+)]
+fn log(msg: &str) {
+    eprintln!("lp-analyzer: {msg}");
+}
+
+/// Runs one job and writes its output folder: creates `out.tmp/`, applies the sandbox, then
+/// reads, analyses and publishes `out/`. Returns the process exit code
 /// (`lp_spool::EXIT_DONE` or `lp_spool::EXIT_REFUSED`).
 ///
 /// # Errors
 /// The output could not be written (the server treats the job as crashed).
-pub fn run_job(job_dir: &Path) -> std::io::Result<i32> {
-    let (outcome, sha) = match read_job(job_dir) {
-        Ok((job, sha)) => (analyse(job_dir, &job, &sha), Some(sha)),
-        Err((r, sha)) => (Err(r), sha),
+pub fn run_job(job_dir: &Path, opts: &RunOptions) -> std::io::Result<i32> {
+    lp_spool::output::begin_output(job_dir)?;
+    let report = sandbox_job(job_dir, opts);
+    if !report.enforced {
+        log(&format!("sandbox {}", report.one_line()));
+    }
+    let (outcome, sha) = if opts.sandbox == sandbox::Mode::Required && !report.enforced {
+        // Hash job.json (no parsing) so the refusal names the job.
+        let sha = read_regular(&job_dir.join(JOB_FILE), MAX_JOB_BYTES, JOB_FILE)
+            .ok()
+            .map(|b| lp_canon::sha256(&b).to_hex());
+        let detail = format!(
+            "the analyzer sandbox is required but not available: {}",
+            report.gaps().join("; ")
+        );
+        (Err(refused("sandbox.unavailable", detail)), sha)
+    } else {
+        match read_job(job_dir) {
+            Ok((job, sha)) => (analyse(job_dir, &job, &sha, &report), Some(sha)),
+            Err((r, sha)) => (Err(r), sha),
+        }
     };
     match outcome {
         Ok(f) => {
-            lp_spool::output::write_output(
+            lp_spool::output::finish_output(
                 job_dir,
                 &[
                     (RESULT_FILE, &f.result),
@@ -238,8 +323,22 @@ pub fn run_job(job_dir: &Path) -> std::io::Result<i32> {
                 detail: r.detail,
             };
             let bytes = canonical(&doc).map_err(std::io::Error::other)?;
-            lp_spool::output::write_output(job_dir, &[(ERROR_FILE, &bytes)])?;
+            lp_spool::output::finish_output(job_dir, &[(ERROR_FILE, &bytes)])?;
             Ok(lp_spool::EXIT_REFUSED)
         }
     }
+}
+
+/// `lp-analyzer sandbox-status`: applies the sandbox with no readable or writable folder to
+/// this (throwaway) process and reports what the system enforces.
+pub fn sandbox_status(mode: sandbox::Mode) -> SandboxReport {
+    sandbox::apply(
+        mode,
+        &sandbox::Policy {
+            job_dir: None,
+            write_dir: None,
+            max_address_space: None,
+            max_file_size: None,
+        },
+    )
 }

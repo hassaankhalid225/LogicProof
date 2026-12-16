@@ -146,6 +146,14 @@ pub fn read_signing_key(path: &Path) -> Result<FileSigner, String> {
     FileSigner::from_pem(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+#[allow(clippy::print_stderr, reason = "server log (stderr), as main.rs")]
+fn log_sandbox(report: &lp_spool::output::SandboxReport) {
+    eprintln!("lp-server: analyzer sandbox {}", report.one_line());
+    for gap in report.gaps() {
+        eprintln!("lp-server: analyzer sandbox gap: {gap}");
+    }
+}
+
 /// The configured analyzer, or `lp-analyzer` next to the running binary.
 fn analyzer_of(config: &Config) -> Result<analyzer::Analyzer, String> {
     let a = &config.analyzer;
@@ -164,6 +172,7 @@ fn analyzer_of(config: &Config) -> Result<analyzer::Analyzer, String> {
         memory_bytes: (a.memory_mib > 0).then(|| a.memory_mib.saturating_mul(1024 * 1024)),
         max_output_bytes: a.max_output_mib.saturating_mul(1024 * 1024),
         spool: config.data_dir.join(analyzer::SPOOL_DIR),
+        sandbox: a.sandbox,
     })
 }
 
@@ -198,6 +207,8 @@ impl AppState {
         .map_err(|e| e.to_string())?;
         let analyzer = analyzer_of(&config)?;
         analyzer.check_program()?;
+        let sandbox = analyzer.check_sandbox()?;
+        log_sandbox(&sandbox);
         analyzer.reset_spool()?;
         let slots = Arc::new(tokio::sync::Semaphore::new(config.analyzer.max_parallel));
         let hasher: Arc<dyn PasswordHasher> = Arc::new(Argon2idHasher);

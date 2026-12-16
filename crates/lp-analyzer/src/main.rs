@@ -8,14 +8,25 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use lp_analyzer::RunOptions;
+use lp_analyzer::sandbox::Mode;
+
 const USAGE: &str = "\
 USAGE:
-    lp-analyzer run <job-folder>
+    lp-analyzer run <job-folder> [--sandbox required|best-effort]
+                    [--max-memory-mib <n>] [--max-output-mib <n>]
+    lp-analyzer sandbox-status [--sandbox required|best-effort]
     lp-analyzer --version
 
-Analyses one job written by lp-server (job.json and blobs/ in the job folder) and writes
-out/result.json, out/binding.json and out/summary.json, or out/error.json if the job is
-refused. Started by lp-server; not meant to be run by hand.
+run             Analyses one job written by lp-server (job.json and blobs/ in the job folder)
+                and writes out/result.json, out/binding.json and out/summary.json, or
+                out/error.json if the job is refused. Started by lp-server; not meant to be
+                run by hand. Before reading the job it applies the operating-system sandbox
+                (Linux: Landlock, seccomp, resource limits). --sandbox required (the default)
+                refuses the job with sandbox.unavailable if a core layer cannot be enforced;
+                best-effort runs it and reports the gaps in out/summary.json.
+sandbox-status  Applies the sandbox to this process alone and prints what the system enforces
+                (JSON). Exit 0, or 3 when --sandbox required (the default) cannot be met.
 
 EXIT CODES:
     0  analysed (out/ has the result)
@@ -28,17 +39,53 @@ EXIT CODES:
 enum Command {
     Version,
     Help,
-    Run(PathBuf),
+    Run(PathBuf, RunOptions),
+    Status(Mode),
     Unknown(String),
 }
 
+fn mib(v: &str) -> Option<u64> {
+    v.parse::<u64>()
+        .ok()
+        .filter(|n| (1..=1024 * 1024).contains(n))
+}
+
 fn parse(args: &[String]) -> Command {
+    let unknown = || Command::Unknown(args.join(" "));
     match args {
         [v] if v == "--version" || v == "-V" => Command::Version,
         [] => Command::Help,
         [h] if h == "--help" || h == "-h" => Command::Help,
-        [run, dir] if run == "run" => Command::Run(PathBuf::from(dir)),
-        _ => Command::Unknown(args.join(" ")),
+        [run, dir, rest @ ..] if run == "run" && !dir.starts_with("--") => {
+            let mut o = RunOptions::default();
+            let mut it = rest.iter();
+            while let Some(flag) = it.next() {
+                let Some(v) = it.next() else {
+                    return unknown();
+                };
+                match flag.as_str() {
+                    "--sandbox" => match Mode::parse(v) {
+                        Some(m) => o.sandbox = m,
+                        None => return unknown(),
+                    },
+                    "--max-memory-mib" => match mib(v) {
+                        Some(n) => o.max_memory_mib = Some(n),
+                        None => return unknown(),
+                    },
+                    "--max-output-mib" => match mib(v) {
+                        Some(n) => o.max_output_mib = Some(n),
+                        None => return unknown(),
+                    },
+                    _ => return unknown(),
+                }
+            }
+            Command::Run(PathBuf::from(dir), o)
+        }
+        [s] if s == "sandbox-status" => Command::Status(Mode::Required),
+        [s, f, m] if s == "sandbox-status" && f == "--sandbox" => {
+            Mode::parse(m).map_or_else(unknown, Command::Status)
+        }
+        _ => unknown(),
     }
 }
 
@@ -58,13 +105,29 @@ fn main() -> ExitCode {
             println!("lp-analyzer {}\n\n{USAGE}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Command::Run(dir) => match lp_analyzer::run_job(&dir) {
+        Command::Run(dir, opts) => match lp_analyzer::run_job(&dir, &opts) {
             Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
             Err(e) => {
                 eprintln!("lp-analyzer: cannot write the output: {}", e.kind());
                 ExitCode::from(1)
             }
         },
+        Command::Status(mode) => {
+            let report = lp_analyzer::sandbox_status(mode);
+            match lp_spool::output::canonical(&report) {
+                Ok(b) => println!("{}", String::from_utf8_lossy(&b)),
+                Err(e) => {
+                    eprintln!("lp-analyzer: {e}");
+                    return ExitCode::from(1);
+                }
+            }
+            if mode == Mode::Required && !report.enforced {
+                eprintln!("lp-analyzer: sandbox required but {}", report.one_line());
+                ExitCode::from(3)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
         Command::Unknown(arg) => {
             eprintln!("lp-analyzer: unknown arguments: {arg}\n\n{USAGE}");
             ExitCode::from(2)
@@ -82,7 +145,44 @@ mod tests {
         assert_eq!(parse(&[]), Command::Help);
         assert_eq!(
             parse(&["run".into(), "j".into()]),
-            Command::Run(PathBuf::from("j"))
+            Command::Run(PathBuf::from("j"), RunOptions::default())
+        );
+        let a: Vec<String> = [
+            "run",
+            "j",
+            "--sandbox",
+            "best-effort",
+            "--max-memory-mib",
+            "64",
+            "--max-output-mib",
+            "8",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(
+            parse(&a),
+            Command::Run(
+                PathBuf::from("j"),
+                RunOptions {
+                    sandbox: Mode::BestEffort,
+                    max_memory_mib: Some(64),
+                    max_output_mib: Some(8),
+                }
+            )
+        );
+        for bad in [
+            &["run", "j", "--sandbox", "off"][..],
+            &["run", "j", "--sandbox"],
+            &["run", "j", "--max-memory-mib", "0"],
+            &["run", "--sandbox", "required"],
+            &["sandbox-status", "--sandbox", "none"],
+        ] {
+            let a: Vec<String> = bad.iter().map(|s| (*s).to_owned()).collect();
+            assert!(matches!(parse(&a), Command::Unknown(_)), "{bad:?}");
+        }
+        assert_eq!(
+            parse(&["sandbox-status".into()]),
+            Command::Status(Mode::Required)
         );
         assert_eq!(parse(&["x".into()]), Command::Unknown("x".into()));
         assert_eq!(parse(&["run".into()]), Command::Unknown("run".into()));

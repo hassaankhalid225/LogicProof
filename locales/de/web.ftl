@@ -380,3 +380,4 @@ error-analysis-output-invalid = Das Analyseergebnis wurde abgelehnt, weil es die
 error-job-not-found = Der Analyseauftrag existiert nicht. Aufträge bleiben bei einem Neustart des Servers nicht erhalten.
 error-job-invalid = Der Analyseauftrag konnte vom Analyseprozess nicht gelesen werden.
 error-job-version = Der Analyseprozess hat eine andere LogicProof-Version als der Server. Bitten Sie die Administration, passende Versionen zu installieren.
+error-sandbox-unavailable = Die Analyse wurde nicht gestartet: Die vorgeschriebene Betriebssystem-Isolierung (Sandbox) für den Analyseprozess ist auf diesem Server nicht verfügbar. Bitte wenden Sie sich an die Administration.

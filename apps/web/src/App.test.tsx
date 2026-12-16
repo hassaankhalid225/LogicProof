@@ -166,6 +166,7 @@ describe("i18n", () => {
       "job.invalid",
       "job.not-found",
       "job.version",
+      "sandbox.unavailable",
       "login.missing",
       "network.unreachable",
       "path.invalid",

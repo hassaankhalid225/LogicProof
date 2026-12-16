@@ -118,7 +118,7 @@ inconsistent output is `analysis.output-invalid`
 (`tests/spool.rs::the_server_reader_refuses_inconsistent_outputs`; server tests for appended
 bytes, oversized and missing output).
 
-## AZ-07 Sandbox: what is enforced, and what is deferred
+## AZ-07 Sandbox: what is enforced, and what is deferred (M8 part A; see AZ-09 for part B)
 
 Enforcement per platform is in `services/api/DESIGN_NOTES.md` API-14 (table). Summary:
 process separation, empty environment, copied inputs, no network code, timeout, output cap
@@ -131,13 +131,11 @@ needs `unsafe` code or a new dependency (and so a decision by the lead):
   container with `network_mode: none`, read-only root, non-root, no capabilities, claiming
   jobs from a shared spool (`incoming/` → `running/` → `done/`). Needs the claim/rename loop
   and a deployment (`deploy/` is empty).
-- **Landlock / seccomp in the analyzer** (restrict itself to the job folder, deny `socket`):
-  needs a crate such as `landlock` or `seccompiler` or raw syscalls.
-- **rlimits set by the server** (`RLIMIT_AS`, `RLIMIT_NOFILE`, `RLIMIT_NPROC` before exec):
-  `CommandExt::pre_exec` is `unsafe`; the `prlimit` launcher covers it without code.
+- **Landlock / seccomp in the analyzer**: **done in M8 part B (AZ-09).**
+- **rlimits**: **done in M8 part B (AZ-09)**, set by the analyzer on itself (no `pre_exec`).
 - **Windows Job Objects** (memory and process limits, kill-on-close) and an AppContainer or
-  firewall rule for no network: Win32 calls (`unsafe` or `windows-sys`). On Windows the server
-  enforces the timeout, the output cap and the process boundary only.
+  firewall rule for no network: still deferred (AZ-09). On Windows the server enforces the
+  timeout, the output cap and the process boundary only.
 - Killing a whole process group (a forking launcher, or a child of the analyzer): needs
   `kill(-pgid)`; the analyzer starts no children and the documented launchers exec in place.
 
@@ -149,6 +147,88 @@ folder; blob names are content hashes. The same inputs give the same job SHA-256
 output bytes (tested twice in a row in `tests/spool.rs` and across two server jobs in
 `stored_results_are_deterministic`). Job ids, the spool path and stderr are outside every
 hashed document.
+
+## AZ-09 In-process OS sandbox (M8 part B; ADR-0029 decision 2)
+
+`src/sandbox.rs`. `lp-analyzer run <job> [--sandbox required|best-effort]
+[--max-memory-mib n] [--max-output-mib n]` creates `out.tmp/`, then confines **its own single
+thread** (and anything it would start) before `job.json` is parsed; the server passes the
+mode and its limits from `analyzer.sandbox`, `analyzer.memory_mib` and
+`analyzer.max_output_mib`. Our crates keep `#![forbid(unsafe_code)]`: the system calls are
+made inside three dependencies of `lp-analyzer` only (Linux targets only):
+
+| Crate | Version | Licence | Why |
+|---|---|---|---|
+| `landlock` | 0.4.8 | MIT OR Apache-2.0 | Landlock rulesets (filesystem, TCP, scopes); safe API, upstream Landlock project |
+| `seccompiler` | 0.5.0 (`default-features = false`, no JSON) | Apache-2.0 OR BSD-3-Clause | seccomp-BPF filter builder and loader (Firecracker / rust-vmm) |
+| `rlimit` | 0.12.0 | MIT | safe `getrlimit`/`setrlimit` |
+| `libc` | 0.2.191 (already in the tree) | MIT OR Apache-2.0 | system-call numbers and `errno` constants only |
+
+New transitive crates: `enumflags2`/`enumflags2_derive` 0.7.12 (MIT OR Apache-2.0).
+`cargo deny check`: advisories, bans, licences, sources ok.
+
+**Linux layers** (order of application; reported in `summary.json` → `sandbox`,
+`logicproof.analyzer-sandbox/1`, never in a hashed document):
+
+| Layer | What it enforces | Core |
+|---|---|---|
+| `rlimits` | `RLIMIT_CORE` 0 (no core dumps with customer data), `RLIMIT_NOFILE` 64, `RLIMIT_NPROC` 0, `RLIMIT_AS` 2 × `memory_mib` (the server's resident-set kill stays the primary memory limit; address space is always larger than the resident set), `RLIMIT_FSIZE` = `max_output_mib`. Hard limits are only lowered, never raised. | yes |
+| `no-new-privs` | `PR_SET_NO_NEW_PRIVS` (set by Landlock and by seccompiler) | yes |
+| `landlock-fs` | handles every filesystem right of ABI 6; allows only `ReadFile`, `ReadDir`, `MakeDir`, `RemoveDir` below the job folder (the rename `out.tmp` → `out`) and in addition `WriteFile`, `MakeReg` below `out.tmp/`. No execute anywhere. Checked after `restrict_self` by listing `/` (must be refused). ABI 1–2: `partial` (truncate(2) not covered by Landlock; seccomp refuses it). | yes |
+| `landlock-net` | ABI ≥ 4 (Linux 6.7): no TCP bind/connect | no (seccomp covers sockets) |
+| `landlock-scope` | ABI ≥ 6 (Linux 6.12): no abstract UNIX sockets, no signals outside the sandbox | no (seccomp covers signals) |
+| `seccomp` | denylist, `EPERM`: all socket calls (`socket`, `socketpair`, `connect`, `bind`, `listen`, `accept*`, `send*`, `recv*`, `*sockopt`, `getsockname`, `getpeername`, `shutdown`), `execve(at)`, `fork`, `vfork`, `clone`, `clone3`, `ptrace`, `process_vm_*`, `pidfd_*`, `kcmp`, namespaces and mounts (`unshare`, `setns`, `mount`, new mount API, `pivot_root`, `chroot`), file handles, `mknod(at)`, `truncate`, `bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, keyrings, modules, `kexec_*`, `personality`, clock/host setters, `syslog`, `quotactl`, `acct`, `swap*`, `reboot`, x86 `iopl`/`ioperm`/`modify_ldt`/`uselib`; `kill`, `tkill`, `tgkill`, `rt_(tg)sigqueueinfo` unless the target is the analyzer itself (`abort()` still works). On x86-64 the x32 numbers of all of these are refused too. | yes |
+
+`enforced` = every core layer `enforced` or `partial`. **Modes:** `required` (default of the
+binary and of `analyzer.sandbox`) refuses the job with `sandbox.unavailable` (new refusal
+code) before `job.json` is parsed (it is only hashed, so the refusal names the job);
+`best-effort` analyses and reports the gaps (`summary.json`, a `DEGRADED` line on stderr, and
+the server logs it per job). `lp-analyzer sandbox-status [--sandbox m]` applies the sandbox
+with no readable folder to itself and prints the report (exit 3 if required and not met);
+the server runs it at start-up and **refuses to start** in `required` mode when a core layer
+is missing; it also refuses a job summary that reports a degraded sandbox in `required` mode.
+
+Why a denylist, not an allowlist: the analysis code is ours and single-threaded, but glibc
+versions differ in the system calls they use for ordinary file I/O and memory; an allowlist
+that breaks on a customer's distribution would push operators to `best-effort`. Landlock
+confines the filesystem independently of the system call used. Residual risks: system
+calls not on the list (e.g. `memfd_create`, `ioctl` on already open descriptors) remain
+available; Landlock below ABI 4 does not cover TCP (seccomp does); kernels without Landlock
+can only run `best-effort`.
+
+**Evidence** (`tests/spool.rs`, Linux 6.18, Landlock ABI 7, as root in the development
+container):
+
+- `sandboxed_runs_give_the_cli_bytes_and_report_the_sandbox`: `required` and `best-effort`
+  results and bindings are byte-identical to the in-process pipeline; every core layer is
+  enforced; rlimits as configured;
+- `a_sandboxed_job_cannot_reach_outside_its_folder_or_the_network`: the test binary re-runs
+  itself as a child (test-only code; the `lp-analyzer` binary has no such mode), applies
+  `sandbox_job` to a real job folder and tries to escape. Allowed: read `job.json`, write into
+  `out.tmp/`, publish `out/`. `PermissionDenied`: read a file next to the job folder, read
+  `/etc/hostname`, list the parent folder, create a file in the job folder, open `job.json`
+  for writing, write next to the job folder, create a UDP socket, connect to a TCP listener
+  of the parent (which sees no connection), create a UNIX socket, start `/bin/true`;
+- `without_landlock_required_refuses_and_best_effort_reports_the_gap`: with the `landlock_*`
+  calls answering `ENOSYS` (seccomp in the test thread, inherited), `required` gives exit 3
+  with `sandbox.unavailable`; `best-effort` gives the same bytes and reports `landlock-fs`
+  unavailable, seccomp still enforced; `sandbox-status` exits 3;
+- `services/api/tests/api.rs`: the server does not start in `required` mode with an analyzer
+  that reports no Landlock, starts in `best-effort`; a degraded job report is refused in
+  `required` mode only. All server tests run the real analyzer in `required` mode where the
+  kernel allows it (`best-effort` elsewhere, e.g. Windows CI).
+
+**Windows (not implemented, documented):** Job Objects (`JOB_OBJECT_LIMIT_PROCESS_MEMORY`,
+`JOB_OBJECT_LIMIT_ACTIVE_PROCESS`, `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) need
+`CreateJobObjectW`, `SetInformationJobObject` and `AssignProcessToJobObject`; in `windows-sys`
+every one of these is an `unsafe extern "system" fn` taking raw handles and pointers, so using
+it would put `unsafe` blocks into our crate (forbidden). A safe wrapper exists (`win32job`,
+MIT OR Apache-2.0, on top of the `windows` crate; UNVERIFIED for our use: not reviewed, not in
+the tree) and would need a lead decision and `cargo deny`. Until then `sandbox::apply` on
+Windows reports one layer `job-object: not-implemented` and `enforced: false`; `required`
+mode therefore refuses on Windows, and a Windows server must set `analyzer.sandbox` to
+`best-effort` (degraded, logged). The server still enforces the timeout, the output cap and
+the process boundary.
 
 ## Tests
 
@@ -166,9 +246,12 @@ hashed document.
 - **Q-AZ-1** ADR-0006 deviation: accept the child-process worker (option 3 plus a job folder)
   for single-host installs and build the container worker mode with the deployment, or
   require the container mode before v1?
-- **Q-AZ-2** Allow `landlock`/`seccompiler` (Linux) and `windows-sys` Job Objects (Windows)
-  as dependencies of `lp-analyzer` only, to enforce filesystem, network and memory limits
-  without relying on the operator's launcher?
+- **Q-AZ-2** Resolved by ADR-0029 decision 2 and AZ-09 (Linux). Open remainder: Windows Job
+  Objects without `unsafe` in our crates (a safe wrapper such as `win32job` needs a decision).
+- **Q-AZ-5** Should the sandbox state of the job be stored with the analysis (and shown to
+  reviewers or bound into the record)? Today it is in the job summary and the server log only,
+  so that `required` (the default) is the normal case and records stay byte-identical to the
+  CLI's.
 - **Q-AZ-3** AZ-04: should the server analyse over-ceiling folders partially like the CLI
   (copying up to the ceiling) instead of refusing them?
 - **Q-AZ-4** Jobs live in memory; a restart loses queued and running jobs (the client sees

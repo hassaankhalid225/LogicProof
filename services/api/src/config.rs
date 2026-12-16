@@ -64,6 +64,33 @@ pub struct AnalyzerConfig {
     /// Size cap of each analyzer output file in MiB (default 512).
     #[serde(default = "default_output")]
     pub max_output_mib: u64,
+    /// The analyzer's in-process operating-system sandbox (`crates/lp-analyzer/DESIGN_NOTES.md`
+    /// AZ-09): `required` (default) refuses to start the server, and refuses every job, if a
+    /// core layer (Linux: Landlock filesystem rules, seccomp, resource limits) cannot be
+    /// enforced; `best-effort` runs analyses in a degraded sandbox and logs the gaps.
+    #[serde(default)]
+    pub sandbox: SandboxMode,
+}
+
+/// `analyzer.sandbox`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SandboxMode {
+    /// Every core layer must be enforced (the default).
+    #[default]
+    Required,
+    /// Run with what the system supports and report the gaps.
+    BestEffort,
+}
+
+impl SandboxMode {
+    /// The `lp-analyzer --sandbox` value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Required => "required",
+            Self::BestEffort => "best-effort",
+        }
+    }
 }
 
 const fn default_timeout() -> u64 {
@@ -88,6 +115,7 @@ impl Default for AnalyzerConfig {
             memory_mib: default_memory(),
             max_parallel: default_parallel(),
             max_output_mib: default_output(),
+            sandbox: SandboxMode::Required,
         }
     }
 }
@@ -224,6 +252,16 @@ mod tests {
         assert_eq!(c.bind, crate::DEFAULT_BIND);
         assert!(!c.behind_tls);
         assert_eq!(c.analyzer, AnalyzerConfig::default());
+        assert_eq!(c.analyzer.sandbox, SandboxMode::Required);
+        let c: Config = serde_json::from_str(
+            r#"{"data_dir":"d","input_root":"i","signing_key":"k","analyzer":{"sandbox":"best-effort"}}"#,
+        )
+        .unwrap();
+        assert_eq!(c.analyzer.sandbox, SandboxMode::BestEffort);
+        let r: Result<Config, _> = serde_json::from_str(
+            r#"{"data_dir":"d","input_root":"i","signing_key":"k","analyzer":{"sandbox":"off"}}"#,
+        );
+        assert!(r.is_err());
         let r: Result<Config, _> = serde_json::from_str(
             r#"{"data_dir":"d","input_root":"i","signing_key":"k","analyzer":{"network":true}}"#,
         );
