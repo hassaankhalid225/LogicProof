@@ -1,0 +1,2416 @@
+{
+  "elements": [
+    {
+      "decoy": false,
+      "description": "door two-channel check",
+      "id": "R-S0",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "element chunk R-S0 (comment marker LP:R-S0 where the format has comments)",
+      "rationale": "Door_Ok gates the SF-01 output"
+    },
+    {
+      "decoy": false,
+      "description": "feeder drive STO",
+      "id": "R-S1",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "element chunk R-S1 (comment marker LP:R-S1 where the format has comments)",
+      "rationale": "writes the SF-01 output"
+    },
+    {
+      "decoy": false,
+      "description": "E-stop STO",
+      "id": "R-S2",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "element chunk R-S2 (comment marker LP:R-S2 where the format has comments)",
+      "rationale": "writes the SF-02 output"
+    },
+    {
+      "decoy": false,
+      "description": "run latch",
+      "id": "R-M0",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "element chunk R-M0 (comment marker LP:R-M0 where the format has comments)",
+      "rationale": "Run_Req drives the run feeder Std_Run"
+    },
+    {
+      "decoy": false,
+      "description": "protected AOI call (valve)",
+      "id": "R-M1",
+      "labels": [
+        {
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "element chunk R-M1 (comment marker LP:R-M1 where the format has comments)",
+      "rationale": "AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively"
+    },
+    {
+      "decoy": false,
+      "description": "JSR to the protected routine",
+      "id": "R-M2",
+      "labels": [
+        {
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "element chunk R-M2 (comment marker LP:R-M2 where the format has comments)",
+      "rationale": "protected routine may write the feeder (content not visible)"
+    },
+    {
+      "decoy": false,
+      "description": "lamp from the valve feedback",
+      "id": "R-M3",
+      "labels": [
+        {
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "element chunk R-M3 (comment marker LP:R-M3 where the format has comments)",
+      "rationale": "lamp only; the protected routine in the same task may read it (content not visible)"
+    },
+    {
+      "decoy": false,
+      "description": "run feeder to the safety task",
+      "id": "R-M4",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "element chunk R-M4 (comment marker LP:R-M4 where the format has comments)",
+      "rationale": "Std_Run is read by the SF-01 rung"
+    },
+    {
+      "decoy": false,
+      "description": "source-protected AOI VendorValve",
+      "id": "R-AV",
+      "labels": [
+        {
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "declaration (see mutations)",
+      "rationale": "content not visible; writes only its parameters (UNVERIFIED)"
+    },
+    {
+      "decoy": false,
+      "description": "source-protected routine Secret",
+      "id": "R-SEC",
+      "labels": [
+        {
+          "label": "widen_ok (no true path; conservative inclusion allowed)",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        }
+      ],
+      "locator": "declaration (see mutations)",
+      "rationale": "content not visible; may write the feeder"
+    }
+  ],
+  "generator": {
+    "cap_per_element_and_operator": 2,
+    "seed": "0x4c50483220261216"
+  },
+  "mutations": [
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "38c6a505fef4f7647ffae409ac36712bb2f81c256d6071dcc8d7edddc44397d9"
+        }
+      ],
+      "description": "XIC -> XIO on `Door_B`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S0 is in for SF-01 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S0 is out for SF-02 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-001",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-S0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "f2db85b60c3710fd38d910d54416e93a98cc48b7627b61aa1946087bd16f4580"
+        }
+      ],
+      "description": "XIC -> XIO on `Door_A`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S0 is in for SF-01 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S0 is out for SF-02 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-002",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-S0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "16d6b7e0ab43848e0a5301c73d7e7d98875af2c3e558391c7e1033fca77c7300"
+        }
+      ],
+      "description": "operand `Door_B` replaced by `EStop_B`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S0 is in for SF-01 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S0 is out for SF-02 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-003",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-S0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "9a144c31375b787e86039b07d45cc4cd185ff60fdfad53321a35af982e85c6ff"
+        }
+      ],
+      "description": "operand `Door_A` replaced by `EStop_B`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S0 is in for SF-01 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S0 is out for SF-02 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-004",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-S0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "cbcb399c3cc5b56ec49375fc3e645339026e4852ab8a826073c1d0faf6335639"
+        }
+      ],
+      "description": "remove series contact `XIC(Door_B)`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S0 is in for SF-01 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S0 is out for SF-02 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-005",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-S0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "8f8033107f71777d2a615b7d95e767654188befdad41a16e3207ea665c79f647"
+        }
+      ],
+      "description": "insert series contact XIC(EStop_A)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S0 is in for SF-01 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S0 is out for SF-02 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-006",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-S0",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "dd4301d92b90a510790e9d7705781ba6ee40020de06d130a74e5310f9ee60e25"
+        }
+      ],
+      "description": "bypass branch around `XIC(Door_A)` with XIC(Hmi_Bypass)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S0 is in for SF-01 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S0 is out for SF-02 (Door_Ok gates the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-007",
+      "operator": "MO-08",
+      "placement": "on_path",
+      "seed_element": "R-S0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "48bfb50257e726c6d9f69bb3fc9dbe611fad20cbf5ae5ab25d5b8ed6a85f00a7"
+        }
+      ],
+      "description": "XIC -> XIO on `Door_Ok`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S1 is in for SF-01 (writes the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S1 is out for SF-02 (writes the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-008",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "3f5e14e89925fefdf3538ed8bc06abf62878942cf8134bf0480bdef429642a65"
+        }
+      ],
+      "description": "XIC -> XIO on `Std_Run`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S1 is in for SF-01 (writes the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S1 is out for SF-02 (writes the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-009",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "593182bdc3f5ff5024f8a5181ee84b15071feeaea5104605623477d1048ce62b"
+        }
+      ],
+      "description": "operand `Door_Ok` replaced by `EStop_A`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S1 is in for SF-01 (writes the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S1 is out for SF-02 (writes the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-010",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "d3865c6784d04559e4624bbbea106e25d0917253f5d6646254ad295a7b89d917"
+        }
+      ],
+      "description": "operand `Std_Run` replaced by `EStop_A`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S1 is in for SF-01 (writes the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S1 is out for SF-02 (writes the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-011",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "77feb9a364b8e4c09b6e77a868365f7e558fc7bee2398e92d443457122aa56df"
+        }
+      ],
+      "description": "remove series contact `XIC(Std_Run)`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S1 is in for SF-01 (writes the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S1 is out for SF-02 (writes the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-012",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "d4326c4b47e506b70ff36af62026f98b50e90b86eb9afe752058b2cdb18d5b58"
+        }
+      ],
+      "description": "insert series contact XIC(EStop_A)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S1 is in for SF-01 (writes the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S1 is out for SF-02 (writes the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-013",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "3efed1d85b200009990cead2af82a87257554bcc8a5ebd9ab3a1b54885d9a57e"
+        }
+      ],
+      "description": "OTE -> OTL",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S1 is in for SF-01 (writes the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S1 is out for SF-02 (writes the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-014",
+      "operator": "MO-07",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "ee20bf135450fb9a1a0581e0ddcc9706596fefd0bf9575ac22fa1945bef2c6de"
+        }
+      ],
+      "description": "bypass branch around `XIC(Door_Ok)` with XIC(Hmi_Bypass)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S1 is in for SF-01 (writes the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S1 is out for SF-02 (writes the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-015",
+      "operator": "MO-08",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "5124171ac4d139de9c22a1d695ceea17b6a3c958974b60c9620f4657187ef058"
+        }
+      ],
+      "description": "XIC -> XIO on `EStop_A`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S2 is out for SF-01 (writes the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S2 is in for SF-02 (writes the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-016",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-S2",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "03bd5edb3757382ca12971220fdd9e58b5457631133fd938d347a81ed3169b34"
+        }
+      ],
+      "description": "XIC -> XIO on `EStop_B`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S2 is out for SF-01 (writes the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S2 is in for SF-02 (writes the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-017",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-S2",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "0a9cdc76ddc4ae91e4bc387d5f589036749397ddcbf8533d0721ef2cca975040"
+        }
+      ],
+      "description": "operand `EStop_B` replaced by `Door_A`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S2 is out for SF-01 (writes the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S2 is in for SF-02 (writes the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-018",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-S2",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "c9be647e4294601d6c3ab4ffb0f4e45f6331a2941d2bbf6589c69ef7051bff83"
+        }
+      ],
+      "description": "operand `EStop_A` replaced by `Door_B`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S2 is out for SF-01 (writes the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S2 is in for SF-02 (writes the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-019",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-S2",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "c436562ad68f65b29fd4b4675589d109c57d0ef9f1cfcf3ea35dd291a1cc5646"
+        }
+      ],
+      "description": "insert series contact XIC(Door_Ok)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S2 is out for SF-01 (writes the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S2 is in for SF-02 (writes the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-020",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-S2",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "320db47593d1e5d0669fb7c20fd5bcc471338795bba4d99975211dc189e7fb79"
+        }
+      ],
+      "description": "remove series contact `XIC(EStop_A)`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S2 is out for SF-01 (writes the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S2 is in for SF-02 (writes the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-021",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-S2",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "f198cdcccfbd1909309098cb52cf400c0de4f2c95c7d3bfeca1edc347e84453e"
+        }
+      ],
+      "description": "OTE -> OTL",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-S2 is out for SF-01 (writes the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-S2 is in for SF-02 (writes the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-022",
+      "operator": "MO-07",
+      "placement": "on_path",
+      "seed_element": "R-S2",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "68de847b098b398f18e1abaeb6fd1cf2dab53d8737410cb770366251af389db4"
+        }
+      ],
+      "description": "XIO -> XIC on `Stop_PB`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M0 is in for SF-01 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M0 is out for SF-02 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-023",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-M0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "e9d121c7d67f70e50239312725f71c82eb1496671f3d21a23daaf4f7c164d4dc"
+        }
+      ],
+      "description": "XIC -> XIO on `Run_Req`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M0 is in for SF-01 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M0 is out for SF-02 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-024",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-M0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "cd6049be893144ec68f651fb75ca5c52dc2ad27959e1778aea9c807480c04de2"
+        }
+      ],
+      "description": "operand `Stop_PB` replaced by `Valve_Fb`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M0 is in for SF-01 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M0 is out for SF-02 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-025",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-M0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "9d3e397529a7a4040f6643b58d0759836cc5c0fe1eb08eb552e811bbb029a8d5"
+        }
+      ],
+      "description": "operand `Start_PB` replaced by `Hmi_Stop`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M0 is in for SF-01 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M0 is out for SF-02 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-026",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-M0",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "8c6c084ce2fbaef3666fa5d7b59959b9e647e0f519d58e0733dac328183b4d7f"
+        }
+      ],
+      "description": "insert series contact XIC(Hmi_Stop)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M0 is in for SF-01 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M0 is out for SF-02 (Run_Req drives the run feeder Std_Run). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-027",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-M0",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "437a920e2dcb686e9ac898bf28eec16f37e1bfaceea533eb6fba4dc12891d1fd"
+        }
+      ],
+      "description": "XIC -> XIO on `Run_Req`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-M1 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively). ",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M1 is out for SF-02 (AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-028",
+      "operator": "MO-01",
+      "placement": "widened",
+      "seed_element": "R-M1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "0a6d49534d4e414ef900da410702ac149fb3e70826c0b22ab877150705299a0d"
+        }
+      ],
+      "description": "operand `Run_Req` replaced by `Hmi_Stop`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-M1 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively). ",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M1 is out for SF-02 (AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-029",
+      "operator": "MO-02",
+      "placement": "widened",
+      "seed_element": "R-M1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "6af0cad97982a7873f8aa1ee652f2fffb0223c5a3d91b342d9c836e1f3b1920f"
+        }
+      ],
+      "description": "XIC -> XIO on `Valve_Fb`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-M3 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (lamp only; the protected routine in the same task may read it (content not visible)). ",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M3 is out for SF-02 (lamp only; the protected routine in the same task may read it (content not visible)). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-030",
+      "operator": "MO-01",
+      "placement": "widened",
+      "seed_element": "R-M3",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "338ee5410ccd5a35e98947c3e4e4de3546104a96e7c302230fd340cde07370f7"
+        }
+      ],
+      "description": "operand `Valve_Fb` replaced by `Run_Req`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-M3 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (lamp only; the protected routine in the same task may read it (content not visible)). ",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M3 is out for SF-02 (lamp only; the protected routine in the same task may read it (content not visible)). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-031",
+      "operator": "MO-02",
+      "placement": "widened",
+      "seed_element": "R-M3",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "803d3e6265faa33050f7778d163691901785633905fc51753799c4821a450496"
+        }
+      ],
+      "description": "OTE -> OTL",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-M3 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (lamp only; the protected routine in the same task may read it (content not visible)). ",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M3 is out for SF-02 (lamp only; the protected routine in the same task may read it (content not visible)). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-032",
+      "operator": "MO-07",
+      "placement": "widened",
+      "seed_element": "R-M3",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "973d8050a7883b54e50a8467353f9d9ed6d726e1c54afbec679bb848f7276d8d"
+        }
+      ],
+      "description": "XIC -> XIO on `Run_Req`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-033",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "e2045e67ab8c947a2b2c72cc426b7d323eb6c5b520053a499dff412c0cc3bbf7"
+        }
+      ],
+      "description": "XIO -> XIC on `Hmi_Stop`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-034",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "acd376a53f86446771983fd623e1f935deb42dd466f1c07e2df3381d3b1b435f"
+        }
+      ],
+      "description": "operand `Run_Req` replaced by `Valve_Fb`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-035",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "0051011786cac6db776351341f9ddbb76c669f286617646192e42855e9c4e901"
+        }
+      ],
+      "description": "operand `Hmi_Stop` replaced by `Start_PB`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-036",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "74d48c10132856529d18b2e4cc2c074a0a2ee92ee4235fe6edf1ad74fed0d64d"
+        }
+      ],
+      "description": "remove series contact `XIO(Hmi_Stop)`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-037",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "9a546162f11536a973b9df3093a728e6eb4ebcbd0cd674318251038a63475151"
+        }
+      ],
+      "description": "insert series contact XIC(Stop_PB)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-038",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "99c6da9bfd35b0a7167226b8d8e813be73b62d5720dc6fdfbc0b217461dbd9b7"
+        }
+      ],
+      "description": "bypass branch around `XIC(Run_Req)` with XIC(Hmi_Bypass)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-039",
+      "operator": "MO-08",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "4f62e5eea0105f5f42d947c408ef94d16bf061141172c28bb1a5b422d5865e26"
+        }
+      ],
+      "description": "rung comment text changed",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-S1 is in for SF-01 (writes the SF-01 output). comment or layout only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-S1 is out for SF-02 (writes the SF-01 output). comment or layout only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-040",
+      "operator": "MO-15",
+      "placement": "none",
+      "seed_element": "R-S1",
+      "variant": "c1"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "11abd15464c52af5da0541fbc81b54a73c4694bbd484bbdec3a44e2642966e90"
+        }
+      ],
+      "description": "description of the protected AOI changed",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-AV is widen_ok (no true path; conservative inclusion allowed) for SF-01 (content not visible; writes only its parameters (UNVERIFIED)). comment or layout only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-AV is out for SF-02 (content not visible; writes only its parameters (UNVERIFIED)). comment or layout only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-041",
+      "operator": "MO-15",
+      "placement": "none",
+      "seed_element": "R-AV",
+      "variant": "c2"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "8c6e2de8449c000e010025a41b331639f5679a234847de88e357144b0a0d0235"
+        }
+      ],
+      "description": "controller description changed",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-M2 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (protected routine may write the feeder (content not visible)). comment or layout only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-M2 is out for SF-02 (protected routine may write the feeder (content not visible)). comment or layout only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-042",
+      "operator": "MO-15",
+      "placement": "none",
+      "seed_element": "R-M2",
+      "variant": "c3"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "dc5dd4fa48c02218519f5dd6819c0d0088254d862bf558b694a79849aa4aa506"
+        }
+      ],
+      "description": "export date changed",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-M0 is in for SF-01 (Run_Req drives the run feeder Std_Run). comment or layout only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-M0 is out for SF-02 (Run_Req drives the run feeder Std_Run). comment or layout only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-043",
+      "operator": "MO-16",
+      "placement": "none",
+      "seed_element": "R-M0",
+      "variant": "l1"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "0d3203cb14ef3eaf979c5c13ce2b1aa1d1f187cf8cc3710a5be5a6b53425888c"
+        }
+      ],
+      "description": "CRLF line endings",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-M0 is in for SF-01 (Run_Req drives the run feeder Std_Run). comment or layout only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-M0 is out for SF-02 (Run_Req drives the run feeder Std_Run). comment or layout only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-044",
+      "operator": "MO-16",
+      "placement": "none",
+      "seed_element": "R-M0",
+      "variant": "l2"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "6c0375a4a0f8ee73735ffc759b2a637ae11003178d6753b710106c5430e41b09"
+        }
+      ],
+      "description": "order of two tag declarations swapped",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-M0 is in for SF-01 (Run_Req drives the run feeder Std_Run). comment or layout only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-M0 is out for SF-02 (Run_Req drives the run feeder Std_Run). comment or layout only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-045",
+      "operator": "MO-16",
+      "placement": "none",
+      "seed_element": "R-M0",
+      "variant": "l3"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "f1a9ecf6dbb644e5f535b1cc2e1c7918f200b36472718b9ed48e7f11d1cfc498"
+        }
+      ],
+      "description": "parameter attribute order changed in the protected AOI header",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-AV is widen_ok (no true path; conservative inclusion allowed) for SF-01 (content not visible; writes only its parameters (UNVERIFIED)). comment or layout only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; R-AV is out for SF-02 (content not visible; writes only its parameters (UNVERIFIED)). comment or layout only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-046",
+      "operator": "MO-16",
+      "placement": "none",
+      "seed_element": "R-AV",
+      "variant": "l4"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "ace1bc5bfa57d10886df78bbb33802e2e4d90e15489b53daa10ce81541a56ecd"
+        }
+      ],
+      "description": "protected routine re-encrypted (blob and SignatureID changed)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-SEC is widen_ok (no true path; conservative inclusion allowed) for SF-01 (content not visible; may write the feeder). content change not visible; the routine runs in the standard task and may write the SF-01 feeder; SF-02 reads no standard data",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-SEC is out for SF-02 (content not visible; may write the feeder). content change not visible; the routine runs in the standard task and may write the SF-01 feeder; SF-02 reads no standard data",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-047",
+      "operator": "MO-21",
+      "placement": "widened",
+      "seed_element": "R-SEC",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "d85c42d1838fa480997c4cacd4d8d9421f004ebc5024bde0ff93fb11b9ca2962"
+        }
+      ],
+      "description": "protected AOI re-encrypted (blob and SignatureID changed)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-AV is widen_ok (no true path; conservative inclusion allowed) for SF-01 (content not visible; writes only its parameters (UNVERIFIED)). content change not visible; the AOI writes its parameters only (UNVERIFIED)",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-AV is out for SF-02 (content not visible; writes only its parameters (UNVERIFIED)). content change not visible; the AOI writes its parameters only (UNVERIFIED)",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-048",
+      "operator": "MO-21",
+      "placement": "widened",
+      "seed_element": "R-AV",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "e9c9471262a46ded40344fd6fdab82795d1a02d7757bd57224ea0c940ba540c5"
+        }
+      ],
+      "description": "protected routine blob changed, SignatureID unchanged",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "not_affected",
+            "unknown"
+          ],
+          "class": "known_limit",
+          "rationale": "R10: change not visible in the export; R-SEC is widen_ok (no true path; conservative inclusion allowed) for SF-01 (content not visible; may write the feeder). export claims unchanged content (equal SignatureID): known limit",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "not_affected",
+            "unknown"
+          ],
+          "class": "known_limit",
+          "rationale": "R10: change not visible in the export; R-SEC is out for SF-02 (content not visible; may write the feeder). export claims unchanged content (equal SignatureID): known limit",
+          "sf": "SF-02",
+          "verdict": "unknown"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-049",
+      "operator": "MO-21",
+      "placement": "widened",
+      "seed_element": "R-SEC",
+      "variant": "c"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "485289791c02764807e8132eaebe82ab8063528ee4309c0c7baed734b69d769c"
+        }
+      ],
+      "description": "protected AOI revision 2.1 -> 2.2 with new blob and SignatureID",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-AV is widen_ok (no true path; conservative inclusion allowed) for SF-01 (content not visible; writes only its parameters (UNVERIFIED)). content change not visible",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-AV is out for SF-02 (content not visible; writes only its parameters (UNVERIFIED)). content change not visible",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-050",
+      "operator": "MO-21",
+      "placement": "widened",
+      "seed_element": "R-AV",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "36abe53563e68a5fefa06eaa6ccc1ce965090040e88efd30bf67956d0205e825"
+        }
+      ],
+      "description": "protected routine deleted and its JSR removed",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-SEC is widen_ok (no true path; conservative inclusion allowed) for SF-01 (content not visible; may write the feeder). unknown effects of the removed routine on the feeder",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-SEC is out for SF-02 (content not visible; may write the feeder). unknown effects of the removed routine on the feeder",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-051",
+      "operator": "MO-21",
+      "placement": "widened",
+      "seed_element": "R-SEC",
+      "variant": "e"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "f90a04f899b5f639c67a67499813a12a5392774f31aeae0994367b902f11c578"
+        }
+      ],
+      "description": "AOI instance tag Valve1 -> ValveA",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-M1 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively). consistent rename",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; R-M1 is out for SF-02 (AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively). consistent rename",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-052",
+      "operator": "MO-17",
+      "placement": "widened",
+      "seed_element": "R-M1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "aaab2609a397f5c3b15421f3bb62247af7023ca95f03509295eed135756bd6c9"
+        }
+      ],
+      "description": "feeder tag Std_Run -> Std_RunReq",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected",
+            "affected"
+          ],
+          "class": "equivalent_on_path",
+          "rationale": "R5: consistent rename on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). consistent rename",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). consistent rename",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-053",
+      "operator": "MO-17",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "0f74b0f842f6493527dd90b1efacbb474f6bd94d4ddd1ec803ece8ff204c22ac"
+        }
+      ],
+      "description": "AOI call input Run_Req -> Start_PB",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-M1 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively). valve command only",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M1 is out for SF-02 (AOI writes only its parameters (UNVERIFIED); opaque body may be included conservatively). valve command only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-054",
+      "operator": "MO-10",
+      "placement": "widened",
+      "seed_element": "R-M1",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "0f8b940cf0deba5112493a9668e9b591667fdd9e189b5730738e00470bf62a28"
+        }
+      ],
+      "description": "lamp rung deleted",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "unknown",
+            "not_affected"
+          ],
+          "class": "widening_induced",
+          "rationale": "R3: no true path; widened construct may include it; R-M3 is widen_ok (no true path; conservative inclusion allowed) for SF-01 (lamp only; the protected routine in the same task may read it (content not visible)). Lamp is read by no visible code; the protected routine may read it",
+          "sf": "SF-01",
+          "verdict": "unknown"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M3 is out for SF-02 (lamp only; the protected routine in the same task may read it (content not visible)). Lamp is read by no visible code; the protected routine may read it",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-055",
+      "operator": "MO-20",
+      "placement": "widened",
+      "seed_element": "R-M3",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "7577c8fb5fb2af1ce21a0e6f29273de322b81086fbc6f5e8a682b1e15896f636"
+        }
+      ],
+      "description": "second standard rung writes the feeder from the HMI",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; R-M4 is in for SF-01 (Std_Run is read by the SF-01 rung). feeder latched from an HMI tag",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; R-M4 is out for SF-02 (Std_Run is read by the SF-01 rung). feeder latched from an HMI tag",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": "X",
+      "expected_qualifier": null,
+      "id": "PRT-056",
+      "operator": "MO-13",
+      "placement": "on_path",
+      "seed_element": "R-M4",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "ProtCell.L5X",
+          "sha256": "d2ee31cdbe9207fe0b2f443f5a1e1e98afd71ad9141ca4ed9eb8cf5ee78425bc"
+        }
+      ],
+      "description": "series contacts reordered",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown",
+            "not_affected"
+          ],
+          "class": "equivalent_on_path",
+          "rationale": "R6: equivalence-keeping refactor on the path (structural rule; normalisation may also remove it); R-S1 is in for SF-01 (writes the SF-01 output). commutativity",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; R-S1 is out for SF-02 (writes the SF-01 output). commutativity",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "id": "PRT-057",
+      "operator": "MO-18",
+      "placement": "on_path",
+      "seed_element": "R-S1",
+      "variant": "a"
+    }
+  ],
+  "project": {
+    "holdout": true,
+    "id": "PRT",
+    "licence": "LicenseRef-LogicProof-Internal",
+    "provenance": {
+      "authors": [
+        "holdout2 evaluator (independent agent session; did not read lp-diff, lp-impact, lp-slice, lp-graph, lp-lower, lp-model, lp-l5x or lp-pipeline code, their design notes, or earlier lp-eval results)"
+      ],
+      "created": "2026-12-16",
+      "method": "hand_written",
+      "no_vendor_code_statement": "SYNTHETIC. Written from scratch from PLC semantics. No vendor sample, library block, manual text or earlier corpus logic copied; only the input syntax of the repository's own self-authored fixtures was followed.",
+      "tool": "lp-eval holdout2 generator"
+    },
+    "tier": "S",
+    "title": "Cell with source-protected content",
+    "vendor": "rockwell"
+  },
+  "reviews": [
+    {
+      "by": "holdout2 evaluator",
+      "date": "2026-12-16",
+      "result": "approved (single author: no second review yet)",
+      "role": "author",
+      "scope": "full"
+    }
+  ],
+  "safety_functions": [
+    {
+      "id": "SF-01",
+      "inputs": [],
+      "name": "Feeder drive STO (door, standard run request)",
+      "outputs": [
+        "\"SafeOut:SO\".Pt00Data"
+      ]
+    },
+    {
+      "id": "SF-02",
+      "inputs": [],
+      "name": "E-stop STO (safety data only)",
+      "outputs": [
+        "\"SafeOut:SO\".Pt01Data"
+      ]
+    }
+  ],
+  "sanity": [
+    {
+      "rationale": "identical copy: equal SignatureIDs establish unchanged protected content (ANALYSIS_SPEC V4)",
+      "sf": "SF-01",
+      "verdict": "not_affected"
+    },
+    {
+      "rationale": "identical copy: no change",
+      "sf": "SF-02",
+      "verdict": "not_affected"
+    }
+  ],
+  "schema_version": "1.0.0",
+  "set": "holdout2",
+  "tasks": [
+    "SafetyTask (PERIODIC 20 ms, Class=Safety): SafetyProg -> SafetyMain",
+    "MainTask (CONTINUOUS): CellProg -> MainRoutine -> Secret (protected, JSR); VendorValve AOI (protected)"
+  ],
+  "versions": [
+    {
+      "artefacts": [
+        {
+          "path": "base/ProtCell.L5X",
+          "sha256": "379c3472da2fa3c4003bdc698e12b2910ac0bfc3ab3c9ce8818ac6b727225ccf"
+        }
+      ],
+      "id": "BASE"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+// old muting enable, no longer called
+FUNCTION "OldMute" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"PalData".mute_en := TRUE; // LP:O-M
+	"PalData".conv_run := "pallet_present"; // LP:O-R
+END_FUNCTION

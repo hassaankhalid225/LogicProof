@@ -1,0 +1,80 @@
+{
+  "project": "SYNTHETIC Press and robot cell with two F-runtime groups (DUO)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-01",
+      "inputs": [
+        {
+          "ref": "\"th_l\""
+        },
+        {
+          "ref": "\"th_r\""
+        }
+      ],
+      "name": "Press valve (two-hand, guard, robot clear)",
+      "outputs": [
+        {
+          "ref": "\"press_valve\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-01",
+          "text": "Validate: Press valve (two-hand, guard, robot clear)"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-02",
+      "inputs": [
+        {
+          "ref": "\"fence_a\""
+        },
+        {
+          "ref": "\"fence_b\""
+        }
+      ],
+      "name": "Robot STO (fence, off-delay, auto mode)",
+      "outputs": [
+        {
+          "ref": "\"robot_sto\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-02",
+          "text": "Validate: Robot STO (fence, off-delay, auto mode)"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-03",
+      "inputs": [],
+      "name": "Robot safe reduced speed (fence, setup, press not safe)",
+      "outputs": [
+        {
+          "ref": "\"robot_sls\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-03",
+          "text": "Validate: Robot safe reduced speed (fence, setup, press not safe)"
+        }
+      ]
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

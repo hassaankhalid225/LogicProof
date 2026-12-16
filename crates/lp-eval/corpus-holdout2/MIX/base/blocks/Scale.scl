@@ -1,0 +1,10 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine MIX. Hand-written; not a TIA Portal export; names invented.
+// scaling of raw inputs (standard, fast cyclic)
+FUNCTION "Scale" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"MixData".level := "level_raw" / 4; // LP:Z-LVL
+	"MixData".standstill := "enc_speed" < 2; // LP:Z-STILL
+	"MixData".temp := "temp_raw" / 10; // LP:Z-TMP
+END_FUNCTION

@@ -1,0 +1,26 @@
+{
+  "schema": "logicproof.model-hints/1",
+  "source": "user",
+  "tasks": [
+    { "ob": "Main", "kind": "program-cycle" },
+    { "ob": "Cyc100", "kind": "cyclic" },
+    { "ob": "FOB_Press", "kind": "cyclic" },
+    { "ob": "FOB_Robot", "kind": "cyclic" }
+  ],
+  "runtime_groups": [
+    { "id": "RTG_P", "main_block": "F_Press", "calling_ob": "FOB_Press" },
+    { "id": "RTG_R", "main_block": "F_Robot", "calling_ob": "FOB_Robot" }
+  ],
+  "f_io": [
+    { "tag": "th_l", "direction": "in", "module": "F-DI 8x24VDC", "channel": "0" },
+    { "tag": "th_r", "direction": "in", "module": "F-DI 8x24VDC", "channel": "1" },
+    { "tag": "guard_cl", "direction": "in", "module": "F-DI 8x24VDC", "channel": "2" },
+    { "tag": "press_top", "direction": "in", "module": "F-DI 8x24VDC", "channel": "3" },
+    { "tag": "fence_a", "direction": "in", "module": "F-DI 8x24VDC", "channel": "4" },
+    { "tag": "fence_b", "direction": "in", "module": "F-DI 8x24VDC", "channel": "5" },
+    { "tag": "press_valve", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "0" },
+    { "tag": "robot_sto", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "1" },
+    { "tag": "robot_sls", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "2" }
+  ],
+  "standard_io": ["robot_moving", "sel_auto", "sel_setup", "robot_home", "hs_timeout", "lamp_auto", "lamp_hs"]
+}

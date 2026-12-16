@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SYNTHETIC: lp-eval holdout2 corpus, machine GLX (GuardLogix-style robot cell). Written by hand for
+     LogicProof evaluation; not exported by Studio 5000. Element and attribute names follow the
+     self-authored lp-l5x test fixture (crates/lp-l5x/tests/fixtures/cell/Cell.L5X) only. No vendor
+     code, sample logic or manual text copied; names and logic invented. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="33.01" TargetName="RoboCell" TargetType="Controller" ContainsContext="false" ExportDate="Wed Dec 16 09:00:00 2026" ExportOptions="NoRawData L5KData DecoratedData ForceProtectedEncoding AllProjDocTrans">
+<Controller Use="Target" Name="RoboCell" ProcessorType="1756-L83ES" MajorRev="33" MinorRev="11">
+<Description><![CDATA[SYNTHETIC robot cell with infeed conveyor (lp-eval holdout2 GLX)]]></Description>
+<SafetyInfo SafetyLocked="false" SignatureRunModeProtect="false" ConfigureSafetyIOAlways="false" SafetyLevel="SIL3/PLe"/>
+<DataTypes>
+<DataType Name="CellStat" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Ready" DataType="BOOL" Dimension="0" Radix="Decimal" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="Faults" DataType="DINT" Dimension="0" Radix="Decimal" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+</DataTypes>
+<Modules>
+<Module Name="Local" CatalogNumber="1756-L83ES" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false">
+<Ports><Port Id="1" Address="0" Type="ICP" Upstream="false"/></Ports>
+</Module>
+<Module Name="DI16" CatalogNumber="1756-IB16" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false">
+<Ports><Port Id="1" Address="1" Type="ICP" Upstream="true"/></Ports>
+<Communications><Connections>
+<Connection Name="StandardInput" RPI="20000" Type="Input">
+<InputTag ExternalAccess="Read/Write"/>
+</Connection>
+</Connections></Communications>
+</Module>
+<Module Name="DO16" CatalogNumber="1756-OB16" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false">
+<Ports><Port Id="1" Address="2" Type="ICP" Upstream="true"/></Ports>
+<Communications><Connections>
+<Connection Name="StandardOutput" RPI="20000" Type="Output">
+<OutputTag ExternalAccess="Read/Write"/>
+</Connection>
+</Connections></Communications>
+</Module>
+<Module Name="SafeIn" CatalogNumber="1734-IB8S/B" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false" SafetyEnabled="true">
+<Ports><Port Id="2" Address="192.168.1.21" Type="Ethernet" Upstream="true"/></Ports>
+<Communications><Connections>
+<Connection Name="SafetyInput" RPI="10000" Type="Input" InputTagSuffix="SI">
+<InputTag Class="Safety" ExternalAccess="Read/Write"/>
+</Connection>
+</Connections></Communications>
+</Module>
+<Module Name="SafeOut" CatalogNumber="1734-OB8S/A" Vendor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false" SafetyEnabled="true">
+<Ports><Port Id="2" Address="192.168.1.22" Type="Ethernet" Upstream="true"/></Ports>
+<Communications><Connections>
+<Connection Name="SafetyOutput" RPI="20000" Type="Output" OutputTagSuffix="SO">
+<OutputTag Class="Safety" ExternalAccess="Read/Write"/>
+</Connection>
+</Connections></Communications>
+</Module>
+</Modules>
+<AddOnInstructionDefinitions>
+<AddOnInstructionDefinition Name="DualChk" Class="Safety" Revision="1.0" ExecutePrescan="false" ExecutePostscan="false" ExecuteEnableInFalse="false" CreatedDate="2026-12-16T09:00:00.000Z" CreatedBy="SYNTHETIC" EditedDate="2026-12-16T09:00:00.000Z" EditedBy="SYNTHETIC" SoftwareRevision="v33.01">
+<Description><![CDATA[Two-channel equivalence check with discrepancy time (SYNTHETIC)]]></Description>
+<Parameters>
+<Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="false" Visible="false" ExternalAccess="Read Only"/>
+<Parameter Name="EnableOut" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="false" Visible="false" ExternalAccess="Read Only"/>
+<Parameter Name="ChA" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read/Write"/>
+<Parameter Name="ChB" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read/Write"/>
+<Parameter Name="Ok" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read Only"/>
+</Parameters>
+<LocalTags>
+<LocalTag Name="Both" DataType="BOOL" Radix="Decimal" ExternalAccess="None"/>
+<LocalTag Name="Disc" DataType="TIMER" ExternalAccess="None"/>
+</LocalTags>
+<Routines>
+<Routine Name="Logic" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-A0]]></Comment><Text><![CDATA[XIC(ChA)XIC(ChB)OTE(Both);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:G-A1]]></Comment><Text><![CDATA[MOV(500,Disc.PRE);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:G-A2]]></Comment><Text><![CDATA[[XIC(ChA)XIO(ChB) ,XIO(ChA)XIC(ChB) ]TON(Disc,?,?);]]></Text></Rung>
+<Rung Number="3" Type="N"><Comment><![CDATA[LP:G-A3]]></Comment><Text><![CDATA[XIC(Both)XIO(Disc.DN)OTE(Ok);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</AddOnInstructionDefinition>
+<AddOnInstructionDefinition Name="LampBlink" Class="Standard" Revision="1.0" ExecutePrescan="false" ExecutePostscan="false" ExecuteEnableInFalse="false" CreatedDate="2026-12-16T09:00:00.000Z" CreatedBy="SYNTHETIC" EditedDate="2026-12-16T09:00:00.000Z" EditedBy="SYNTHETIC" SoftwareRevision="v33.01">
+<Description><![CDATA[Lamp flasher (SYNTHETIC)]]></Description>
+<Parameters>
+<Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="false" Visible="false" ExternalAccess="Read Only"/>
+<Parameter Name="EnableOut" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="false" Visible="false" ExternalAccess="Read Only"/>
+<Parameter Name="Run" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read/Write"/>
+<Parameter Name="Lamp" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="true" Visible="true" ExternalAccess="Read Only"/>
+</Parameters>
+<LocalTags>
+<LocalTag Name="Tmr" DataType="TIMER" ExternalAccess="None"/>
+</LocalTags>
+<Routines>
+<Routine Name="Logic" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-B0]]></Comment><Text><![CDATA[MOV(400,Tmr.PRE);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:G-B1]]></Comment><Text><![CDATA[XIC(Run)XIO(Tmr.DN)TON(Tmr,?,?);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:G-B2]]></Comment><Text><![CDATA[XIC(Run)XIC(Tmr.DN)OTE(Lamp);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</AddOnInstructionDefinition>
+</AddOnInstructionDefinitions>
+<Tags>
+<Tag Name="EStop_A" TagType="Alias" AliasFor="SafeIn:SI.Pt00Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="EStop_B" TagType="Alias" AliasFor="SafeIn:SI.Pt01Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Gate_A" TagType="Alias" AliasFor="SafeIn:SI.Pt02Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Gate_B" TagType="Alias" AliasFor="SafeIn:SI.Pt03Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="SafeReset" TagType="Alias" AliasFor="SafeIn:SI.Pt04Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Setup_Key" TagType="Alias" AliasFor="SafeIn:SI.Pt05Data" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="EStopChk" TagType="Base" DataType="DualChk" Class="Safety" ExternalAccess="Read/Write"/>
+<Tag Name="GateChk" TagType="Base" DataType="DualChk" Class="Safety" ExternalAccess="Read/Write"/>
+<Tag Name="EStop_Ok" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Gate_Ok" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Conv_En" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="SLS_Req" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Speed_High" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Spare_S" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"/>
+<Tag Name="Robot_Run" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"><Data Format="L5K"><![CDATA[0]]></Data></Tag>
+<Tag Name="Sto_Delay" TagType="Base" DataType="TIMER" Class="Safety" ExternalAccess="None"><Data Format="L5K"><![CDATA[[0,500,0]]]></Data></Tag>
+<Tag Name="Speed_Lim" TagType="Base" DataType="DINT" Radix="Decimal" Class="Safety" ExternalAccess="Read Only"><Data Format="L5K"><![CDATA[250]]></Data></Tag>
+<Tag Name="Std_SetupReq" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Std_Speed" TagType="Base" DataType="DINT" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"><Data Format="L5K"><![CDATA[0]]></Data></Tag>
+<Tag Name="Spd_Raw" TagType="Base" DataType="DINT" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"><Data Format="L5K"><![CDATA[0]]></Data></Tag>
+<Tag Name="Spd_Scale" TagType="Base" DataType="DINT" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"><Data Format="L5K"><![CDATA[4]]></Data></Tag>
+<Tag Name="Hmi_SetupBtn" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Hmi_Bypass" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Lamp_Fault" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Conv_Cmd" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Spare_1" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Lamp_Run" TagType="Base" DataType="BOOL" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Cycle_Cnt" TagType="Base" DataType="DINT" Radix="Decimal" Class="Standard" ExternalAccess="Read/Write"><Data Format="L5K"><![CDATA[0]]></Data></Tag>
+<Tag Name="Blink" TagType="Base" DataType="LampBlink" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Blink2" TagType="Base" DataType="LampBlink" Class="Standard" ExternalAccess="Read/Write"/>
+<Tag Name="Stat" TagType="Base" DataType="CellStat" Class="Standard" ExternalAccess="Read/Write"/>
+</Tags>
+<Programs>
+<Program Name="SafetyProg" TestEdits="false" MainRoutineName="SafetyMain" Disabled="false" Class="Safety" UseAsFolder="false">
+<Tags>
+<Tag Name="Rst_Ons" TagType="Base" DataType="BOOL" Radix="Decimal" ExternalAccess="None"/>
+</Tags>
+<Routines>
+<Routine Name="SafetyMain" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-S0]]></Comment><Text><![CDATA[DualChk(EStopChk,EStop_A,EStop_B,EStop_Ok);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:G-S1]]></Comment><Text><![CDATA[DualChk(GateChk,Gate_A,Gate_B,Gate_Ok);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:G-S2]]></Comment><Text><![CDATA[JSR(StopLogic,0);]]></Text></Rung>
+<Rung Number="3" Type="N"><Comment><![CDATA[LP:G-S3]]></Comment><Text><![CDATA[JSR(SpeedLogic,0);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<Routine Name="StopLogic" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-T0]]></Comment><Text><![CDATA[XIC(EStop_Ok)[XIC(SafeReset)ONS(Rst_Ons) ,XIC(Robot_Run) ]OTE(Robot_Run);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:G-T1]]></Comment><Text><![CDATA[XIO(Robot_Run)TON(Sto_Delay,?,?);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:G-T2]]></Comment><Text><![CDATA[XIC(Robot_Run)OTE(SafeOut:SO.Pt00Data);]]></Text></Rung>
+<Rung Number="3" Type="N"><Comment><![CDATA[LP:G-T3]]></Comment><Text><![CDATA[[XIC(Robot_Run) ,XIO(Sto_Delay.DN) ]OTE(SafeOut:SO.Pt01Data);]]></Text></Rung>
+<Rung Number="4" Type="N"><Comment><![CDATA[LP:G-T4]]></Comment><Text><![CDATA[XIC(Gate_Ok)XIC(EStop_Ok)OTE(Conv_En);]]></Text></Rung>
+<Rung Number="5" Type="N"><Comment><![CDATA[LP:G-T5]]></Comment><Text><![CDATA[XIC(Conv_En)OTE(SafeOut:SO.Pt02Data);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<Routine Name="SpeedLogic" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-P0]]></Comment><Text><![CDATA[XIC(Setup_Key)XIC(Std_SetupReq)OTE(SLS_Req);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:G-P1]]></Comment><Text><![CDATA[GRT(Std_Speed,Speed_Lim)OTE(Speed_High);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:G-P2]]></Comment><Text><![CDATA[[XIC(SLS_Req) ,XIO(Gate_Ok) ,XIC(Speed_High) ]OTE(SafeOut:SO.Pt03Data);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<Routine Name="DiagOld" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-D0]]></Comment><Text><![CDATA[XIC(EStop_A)XIC(Gate_A)OTE(SafeOut:SO.Pt00Data);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+<Program Name="FastProg" TestEdits="false" MainRoutineName="Main" Disabled="false" UseAsFolder="false">
+<Tags>
+</Tags>
+<Routines>
+<Routine Name="Main" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-F0]]></Comment><Text><![CDATA[XIC(Hmi_SetupBtn)XIC(Local:1:I.Data.1)OTE(Std_SetupReq);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:G-F1]]></Comment><Text><![CDATA[JSR(SpeedCalc,0);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<Routine Name="SpeedCalc" Type="ST">
+<STContent>
+<Line Number="0"><![CDATA[// SYNTHETIC speed scaling for the safe-speed check]]></Line>
+<Line Number="1"><![CDATA[Std_Speed := Spd_Raw / Spd_Scale; // LP:G-C0]]></Line>
+<Line Number="2"><![CDATA[IF Std_Speed > 1000 THEN Stat.Faults := Stat.Faults + 1; END_IF; // LP:G-C1]]></Line>
+</STContent>
+</Routine>
+<Routine Name="SpeedCalcOld" Type="ST">
+<STContent>
+<Line Number="0"><![CDATA[Std_Speed := Spd_Raw / 2; // LP:G-C2]]></Line>
+</STContent>
+</Routine>
+</Routines>
+</Program>
+<Program Name="CellProg" TestEdits="false" MainRoutineName="MainRoutine" Disabled="false" UseAsFolder="false">
+<Tags>
+</Tags>
+<Routines>
+<Routine Name="MainRoutine" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-M0]]></Comment><Text><![CDATA[XIC(Robot_Run)XIC(Local:1:I.Data.0)OTE(Conv_Cmd);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:G-M1]]></Comment><Text><![CDATA[LampBlink(Blink,Robot_Run,Lamp_Run);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:G-M2]]></Comment><Text><![CDATA[XIC(Conv_Cmd)OTE(Local:2:O.Data.0);]]></Text></Rung>
+<Rung Number="3" Type="N"><Comment><![CDATA[LP:G-M3]]></Comment><Text><![CDATA[ADD(Cycle_Cnt,1,Cycle_Cnt);]]></Text></Rung>
+<Rung Number="4" Type="N"><Comment><![CDATA[LP:G-M4]]></Comment><Text><![CDATA[JSR(Alarms,0);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<Routine Name="Alarms" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-L0]]></Comment><Text><![CDATA[XIO(EStop_Ok)OTE(Lamp_Fault);]]></Text></Rung>
+<Rung Number="1" Type="N"><Comment><![CDATA[LP:G-L1]]></Comment><Text><![CDATA[GRT(Cycle_Cnt,100000)MOV(0,Cycle_Cnt);]]></Text></Rung>
+<Rung Number="2" Type="N"><Comment><![CDATA[LP:G-L2]]></Comment><Text><![CDATA[XIC(Conv_Cmd)OTE(Stat.Ready);]]></Text></Rung>
+</RLLContent>
+</Routine>
+<Routine Name="Unused" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-U0]]></Comment><Text><![CDATA[XIC(Hmi_Bypass)OTE(Std_SetupReq);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+<Program Name="OldProg" TestEdits="false" MainRoutineName="MainRoutine" Disabled="false" UseAsFolder="false">
+<Tags>
+</Tags>
+<Routines>
+<Routine Name="MainRoutine" Type="RLL">
+<RLLContent>
+<Rung Number="0" Type="N"><Comment><![CDATA[LP:G-O0]]></Comment><Text><![CDATA[XIC(Hmi_Bypass)MOV(0,Std_Speed);]]></Text></Rung>
+</RLLContent>
+</Routine>
+</Routines>
+</Program>
+</Programs>
+<Tasks>
+<Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+<ScheduledPrograms><ScheduledProgram Name="CellProg"/></ScheduledPrograms>
+</Task>
+<Task Name="FastTask" Type="PERIODIC" Rate="10" Priority="5" Watchdog="50" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+<ScheduledPrograms><ScheduledProgram Name="FastProg"/></ScheduledPrograms>
+</Task>
+<Task Name="SafetyTask" Type="PERIODIC" Rate="20" Priority="1" Watchdog="20" DisableUpdateOutputs="false" InhibitTask="false" Class="Safety">
+<ScheduledPrograms><ScheduledProgram Name="SafetyProg"/></ScheduledPrograms>
+</Task>
+</Tasks>
+</Controller>
+</RSLogix5000Content>

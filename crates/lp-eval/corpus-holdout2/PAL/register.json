@@ -1,0 +1,77 @@
+{
+  "project": "SYNTHETIC Palletiser with light-curtain muting (PAL)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-01",
+      "inputs": [
+        {
+          "ref": "\"lc_a\""
+        },
+        {
+          "ref": "\"lc_b\""
+        }
+      ],
+      "name": "Infeed conveyor STO (light curtain with muting, E-stop)",
+      "outputs": [
+        {
+          "ref": "\"conv_sto\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-01",
+          "text": "Validate: Infeed conveyor STO (light curtain with muting, E-stop)"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-02",
+      "inputs": [
+        {
+          "ref": "\"door_closed\""
+        }
+      ],
+      "name": "Layer hoist STO (door, E-stop, layer limit hold)",
+      "outputs": [
+        {
+          "ref": "\"hoist_sto\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-02",
+          "text": "Validate: Layer hoist STO (door, E-stop, layer limit hold)"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "SYNTHETIC holdout2 evaluator",
+      "id": "SF-03",
+      "inputs": [],
+      "name": "Pallet discharge STO (door, light curtain, E-stop)",
+      "outputs": [
+        {
+          "ref": "\"disch_sto\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout2 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-03",
+          "text": "Validate: Pallet discharge STO (door, light curtain, E-stop)"
+        }
+      ]
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

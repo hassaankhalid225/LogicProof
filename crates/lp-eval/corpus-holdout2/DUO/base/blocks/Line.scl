@@ -1,0 +1,11 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine DUO. Hand-written; not a TIA Portal export; names invented.
+// line modes (standard, main cycle)
+FUNCTION_BLOCK "Line"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"Std2F".press_auto := "sel_auto" AND NOT "sel_setup"; // LP:L-MODE
+	"Std2F".robot_auto := "sel_auto" AND "DuoDiag".hs_ok; // LP:L-AUTO
+	"Std2F".setup_req := "sel_setup"; // LP:L-SET
+	"lamp_auto" := "sel_auto" AND NOT "sel_setup"; // LP:L-LAMP
+END_FUNCTION_BLOCK

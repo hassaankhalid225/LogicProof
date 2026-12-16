@@ -1,0 +1,14 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+// standard data read by the F-program
+DATA_BLOCK "PalData"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      conv_run : Bool;
+      mute_en : Bool;
+      layer_cnt : Int;
+      max_layers : Int := 8;
+      spare : Int;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

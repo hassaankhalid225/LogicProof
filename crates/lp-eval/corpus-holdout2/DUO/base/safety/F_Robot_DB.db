@@ -1,0 +1,6 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine DUO. Hand-written; not a TIA Portal export; names invented.
+DATA_BLOCK "F_Robot_DB"
+VERSION : 0.1
+"F_Robot"
+BEGIN
+END_DATA_BLOCK

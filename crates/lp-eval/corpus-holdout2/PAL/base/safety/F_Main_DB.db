@@ -1,0 +1,6 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+DATA_BLOCK "F_Main_DB"
+VERSION : 0.1
+"F_Main"
+BEGIN
+END_DATA_BLOCK

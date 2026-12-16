@@ -1,0 +1,12 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine PAL. Hand-written; not a TIA Portal export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_MainOld"
+    VAR_INPUT
+        en : Bool;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        "hoist_sto" := "door_closed" AND #en; // LP:P-OLD (not called)
+    END_NETWORK
+END_FUNCTION_BLOCK

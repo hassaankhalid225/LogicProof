@@ -1,0 +1,24 @@
+{
+  "schema": "logicproof.model-hints/1",
+  "source": "user",
+  "tasks": [
+    { "ob": "Main", "kind": "program-cycle" },
+    { "ob": "FOB_RTG1", "kind": "cyclic" },
+    { "ob": "Startup", "kind": "startup", "restart_only": true }
+  ],
+  "runtime_groups": [
+    { "id": "RTG1", "main_block": "F_Main", "calling_ob": "FOB_RTG1" }
+  ],
+  "f_io": [
+    { "tag": "lc_a", "direction": "in", "module": "F-DI 8x24VDC", "channel": "0" },
+    { "tag": "lc_b", "direction": "in", "module": "F-DI 8x24VDC", "channel": "1" },
+    { "tag": "mute_s1", "direction": "in", "module": "F-DI 8x24VDC", "channel": "2" },
+    { "tag": "mute_s2", "direction": "in", "module": "F-DI 8x24VDC", "channel": "3" },
+    { "tag": "es_ch", "direction": "in", "module": "F-DI 8x24VDC", "channel": "4" },
+    { "tag": "door_closed", "direction": "in", "module": "F-DI 8x24VDC", "channel": "5" },
+    { "tag": "conv_sto", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "0" },
+    { "tag": "hoist_sto", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "1" },
+    { "tag": "disch_sto", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "2" }
+  ],
+  "standard_io": ["ack_btn", "pallet_present", "layer_done", "pallet_removed", "lamp_run", "lamp_mute"]
+}

@@ -1,0 +1,25 @@
+// SYNTHETIC: lp-eval holdout2 corpus, machine DUO. Hand-written; not a TIA Portal export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_Press"
+    VAR
+        t_sync : TON_TIME;
+        th_ok : Bool;
+        guard_ok : Bool;
+        strokes : Int;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // two-hand control: both buttons within 500 ms, sealed while both are held
+        #t_sync(IN := "th_l" OR "th_r", PT := T#500MS); // LP:D-SYNC
+        #th_ok := "th_l" AND "th_r" AND (#th_ok OR NOT #t_sync.Q); // LP:D-THOK
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        #guard_ok := "guard_cl" AND "F_X".robot_clear; // LP:D-GRD
+        "press_valve" := #th_ok AND #guard_ok AND "Std2F".press_auto; // LP:D-VALVE
+        "F_X".press_safe := NOT "press_valve" AND "press_top"; // LP:D-SAFE
+        IF #th_ok THEN #strokes := #strokes + 1; END_IF; // LP:D-DIAG
+    END_NETWORK
+END_FUNCTION_BLOCK
