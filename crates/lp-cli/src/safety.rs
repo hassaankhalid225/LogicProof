@@ -257,6 +257,7 @@ mod tests {
     fn text(o: Outcome) -> String {
         match o {
             Outcome::Stdout(t) | Outcome::Findings(t) | Outcome::Usage(t) => t,
+            Outcome::Written { .. } => String::new(),
         }
     }
 
