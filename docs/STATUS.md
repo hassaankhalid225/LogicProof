@@ -118,6 +118,7 @@
 - CRA support period, with counsel (ADR-0021 D-09).
 - D-02: minimum retention of approver names (L-31, counsel).
 - D-03: licences outside the allow-list (L-37..L-40, counsel) — before the first offline bundle reaches a pilot.
+- Rockwell manuals (1756-RM003 etc.) are blocked for automated download (HTTP 403): please download them manually (L-45). Licence questions on L5X samples: L-43..L-45.
 - Rockwell manuals (1756-RM003 etc.) blocked for automated download: please download manually (L-45); licence questions on L5X samples L-43..L-45.
 - Final proprietary licence wording (L-01, counsel); `LICENSE` is a placeholder.
 - Budget: FTO attorney, licence/contract lawyer, standards purchase, FS advisor.
