@@ -18,6 +18,26 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { PASSWORD } from "./global-setup";
 
+/** A confirmation dialog (ADR-0049) is open with focus on Cancel; choose its confirm button. */
+async function confirmDialog(page: Page, name: string): Promise<void> {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await dialog.getByRole("button", { name, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+/** The same with the keyboard only: Tab from Cancel to the confirm button, then Enter. */
+async function confirmDialogByKeyboard(page: Page, name: string): Promise<void> {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name, exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+}
+
 test.describe.configure({ mode: "serial" });
 
 const env = (name: string): string => {
@@ -509,6 +529,10 @@ test("a different reviewer approves; record and approval statement download", as
   await page.getByRole("checkbox").check();
   await page.getByLabel(/^Your password/).fill(PASSWORD);
   await page.getByRole("button", { name: "Approve impact analysis" }).click();
+  // ADR-0049: the consequence is stated before anything is signed.
+  await expect(page.getByRole("dialog")).toContainText("The server signs the change record");
+  expect(await axe(page, "approval confirmation dialog")).toEqual([]);
+  await confirmDialog(page, "Approve and sign");
   await expect(page.getByRole("heading", { name: "Signed change record" })).toBeVisible();
   await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Rita Reviewer (Safety approver)", { exact: true })).toBeVisible();
@@ -541,7 +565,10 @@ test("a different reviewer approves; record and approval statement download", as
   await setLanguage(page, "DE");
   await expect(page.getByRole("heading", { name: "Signierter Änderungsnachweis" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Freigabeerklärung herunterladen" })).toBeVisible();
-  await expect(page.getByText("Betroffen", { exact: true }).first()).toBeVisible();
+  // The first visible one: the verdict help on the page is folded (ADR-0049).
+  await expect(
+    page.getByText("Betroffen", { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
   await expectAccessible(page, "analysis approved DE");
   await shot(page, "05-analysis-approved-de");
 });
@@ -578,6 +605,7 @@ test("keyboard only: the reviewer signs in and approves the second analysis", as
   await page.keyboard.type(PASSWORD);
   await tabTo(page, page.getByRole("button", { name: "Approve impact analysis" }), "approve");
   await page.keyboard.press("Enter");
+  await confirmDialogByKeyboard(page, "Approve and sign");
   await expect(page.getByRole("heading", { name: "Signed change record" })).toBeVisible();
   await expect(page.getByText("Rita Reviewer (Safety approver)", { exact: true })).toBeVisible();
 
@@ -693,6 +721,9 @@ test("a disposition changed after the approval withdraws it (FR-054)", async ({ 
     .getByRole("textbox", { name: /^Justification/ })
     .fill("The re-test VT-03 covers this change; no further action is needed here.");
   await sf03.getByRole("button", { name: "Record disposition" }).click();
+  // ADR-0049: the withdrawal is stated in a dialog before the change is sent.
+  await expect(page.getByRole("dialog")).toContainText("withdraws the approval");
+  await confirmDialog(page, "Change and withdraw the approval");
   await expect(sf03.getByText(/Not relevant, recorded by Rita Reviewer/)).toBeVisible();
   await expect(page.getByText("In review", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Signed change record" })).toHaveCount(0);

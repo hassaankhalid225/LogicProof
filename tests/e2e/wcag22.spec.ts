@@ -24,6 +24,17 @@ import {
 } from "@playwright/test";
 import { PASSWORD } from "./global-setup";
 
+/** A confirmation dialog (ADR-0049) by keyboard: from Cancel, Tab to the confirm button, Enter. */
+async function confirmDialogByKeyboard(page: Page, name: string): Promise<void> {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name, exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+}
+
 test.describe.configure({ mode: "serial" });
 // The text-spacing and text-zoom checks inject a user style sheet; the app's strict CSP
 // (style-src 'self') would block it, as it blocks a text-spacing bookmarklet. Browser
@@ -721,7 +732,7 @@ test("every page passes the scripted checks in light, dark, zoom, spacing and fo
   await shot(page, "analysis-forced-colors-dark", false);
   await page.emulateMedia({ forcedColors: "none" });
   await page.getByRole("button", { name: "Light", exact: true }).click();
-  await page.getByRole("link", { name: "Password", exact: true }).click();
+  await page.getByRole("link", { name: "Account", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Your account" })).toBeVisible();
   await audit(page, "password");
   await variants(page, "password");
@@ -769,6 +780,9 @@ test("every page passes the scripted checks in light, dark, zoom, spacing and fo
   const disable = page.getByRole("button", { name: "Disable: a11y-eng" });
   await disable.focus();
   await page.keyboard.press("Enter");
+  // ADR-0049: disabling is confirmed; the dialog is checked too, then focus returns.
+  await axe(page, "confirmation dialog (disable account)");
+  await confirmDialogByKeyboard(page, "Disable the account");
   await holds(
     () =>
       expect(page.getByRole("button", { name: "Enable: a11y-eng" })).toBeFocused({ timeout: 2000 }),
@@ -863,6 +877,7 @@ test("keyboard approval: error summary, focus after the decision, password manag
   await page.getByRole("checkbox", { name: /I have reviewed/ }).check();
   await page.getByLabel(/^Your password/).fill("not my password at all");
   await approve.press("Enter");
+  await confirmDialogByKeyboard(page, "Approve and sign");
   await expect(summary).toContainText("The password is not correct.");
   await holds(
     () => expect(summary).toBeFocused({ timeout: 2000 }),
@@ -879,6 +894,7 @@ test("keyboard approval: error summary, focus after the decision, password manag
   await page.getByLabel(/^Your password/).fill(REV_PW);
   await shot(page, "approval-form-errors", false);
   await approve.press("Enter");
+  await confirmDialogByKeyboard(page, "Approve and sign");
   await expect(page.getByRole("heading", { name: "Signed change record" })).toBeVisible();
   // Focus is not lost on the body after the form disappears: it is on the confirmation
   // (it moves there after the render that shows the confirmation, so wait briefly for it).

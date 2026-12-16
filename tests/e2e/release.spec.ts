@@ -21,6 +21,15 @@ import {
 } from "@playwright/test";
 import { PASSWORD } from "./global-setup";
 
+/** A confirmation dialog (ADR-0049) is open with focus on Cancel; choose its confirm button. */
+async function confirmDialog(page: Page, name: string): Promise<void> {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await dialog.getByRole("button", { name, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 /** Optional screenshots and command output for people (`LP_E2E_SHOTS=<dir> just e2e`). */
 const shots = process.env.LP_E2E_SHOTS;
 async function shot(page: Page, name: string): Promise<void> {
@@ -221,6 +230,9 @@ test("the release manager creates a release and the pack verifies offline", asyn
   await ident.getByLabel("Version").fill("1.0");
   await ident.getByLabel(/Export file/).fill("safety/SafetyMain.s7dcl");
   await page.getByRole("button", { name: "Create release" }).click();
+  // ADR-0049: a release is permanent; the dialog says so before it is made.
+  await expect(page.getByRole("dialog")).toContainText("cannot be deleted");
+  await confirmDialog(page, "Create the release");
   await expect(
     page.getByRole("status").filter({ hasText: "Release 2.3 was created" }),
   ).toBeVisible();

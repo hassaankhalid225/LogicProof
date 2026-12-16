@@ -301,6 +301,8 @@ test("approver pages", async ({ page }) => {
     ["trace", `${a}/${ids.review}/trace/SF-03`],
     ["account", "#/account"],
     ["not-found", "#/nowhere"],
+    ["settings", "#/settings"],
+    ["help", "#/help"],
   ]);
 });
 
