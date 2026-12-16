@@ -1,8 +1,520 @@
-//! Request/response types for the `/api/v1` HTTP API.
+//! Request/response types for the `/api/v1` HTTP API (ARCHITECTURE §13.1).
 //!
-//! OpenAPI 3.1 is generated from these types and committed as `schemas/openapi/v1.json`; the
-//! web client is generated from it (ARCHITECTURE §13.1).
+//! Every type here is a JSON contract between `lp-server` and the web app. The web app mirrors
+//! them by hand in `apps/web/src/api/types.ts` for this first slice (M7); generating OpenAPI 3.1
+//! from these types (`schemas/openapi/v1.json`) is a follow-up (see `services/api/DESIGN_NOTES.md`
+//! API-03).
 //!
-//! Status: skeleton (Phase 3). Implementation is planned in the milestones; see
-//! `docs/architecture/ARCHITECTURE.md` §5 and `ARCHITECTURE §13.1`.
+//! Rules: members are only ever added within v1 (additive changes); enums use kebab-case
+//! spellings; errors are RFC 9457 problem documents ([`Problem`]) whose `code` is stable and doubles
+//! as the Fluent message id suffix (`error-<code>`) in the web app.
 #![forbid(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+/// Base path of the API.
+pub const API_BASE: &str = "/api/v1";
+
+/// Name of the request header that carries the CSRF token on state-changing requests.
+pub const CSRF_HEADER: &str = "x-csrf-token";
+
+/// Name of the session cookie.
+pub const SESSION_COOKIE: &str = "lp_session";
+
+/// A role held on one project (FR-081, ADR-0011). Admin is global and not a project role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Role {
+    /// Reads results; no workflow actions.
+    Viewer,
+    /// Creates change analyses and submits them for review.
+    Author,
+    /// Reviews: may send an analysis back (rejected / needs analysis).
+    SafetyReviewer,
+    /// Approves impact analyses under the four-eyes policy.
+    SafetyApprover,
+    /// Releases (not used in this slice).
+    ReleaseManager,
+    /// Reads results and the audit log.
+    Auditor,
+}
+
+impl Role {
+    /// Every role, in a fixed order.
+    pub const ALL: [Self; 6] = [
+        Self::Viewer,
+        Self::Author,
+        Self::SafetyReviewer,
+        Self::SafetyApprover,
+        Self::ReleaseManager,
+        Self::Auditor,
+    ];
+
+    /// The kebab-case spelling used on the wire and in the audit log.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Author => "author",
+            Self::SafetyReviewer => "safety-reviewer",
+            Self::SafetyApprover => "safety-approver",
+            Self::ReleaseManager => "release-manager",
+            Self::Auditor => "auditor",
+        }
+    }
+
+    /// Parses the wire spelling.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.as_str() == s)
+    }
+}
+
+/// Workflow status of a change analysis (ARCHITECTURE §14 state diagram, first slice).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Status {
+    /// Created by the author; not yet submitted.
+    Draft,
+    /// Submitted; waiting for a decision.
+    InReview,
+    /// Approved by a safety approver; a signed record exists.
+    Approved,
+    /// Rejected by a reviewer or approver (rework needed).
+    Rejected,
+    /// A reviewer or approver needs more analysis before deciding.
+    NeedsAnalysis,
+}
+
+impl Status {
+    /// The kebab-case spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::InReview => "in-review",
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+            Self::NeedsAnalysis => "needs-analysis",
+        }
+    }
+}
+
+/// A workflow action on a change analysis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Action {
+    /// Author submits the analysis for review.
+    Submit,
+    /// Approve the impact analysis (four-eyes, re-authentication, reason).
+    Approve,
+    /// Reject (reason required).
+    Reject,
+    /// Ask for more analysis (reason required).
+    NeedsAnalysis,
+}
+
+impl Action {
+    /// The kebab-case spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Submit => "submit",
+            Self::Approve => "approve",
+            Self::Reject => "reject",
+            Self::NeedsAnalysis => "needs-analysis",
+        }
+    }
+}
+
+/// `POST /api/v1/session`: log in with a local account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoginRequest {
+    /// User name.
+    pub username: String,
+    /// Password (never logged, never stored).
+    pub password: String,
+}
+
+/// The logged-in user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserInfo {
+    /// Stable pseudonymous person id (ADR-0010): used in the audit log and records.
+    pub actor_id: String,
+    /// Login name.
+    pub username: String,
+    /// Name shown in the UI (identity register; never written to the audit chain).
+    pub display_name: String,
+    /// Global administrator (manages projects and roles; cannot review or approve).
+    pub admin: bool,
+}
+
+/// `GET /api/v1/session` and the answer to a successful login.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionInfo {
+    /// The user.
+    pub user: UserInfo,
+    /// Token to send in the `X-CSRF-Token` header on every state-changing request.
+    pub csrf_token: String,
+    /// Idle timeout of the session in seconds.
+    pub idle_timeout_secs: u64,
+}
+
+/// A person as shown next to an action: pseudonymous id and display name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    /// Pseudonymous person id.
+    pub actor_id: String,
+    /// Display name.
+    pub display_name: String,
+}
+
+/// One project in the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectSummary {
+    /// Project id (`P-0001`).
+    pub id: String,
+    /// Name.
+    pub name: String,
+    /// Roles the caller holds on the project.
+    pub my_roles: Vec<Role>,
+    /// Number of change analyses.
+    pub analyses: u32,
+    /// Number of change analyses waiting for a decision.
+    pub in_review: u32,
+}
+
+/// `POST /api/v1/projects` (admin).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateProject {
+    /// Name, 1 to 120 characters.
+    pub name: String,
+}
+
+/// `PUT /api/v1/projects/{id}/members/{username}` (admin): the roles replace the old ones; an
+/// empty list removes the member.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetMemberRoles {
+    /// Roles on the project.
+    pub roles: Vec<Role>,
+}
+
+/// A member of a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    /// The person.
+    pub person: Person,
+    /// Login name.
+    pub username: String,
+    /// Roles on the project.
+    pub roles: Vec<Role>,
+}
+
+/// Counts of verdicts over the confirmed safety functions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct VerdictCounts {
+    /// Affected.
+    pub affected: u32,
+    /// Not affected.
+    pub not_affected: u32,
+    /// Unknown (never counted as not affected).
+    pub unknown: u32,
+}
+
+/// One change analysis in a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnalysisSummary {
+    /// Id (`CA-0001`), unique per server.
+    pub id: String,
+    /// Project id.
+    pub project_id: String,
+    /// Title given by the author.
+    pub title: String,
+    /// Workflow status.
+    pub status: Status,
+    /// Who created it.
+    pub author: Person,
+    /// Creation time (RFC 3339, UTC, server clock).
+    pub created_at: String,
+    /// Verdict counts.
+    pub counts: VerdictCounts,
+    /// Calls of unknown code that limit verdicts.
+    pub unresolved_calls: u32,
+}
+
+/// `GET /api/v1/projects/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectDetail {
+    /// Id.
+    pub id: String,
+    /// Name.
+    pub name: String,
+    /// Roles the caller holds.
+    pub my_roles: Vec<Role>,
+    /// Members (only for admins and members of the project).
+    pub members: Vec<Member>,
+    /// Change analyses, newest first.
+    pub analyses: Vec<AnalysisSummary>,
+    /// The caller may create change analyses (Author role).
+    pub can_create_analysis: bool,
+    /// Help text: server-side input root that analysis paths are relative to (shown as a name
+    /// only, never as an absolute path).
+    pub input_root_label: String,
+}
+
+/// `POST /api/v1/projects/{id}/analyses`: paths are relative to the configured input root.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateAnalysis {
+    /// Title, 1 to 200 characters.
+    pub title: String,
+    /// Old (baseline) folder, relative to the input root.
+    pub old_path: String,
+    /// New (candidate) folder, relative to the input root.
+    pub new_path: String,
+    /// Safety-function register file (JSON), relative to the input root.
+    pub register_path: String,
+    /// Optional model hints file, relative to the input root.
+    #[serde(default)]
+    pub hints_path: Option<String>,
+}
+
+/// The inputs of an analysis, as analysed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnalysisInputs {
+    /// Old folder (relative).
+    pub old_path: String,
+    /// New folder (relative).
+    pub new_path: String,
+    /// Register file (relative).
+    pub register_path: String,
+    /// Hints file (relative), if any.
+    pub hints_path: Option<String>,
+    /// Snapshot id of the old version.
+    pub old_snapshot: String,
+    /// Snapshot id of the new version.
+    pub new_snapshot: String,
+    /// Number of files read in the old version.
+    pub old_files: u32,
+    /// Number of files read in the new version.
+    pub new_files: u32,
+    /// The old version had blocking diagnostics.
+    pub old_blocking: bool,
+    /// The new version had blocking diagnostics.
+    pub new_blocking: bool,
+}
+
+/// Whether the caller may perform an action, and if not, why (stable code).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Allowed {
+    /// The action is allowed now.
+    pub allowed: bool,
+    /// Stable code of the first reason it is not (`four-eyes.author`, `rbac.role`, …).
+    pub reason: Option<String>,
+}
+
+/// The actions available to the caller on an analysis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnalysisActions {
+    /// Submit for review.
+    pub submit: Allowed,
+    /// Approve.
+    pub approve: Allowed,
+    /// Reject.
+    pub reject: Allowed,
+    /// Needs analysis.
+    pub needs_analysis: Allowed,
+}
+
+/// The four-eyes policy in force (FR-053; printed with every approval).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PolicyInfo {
+    /// Policy id.
+    pub id: String,
+    /// Policy version.
+    pub version: u32,
+    /// Role needed to approve.
+    pub approver_role: Role,
+    /// Roles that may reject or ask for more analysis.
+    pub reviewer_roles: Vec<Role>,
+    /// The author may decide on their own analysis (false by default; D-12).
+    pub author_may_decide: bool,
+    /// Re-authentication with the password is needed to approve.
+    pub reauthentication: bool,
+    /// Minimum number of characters of a reason.
+    pub min_reason_chars: u32,
+}
+
+/// One step in the history of an analysis (also in the audit log).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    /// Time (RFC 3339, UTC).
+    pub at: String,
+    /// Who.
+    pub actor: Person,
+    /// What: `created`, or an [`Action`] spelling.
+    pub action: String,
+    /// The role the actor acted in, if any.
+    pub role: Option<Role>,
+    /// Status after the step.
+    pub status: Status,
+    /// Reason given, if any.
+    pub reason: Option<String>,
+    /// Audit-log sequence number of the entry that records this step.
+    pub audit_seq: u64,
+}
+
+/// The approval and the signed record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalInfo {
+    /// Approver.
+    pub approver: Person,
+    /// Role the approver acted in.
+    pub role: Role,
+    /// Time of approval (RFC 3339, UTC, server clock).
+    pub at: String,
+    /// Reason.
+    pub reason: String,
+    /// Record hash (`record` kind) of the binding.
+    pub record_hash: String,
+    /// Plain SHA-256 of the signed record file.
+    pub record_sha256: String,
+    /// Key id of the server signing key.
+    pub key_id: String,
+    /// Policy id and version in force.
+    pub policy: String,
+}
+
+/// `GET /api/v1/projects/{pid}/analyses/{id}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnalysisDetail {
+    /// Summary.
+    pub summary: AnalysisSummary,
+    /// Inputs.
+    pub inputs: AnalysisInputs,
+    /// The analysis result: canonical JSON with members `impact`, `impact_hash`,
+    /// `revalidation`, `revalidation_hash`, `register_hash`, `old_project_sem`,
+    /// `new_project_sem` (the same document as `logicproof impact --json --revalidation`).
+    pub result: serde_json::Value,
+    /// Plain SHA-256 of the canonical result bytes as stored.
+    pub result_sha256: String,
+    /// Record hash of the binding (what an approval binds; FR-054).
+    pub record_hash: String,
+    /// History, oldest first.
+    pub history: Vec<HistoryEntry>,
+    /// What the caller may do.
+    pub actions: AnalysisActions,
+    /// The policy in force.
+    pub policy: PolicyInfo,
+    /// The approval, once approved.
+    pub approval: Option<ApprovalInfo>,
+}
+
+/// `POST /api/v1/projects/{pid}/analyses/{id}/decisions`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DecisionRequest {
+    /// The action.
+    pub action: Action,
+    /// Reason (required for approve, reject and needs-analysis).
+    #[serde(default)]
+    pub reason: Option<String>,
+    /// Password for re-authentication (required for approve).
+    #[serde(default)]
+    pub password: Option<String>,
+    /// The approver confirms the approval statement (required for approve).
+    #[serde(default)]
+    pub statement_confirmed: bool,
+}
+
+/// `GET /api/v1/keys/server`: the public key that signs records.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyInfo {
+    /// Key id (SHA-256 of the public key).
+    pub key_id: String,
+    /// Public key, PEM.
+    pub public_key_pem: String,
+}
+
+/// `GET /api/v1/audit/status`: the result of walking the audit chain.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditStatus {
+    /// The chain verified.
+    pub intact: bool,
+    /// Number of entries.
+    pub entries: u64,
+    /// Hash of the last entry.
+    pub head_hash: Option<String>,
+    /// First broken entry, if any.
+    pub detail: Option<String>,
+}
+
+/// RFC 9457 problem document (`application/problem+json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Problem {
+    /// Problem type URI (`about:blank` or a LogicProof code URI).
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Short English title.
+    pub title: String,
+    /// HTTP status.
+    pub status: u16,
+    /// Stable code; the web app shows the Fluent message `error-<code>`.
+    pub code: String,
+    /// English detail for logs and API users (never customer code, never secrets).
+    pub detail: String,
+    /// Further stable codes (e.g. every four-eyes rule that failed).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub violations: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roles_round_trip() {
+        for r in Role::ALL {
+            assert_eq!(Role::parse(r.as_str()), Some(r));
+            let json = serde_json::to_string(&r).unwrap();
+            assert_eq!(json, format!("\"{}\"", r.as_str()));
+        }
+        assert_eq!(Role::parse("admin"), None);
+    }
+
+    #[test]
+    fn status_and_action_spellings_match_serde() {
+        for s in [
+            Status::Draft,
+            Status::InReview,
+            Status::Approved,
+            Status::Rejected,
+            Status::NeedsAnalysis,
+        ] {
+            assert_eq!(
+                serde_json::to_string(&s).unwrap(),
+                format!("\"{}\"", s.as_str())
+            );
+        }
+        for a in [
+            Action::Submit,
+            Action::Approve,
+            Action::Reject,
+            Action::NeedsAnalysis,
+        ] {
+            assert_eq!(
+                serde_json::to_string(&a).unwrap(),
+                format!("\"{}\"", a.as_str())
+            );
+        }
+    }
+
+    #[test]
+    fn requests_reject_unknown_fields() {
+        let r: Result<LoginRequest, _> =
+            serde_json::from_str(r#"{"username":"a","password":"b","admin":true}"#);
+        assert!(r.is_err());
+        let d: DecisionRequest = serde_json::from_str(r#"{"action":"submit"}"#).unwrap();
+        assert_eq!(d.action, Action::Submit);
+        assert!(!d.statement_confirmed);
+    }
+}
