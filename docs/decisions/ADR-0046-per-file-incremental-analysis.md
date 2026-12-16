@@ -138,7 +138,12 @@ four graph builds ≈ 17 s, per-function loop ≈ 25 s (tiers 10 s, not-coarse a
   kills on/off × JSON (`--rules --revalidation`) and text, swapped versions, without hints,
   `slice` in ci and is: **32 comparisons, 0 differences**. S-03 600 and 2,000: see the
   tables (0 differences).
-- **Cache differential** (`crates/lp-cli/tests/incr_differential.rs`): see IN-10.
+- **Ignored S-03 scale test** (`cargo test -p lp-impact --release --lib scale -- --ignored`,
+  646 POUs, 50 functions): passes with the analysis oracle above active in every
+  `analyse_both` call and the trace oracle of ADR-0045 (357 s).
+- **Cache differential** (`crates/lp-cli/tests/incr_differential.rs`, release, 2026-12-16):
+  random edit sequences 104 cached runs, 0 differences; `lp_eval_corpora` 1,645 pairs,
+  6,580 cached runs compared with cold runs, 0 differences; damage and concurrency tests pass.
 - New unit tests: `lp-graph` `find_returns_every_node_and_nothing_else`; `lp-slice`
   `of_nodes_in_equals_the_scan_of_every_edge`; `BitSet::from_fn`.
 
