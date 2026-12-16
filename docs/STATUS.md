@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-16
-**Current phase:** M3 Rockwell L5X; then M8 pilot-ready release
-**Next gate:** M3 gate (L5X parse ≥90%), then M8 (security review with no critical findings; fresh install < 30 min)
+**Current phase:** M8 pilot-ready release (hardening, installer, security review)
+**Next gate:** M8 gate (security review with no critical findings; fresh install < 30 min on a clean machine)
 
 ## Task list
 
@@ -92,11 +92,14 @@
 - 2026-12-16: M7 second slice merged: `lp-pipeline` (one analysis pipeline for CLI and server; outputs byte-identical), `record-binding/2` binds the vendor-compare list (closes ADR-0026 condition 1), signed `approval/v1` statement + `verify --approval`, audit codes for project/user creation, dashboard, user and member admin UI. Lead re-ran: `just ci` (623 Rust tests, 25 Vitest), `just e2e` 8/8 incl. keyboard-only approval, axe light+dark EN/DE 0 violations, 320 px reflow.
 - 2026-12-16: **M7 gate passed with open conditions** (delegated; `docs/decisions/ADR-0027-m7-gate.md`): manual screen-reader pass, real SSO, `approval/v2` without display name (personal data), audit offline user creation, analysis behind lp-analyzer sandbox (M8), German review.
 
+- 2026-12-16: M3 Rockwell merged: `lp-l5x` (L5X → LPIR: tags/aliases/UDTs/AOIs/tasks, RLL rungs folded like LAD, ST via lp-st adapter, FBD/SFC and protected content opaque), declared L5X tasks in lp-model (LM-19), AOI instance storage in lp-graph, catalogue 2026.12.2 (NEQ/ADD/SUB/MUL/DIV, sources = public MIT samples; Rockwell manuals blocked HTTP 403), fuzz `l5x_reader`. Public coverage 98.9 % (562/568, 42 repositories; lead re-ran). Lead hand-checked 7 public rungs. `just ci`: 647 Rust tests (+8 ignored).
+- 2026-12-16: **M3 gate passed with open conditions** (delegated; `docs/decisions/ADR-0028-m3-gate.md`): Rockwell manuals need manual download (L-45), GuardLogix standard-writes-safety flag and alias use in lp-safety before Rockwell pilots; licence questions L-43..L-45.
+
 ## In progress (parallel agents)
-- M3 Rockwell: `lp-l5x` reader (L5X ladder/ST → LPIR)
+- M8 part A: analysis behind the `lp-analyzer` process boundary (async jobs), `approval/v2` without display name, audit offline user creation, server-side vendor-list typist
 
 ## Next steps
-1. M3 Rockwell merge and gate; then M8 (installer, analysis behind lp-analyzer sandbox, hardening, security review, fresh install < 30 min). Before v0.5: ADR-0027 conditions 1 and 3, fresh `lp-eval` hold-out by a new evaluator.
+1. M8: after part A, part B (installer/packaging, offline bundle, SBOM, hardening docs) and an independent security review; fresh install < 30 min. Before v0.5: ADR-0027 condition 1 (manual a11y), fresh `lp-eval` hold-out by a new evaluator (incl. L5X cases), GuardLogix flag (ADR-0028).
 2. Follow-ups: add an analysis/lowering version to snapshot metadata so lowering changes that alter `unit.sem` force a rebuild (before first pilot); wire `Incompleteness` reasons into lp-impact's V3 explanations; S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
 3. Then M6-lite (record + verify), M7 web, M3 Rockwell, M8 (PRD §12.2 order).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
@@ -115,6 +118,7 @@
 - CRA support period, with counsel (ADR-0021 D-09).
 - D-02: minimum retention of approver names (L-31, counsel).
 - D-03: licences outside the allow-list (L-37..L-40, counsel) — before the first offline bundle reaches a pilot.
+- Rockwell manuals (1756-RM003 etc.) blocked for automated download: please download manually (L-45); licence questions on L5X samples L-43..L-45.
 - Final proprietary licence wording (L-01, counsel); `LICENSE` is a placeholder.
 - Budget: FTO attorney, licence/contract lawyer, standards purchase, FS advisor.
 
@@ -123,7 +127,7 @@
 |---|---|---|
 | Parse coverage ST/SCL | 100% (470/470 in-scope public files, parse only; 97.9% incl. files judged invalid) | ≥95% |
 | Parse coverage SimaticML LAD/FBD | 49 hand-verified networks (31 public, 18 synthetic) | ≥30 hand-verified networks |
-| Parse coverage L5X | — | ≥90% |
+| Parse coverage L5X | 98.9% (562/568 public files, 42 repositories) | ≥90% |
 | Slicing recall (seeded) | 100% (synthetic, same author; S-03) | ≥95% |
 | Slicing false-positive rate | 0% "affected" (ci+refine); "unknown" 1.9–100% with widening sources (S-03) | ≤20% |
 | Impact recall (mutation suite) | 100% open (403/403), 100% hold-out (102/102); Q-07 FP 0.0% after fixes (independent synthetic corpus) | ≥95% |

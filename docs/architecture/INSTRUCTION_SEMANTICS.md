@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft for GATE 2. Catalogue version `2026.12.1-draft` |
+| **Status** | Draft for GATE 2. Catalogue version `2026.12.2` (M3; the `spec` pointer inside `catalogue.json` still names `2026.12.1-draft` and is updated at the next catalogue bump) |
 | **Date** | 2026-12-15 (§3.2 `F_TRIG` row and §4.1 note revised 2026-12-16) |
 | **Owner** | Program-analysis lead (agent B) |
 | **Inputs** | `docs/research/08-format-samples.md` (observed names and pins), `docs/research/03-analysis-techniques.md` §1 (IEC semantics pitfalls), `docs/research/02-plc-formats.md`, PRD F-014, FR-014, FR-015 |
@@ -158,6 +158,7 @@ All entries here are combinational on their own (except `Dec` and L5X `COP` with
 | L5X copy | `COP(src, dest, length)` | rung-in, src, dest, length | copies `length` elements from `src` to `dest` | all; `dest` = whole containing array (or `Top` if not an array), `W(pointer-target)` | E-OBS / S-UNV | [08 §3]; research/03 §A.5 / research/08 "Tricky cases" (`COP` with length) |
 | L5X compute | `CPT(dest, expr)` | rung-in, dest, expression | `dest⁺ = expr` | exact over the parsed expression | E-OBS / S-RES | [08 §3]; argument splitting must track parenthesis depth |
 | L5X compares | `EQU`, `EQ`, `NE`, `LT`, `GT`, `LE`, `GE`, `GEQ`, `GRT`, `LES`, `LEQ`, `LIM`, `LIMIT`, `MEQ`, `CMP` | rung-in, operands | rung-out = rung-in ∧ comparison | exact over operands | E-OBS / S-RES (EQU…LEQ); `LIM`, `LIMIT`, `MEQ`, `CMP` S-UNV | [08 §3] |
+| L5X arithmetic and not-equal (M3, catalogue 2026.12.2) | `NEQ(a, b)`; `ADD`, `SUB`, `MUL`, `DIV` `(srcA, srcB, dest)` | rung-in, operands, dest | `NEQ`: rung-out = rung-in ∧ a ≠ b. Arithmetic: `dest⁺ = f(srcA, srcB)` when rung-in, folded as a dependence-only opaque expression (operand order not kept); overflow/divide-by-zero status bits and rung-out effect `UNVERIFIED` | all (dependence only, coarse) | E-OBS / S-UNV | Encoding observed in public MIT samples: reh3376/acd-l5x-tool-lib@45d3b7b `Analog_Input_AOI.L5X#L1020`, `MashCooler_DeviceLogic_Program.L5X#L17978` (accessed 2026-12-16). Rockwell 1756-RM003 blocked (HTTP 403) — needs manual review by the founder (L-45) |
 
 ### 3.7 Program control
 
