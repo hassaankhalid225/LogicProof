@@ -228,3 +228,8 @@ One "Traceability graph" link per safety function on the analysis page. Data fro
   light/dark for graph, graph with details, and table.
 - **Strings:** `locales/{en,de}/trace.ftl` (added to `FTL_SOURCES`), including
   `error-trace-not-available` and `error-trace-function-not-found`.
+- **Cut graphs (ADR-0045):** when the answer has `truncated` (services/api API-18), a warning
+  banner above the graph and table (`data-testid="trace-truncated"`) states how many elements
+  and connections are shown of how many, the hidden ones per impact, that evidence is never
+  hidden, and points to the JSON download. Numbers are formatted by Fluent per locale.
+  Test: `components/trace/truncated.test.tsx` (EN, DE, no note for a whole graph).

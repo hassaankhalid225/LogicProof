@@ -411,9 +411,12 @@ document (`schemas/openapi` holds only `.gitkeep`; API-03).
 ## API-18 Traceability graph per safety function (FR-055, ADR-0039)
 
 `GET /api/v1/projects/{pid}/analyses/{aid}/trace/{sf}` →
-`{analysis_id, schema, analysis_version, impact_hash, trace_hash, result_sha256, function}`
-(module `trace`). `function` is the graph of `sf` copied from the `trace` member of the stored
-result document (`logicproof.trace/1`, lp-impact IM-23, `schemas/trace/`); the graph is
+`{analysis_id, schema, analysis_version, impact_hash, trace_hash, result_sha256, function,
+truncated?}` (module `trace`). `function` is the graph of `sf` taken from the `trace` member of
+the stored result document, always in the `logicproof.trace/1` function shape: copied from a
+`/1` document (lp-impact IM-23, results stored before ADR-0045) or expanded from the shared
+tables of a `/2` document (IM-24; runs and indices are checked, a damaged member is a 500);
+`schema` names the stored version. The graph is
 computed by `lp-analyzer` in the job, the server only reads JSON (ADR-0029). Same access as
 `GET …/analyses/{aid}` (`read_roles`); not audited, like that read (the result download is
 audited as an export). Before answering, the server checks `trace.schema` and that
@@ -423,6 +426,17 @@ stored before the graphs existed; re-run the analysis). Tests: unit tests in `sr
 `tests/trace.rs` (same answer as the analysis read for every account, another project's
 analysis, unknown ids, read-only, graph equal to the stored result and to
 `logicproof impact --json`).
+
+*Display cap (ADR-0045):* above `NODE_LIMIT` (250) elements or `EDGE_LIMIT` (1,000)
+connections the answer holds a cut graph and `truncated: {node_limit, edge_limit, nodes_total,
+nodes_shown, edges_total, edges_shown, hidden_nodes, hidden_edges}` (hidden counts per impact
+`{affected, unknown, none}`; an unexpected impact value counts as unknown). Evidence elements
+(affected, on the path, unchanged-affected, declared, changed, path steps) are always kept,
+even above the cap; then unknown, then not-impacted elements, in stored order. A connection
+is shown only with both ends, ranked on-path, affected, unknown, none. Deterministic: the same
+stored graph gives the same answer. The stored result, its download and the release pack are
+never cut. Unit tests: cap keeps the evidence and counts what it hides; evidence above the
+cap; `/2` expansion equals `/1`; damaged `/2` refused.
 ## API-20 Releases, recorded tests, serial numbers, retention (ADR-0040)
 
 `src/release.rs`; routes merged into the router with one line in `api.rs`. Permissions

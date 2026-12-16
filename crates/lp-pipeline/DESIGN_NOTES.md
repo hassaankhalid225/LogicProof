@@ -29,13 +29,15 @@ determinism tests pass unchanged.
 
 ## Traceability graphs in the result document (2026-12-16, FR-055, ADR-0039)
 
-`result_value` always adds `trace` (lp-impact IM-23, schema `logicproof.trace/1`, bound to
-`impact_hash`) and `trace_hash`. This is additive: the impact report, `impact_hash`,
+`result_value` always adds `trace` (lp-impact IM-23, IM-24; schema `logicproof.trace/2` since
+ADR-0045, `logicproof.trace/1` before; bound to `impact_hash`) and `trace_hash`. This is additive: the impact report, `impact_hash`,
 `report_bytes()`, the binding and every record are unchanged (no `ANALYSIS_VERSION` bump), and
 `verify` does not compare result documents. The CLI≡server identity still holds because both
 call `result_value`. lp-server serves one function's graph from the stored result
 (`GET …/analyses/{aid}/trace/{sf}`); a result stored before this change has no `trace` member
 and the endpoint answers 404 `trace.not-available` (re-run the analysis).
+With `/2` (ADR-0045) the S-03 output at 600 modules fell from 247.6 MB to 6.05 MB; the
+result-cache key holds `trace_schema`, so entries written with `/1` are recomputed once.
 
 ## Result cache keys (2026-12-16, ADR-0042)
 
