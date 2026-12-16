@@ -1,0 +1,30 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+FUNCTION_BLOCK "PressCtl"
+VERSION : 0.1
+   VAR
+      ackMem : Bool;
+      downOld : Bool;
+      spareS : Bool;
+   END_VAR
+BEGIN
+	// LP:PR-C01
+	"PressState".atTop := "pos_top" AND NOT "valve_down";
+	// LP:PR-C02
+	"ToSafetyP".cycleReq := "HmiP".startReq AND "PressState".atTop AND NOT "HmiP".stopReq;
+	// LP:PR-C03
+	"ToSafetyP".unlockReq := "HmiP".openReq AND "PressState".atTop;
+	// LP:PR-C04
+	"ToSafetyP".ackReq := "ack_btn" AND NOT #ackMem;
+	// LP:PR-C05
+	#ackMem := "ack_btn";
+	// LP:PR-C06
+	IF "valve_down" AND NOT #downOld THEN
+	    "PressState".strokes := "PressState".strokes + 1;
+	END_IF;
+	// LP:PR-C07
+	#downOld := "valve_down";
+	// LP:PR-C08
+	"PressState".serviceDue := "PressState".strokes > "ToSafetyP".maxStrokes;
+	// LP:PR-C09
+	"ready_lamp" := "F_PressData".pressEnable AND NOT "PressState".serviceDue;
+END_FUNCTION_BLOCK

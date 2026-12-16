@@ -1,0 +1,47 @@
+{
+  "f_io": [
+    {
+      "direction": "in",
+      "tag": "guard_c1"
+    },
+    {
+      "direction": "in",
+      "tag": "guard_c2"
+    },
+    {
+      "direction": "in",
+      "tag": "lock_fb"
+    },
+    {
+      "direction": "out",
+      "tag": "valve_down"
+    },
+    {
+      "direction": "out",
+      "tag": "unlock_sol"
+    }
+  ],
+  "runtime_groups": [
+    {
+      "calling_ob": "FOB_PR",
+      "id": "RTG1",
+      "main_block": "F_Press"
+    }
+  ],
+  "schema": "logicproof.model-hints/1",
+  "source": "user",
+  "tasks": [
+    {
+      "kind": "program-cycle",
+      "ob": "Main"
+    },
+    {
+      "kind": "cyclic",
+      "ob": "FOB_PR"
+    },
+    {
+      "kind": "cyclic",
+      "ob": "Cyc_Pos"
+    }
+  ]
+}

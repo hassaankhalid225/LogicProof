@@ -1,0 +1,12 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+{ S7_Optimized := "TRUE" }
+DATA_BLOCK HmiB
+    VAR
+        stopReq : Bool;
+        bypass : Bool;
+        lampTest : Bool;
+        lane : Int;
+        cycles : Int;
+        statusWord : Int;
+    END_VAR
+END_DATA_BLOCK

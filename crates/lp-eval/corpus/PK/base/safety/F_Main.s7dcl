@@ -1,0 +1,20 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_Main"
+    VAR
+        gd : "F_Guard";
+        th : "F_TwoHand";
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-F01
+        #gd();
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-F02
+        #th(enable := #gd.estopOk);
+    END_NETWORK
+END_FUNCTION_BLOCK

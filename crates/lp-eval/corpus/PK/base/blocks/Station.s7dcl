@@ -1,0 +1,50 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL" }
+FUNCTION_BLOCK "Station"
+    VAR
+        partSeen : Bool;
+        spareS : Bool;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-S01
+        #partSeen := "pe_part" AND NOT "HmiB".stopReq;
+    END_NETWORK
+
+    { S7_Language := "LAD" }
+    NETWORK
+        // LP:PK-S02
+        RUNG wire#powerrail
+            Contact( #partSeen )
+            Coil( "ToSafetyB".infeedReady )
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-S03
+        "infeed_motor" := "infeed_sto" AND NOT "HmiB".stopReq;
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-S04
+        "cycle_lamp" := "stamp_valve" OR "HmiB".lampTest;
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-S05
+        "HmiB".cycles := "F_Main_DB".th.strokes;
+    END_NETWORK
+
+    { S7_Language := "FBD" }
+    NETWORK
+        // LP:PK-S06
+        RUNG "pe_jam"
+            O( in2 := "HmiB".lampTest )
+            Coil( "jam_lamp" )
+        END_RUNG
+    END_NETWORK
+END_FUNCTION_BLOCK

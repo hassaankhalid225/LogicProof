@@ -1,0 +1,30 @@
+{
+  "project": "Robot cell with muting light curtain (SYNTHETIC lp-eval corpus)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "lp-eval corpus author",
+      "id": "SF-01",
+      "name": "Light curtain (with muting), E-stop and guard door release robot STO",
+      "outputs": [
+        {
+          "ref": "\"sto_robot\""
+        }
+      ],
+      "status": "confirmed"
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "lp-eval corpus author",
+      "id": "SF-02",
+      "name": "E-stop stops the conveyor after a delay (stop category 1)",
+      "outputs": [
+        {
+          "ref": "\"sto_conv\""
+        }
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof evaluation corpus (lp-eval). Hand-written to the structure of the self-authored lp-simaticml fixtures; not a TIA Portal export; no vendor content; names invented. -->
+<Document>
+  <Engineering version="V19" />
+  <DocumentInfo>
+    <Created>2026-12-16T09:00:00.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <SW.Blocks.FB ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <HeaderVersion>0.1</HeaderVersion>
+      <Interface>
+        <Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+          <Section Name="Input" />
+          <Section Name="Output" />
+          <Section Name="InOut" />
+          <Section Name="Static">
+            <Member Name="guardClosed" Datatype="Bool" />
+            <Member Name="lockedOk" Datatype="Bool" />
+            <Member Name="standstill" Datatype="Bool" />
+            <Member Name="lampOut" Datatype="Bool" />
+            <Member Name="spareF" Datatype="Bool" />
+            <Member Name="tStill" Datatype="TON_TIME" Version="1.0" />
+          </Section>
+          <Section Name="Temp" />
+          <Section Name="Constant" />
+        </Sections>
+      </Interface>
+      <IsKnowHowProtected>false</IsKnowHowProtected>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>F_Press</Name>
+      <Number>111</Number>
+      <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment"><ObjectList><MultilingualTextItem ID="2" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>F_Press: synthetic lp-eval block</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+      <SW.Blocks.CompileUnit ID="3" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="guard_c1" /></Symbol></Access><Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="guard_c2" /></Symbol></Access><Access Scope="LocalVariable" UId="24"><Symbol><Component Name="guardClosed" /></Symbol></Access><Part Name="A" UId="21"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part><Part Name="Coil" UId="25"></Part></Parts><Wires><Wire UId="26"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="27"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="28"><NameCon UId="21" Name="out" /><NameCon UId="25" Name="in" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="25" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="4" CompositionName="Title"><ObjectList><MultilingualTextItem ID="5" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P01 Guard closed</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="6" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="lock_fb" /></Symbol></Access><Access Scope="LocalVariable" UId="23"><Symbol><Component Name="guardClosed" /></Symbol></Access><Access Scope="LocalVariable" UId="24"><Symbol><Component Name="lockedOk" /></Symbol></Access><Part Name="A" UId="21"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part><Part Name="Coil" UId="25"></Part></Parts><Wires><Wire UId="26"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="27"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="28"><NameCon UId="21" Name="out" /><NameCon UId="25" Name="in" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="25" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="7" CompositionName="Title"><ObjectList><MultilingualTextItem ID="8" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P02 Guard locked</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="9" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="LocalVariable" UId="22"><Symbol><Component Name="guardClosed" /></Symbol></Access><Access Scope="LocalVariable" UId="23"><Symbol><Component Name="lockedOk" /></Symbol></Access><Access Scope="GlobalVariable" UId="24"><Symbol><Component Name="F_PressData" /><Component Name="faultLatch" /></Symbol></Access><Access Scope="GlobalVariable" UId="25"><Symbol><Component Name="F_PressData" /><Component Name="pressEnable" /></Symbol></Access><Part Name="A" UId="21"><Negated Name="in3" /><TemplateValue Name="Card" Type="Cardinality">3</TemplateValue></Part><Part Name="Coil" UId="26"></Part></Parts><Wires><Wire UId="27"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="28"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="21" Name="in3" /></Wire><Wire UId="30"><NameCon UId="21" Name="out" /><NameCon UId="26" Name="in" /></Wire><Wire UId="31"><IdentCon UId="25" /><NameCon UId="26" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="A" CompositionName="Title"><ObjectList><MultilingualTextItem ID="B" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P03 Press enable</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="C" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="F_PressData" /><Component Name="pressEnable" /></Symbol></Access><Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="ToSafetyP" /><Component Name="cycleReq" /></Symbol></Access><Access Scope="GlobalVariable" UId="24"><Symbol><Component Name="valve_down" /></Symbol></Access><Part Name="A" UId="21"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part><Part Name="Coil" UId="25"></Part></Parts><Wires><Wire UId="26"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="27"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="28"><NameCon UId="21" Name="out" /><NameCon UId="25" Name="in" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="25" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="D" CompositionName="Title"><ObjectList><MultilingualTextItem ID="E" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P04 Stroke valve</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="F" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="valve_down" /></Symbol></Access><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="ToSafetyP" /><Component Name="lockDelay" /></Symbol></Access><Access Scope="LocalVariable" UId="25"><Symbol><Component Name="standstill" /></Symbol></Access><Part Name="TON" UId="23" Version="1.0"><Negated Name="IN" /><TemplateValue Name="time_type" Type="Type">Time</TemplateValue><Instance Scope="LocalVariable" UId="24"><Component Name="tStill" /></Instance></Part><Part Name="Coil" UId="26"></Part></Parts><Wires><Wire UId="27"><IdentCon UId="21" /><NameCon UId="23" Name="IN" /></Wire><Wire UId="28"><IdentCon UId="22" /><NameCon UId="23" Name="PT" /></Wire><Wire UId="29"><NameCon UId="23" Name="Q" /><NameCon UId="26" Name="in" /></Wire><Wire UId="30"><IdentCon UId="25" /><NameCon UId="26" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="10" CompositionName="Title"><ObjectList><MultilingualTextItem ID="11" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P05 Standstill delay</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="12" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="LocalVariable" UId="22"><Symbol><Component Name="standstill" /></Symbol></Access><Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="ToSafetyP" /><Component Name="unlockReq" /></Symbol></Access><Access Scope="GlobalVariable" UId="24"><Symbol><Component Name="ToSafetyP" /><Component Name="bdcPassed" /></Symbol></Access><Access Scope="GlobalVariable" UId="25"><Symbol><Component Name="F_PressData" /><Component Name="unlockOk" /></Symbol></Access><Part Name="A" UId="21"><Negated Name="in3" /><TemplateValue Name="Card" Type="Cardinality">3</TemplateValue></Part><Part Name="Coil" UId="26"></Part></Parts><Wires><Wire UId="27"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="28"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="21" Name="in3" /></Wire><Wire UId="30"><NameCon UId="21" Name="out" /><NameCon UId="26" Name="in" /></Wire><Wire UId="31"><IdentCon UId="25" /><NameCon UId="26" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="13" CompositionName="Title"><ObjectList><MultilingualTextItem ID="14" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P06 Unlock permitted</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="15" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="F_PressData" /><Component Name="unlockOk" /></Symbol></Access><Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="F_PressData" /><Component Name="pressEnable" /></Symbol></Access><Access Scope="GlobalVariable" UId="24"><Symbol><Component Name="unlock_sol" /></Symbol></Access><Part Name="A" UId="21"><Negated Name="in2" /><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part><Part Name="Coil" UId="25"></Part></Parts><Wires><Wire UId="26"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="27"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="28"><NameCon UId="21" Name="out" /><NameCon UId="25" Name="in" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="25" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="16" CompositionName="Title"><ObjectList><MultilingualTextItem ID="17" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P07 Unlock solenoid</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="18" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="valve_down" /></Symbol></Access><Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="lock_fb" /></Symbol></Access><Access Scope="GlobalVariable" UId="24"><Symbol><Component Name="F_PressData" /><Component Name="faultLatch" /></Symbol></Access><Part Name="A" UId="21"><Negated Name="in2" /><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part><Part Name="SCoil" UId="25"></Part></Parts><Wires><Wire UId="26"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="27"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="28"><NameCon UId="21" Name="out" /><NameCon UId="25" Name="in" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="25" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="19" CompositionName="Title"><ObjectList><MultilingualTextItem ID="1A" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P08 Lock lost during stroke</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="1B" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="ToSafetyP" /><Component Name="ackReq" /></Symbol></Access><Access Scope="GlobalVariable" UId="23"><Symbol><Component Name="lock_fb" /></Symbol></Access><Access Scope="GlobalVariable" UId="24"><Symbol><Component Name="F_PressData" /><Component Name="faultLatch" /></Symbol></Access><Part Name="A" UId="21"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue></Part><Part Name="RCoil" UId="25"></Part></Parts><Wires><Wire UId="26"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="27"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="28"><NameCon UId="21" Name="out" /><NameCon UId="25" Name="in" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="25" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="1C" CompositionName="Title"><ObjectList><MultilingualTextItem ID="1D" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P09 Fault acknowledge</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="1E" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5"><Parts><Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="F_PressData" /><Component Name="pressEnable" /></Symbol></Access><Access Scope="LocalVariable" UId="23"><Symbol><Component Name="guardClosed" /></Symbol></Access><Access Scope="LocalVariable" UId="24"><Symbol><Component Name="standstill" /></Symbol></Access><Access Scope="LocalVariable" UId="25"><Symbol><Component Name="lampOut" /></Symbol></Access><Part Name="A" UId="21"><TemplateValue Name="Card" Type="Cardinality">3</TemplateValue></Part><Part Name="Coil" UId="26"></Part></Parts><Wires><Wire UId="27"><IdentCon UId="22" /><NameCon UId="21" Name="in1" /></Wire><Wire UId="28"><IdentCon UId="23" /><NameCon UId="21" Name="in2" /></Wire><Wire UId="29"><IdentCon UId="24" /><NameCon UId="21" Name="in3" /></Wire><Wire UId="30"><NameCon UId="21" Name="out" /><NameCon UId="26" Name="in" /></Wire><Wire UId="31"><IdentCon UId="25" /><NameCon UId="26" Name="operand" /></Wire></Wires></FlgNet></NetworkSource>
+          <ProgrammingLanguage>F_FBD</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="1F" CompositionName="Title"><ObjectList><MultilingualTextItem ID="20" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>LP:PR-P10 Press lamp bit</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+      <MultilingualText ID="21" CompositionName="Title"><ObjectList><MultilingualTextItem ID="22" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text>F_Press</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>

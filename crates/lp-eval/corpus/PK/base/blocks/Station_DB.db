@@ -1,0 +1,6 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+DATA_BLOCK "Station_DB"
+VERSION : 0.1
+"Station"
+BEGIN
+END_DATA_BLOCK

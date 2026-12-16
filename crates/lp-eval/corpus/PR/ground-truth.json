@@ -1,0 +1,859 @@
+{
+  "elements": [
+    {
+      "decoy": false,
+      "description": "guardClosed := guard_c1 AND guard_c2",
+      "id": "PR-P01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P01",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "lockedOk := lock_fb AND guardClosed",
+      "id": "PR-P02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P02",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "F_PressData.pressEnable := guardClosed AND lockedOk AND NOT faultLatch",
+      "id": "PR-P03",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P03",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "valve_down := pressEnable AND ToSafetyP.cycleReq",
+      "id": "PR-P04",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P04",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "TON tStill (IN NOT valve_down, PT ToSafetyP.lockDelay) -> standstill",
+      "id": "PR-P05",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P05",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "F_PressData.unlockOk := standstill AND unlockReq AND NOT bdcPassed",
+      "id": "PR-P06",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P06",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "unlock_sol := unlockOk AND NOT pressEnable",
+      "id": "PR-P07",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P07",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "S faultLatch := valve_down AND NOT lock_fb",
+      "id": "PR-P08",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P08",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "R faultLatch := ToSafetyP.ackReq AND lock_fb",
+      "id": "PR-P09",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P09",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "lampOut := pressEnable AND guardClosed AND standstill",
+      "id": "PR-P10",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-P10",
+        "unit": "F_Press"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "call F_Press (F-runtime group)",
+      "id": "PR-F01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-F01",
+        "unit": "FOB_PR"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "call PressCtl",
+      "id": "PR-M01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-M01",
+        "unit": "Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "press_lamp := F_Press_DB.lampOut OR lampTest",
+      "id": "PR-M02",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-M02",
+        "unit": "Main"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "call PosMon",
+      "id": "PR-Y01",
+      "kind": "network",
+      "locator": {
+        "statement_tag": "LP:PR-Y01",
+        "unit": "Cyc_Pos"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "PressState.atTop := pos_top AND NOT valve_down",
+      "id": "PR-C01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C01",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyP.cycleReq := startReq AND atTop AND NOT stopReq",
+      "id": "PR-C02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C02",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyP.unlockReq := openReq AND atTop",
+      "id": "PR-C03",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C03",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyP.ackReq := ack_btn AND NOT ackMem",
+      "id": "PR-C04",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C04",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ackMem := ack_btn (edge memory)",
+      "id": "PR-C05",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C05",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "IF valve_down AND NOT downOld THEN strokes := strokes + 1",
+      "id": "PR-C06",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C06",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "downOld := valve_down (edge memory)",
+      "id": "PR-C07",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C07",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "PressState.serviceDue := strokes > ToSafetyP.maxStrokes",
+      "id": "PR-C08",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C08",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ready_lamp := pressEnable AND NOT serviceDue",
+      "id": "PR-C09",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-C09",
+        "unit": "PressCtl"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyP.bdcPassed := pos_mm > 350",
+      "id": "PR-Q01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-Q01",
+        "unit": "PosMon"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "PressState.posDisplay := pos_mm / 10",
+      "id": "PR-Q02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-Q02",
+        "unit": "PosMon"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled FC variant (limit 300)",
+      "id": "PR-R01",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-R01",
+        "unit": "PosMonAlt"
+      }
+    },
+    {
+      "decoy": true,
+      "description": "uncalled FC variant",
+      "id": "PR-R02",
+      "kind": "statement",
+      "locator": {
+        "statement_tag": "LP:PR-R02",
+        "unit": "PosMonAlt"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "tag lock_fb address",
+      "id": "PR-T-lock_fb",
+      "kind": "tag",
+      "locator": {
+        "statement_tag": "LP:PR-T-lock_fb",
+        "unit": "IO"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "tag unlock_sol address",
+      "id": "PR-T-unlock_sol",
+      "kind": "tag",
+      "locator": {
+        "statement_tag": "LP:PR-T-unlock_sol",
+        "unit": "IO"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "tag press_lamp address",
+      "id": "PR-T-press_lamp",
+      "kind": "tag",
+      "locator": {
+        "statement_tag": "LP:PR-T-press_lamp",
+        "unit": "IO"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyP.lockDelay start value",
+      "id": "PR-B-lockDelay",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:PR-B-lockDelay",
+        "unit": "ToSafetyP"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "ToSafetyP.maxStrokes start value",
+      "id": "PR-B-maxStrokes",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:PR-B-maxStrokes",
+        "unit": "ToSafetyP"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "PressState.atTop retain flag",
+      "id": "PR-B-atTop",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:PR-B-atTop",
+        "unit": "PressState"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "PressState.strokes retain flag",
+      "id": "PR-B-strokes",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:PR-B-strokes",
+        "unit": "PressState"
+      }
+    },
+    {
+      "decoy": false,
+      "description": "F_PressData.faultLatch start value",
+      "id": "PR-B-faultLatch",
+      "kind": "declaration",
+      "locator": {
+        "statement_tag": "LP:PR-B-faultLatch",
+        "unit": "F_PressData"
+      }
+    }
+  ],
+  "mutations": [],
+  "notes": "Mutations are generated deterministically by lp-eval from these labels (EVALUATION_PLAN §5.2 rules R1-R10) and the hand-written specials in the project source; they are written to target/ at test time, not committed, so the hold-out stays unseen.",
+  "project": {
+    "holdout": false,
+    "id": "PR",
+    "licence": "LicenseRef-LogicProof-Proprietary",
+    "provenance": {
+      "authors": [
+        "lp-eval corpus author (independent of the lp-diff/lp-impact/lp-slice/lp-graph authors)"
+      ],
+      "created": "2026-12-16",
+      "method": "hand_written",
+      "no_vendor_code_statement": "SYNTHETIC. Written from scratch from PLC semantics; no vendor sample, library block or manual text copied; not a TIA Portal export.",
+      "tool": "lp-eval renderer (SimaticML, SCL source, SIMATIC SD text)"
+    },
+    "summary": "SYNTHETIC press: F_FBD F-FB with guard locking and standstill delay (preset from a standard DB), global F-DB latches, standard SCL feeders (cycle, unlock, acknowledge, BDC flag) in two other tasks.",
+    "tier": "S",
+    "title": "Hydraulic press with guard locking",
+    "vendor": "siemens"
+  },
+  "reviews": [
+    {
+      "by": "lp-eval corpus author",
+      "date": "2026-12-16",
+      "result": "approved",
+      "role": "author",
+      "scope": "full"
+    }
+  ],
+  "safety_functions": [
+    {
+      "id": "SF-01",
+      "inputs": [],
+      "name": "Press stroke only with the guard closed and locked",
+      "outputs": [
+        "\"valve_down\""
+      ]
+    },
+    {
+      "id": "SF-02",
+      "inputs": [],
+      "name": "Guard unlocked only after standstill delay and with the press disabled",
+      "outputs": [
+        "\"unlock_sol\""
+      ]
+    }
+  ],
+  "schema_version": "1.0.0",
+  "slice_truth": [
+    {
+      "default_label": "out",
+      "members": [
+        {
+          "element": "PR-P01",
+          "label": "in",
+          "rationale": "guardClosed gates pressEnable (P03), which gates valve_down (P04) and, negated, unlock_sol (P07)."
+        },
+        {
+          "element": "PR-P02",
+          "label": "in",
+          "rationale": "lockedOk gates pressEnable (P03)."
+        },
+        {
+          "element": "PR-P03",
+          "label": "in",
+          "rationale": "Read by P04 (valve_down) and negated by P07 (unlock_sol)."
+        },
+        {
+          "element": "PR-P04",
+          "label": "in",
+          "rationale": "Writes the SF-01 output; valve_down is the standstill timer input (P05) for SF-02."
+        },
+        {
+          "element": "PR-P05",
+          "label": "out",
+          "rationale": "standstill gates unlockOk (P06); SF-01 does not read it."
+        },
+        {
+          "element": "PR-P06",
+          "label": "out",
+          "rationale": "Read by P07."
+        },
+        {
+          "element": "PR-P07",
+          "label": "out",
+          "rationale": "Writes the SF-02 output."
+        },
+        {
+          "element": "PR-P08",
+          "label": "in",
+          "rationale": "faultLatch blocks pressEnable (P03)."
+        },
+        {
+          "element": "PR-P09",
+          "label": "in",
+          "rationale": "Resets the fault latch read by P03."
+        },
+        {
+          "element": "PR-P10",
+          "label": "out",
+          "rationale": "lampOut is read only by the standard press lamp (Main M02)."
+        },
+        {
+          "element": "PR-F01",
+          "label": "in",
+          "rationale": "The only call of the F-program."
+        },
+        {
+          "element": "PR-M01",
+          "label": "in",
+          "rationale": "PressCtl writes cycleReq, unlockReq and ackReq, read by F_Press."
+        },
+        {
+          "element": "PR-M02",
+          "label": "out",
+          "rationale": "Lamp, forward only."
+        },
+        {
+          "element": "PR-Y01",
+          "label": "out",
+          "rationale": "PosMon writes ToSafetyP.bdcPassed, read by P06."
+        },
+        {
+          "element": "PR-C01",
+          "label": "in",
+          "rationale": "atTop feeds cycleReq (C02, SF-01 and the SF-02 standstill) and unlockReq (C03)."
+        },
+        {
+          "element": "PR-C02",
+          "label": "in",
+          "rationale": "Standard-to-safety feeder of valve_down (P04); valve_down drives the SF-02 standstill timer."
+        },
+        {
+          "element": "PR-C03",
+          "label": "out",
+          "rationale": "Feeder of unlockOk (P06)."
+        },
+        {
+          "element": "PR-C04",
+          "label": "in",
+          "rationale": "Acknowledge edge read by P09."
+        },
+        {
+          "element": "PR-C05",
+          "label": "in",
+          "rationale": "Read by C04 in the next scan."
+        },
+        {
+          "element": "PR-C06",
+          "label": "out",
+          "rationale": "Stroke counter for the service flag."
+        },
+        {
+          "element": "PR-C07",
+          "label": "out",
+          "rationale": "Read only by C06."
+        },
+        {
+          "element": "PR-C08",
+          "label": "out",
+          "rationale": "Read only by the ready lamp."
+        },
+        {
+          "element": "PR-C09",
+          "label": "out",
+          "rationale": "Lamp, forward only."
+        },
+        {
+          "element": "PR-Q01",
+          "label": "out",
+          "rationale": "Feeder of unlockOk (P06), cyclic task Cyc_Pos."
+        },
+        {
+          "element": "PR-Q02",
+          "label": "out",
+          "rationale": "HMI display only."
+        },
+        {
+          "element": "PR-R01",
+          "label": "out",
+          "rationale": "PosMonAlt is never called in the base version."
+        },
+        {
+          "element": "PR-R02",
+          "label": "out",
+          "rationale": "PosMonAlt is never called in the base version."
+        },
+        {
+          "element": "PR-T-lock_fb",
+          "label": "in",
+          "rationale": "Lock feedback input (P02, P08, P09)."
+        },
+        {
+          "element": "PR-T-unlock_sol",
+          "label": "out",
+          "rationale": "The SF-02 output itself."
+        },
+        {
+          "element": "PR-T-press_lamp",
+          "label": "out",
+          "rationale": "Lamp output."
+        },
+        {
+          "element": "PR-B-lockDelay",
+          "label": "out",
+          "rationale": "Never written by any code: the start value is the standstill preset in every scan, not only after a restart."
+        },
+        {
+          "element": "PR-B-maxStrokes",
+          "label": "out",
+          "rationale": "Only read by C08 (service flag)."
+        },
+        {
+          "element": "PR-B-atTop",
+          "label": "out",
+          "rationale": "C01 writes atTop unconditionally before C02/C03 read it in the same block; no other unit reads it, so the restart value is never observed (killed, A-08)."
+        },
+        {
+          "element": "PR-B-strokes",
+          "label": "out",
+          "rationale": "Service counter only."
+        },
+        {
+          "element": "PR-B-faultLatch",
+          "label": "in",
+          "rationale": "The latch keeps its start value until acknowledged; it blocks pressEnable (restart-only, A-04)."
+        }
+      ],
+      "sf": "SF-01",
+      "version": "BASE"
+    },
+    {
+      "default_label": "out",
+      "members": [
+        {
+          "element": "PR-P01",
+          "label": "in",
+          "rationale": "guardClosed gates pressEnable (P03), which gates valve_down (P04) and, negated, unlock_sol (P07)."
+        },
+        {
+          "element": "PR-P02",
+          "label": "in",
+          "rationale": "lockedOk gates pressEnable (P03)."
+        },
+        {
+          "element": "PR-P03",
+          "label": "in",
+          "rationale": "Read by P04 (valve_down) and negated by P07 (unlock_sol)."
+        },
+        {
+          "element": "PR-P04",
+          "label": "in",
+          "rationale": "Writes the SF-01 output; valve_down is the standstill timer input (P05) for SF-02."
+        },
+        {
+          "element": "PR-P05",
+          "label": "in",
+          "rationale": "standstill gates unlockOk (P06); SF-01 does not read it."
+        },
+        {
+          "element": "PR-P06",
+          "label": "in",
+          "rationale": "Read by P07."
+        },
+        {
+          "element": "PR-P07",
+          "label": "in",
+          "rationale": "Writes the SF-02 output."
+        },
+        {
+          "element": "PR-P08",
+          "label": "in",
+          "rationale": "faultLatch blocks pressEnable (P03)."
+        },
+        {
+          "element": "PR-P09",
+          "label": "in",
+          "rationale": "Resets the fault latch read by P03."
+        },
+        {
+          "element": "PR-P10",
+          "label": "out",
+          "rationale": "lampOut is read only by the standard press lamp (Main M02)."
+        },
+        {
+          "element": "PR-F01",
+          "label": "in",
+          "rationale": "The only call of the F-program."
+        },
+        {
+          "element": "PR-M01",
+          "label": "in",
+          "rationale": "PressCtl writes cycleReq, unlockReq and ackReq, read by F_Press."
+        },
+        {
+          "element": "PR-M02",
+          "label": "out",
+          "rationale": "Lamp, forward only."
+        },
+        {
+          "element": "PR-Y01",
+          "label": "in",
+          "rationale": "PosMon writes ToSafetyP.bdcPassed, read by P06."
+        },
+        {
+          "element": "PR-C01",
+          "label": "in",
+          "rationale": "atTop feeds cycleReq (C02, SF-01 and the SF-02 standstill) and unlockReq (C03)."
+        },
+        {
+          "element": "PR-C02",
+          "label": "in",
+          "rationale": "Standard-to-safety feeder of valve_down (P04); valve_down drives the SF-02 standstill timer."
+        },
+        {
+          "element": "PR-C03",
+          "label": "in",
+          "rationale": "Feeder of unlockOk (P06)."
+        },
+        {
+          "element": "PR-C04",
+          "label": "in",
+          "rationale": "Acknowledge edge read by P09."
+        },
+        {
+          "element": "PR-C05",
+          "label": "in",
+          "rationale": "Read by C04 in the next scan."
+        },
+        {
+          "element": "PR-C06",
+          "label": "out",
+          "rationale": "Stroke counter for the service flag."
+        },
+        {
+          "element": "PR-C07",
+          "label": "out",
+          "rationale": "Read only by C06."
+        },
+        {
+          "element": "PR-C08",
+          "label": "out",
+          "rationale": "Read only by the ready lamp."
+        },
+        {
+          "element": "PR-C09",
+          "label": "out",
+          "rationale": "Lamp, forward only."
+        },
+        {
+          "element": "PR-Q01",
+          "label": "in",
+          "rationale": "Feeder of unlockOk (P06), cyclic task Cyc_Pos."
+        },
+        {
+          "element": "PR-Q02",
+          "label": "out",
+          "rationale": "HMI display only."
+        },
+        {
+          "element": "PR-R01",
+          "label": "out",
+          "rationale": "PosMonAlt is never called in the base version."
+        },
+        {
+          "element": "PR-R02",
+          "label": "out",
+          "rationale": "PosMonAlt is never called in the base version."
+        },
+        {
+          "element": "PR-T-lock_fb",
+          "label": "in",
+          "rationale": "Lock feedback input (P02, P08, P09)."
+        },
+        {
+          "element": "PR-T-unlock_sol",
+          "label": "in",
+          "rationale": "The SF-02 output itself."
+        },
+        {
+          "element": "PR-T-press_lamp",
+          "label": "out",
+          "rationale": "Lamp output."
+        },
+        {
+          "element": "PR-B-lockDelay",
+          "label": "in",
+          "rationale": "Never written by any code: the start value is the standstill preset in every scan, not only after a restart."
+        },
+        {
+          "element": "PR-B-maxStrokes",
+          "label": "out",
+          "rationale": "Only read by C08 (service flag)."
+        },
+        {
+          "element": "PR-B-atTop",
+          "label": "out",
+          "rationale": "C01 writes atTop unconditionally before C02/C03 read it in the same block; no other unit reads it, so the restart value is never observed (killed, A-08)."
+        },
+        {
+          "element": "PR-B-strokes",
+          "label": "out",
+          "rationale": "Service counter only."
+        },
+        {
+          "element": "PR-B-faultLatch",
+          "label": "in",
+          "rationale": "The latch keeps its start value until acknowledged; it blocks pressEnable (restart-only, A-04)."
+        }
+      ],
+      "sf": "SF-02",
+      "version": "BASE"
+    }
+  ],
+  "tasks": [
+    {
+      "task": "Main",
+      "unit": "PressCtl"
+    },
+    {
+      "task": "RTG1 (FOB_PR)",
+      "unit": "F_Press"
+    },
+    {
+      "task": "Cyc_Pos",
+      "unit": "PosMon"
+    }
+  ],
+  "versions": [
+    {
+      "artefacts": [
+        {
+          "format": "simaticml",
+          "path": "PLC tags/IO.xml",
+          "sha256": "daf4ea5627ed750669241e220a52eca847159fec5dc6f2e5500bea8edf792cc5"
+        },
+        {
+          "format": "simaticml",
+          "path": "blocks/HmiP.xml",
+          "sha256": "9ae1d4ba4e2f09a159badc8c26688e9c96e485168cbe5bbdff61994a54caf540"
+        },
+        {
+          "format": "scl_source",
+          "path": "blocks/PosMon.scl",
+          "sha256": "c3c18ac4d2faeb1f6aa9d1094f1b25d90e3d37111ba54fa2832b8b7fa334b223"
+        },
+        {
+          "format": "scl_source",
+          "path": "blocks/PosMonAlt.scl",
+          "sha256": "b60e03517040d979329b9565c077acfdc0530a38a9ec1d129217ff6c91e8e4c9"
+        },
+        {
+          "format": "scl_source",
+          "path": "blocks/PressCtl.scl",
+          "sha256": "ea9eb0cc85dc50c4ef3da636a538c0908ce3a964a6485d30df9b895f4aa51d2f"
+        },
+        {
+          "format": "scl_source",
+          "path": "blocks/PressCtl_DB.db",
+          "sha256": "f6ea040ddaa03f1377f37e321cfceda2d4ec6a620eb8cadba85241494064043f"
+        },
+        {
+          "format": "simaticml",
+          "path": "blocks/PressState.xml",
+          "sha256": "554fae5fcf74898722e720b58ea03e28f5b0043fe97a184ed417cdeeac35f304"
+        },
+        {
+          "format": "simaticml",
+          "path": "blocks/ToSafetyP.xml",
+          "sha256": "f09c6ee6cfa96ebd70cd4dd464a52c6e058ac4738f6e814cf268d35f590f539b"
+        },
+        {
+          "format": "simaticml",
+          "path": "obs/Cyc_Pos.xml",
+          "sha256": "bad5b40d00d44573a4a20dd8d97d8b60c480998a029f704ce71dc7bfc69e5e59"
+        },
+        {
+          "format": "simaticml",
+          "path": "obs/FOB_PR.xml",
+          "sha256": "c25066839774845d2fb71ede7fc8c0b2fb7d5072624c79d85d6cece347467ff9"
+        },
+        {
+          "format": "simaticml",
+          "path": "obs/Main.xml",
+          "sha256": "2e9fbac1cb0448802f3dbff15b664ca10751b8ae084cdf03689416c25175488e"
+        },
+        {
+          "format": "simaticml",
+          "path": "safety/F_Press.xml",
+          "sha256": "a81bf2b8e772479a83c8585e629ec61e7b9c60d3e517d380995db3d25a119bcc"
+        },
+        {
+          "format": "simaticml",
+          "path": "safety/F_PressData.xml",
+          "sha256": "b8a8f4890f46e16269d30aae6da305c8fb536bda9c16026f2e02db5ae52269c4"
+        },
+        {
+          "format": "scl_source",
+          "path": "safety/F_Press_DB.db",
+          "sha256": "5f6e3bfae36407e4e3922b5670fe5654be2f1d3e1ac5307d47cb76a731a3310b"
+        }
+      ],
+      "id": "BASE"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+{ S7_Optimized := "TRUE" }
+DATA_BLOCK ToSafetyB
+    VAR
+        infeedReady : Bool;
+        jamFree : Bool := TRUE;
+        laneFree : Array[0..3] of Bool;
+    END_VAR
+END_DATA_BLOCK

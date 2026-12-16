@@ -1,0 +1,16 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+{ S7_Optimized := "TRUE" }
+ORGANIZATION_BLOCK "Main"
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-M01
+        "Station_DB"();
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // LP:PK-M02
+        "HmiB".statusWord := "HmiB".cycles;
+    END_NETWORK
+END_ORGANIZATION_BLOCK

@@ -1,0 +1,30 @@
+{
+  "project": "Hydraulic press with guard locking (SYNTHETIC lp-eval corpus)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "lp-eval corpus author",
+      "id": "SF-01",
+      "name": "Press stroke only with the guard closed and locked",
+      "outputs": [
+        {
+          "ref": "\"valve_down\""
+        }
+      ],
+      "status": "confirmed"
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "lp-eval corpus author",
+      "id": "SF-02",
+      "name": "Guard unlocked only after standstill delay and with the press disabled",
+      "outputs": [
+        {
+          "ref": "\"unlock_sol\""
+        }
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

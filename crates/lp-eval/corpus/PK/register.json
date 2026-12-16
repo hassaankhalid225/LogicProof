@@ -1,0 +1,30 @@
+{
+  "project": "Packaging station with two-hand control (SYNTHETIC lp-eval corpus)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "lp-eval corpus author",
+      "id": "SF-01",
+      "name": "Stamp stroke only with two-hand actuation (simultaneous, re-armed)",
+      "outputs": [
+        {
+          "ref": "\"stamp_valve\""
+        }
+      ],
+      "status": "confirmed"
+    },
+    {
+      "confirmed_at": "2026-12-16",
+      "confirmed_by": "lp-eval corpus author",
+      "id": "SF-02",
+      "name": "Infeed conveyor STO on E-stop, open side guard or missing standard ready",
+      "outputs": [
+        {
+          "ref": "\"infeed_sto\""
+        }
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

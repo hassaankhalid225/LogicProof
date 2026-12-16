@@ -1,0 +1,6 @@
+// SYNTHETIC LogicProof evaluation corpus (lp-eval); not a vendor export; names invented.
+DATA_BLOCK "F_Main_DB"
+VERSION : 0.1
+"F_Main"
+BEGIN
+END_DATA_BLOCK
