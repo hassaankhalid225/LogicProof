@@ -1051,6 +1051,9 @@ mod tests {
             VERIFY_USAGE,
             AUDIT_USAGE,
             lp_evidence::NOTICE,
+            crate::bundle::SIGN_USAGE,
+            crate::bundle::VERIFY_USAGE,
+            lp_evidence::bundle::BUNDLE_NOTICE,
         ] {
             assert_eq!(banned_words(u), Vec::<String>::new(), "{u}");
         }

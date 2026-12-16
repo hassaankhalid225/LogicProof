@@ -13,6 +13,7 @@
 //! `record`, `verify` and `audit` (M6-lite) exist.
 #![forbid(unsafe_code)]
 
+mod bundle;
 mod change;
 mod evidence;
 mod ir;
@@ -57,6 +58,12 @@ USAGE:
                                        `logicproof verify --help`)
     logicproof audit init|append|verify|checkpoint ...
                                        hash-chained audit log (see `logicproof audit --help`)
+    logicproof verify-bundle --pubkey <file> <bundle-folder>
+                                       checks an offline release bundle before installation
+                                       (see `logicproof verify-bundle --help`)
+    logicproof sign-bundle [OPTIONS] <bundle-folder>
+                                       release step: signs a bundle manifest (see
+                                       `logicproof sign-bundle --help`)
 
 Status: early. Analysis commands arrive with milestones M1-M6.";
 
@@ -105,6 +112,8 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("record") => evidence::record(args.get(1..).unwrap_or_default(), io),
         Some("verify") => evidence::verify(args.get(1..).unwrap_or_default(), io),
         Some("audit") => evidence::audit(args.get(1..).unwrap_or_default(), io),
+        Some("sign-bundle") => bundle::sign(args.get(1..).unwrap_or_default()),
+        Some("verify-bundle") => bundle::verify(args.get(1..).unwrap_or_default()),
         Some("--version" | "-V") => {
             Outcome::Stdout(format!("logicproof {}", env!("CARGO_PKG_VERSION")))
         }

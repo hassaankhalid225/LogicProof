@@ -272,6 +272,25 @@ cross-checks file names and hashes against what it captured (lp-spool `read_outp
 document is unsigned (the analyzer holds no key); the server signs only after approval, as
 before.
 
+**EV-22 Release-bundle manifest (`lp_evidence::bundle`, M8 part B; ADR-0012).** The offline
+bundle carries `MANIFEST.dsse.json`: a DSSE envelope (same code as records) over an in-toto
+Statement v1 whose subjects are every bundle file (relative `/` path, plain SHA-256, sorted;
+`SHA256SUMS` included, the manifest itself excluded) and whose predicate
+`<PREDICATE_BASE>/release-bundle/v1` is `{schema: "logicproof.release-bundle/1", product,
+version, target, source_commit, source_date_epoch, files: [{path, size, executable}]}`.
+`verify_bundle` checks envelope form, payload type, signature (exactly one, by the trusted
+key), predicate, and then the folder: missing files, extra files, SHA-256 and size,
+executable bit (skipped on Windows). Paths with `..`, `.`, empty components, backslashes,
+colons or control characters are refused when signing and reading. No new dependency, no
+new hash kind (plain SHA-256 subjects, as for records). The signing key is passed in at
+build time (`logicproof sign-bundle --key`); the release root key and its custody stay a
+founder decision (ADR-0021 D-09); CI and `just bundle` without a key use a throwaway key made
+in a temporary folder and print that it is a test key. Not built: key rotation and expiry
+(ARCHITECTURE Appendix B root → release key chain), minisign/cosign (ADR-0012: not in v1).
+Tests: `bundle.rs` (deterministic signing, every single-byte manifest change, changed,
+missing and extra files, executable bits, another key, bad paths) and `lp-cli` `bundle.rs`
+(sign, verify, tamper, links refused).
+
 ## Verification checks
 
 | Check | Recomputes | Needs |
