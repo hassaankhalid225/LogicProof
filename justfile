@@ -214,6 +214,12 @@ clean-vm-kit:
 container-install-test distro:
     deploy/bundle/container-install-test.sh {{ quote(distro) }}
 
+# Needs Docker and network once (ubuntu:24.04 image, nginx package). Run `just bundle` and `just clean-vm-kit` first.
+# TLS reverse proxy (nginx) in front of the installed bundle, checked from outside (ADR-0030 condition 4).
+[unix]
+tls-proxy-test:
+    deploy/bundle/tls-proxy-test.sh
+
 # Unpacks, verifies, installs (twice), starts, runs a smoke journey, verifies the record and
 # uninstalls in a temp root, empty environment and network namespace; prints the wall time.
 # Fresh-install test of the newest dist/ bundle (M8 gate: < 30 min). Run `just bundle` first.
