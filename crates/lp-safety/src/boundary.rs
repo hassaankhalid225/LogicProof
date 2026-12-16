@@ -455,6 +455,14 @@ pub struct Boundary {
     pub safety_writes_to_standard: BTreeMap<Location, BTreeSet<Access>>,
     /// Non-F units that may write anything (`Top`), so possibly safety data.
     pub standard_top_writers: BTreeSet<Sik>,
+    /// Safety-class tags (L5X `Class="Safety"`, safety module connection tags) read by the
+    /// safety program, directly or as an actual of an F-block or safety AOI call (SB-16). Not
+    /// part of `B` (they are not standard data); used by `check` (`register.input-not-read-
+    /// by-safety`). Empty for projects without safety-class tags (Siemens).
+    pub safety_class_reads: BTreeMap<Location, BTreeSet<Access>>,
+    /// Safety-class tags written by the safety program (SB-16); used by `check`
+    /// (`register.output-outside-safety-domain`). Empty without safety-class tags.
+    pub safety_class_writes: BTreeMap<Location, BTreeSet<Access>>,
     /// Alias tags with their ultimate base (L5X `AliasFor`, SB-14).
     pub aliases: BTreeMap<Sik, AliasInfo>,
     /// Class-isolation findings (`CL-01`..`CL-09`, SB-13). Flags only: never an input to
@@ -670,6 +678,36 @@ impl Boundary {
                     .collect(),
             ),
         );
+        // Only present when safety code reads or writes safety-class tags (SB-16), so the
+        // output of projects without them (Siemens) is unchanged.
+        for (name, map, by) in [
+            ("safety_class_reads", &self.safety_class_reads, "read_by"),
+            (
+                "safety_class_writes",
+                &self.safety_class_writes,
+                "written_by",
+            ),
+        ] {
+            if map.is_empty() {
+                continue;
+            }
+            o.insert(
+                name,
+                Value::Array(
+                    map.iter()
+                        .map(|(l, a)| {
+                            let mut o = Object::new();
+                            o.insert("location", l.to_canonical(Form::Semantic));
+                            if let Some(text) = resolver.display(l) {
+                                o.insert("ref", text);
+                            }
+                            o.insert(by, accesses(a));
+                            Value::Object(o)
+                        })
+                        .collect(),
+                ),
+            );
+        }
         o.insert(
             "standard_top_writers",
             Value::Array(
@@ -957,6 +995,21 @@ impl Boundary {
         }
         for u in &self.standard_top_writers {
             let _ = writeln!(s, "standard-top-writer {}", u.as_str());
+        }
+        for (title, verb, map) in [
+            ("read by", "read", &self.safety_class_reads),
+            ("written by", "write", &self.safety_class_writes),
+        ] {
+            if map.is_empty() {
+                continue;
+            }
+            let _ = writeln!(s, "# safety-class tags {title} the safety program");
+            for (l, a) in map {
+                let _ = writeln!(s, "{verb} {}", resolver.display_or_fmt(l));
+                for a in a {
+                    let _ = writeln!(s, "  at {}", a.text());
+                }
+            }
         }
         s.push_str(
             "# class isolation (safety/standard tag classes; flags only, vendor behaviour \
@@ -1291,6 +1344,19 @@ impl Builder<'_> {
                     self.b.class_findings.insert(f);
                 }
                 if class == SafetyClass::Safety {
+                    // SB-16: a safety-class tag is not standard data (not in `B`), but the read
+                    // is recorded so that `check` sees that safety code reads it.
+                    if let Some(f) = self.b.f_io.get_mut(sik)
+                        && f.status.confirmed()
+                    {
+                        f.read_by.insert(a);
+                    } else {
+                        self.b
+                            .safety_class_reads
+                            .entry(loc.clone())
+                            .or_default()
+                            .insert(a);
+                    }
                     return;
                 }
                 if let Some(f) = self.b.f_io.get_mut(sik)
@@ -1353,6 +1419,18 @@ impl Builder<'_> {
                     self.b.class_findings.insert(f);
                 }
                 if class == SafetyClass::Safety {
+                    // SB-16: recorded for `check`; a safety-class tag is not standard data.
+                    if let Some(f) = self.b.f_io.get_mut(sik)
+                        && f.status.confirmed()
+                    {
+                        f.written_by.insert(a);
+                    } else {
+                        self.b
+                            .safety_class_writes
+                            .entry(loc.clone())
+                            .or_default()
+                            .insert(a);
+                    }
                     return;
                 }
                 if let Some(f) = self.b.f_io.get_mut(sik)
