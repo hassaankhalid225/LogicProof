@@ -96,7 +96,8 @@ fn calls_of<'a>(
 /// The instance storage of a call `instance` written in a caller frame (`is` mode).
 fn instance_storage(caller: &Frame, caller_unit: &Unit, inst: &Location) -> Option<Location> {
     match &inst.root {
-        Root::Db { .. } => Some(inst.clone()),
+        // Instance DBs and AOI-typed tags (L5X) are the instance storage.
+        Root::Db { .. } | Root::Decl { .. } => Some(inst.clone()),
         Root::Local { name } => {
             if !matches!(caller_unit.kind, UnitKind::Fb | UnitKind::Aoi) {
                 return None;
