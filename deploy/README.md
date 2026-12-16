@@ -243,7 +243,7 @@ requests); nothing else changes about the network.
    identity is not linked gets the message that an administrator must approve them; the
    administrator sees the request on the **Users** page and creates the account from it
    (no password, no roles). People with an existing local account link it themselves on the
-   **Account** page (one sign-in at the provider). Roles are always granted in LogicProof;
+   **Password** page, their account page (one sign-in at the provider). Roles are always granted in LogicProof;
    group claims are not used. `"provisioning": "just-in-time"` creates an account without
    roles at the first sign-in instead. An administrator can remove a link on the Users page
    (it ends the person's single sign-on sessions).

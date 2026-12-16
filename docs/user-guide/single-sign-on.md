@@ -29,7 +29,7 @@ provider's groups.
 If you already have a LogicProof account with a password:
 
 1. Sign in with your username and password.
-2. Open **Account**. Under **Single sign-on**, select **Link <provider>** and sign in at the
+2. Open your account page (**Password** in the top bar). Under **Single sign-on**, select **Link <provider>** and sign in at the
    provider.
 3. The page confirms that single sign-on is linked. From then on you can use either way to
    sign in.
