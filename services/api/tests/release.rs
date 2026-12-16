@@ -954,7 +954,7 @@ async fn pack_is_built_outside_the_state_lock() {
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
     assert_eq!(gate.calls(), ["release-built", "release-built"]);
     let rid = r.json()["id"].as_str().unwrap().to_owned();
-    let log = std::fs::read(h.data.join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let chain = lp_evidence::audit::verify_chain(&log).unwrap();
     let last = chain.last().unwrap();
     assert_eq!(
