@@ -1,12 +1,24 @@
 [package]
 name = "lp-report"
-description = "Report generation: single-file HTML, PDF (Typst), JSON and SARIF."
+description = "Change impact record as single-file HTML, canonical JSON and SARIF 2.1.0 (PDF: not available, ADR-0035)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 authors.workspace = true
+
+[dependencies]
+lp-canon = { workspace = true }
+lp-evidence = { workspace = true }
+lp-i18n = { workspace = true }
+lp-ir = { workspace = true }
+lp-render = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+lp-simaticml = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

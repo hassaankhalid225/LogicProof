@@ -23,6 +23,8 @@ lp-audit = { workspace = true }
 lp-auth = { workspace = true }
 lp-canon = { workspace = true }
 lp-evidence = { workspace = true }
+lp-i18n = { workspace = true }
+lp-report = { workspace = true }
 lp-spool = { workspace = true }
 lp-workflow = { workspace = true }
 serde = { workspace = true }
