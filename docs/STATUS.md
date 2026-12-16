@@ -74,8 +74,10 @@
 - 2026-12-16: M4 core merged: `lp-graph` (ScanDG, ANALYSIS_SPEC §b; invariants checked fail-closed; decisions G-01..G-16) and `lp-slice` (backward/forward slices to a fixpoint, modes ci / ci+refine (default) / is, tiers precise ⊆ unmerged ⊆ unwidened ⊆ all, Dijkstra witness paths, feeder trace §e; criteria types now owned by lp-slice); CLI `logicproof slice`. Spike S-03 (`crates/lp-slice/SPIKE_S03.md`): recall 100 % on synthetic seeded paths; "affected" FP 0 % in ci+refine (71 % in plain ci); 2,000 POUs/65k ops in 64 s / 1.9 GB, 159k ops in 204 s / 4.7 GB. Lead re-ran: 425 tests (+5 ignored), all gates, public-sample check; ran `slice --boundary --feeders --witness` on the plant fixture.
 - 2026-12-16: **M4 gate passed with open conditions** (delegated; `docs/decisions/ADR-0024-m4-gate.md`): same-author synthetic corpus only; feeder trace vs Siemens §11.9 list needs a pilot project; "unknown"-tier flood from missing blocks must be reported once in M5; 159k-op headroom 96 s (< 120 s). ANALYSIS_SPEC §d.3 records the ci+refine implementation.
 
+- 2026-12-16: M5 part A merged: `lp-diff` (§f.1–§f.7: SIK/sem-hash/Dice unit matching with renames, LCS network alignment, op-level edits, all §f.5 categories, restart-only/timing tags, graph-independent seeds; noise suppression; `logicproof.diff/1` canonical JSON; decisions DF-01..DF-18) and `lp-impact` (§g: rules V1–V5 + device rule, qualifiers, unknown never collapses, explanation paths via lp-slice witnesses, unchanged-but-affected, input-set changes, unresolved calls reported once; decisions IM-01..IM-15); CLI `logicproof diff|impact` (exit 0 = nothing to review, 1 = findings). 30+ spec oracles covered with synthetic fixtures. Lead re-ran: 484 tests (+5 ignored), all gates; demo on the press fixture: comment/layout edit gives 0 changes, one logic edit flags SF-03 affected with path, SF-01 not affected.
+
 ## In progress (parallel agents)
-- M5 part A: `lp-diff` (§f semantic diff) + `lp-impact` (§g verdicts, explanation paths); CLI `logicproof diff|impact`
+- M5 part C: independent seeded mutation suite (EVALUATION_PLAN MO-01..MO-21) for the M5 gate; written without reading lp-diff/lp-impact internals
 - M5 part B: performance (SPIKE_S03 §5), incomplete-project reporting for the Top flood, FC return values in lp-lower, streaming slice output
 
 ## Next steps
