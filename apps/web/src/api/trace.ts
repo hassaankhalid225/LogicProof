@@ -1,5 +1,6 @@
-// Traceability graph of one safety function (FR-055; ADR-0039). Shapes as in
-// schemas/trace/logicproof.trace-1.schema.json and services/api/DESIGN_NOTES.md API-17.
+// Traceability graph of one safety function (FR-055; ADR-0039, ADR-0045). Shapes as in
+// schemas/trace/logicproof.trace-1.schema.json ($defs/function: the server expands the stored
+// logicproof.trace/2 tables into it) and services/api/DESIGN_NOTES.md API-18.
 import { request } from "./client";
 
 export type TraceRole = "input" | "logic" | "output";
@@ -65,14 +66,35 @@ export type FunctionTrace = {
   notes: string[];
 };
 
+/** Counts per impact state. */
+export type ImpactCounts = { affected: number; unknown: number; none: number };
+
+/**
+ * What the server's display cap left out of a large graph (ADR-0045). Evidence (the change
+ * path, changed, affected, unchanged-but-affected and declared elements) is never left out.
+ */
+export type TraceTruncated = {
+  node_limit: number;
+  edge_limit: number;
+  nodes_total: number;
+  nodes_shown: number;
+  edges_total: number;
+  edges_shown: number;
+  hidden_nodes: ImpactCounts;
+  hidden_edges: ImpactCounts;
+};
+
 export type TraceResponse = {
   analysis_id: string;
+  /** The stored form: logicproof.trace/2, or logicproof.trace/1 for older results. */
   schema: string;
   analysis_version: string;
   impact_hash: string;
   trace_hash: string;
   result_sha256: string;
   function: FunctionTrace;
+  /** Present when the graph is shown in part. */
+  truncated?: TraceTruncated;
 };
 
 const enc = encodeURIComponent;

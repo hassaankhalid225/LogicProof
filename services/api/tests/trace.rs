@@ -5,7 +5,8 @@
 //!
 //! Covered: authentication, RBAC (the same answer as reading the analysis for every account;
 //! the viewer may read, a user without a project role gets 404), another project's analysis, unknown analysis and unknown function (404), the graph equal to the
-//! `trace` member of the stored result (and to `logicproof impact --json`), its bindings
+//! function of the stored `logicproof.trace/2` member expanded by this test (and the member
+//! equal to `logicproof impact --json`), its bindings
 //! (`impact_hash`, `trace_hash`, `result_sha256`), and the change path of SF-03 marked.
 //! Results stored before the graphs existed (`404 trace.not-available`) are covered by the
 //! unit tests of `src/trace.rs`.
@@ -366,21 +367,17 @@ async fn the_graph_of_a_function_is_served_from_the_stored_result() {
         String::from_utf8_lossy(&r.body)
     );
     let t = r.json();
-    assert_eq!(t["schema"], "logicproof.trace/1");
+    assert_eq!(t["schema"], "logicproof.trace/2");
     assert_eq!(t["analysis_id"], aid.as_str());
     assert_eq!(t["impact_hash"], result["impact_hash"]);
     assert_eq!(t["trace_hash"], result["trace_hash"]);
     assert_eq!(t["analysis_version"], result["trace"]["analysis_version"]);
+    // A small graph is shown whole.
+    assert!(t.get("truncated").is_none(), "{t}");
     let stored = to_canonical(&result);
     assert_eq!(t["result_sha256"], sha256_hex(&stored).as_str());
     let f = &t["function"];
-    let in_result = result["trace"]["functions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["id"] == "SF-03")
-        .unwrap();
-    assert_eq!(f, in_result);
+    assert_eq!(f, &expand(&result["trace"], "SF-03"));
     // SF-03 is affected; its change path runs through SafetyMain to the register output.
     assert_eq!(f["verdict"], "affected");
     let steps: Vec<&str> = f["path"]["steps"]
@@ -445,6 +442,51 @@ async fn the_graph_of_a_function_is_served_from_the_stored_result() {
     let cli: Value = serde_json::from_slice(&cli.stdout).unwrap();
     assert_eq!(cli["trace"], result["trace"]);
     assert_eq!(cli["trace_hash"], result["trace_hash"]);
+}
+
+/// Function `sf` of a stored `logicproof.trace/2` member, expanded here independently of the
+/// server: rows named by the runs, element ids from the `ids` table, without the counts.
+fn expand(trace: &Value, sf: &str) -> Value {
+    let f = trace["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == sf)
+        .unwrap();
+    let ids = trace["ids"].as_array().unwrap();
+    let id = |v: &Value| ids[usize::try_from(v.as_u64().unwrap()).unwrap()].clone();
+    let rows = |table: &str, runs: &Value| -> Vec<Value> {
+        let t = trace[table].as_array().unwrap();
+        runs.as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|r| {
+                let (a, n) = (r[0].as_u64().unwrap(), r[1].as_u64().unwrap());
+                (a..a + n).map(|i| t[usize::try_from(i).unwrap()].clone())
+            })
+            .collect()
+    };
+    let mut o = f.as_object().unwrap().clone();
+    let nodes: Vec<Value> = rows("nodes", &f["nodes"])
+        .into_iter()
+        .map(|mut n| {
+            n["id"] = id(&n["id"]);
+            n
+        })
+        .collect();
+    let edges: Vec<Value> = rows("edges", &f["edges"])
+        .into_iter()
+        .map(|mut e| {
+            e["from"] = id(&e["from"]);
+            e["to"] = id(&e["to"]);
+            e
+        })
+        .collect();
+    assert_eq!(o.remove("node_count").unwrap(), json!(nodes.len()));
+    assert_eq!(o.remove("edge_count").unwrap(), json!(edges.len()));
+    o.insert("nodes".into(), Value::Array(nodes));
+    o.insert("edges".into(), Value::Array(edges));
+    Value::Object(o)
 }
 
 fn to_canonical(v: &Value) -> Vec<u8> {
