@@ -57,6 +57,7 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `audit_checkpoint_copy` | A second folder (another disk or share) for the signed audit checkpoint; the server refuses to start when the log does not match a checkpoint there or in `data_dir`. |
 | `two_admin_rule` | `true`: an approval is also refused when one admin created or granted the roles of both the author's and the approver's account, followed through admin accounts they set up, and the admin flag needs a second admin's confirmation (default `false`: only the password chain counts; ADR-0032). |
 | `sso` | Optional single sign-on with an OpenID Connect provider (issuer, client id, client secret file, redirect URI, …); the keys and the set-up are in `deploy/README.md` § Single sign-on (ADR-0041). Off when absent. |
+| `store` | Optional: `{"kind": "postgres", "url_file": …}` keeps state and audit log in PostgreSQL (append-only audit table, several processes); default `file`. See [`docs/user-guide/postgresql-store.md`](../../docs/user-guide/postgresql-store.md) (ADR-0044). |
 | `analyzer.program` | The `lp-analyzer` binary; default: next to `lp-server`. Must be the same version. |
 | `analyzer.launcher` | Optional argv in front of the analyzer for OS sandboxing (Linux examples below). |
 | `analyzer.timeout_secs` | Wall-clock limit per analysis, default 1800; the process is killed after it. |
@@ -135,6 +136,8 @@ every check that could run passed.
 
 - `cargo test -p lp-server -p lp-auth -p lp-workflow -p lp-audit -p lp-api-types` (the API
   tests build and run the real `lp-analyzer` and `logicproof` binaries)
+- `just test-pg`: the lp-server tests again on a throwaway local PostgreSQL cluster
+  (needs the PostgreSQL server binaries; not in CI)
 - `just e2e`: Playwright + axe against the real server and the built web app
   (see [`../../tests/e2e/README.md`](../../tests/e2e/README.md)). Not part of CI, because CI
   runners have no browser and downloading one needs network access.

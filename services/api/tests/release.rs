@@ -194,6 +194,7 @@ fn harness(name: &str) -> H {
         two_admin_rule: false,
         approver_may_disposition: false,
         sso: None,
+        store: lp_server::testing::store_for_test(&dir),
         allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
@@ -390,7 +391,7 @@ impl H {
 
     /// Actions of the audit chain, verified offline.
     fn audit_actions(&self) -> Vec<String> {
-        let log = std::fs::read(self.data.join("audit.log")).unwrap();
+        let log = self.state.audit_log_bytes().unwrap();
         lp_evidence::audit::verify_chain(&log)
             .unwrap()
             .iter()

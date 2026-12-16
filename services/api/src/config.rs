@@ -68,6 +68,128 @@ pub struct Config {
     /// Local accounts always keep working (FR-081).
     #[serde(default)]
     pub sso: Option<lp_oidc::SsoConfig>,
+    /// Where the workflow state and the audit log are kept (ADR-0044): the data folder (the
+    /// default) or a PostgreSQL database. Results, records and packs are always in the
+    /// content-addressed store `data_dir/objects` (`lp-cas`).
+    #[serde(default)]
+    pub store: StoreConfig,
+}
+
+/// The `store` section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum StoreConfig {
+    /// `state.json`, `state.seal` and `audit.log` in the data folder (the default).
+    #[default]
+    File,
+    /// A PostgreSQL database (`DESIGN_NOTES.md` API-21; operator guide
+    /// `docs/user-guide/postgresql-store.md`).
+    Postgres(PgConfig),
+}
+
+/// `store` with `"kind": "postgres"`. Connection strings are read from a file or a named
+/// environment variable, never written into this file, never logged and never audited.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PgConfig {
+    /// File holding the server's connection string (`postgres://user@host:port/db?...`); on
+    /// Unix it must not be readable by group or others. One of `url_file`, `url_env`.
+    #[serde(default)]
+    pub url_file: Option<PathBuf>,
+    /// Name of an environment variable holding the server's connection string.
+    #[serde(default)]
+    pub url_env: Option<String>,
+    /// Connection string of the role that owns the schema and runs the migrations (ADR-0010
+    /// decision 3: the server's own role then has only `SELECT`/`INSERT` on the audit table).
+    /// None: the server's role runs the migrations itself and owns the tables (the trigger
+    /// still refuses changes to the audit log; a warning is logged).
+    #[serde(default)]
+    pub migration_url_file: Option<PathBuf>,
+    /// Environment-variable form of `migration_url_file`.
+    #[serde(default)]
+    pub migration_url_env: Option<String>,
+    /// The server's database role, granted its privileges after the migrations (only with a
+    /// migration connection). Letters, digits and `_`.
+    #[serde(default)]
+    pub app_role: Option<String>,
+    /// Seconds to wait for a connection (default 10).
+    #[serde(default = "default_pg_connect")]
+    pub connect_timeout_secs: u64,
+    /// Seconds a request waits for another server process's critical section before it is
+    /// answered `503 store.unavailable` (default 30).
+    #[serde(default = "default_pg_lock")]
+    pub lock_timeout_secs: u64,
+}
+
+const fn default_pg_connect() -> u64 {
+    10
+}
+const fn default_pg_lock() -> u64 {
+    30
+}
+
+impl PgConfig {
+    /// A configuration reading the connection string from `url_file` (tests, tools).
+    pub fn with_url_file(path: PathBuf) -> Self {
+        Self {
+            url_file: Some(path),
+            url_env: None,
+            migration_url_file: None,
+            migration_url_env: None,
+            app_role: None,
+            connect_timeout_secs: default_pg_connect(),
+            lock_timeout_secs: default_pg_lock(),
+        }
+    }
+
+    /// Checks the section.
+    ///
+    /// # Errors
+    /// A message naming the problem.
+    pub fn check(&self) -> Result<(), String> {
+        if self.url_file.is_some() == self.url_env.is_some() {
+            return Err("store: exactly one of url_file, url_env".to_owned());
+        }
+        if self.migration_url_file.is_some() && self.migration_url_env.is_some() {
+            return Err("store: at most one of migration_url_file, migration_url_env".to_owned());
+        }
+        for v in [&self.url_env, &self.migration_url_env]
+            .into_iter()
+            .flatten()
+        {
+            if v.is_empty() || !v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                return Err(format!(
+                    "store: environment variable name {v:?}: A-Z, 0-9, _"
+                ));
+            }
+        }
+        if let Some(r) = &self.app_role {
+            let ok = r.len() <= 63
+                && r.bytes()
+                    .next()
+                    .is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
+                && r.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+            if !ok {
+                return Err(format!(
+                    "store.app_role {r:?}: 1 to 63 characters a-z, 0-9, _ (not starting with a digit)"
+                ));
+            }
+            if self.migration_url_file.is_none() && self.migration_url_env.is_none() {
+                return Err(
+                    "store.app_role needs a migration connection (migration_url_file or migration_url_env)"
+                        .to_owned(),
+                );
+            }
+        }
+        if !(1..=300).contains(&self.connect_timeout_secs) {
+            return Err("store.connect_timeout_secs: 1 to 300".to_owned());
+        }
+        if !(1..=3600).contains(&self.lock_timeout_secs) {
+            return Err("store.lock_timeout_secs: 1 to 3600".to_owned());
+        }
+        Ok(())
+    }
 }
 
 /// The `analyzer` section: how lp-server starts `lp-analyzer` for each analysis.
@@ -238,6 +360,16 @@ impl Config {
         if let Some(s) = &mut c.sso {
             s.make_absolute(base);
         }
+        if let StoreConfig::Postgres(pg) = &mut c.store {
+            for p in [&mut pg.url_file, &mut pg.migration_url_file]
+                .into_iter()
+                .flatten()
+            {
+                if p.is_relative() {
+                    *p = base.join(&*p);
+                }
+            }
+        }
         c.check()?;
         Ok(c)
     }
@@ -297,6 +429,9 @@ impl Config {
         if let Some(s) = &self.sso {
             s.check(crate::sso::CALLBACK_PATH)?;
         }
+        if let StoreConfig::Postgres(pg) = &self.store {
+            pg.check()?;
+        }
         self.analyzer.check()
     }
 }
@@ -320,7 +455,66 @@ mod tests {
             approver_may_disposition: false,
             allowed_hosts: Vec::new(),
             sso: None,
+            store: StoreConfig::File,
         }
+    }
+
+    #[test]
+    fn store_section() {
+        let c: Config =
+            serde_json::from_str(r#"{"data_dir":"d","input_root":"i","signing_key":"k"}"#).unwrap();
+        assert_eq!(c.store, StoreConfig::File);
+        let c: Config = serde_json::from_str(
+            r#"{"data_dir":"d","input_root":"i","signing_key":"k","store":{"kind":"file"}}"#,
+        )
+        .unwrap();
+        assert_eq!(c.store, StoreConfig::File);
+        let c: Config = serde_json::from_str(
+            r#"{"data_dir":"d","input_root":"i","signing_key":"k","store":{"kind":"postgres","url_file":"pg.url","migration_url_env":"LP_PG_OWNER","app_role":"logicproof_app"}}"#,
+        )
+        .unwrap();
+        let StoreConfig::Postgres(pg) = &c.store else {
+            panic!("postgres expected");
+        };
+        assert_eq!(pg.url_file.as_deref(), Some(Path::new("pg.url")));
+        assert_eq!(pg.lock_timeout_secs, 30);
+        assert!(c.check().is_ok());
+        // Unknown fields, a connection string in the file itself, unknown kinds: refused.
+        for bad in [
+            r#"{"kind":"postgres","url_file":"f","url":"postgres://u:pw@h/db"}"#,
+            r#"{"kind":"sqlite"}"#,
+            r#"{"kind":"postgres","url_file":"f","colour":1}"#,
+        ] {
+            let r: Result<Config, _> = serde_json::from_str(&format!(
+                r#"{{"data_dir":"d","input_root":"i","signing_key":"k","store":{bad}}}"#
+            ));
+            assert!(r.is_err(), "{bad}");
+        }
+        // Checked: exactly one url source, env names, role names, a role needs a migration
+        // connection, ranges.
+        let mut pg = PgConfig::with_url_file("f".into());
+        assert!(pg.check().is_ok());
+        pg.url_env = Some("LP_PG".to_owned());
+        assert!(pg.check().is_err());
+        pg.url_file = None;
+        assert!(pg.check().is_ok());
+        pg.url_env = Some("LP-PG".to_owned());
+        assert!(pg.check().is_err());
+        pg.url_env = Some("LP_PG".to_owned());
+        pg.app_role = Some("app".to_owned());
+        assert!(
+            pg.check().is_err(),
+            "app_role without a migration connection"
+        );
+        pg.migration_url_env = Some("LP_PG_OWNER".to_owned());
+        assert!(pg.check().is_ok());
+        for r in ["App", "1app", "a;drop", "a\"b", ""] {
+            pg.app_role = Some(r.to_owned());
+            assert!(pg.check().is_err(), "{r}");
+        }
+        pg.app_role = None;
+        pg.lock_timeout_secs = 0;
+        assert!(pg.check().is_err());
     }
 
     #[test]

@@ -199,6 +199,7 @@ describe("i18n", () => {
       "record.not-found",
       "server.busy",
       "server.internal",
+      "store.unavailable",
       "statement.unconfirmed",
       "user.exists",
       "user.not-found",

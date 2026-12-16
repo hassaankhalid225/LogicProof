@@ -22,6 +22,7 @@
 
 pub mod analyzer;
 mod api;
+mod backend;
 pub mod clock;
 pub mod config;
 pub mod integrity;
@@ -37,8 +38,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use backend::{Audit, Check, Loaded, StoreBackend, TxState};
+
 use axum::{Json, Router, routing::get};
-use lp_audit::AuditLog;
 use lp_auth::{Argon2idHasher, Lockout, PasswordHasher, SessionStore};
 use lp_evidence::{FileSigner, PublicKey, Signer as _};
 use lp_workflow::Policy;
@@ -99,10 +101,52 @@ pub(crate) struct Inner {
     pub(crate) state: State,
     pub(crate) sessions: SessionStore,
     pub(crate) lockout: Lockout,
-    pub(crate) audit: AuditLog,
+    pub(crate) audit: Audit,
     pub(crate) jobs: BTreeMap<String, JobEntry>,
     /// SHA-256 of the state file as last written (the seal's `previous_sha256`, F-07).
     pub(crate) state_sha256: Option<lp_canon::Sha256Digest>,
+    /// The store's bookkeeping (ADR-0044).
+    pub(crate) tx: TxState,
+}
+
+impl Inner {
+    fn new(loaded: Loaded) -> Self {
+        Self {
+            state: loaded.state,
+            sessions: SessionStore::new(),
+            lockout: Lockout::new(),
+            audit: loaded.audit,
+            jobs: BTreeMap::new(),
+            state_sha256: loaded.state_sha256,
+            tx: loaded.tx,
+        }
+    }
+}
+
+/// The state lock, held for one critical section: one database transaction with the
+/// PostgreSQL store (ended, and rolled back if not persisted, when the guard is dropped).
+pub(crate) struct Guard<'a> {
+    inner: MutexGuard<'a, Inner>,
+    backend: &'a dyn StoreBackend,
+}
+
+impl std::ops::Deref for Guard<'_> {
+    type Target = Inner;
+    fn deref(&self) -> &Inner {
+        &self.inner
+    }
+}
+
+impl std::ops::DerefMut for Guard<'_> {
+    fn deref_mut(&mut self) -> &mut Inner {
+        &mut self.inner
+    }
+}
+
+impl Drop for Guard<'_> {
+    fn drop(&mut self) {
+        self.backend.end(&mut self.inner);
+    }
 }
 
 /// A test hook (see [`AppState::set_test_hook`]).
@@ -114,6 +158,8 @@ pub struct AppState {
     /// The input root, opened once at start-up (paths are resolved below its descriptor).
     pub(crate) input_root: lp_spool::InputRoot,
     pub(crate) objects: Objects,
+    /// Where the state and the audit log are kept (ADR-0044).
+    pub(crate) backend: Box<dyn StoreBackend>,
     pub(crate) signer: FileSigner,
     pub(crate) public_key: PublicKey,
     pub(crate) clock: Arc<dyn Clock>,
@@ -266,7 +312,8 @@ impl AppState {
         let signer = read_signing_key(&config.signing_key)?;
         let public_key = signer.public_key();
         let now = clock::rfc3339(clock.now());
-        let data = DataFolder::open(&config, &signer, &now, Check::Strict)?;
+        let backend = backend::open_backend(&config, &public_key)?;
+        let data = backend.open(&config, &signer, &now, Check::Strict)?;
         let objects = Objects::open(&config.data_dir)?;
         let analyzer = analyzer_of(&config)?;
         analyzer.check_program()?;
@@ -289,6 +336,7 @@ impl AppState {
             config,
             input_root,
             objects,
+            backend,
             signer,
             public_key,
             clock,
@@ -303,14 +351,7 @@ impl AppState {
             hash_slots: Arc::new(tokio::sync::Semaphore::new(hash_slots())),
             hash_waiting: std::sync::atomic::AtomicUsize::new(0),
             test_hook: Mutex::new(None),
-            inner: Mutex::new(Inner {
-                state: data.state,
-                sessions: SessionStore::new(),
-                lockout: Lockout::new(),
-                audit: data.audit,
-                jobs: BTreeMap::new(),
-                state_sha256: data.state_sha256,
-            }),
+            inner: Mutex::new(Inner::new(data)),
         }))
         .and_then(|s| {
             // FR-054: approvals made with another rule set than this server's are withdrawn
@@ -335,18 +376,21 @@ impl AppState {
         })
     }
 
-    /// Writes `state.json` and its seal (F-07): the seal first, then the state, both atomic,
-    /// so a stop in between leaves a state that matches the seal's `previous_sha256`.
+    /// Makes the state and the audit entries appended so far durable, with the seal (F-07).
+    /// File store: `state.json` and `state.seal`, both atomic (the seal first, so a stop in
+    /// between leaves a state that matches the seal's `previous_sha256`). PostgreSQL: one
+    /// transaction with the changed rows, the audit entries and the seal (ADR-0044). A
+    /// checkpoint asked for before the commit is written after it.
     pub(crate) fn persist(&self, inner: &mut Inner) -> Result<(), String> {
+        if let Some(e) = &inner.tx.unavailable {
+            return Err(e.clone());
+        }
         let now = clock::rfc3339(self.now());
-        persist_state(
-            &self.config.data_dir,
-            &inner.state,
-            &mut inner.state_sha256,
-            &inner.audit,
-            &self.signer,
-            &now,
-        )
+        self.backend.persist(inner, &self.signer, &now)?;
+        if std::mem::take(&mut inner.tx.checkpoint_due) {
+            self.write_checkpoint(inner)?;
+        }
+        Ok(())
     }
 
     /// Signs a checkpoint of the audit log and writes it to the data folder and the copy
@@ -356,6 +400,11 @@ impl AppState {
     /// # Errors
     /// Signing or writing failed (a failed copy is logged, not returned).
     pub(crate) fn write_checkpoint(&self, inner: &mut Inner) -> Result<(), String> {
+        if inner.audit.uncommitted() {
+            // PostgreSQL: the entries may still be rolled back; checkpoint after the commit.
+            inner.tx.checkpoint_due = true;
+            return Ok(());
+        }
         let now = clock::rfc3339(self.now());
         write_checkpoint(&self.config, &inner.audit, &self.signer, &now)
     }
@@ -369,12 +418,63 @@ impl AppState {
         self.write_checkpoint(&mut inner)
     }
 
-    /// Locks the mutable state. A poisoned lock (a handler panicked) is recovered: every
-    /// mutation is persisted before the lock is released, so the in-memory state is whole.
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner
+    /// Locks the mutable state and starts a critical section of the store (PostgreSQL: the
+    /// advisory lock and a transaction; the state is re-read if another server process
+    /// changed it). A store that cannot be reached is recorded in `tx.unavailable`: requests
+    /// then get `503 store.unavailable` ([`api::caller`]) and nothing is persisted. A
+    /// poisoned lock (a handler panicked) is recovered: the file store persists every
+    /// mutation before the lock is released, and PostgreSQL rolls back what was not
+    /// committed, so the in-memory state is whole.
+    pub(crate) fn lock(&self) -> Guard<'_> {
+        let mut inner = self
+            .inner
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inner.tx.unavailable = None;
+        if let Err(e) = self.backend.begin(&mut inner) {
+            log_line(&format!("store unavailable: {e}"));
+            inner.tx.unavailable = Some(e);
+        }
+        Guard {
+            inner,
+            backend: self.backend.as_ref(),
+        }
+    }
+
+    /// The audit log as `audit.log` lines, whichever store keeps it (exports, tests).
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn audit_log_bytes(&self) -> Result<Vec<u8>, String> {
+        let inner = self.lock();
+        if let Some(e) = &inner.tx.unavailable {
+            return Err(e.clone());
+        }
+        inner.audit.log_bytes()
+    }
+
+    /// The state as the file store writes `state.json`, whichever store keeps it (the same
+    /// bytes in both; tests and `verify-store`).
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn state_bytes(&self) -> Result<Vec<u8>, String> {
+        let inner = self.lock();
+        if let Some(e) = &inner.tx.unavailable {
+            return Err(e.clone());
+        }
+        inner.state.to_bytes()
+    }
+
+    /// The configuration in force (tests).
+    #[doc(hidden)]
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// `file` or `postgres`.
+    pub fn store_kind(&self) -> &'static str {
+        self.backend.kind()
     }
 
     /// Current time in seconds.
@@ -415,262 +515,14 @@ impl AppState {
     }
 }
 
-/// The data folder's state and audit log, checked against each other (F-07).
-struct DataFolder {
-    state: State,
-    audit: AuditLog,
-    state_sha256: Option<lp_canon::Sha256Digest>,
-}
-
-/// The state file, and the next state written before the seal (rolled forward at start-up
-/// when the server stopped between the seal and the rename; M8 re-check N-05).
-const STATE_FILE: &str = "state.json";
-const STATE_NEXT_FILE: &str = "state.json.next";
-
-fn read_optional(p: &Path) -> Result<Option<Vec<u8>>, String> {
-    match std::fs::read(p) {
-        Ok(b) => Ok(Some(b)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("{}: {e}", p.display())),
-    }
-}
-
-fn exists(p: &Path) -> bool {
-    std::fs::symlink_metadata(p).is_ok()
-}
-
-/// How strictly [`DataFolder::open`] checks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Check {
-    /// Server start, `user-add`: every rule (seal at the log head, checkpoint present).
-    Strict,
-    /// `reseal`: the operator has checked the state; seal and missing-checkpoint problems are
-    /// reported, not refused (the reseal is audited). Cut or rewritten logs still refuse.
-    Reseal,
-}
-
-impl DataFolder {
-    /// Loads `state.json` and opens `audit.log`, refusing a data folder whose trail was cut,
-    /// deleted or rewritten, or whose state was changed, rolled back or deleted outside the
-    /// server (M8 review F-07, re-check N-05):
-    ///
-    /// - the audit log must exist when a state, a seal or a checkpoint does;
-    /// - `audit.checkpoint` must exist once the log has entries beyond genesis, and the log
-    ///   must verify against every signed checkpoint found (data folder and copy);
-    /// - `state.json` must exist once the log has entries beyond genesis or a seal exists;
-    /// - the seal must name the current `state.json` and the **last** log entry.
-    ///
-    /// A partial last log line (crash during a write) is removed after these checks pass and
-    /// the repair is audited (`restore`, `what: audit-torn-tail`).
-    #[allow(
-        clippy::too_many_lines,
-        reason = "the start-up rules in one place, in the order they are checked"
-    )]
-    fn open(config: &Config, signer: &FileSigner, now: &str, check: Check) -> Result<Self, String> {
-        let dir = &config.data_dir;
-        let key = signer.public_key();
-        let state_path = dir.join(STATE_FILE);
-        let next_path = dir.join(STATE_NEXT_FILE);
-        let seal_path = dir.join(integrity::SEAL_FILE);
-        let log_path = dir.join("audit.log");
-        let cp_path = dir.join(integrity::CHECKPOINT_FILE);
-        let mut state_bytes = read_optional(&state_path)?;
-        let next_bytes = read_optional(&next_path)?;
-        let seal_bytes = read_optional(&seal_path)?;
-        // Roll forward: the server stopped after writing the seal, before moving the sealed
-        // state into place. Only a state.json.next that the signed seal names is used.
-        if let (Some(seal), Some(next)) = (&seal_bytes, &next_bytes)
-            && let Ok(digest) = integrity::sealed_state_digest(seal, &key)
-            && lp_canon::sha256(next) == digest
-            && state_bytes.as_deref().map(lp_canon::sha256) != Some(digest)
-        {
-            store::rename_synced(&next_path, &state_path)?;
-            log_line(
-                "state.json rolled forward from state.json.next (the server stopped while saving)",
-            );
-            state_bytes = Some(next.clone());
-        }
-        let restore = "Refusing to start; restore the data folder from the backup, or check it and run `lp-server reseal --config <file>` (audited) with the server stopped";
-        let version = env!("CARGO_PKG_VERSION");
-        let had_data = state_bytes.is_some() || seal_bytes.is_some() || exists(&cp_path);
-        let mut audit = if had_data {
-            AuditLog::open_existing(&log_path, &key, version, SERVER_ACTOR, now)
-        } else {
-            AuditLog::open(&log_path, &key, version, SERVER_ACTOR, now)
-        }
-        .map_err(|e| format!("{}: {e}", log_path.display()))?;
-        let beyond_genesis = audit.head().seq > 0;
-        for cp in integrity::checkpoint_paths(dir, config.audit_checkpoint_copy.as_deref()) {
-            match std::fs::read(&cp) {
-                Ok(b) => audit.check_checkpoint(&b, &key).map_err(|e| {
-                    format!(
-                        "{}: {e} (checkpoint {}); the audit trail was cut or rewritten: restore the data folder from the backup",
-                        log_path.display(),
-                        cp.display()
-                    )
-                })?,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    if cp != cp_path {
-                        log_line(&format!(
-                            "audit checkpoint copy {} not found (first use of the copy folder?); it is written now",
-                            cp.display()
-                        ));
-                    }
-                }
-                Err(e) => return Err(format!("{}: {e}", cp.display())),
-            }
-        }
-        // Checkpoints: the one in the data folder must exist once there is history.
-        if beyond_genesis && !exists(&cp_path) {
-            let msg = format!(
-                "{}: missing although the audit log has {} entries (M8 re-check N-05: deleting it would let entries after the last state save be cut unnoticed)",
-                cp_path.display(),
-                audit.head().seq.saturating_add(1)
-            );
-            if check == Check::Strict {
-                return Err(format!("{msg}. {restore}"));
-            }
-            log_line(&format!("{msg}; resealing writes a new one"));
-        }
-        // A missing state where there is history: deleted, not new.
-        if state_bytes.is_none() && (beyond_genesis || seal_bytes.is_some()) {
-            let msg = format!(
-                "{}: missing although {} (M8 re-check N-05: the server would start with no accounts and reuse project and analysis ids)",
-                state_path.display(),
-                if seal_bytes.is_some() {
-                    "a state seal exists"
-                } else {
-                    "the audit log has entries beyond genesis"
-                }
-            );
-            if check == Check::Strict {
-                return Err(format!("{msg}. {restore}"));
-            }
-            log_line(&format!("{msg}; resealing an empty state"));
-        }
-        // The seal: names the current state and the last log entry.
-        if let Some(seal) = &seal_bytes {
-            let entries =
-                lp_evidence::audit::verify_chain(&audit_complete_bytes(&log_path, &audit)?)
-                    .map_err(|e| format!("{}: {e}", log_path.display()))?;
-            let state_for_check = state_bytes.clone().unwrap_or_default();
-            match integrity::check_seal(seal, &state_for_check, &key, &entries) {
-                Ok(integrity::SealMatch::Current) => {}
-                Ok(integrity::SealMatch::Previous) => {
-                    let msg = format!(
-                        "{}: the state before the last seal, and no state.json.next holds the sealed one: state.json was put back one step (M8 re-check N-05)",
-                        state_path.display()
-                    );
-                    if check == Check::Strict {
-                        return Err(format!("{msg}. {restore}"));
-                    }
-                    log_line(&format!("{msg} (resealing)"));
-                }
-                Err(e) if check == Check::Strict => {
-                    return Err(format!("{}: {e}. {restore}", state_path.display()));
-                }
-                Err(e) => log_line(&format!("state seal: {e} (resealing)")),
-            }
-        } else if state_bytes.is_some() && check == Check::Strict {
-            return Err(format!(
-                "{}: no state seal ({}). The state was written by an older server, or the seal was removed. Check the state, then run `lp-server reseal --config <file>` (audited) with the server stopped",
-                state_path.display(),
-                integrity::SEAL_FILE
-            ));
-        }
-        if exists(&next_path) {
-            // Written before a seal that was never written: not the state in force.
-            let _ = std::fs::remove_file(&next_path);
-        }
-        let state = match &state_bytes {
-            Some(b) => State::parse(b, &state_path)?,
-            None => State::default(),
-        };
-        let mut state_sha256 = state_bytes.as_deref().map(lp_canon::sha256);
-        // A torn last line: the complete part passed every check above; cut it, keep it
-        // aside, and record the repair (then the state is sealed at the new head).
-        if audit.torn_tail().is_some() {
-            let t = audit
-                .repair_torn_tail()
-                .map_err(|e| format!("{}: {e}", log_path.display()))?
-                .ok_or("torn tail vanished")?;
-            let mut d = lp_canon::Object::new();
-            d.insert("what", "audit-torn-tail");
-            d.insert(
-                "bytes",
-                lp_canon::Int::try_from(t.bytes)
-                    .map_or(lp_canon::Value::Null, lp_canon::Value::Int),
-            );
-            d.insert("sha256", t.sha256.to_hex());
-            let hash = lp_canon::hash_value(
-                lp_canon::HashKind::AuditEntry,
-                &lp_canon::Value::Object(d.clone()),
-            );
-            audit
-                .append(lp_evidence::audit::EntryInput {
-                    ts: now.to_owned(),
-                    actor_id: SERVER_ACTOR.to_owned(),
-                    action: "restore".to_owned(),
-                    object_type: "audit-log".to_owned(),
-                    object_id: "audit.log".to_owned(),
-                    object_hash: hash,
-                    details: d,
-                })
-                .map_err(|e| format!("{}: {e}", log_path.display()))?;
-            persist_state(dir, &state, &mut state_sha256, &audit, signer, now)?;
-            log_line(&format!(
-                "audit log ended with a partial line ({} bytes, from a stop during a write); removed, kept in {}, and recorded in the log",
-                t.bytes,
-                t.kept_in.display()
-            ));
-        }
-        Ok(Self {
-            state,
-            audit,
-            state_sha256,
-        })
-    }
-}
-
-/// The complete lines of the log as opened (a torn tail is left out).
-fn audit_complete_bytes(path: &Path, audit: &AuditLog) -> Result<Vec<u8>, String> {
-    let mut b = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let torn = audit.torn_tail().map_or(0, <[u8]>::len);
-    b.truncate(b.len().saturating_sub(torn));
-    Ok(b)
-}
-
-/// Writes the next state, its seal, then moves the state into place (M8 re-check N-05):
-/// `state.json.next` (atomic, 0600), `state.seal` (atomic) naming it and the audit head,
-/// then `state.json.next` → `state.json`. A stop after the seal is rolled forward at start-up.
-fn persist_state(
-    dir: &Path,
-    state: &State,
-    previous: &mut Option<lp_canon::Sha256Digest>,
-    audit: &AuditLog,
-    signer: &FileSigner,
-    now: &str,
-) -> Result<(), String> {
-    let bytes = state.to_bytes()?;
-    let seal = integrity::seal(&bytes, *previous, audit.head(), now, signer)?;
-    let next = dir.join(STATE_NEXT_FILE);
-    store::write_atomic(&next, &bytes)?;
-    store::write_atomic(&dir.join(integrity::SEAL_FILE), &seal)?;
-    store::rename_synced(&next, &dir.join(STATE_FILE))?;
-    *previous = Some(lp_canon::sha256(&bytes));
-    Ok(())
-}
-
 /// Signs and writes the audit checkpoint (data folder, then the copy folder).
 fn write_checkpoint(
     config: &Config,
-    audit: &AuditLog,
+    audit: &Audit,
     signer: &FileSigner,
     now: &str,
 ) -> Result<(), String> {
-    let cp = audit
-        .sign_checkpoint(signer, now)
-        .map_err(|e| e.to_string())?;
+    let cp = audit.sign_checkpoint(signer, now)?;
     let mut paths =
         integrity::checkpoint_paths(&config.data_dir, config.audit_checkpoint_copy.as_deref())
             .into_iter();
@@ -705,11 +557,12 @@ fn write_checkpoint(
 /// # Errors
 /// A broken or cut audit log, an unreadable key, I/O.
 pub fn reseal(config: &Config, clock: &dyn Clock) -> Result<String, String> {
-    let signer = read_signing_key(&config.signing_key)?;
-    let now = clock::rfc3339(clock.now());
-    let mut data = DataFolder::open(config, &signer, &now, Check::Reseal)?;
-    let state_bytes = data.state.to_bytes()?;
-    let on_disk = std::fs::read(config.data_dir.join("state.json")).ok();
+    let mut off = Offline::open(config, clock, Check::Reseal)?;
+    let state_bytes = off.inner.state.to_bytes()?;
+    let on_disk = match off.backend.kind() {
+        "file" => std::fs::read(config.data_dir.join("state.json")).ok(),
+        _ => None,
+    };
     let digest = lp_canon::sha256(on_disk.as_deref().unwrap_or(&state_bytes));
     let mut d = lp_canon::Object::new();
     d.insert("what", "state-reseal");
@@ -719,28 +572,61 @@ pub fn reseal(config: &Config, clock: &dyn Clock) -> Result<String, String> {
         lp_canon::HashKind::AuditEntry,
         &lp_canon::Value::Object(d.clone()),
     );
-    data.audit
-        .append(lp_evidence::audit::EntryInput {
-            ts: now.clone(),
-            actor_id: LOCAL_OPERATOR.to_owned(),
-            action: "restore".to_owned(),
-            object_type: "server-state".to_owned(),
-            object_id: "state.json".to_owned(),
-            object_hash: hash,
-            details: d,
-        })
-        .map_err(|e| e.to_string())?;
-    let mut prev = None;
-    persist_state(
-        &config.data_dir,
-        &data.state,
-        &mut prev,
-        &data.audit,
-        &signer,
-        &now,
-    )?;
-    write_checkpoint(config, &data.audit, &signer, &now)?;
+    off.inner.audit.append(lp_evidence::audit::EntryInput {
+        ts: off.now.clone(),
+        actor_id: LOCAL_OPERATOR.to_owned(),
+        action: "restore".to_owned(),
+        object_type: "server-state".to_owned(),
+        object_id: "state.json".to_owned(),
+        object_hash: hash,
+        details: d,
+    })?;
+    off.inner.state_sha256 = None;
+    off.persist()?;
+    off.checkpoint(config)?;
     Ok(digest.to_hex())
+}
+
+/// One offline critical section on the configured store (`user-add`, `reseal`; run while
+/// the server is stopped): opened with the start-up checks, ended (rolled back if not
+/// persisted) when dropped.
+struct Offline {
+    backend: Box<dyn StoreBackend>,
+    inner: Inner,
+    signer: FileSigner,
+    now: String,
+}
+
+impl Offline {
+    fn open(config: &Config, clock: &dyn Clock, check: Check) -> Result<Self, String> {
+        let signer = read_signing_key(&config.signing_key)?;
+        let now = clock::rfc3339(clock.now());
+        let backend = backend::open_backend(config, &signer.public_key())?;
+        let loaded = backend.open(config, &signer, &now, check)?;
+        let mut inner = Inner::new(loaded);
+        backend.begin(&mut inner)?;
+        Ok(Self {
+            backend,
+            inner,
+            signer,
+            now,
+        })
+    }
+
+    fn persist(&mut self) -> Result<(), String> {
+        self.backend
+            .persist(&mut self.inner, &self.signer, &self.now)
+    }
+
+    fn checkpoint(&self, config: &Config) -> Result<(), String> {
+        write_checkpoint(config, &self.inner.audit, &self.signer, &self.now)
+    }
+}
+
+impl Drop for Offline {
+    fn drop(&mut self) {
+        self.backend.end(&mut self.inner);
+    }
 }
 
 /// Why a new local account was refused. [`NewUserError::code`] is stable (API error code).
@@ -833,21 +719,17 @@ pub fn add_user(
     password: &str,
     admin: bool,
 ) -> Result<String, String> {
-    let data_dir = &config.data_dir;
-    prepare_data_dir(data_dir)?;
-    let signer = read_signing_key(&config.signing_key)?;
-    let now = clock::rfc3339(clock.now());
+    prepare_data_dir(&config.data_dir)?;
     // The same checks as at server start-up (F-07): a cut or missing log, or an edited state,
     // refuses.
-    let DataFolder {
-        mut state,
-        mut audit,
-        mut state_sha256,
-    } = DataFolder::open(config, &signer, &now, Check::Strict)?;
-    let dn = check_new_user(&state, username, display_name, password).map_err(|e| match e {
-        NewUserError::Exists => format!("user {username:?} exists already"),
-        other => other.detail(),
-    })?;
+    let mut off = Offline::open(config, clock, Check::Strict)?;
+    let now = off.now.clone();
+    let dn = check_new_user(&off.inner.state, username, display_name, password).map_err(
+        |e| match e {
+            NewUserError::Exists => format!("user {username:?} exists already"),
+            other => other.detail(),
+        },
+    )?;
     let actor_id = lp_auth::new_actor_id().map_err(|e| e.to_string())?;
     let password_hash = Argon2idHasher.hash(password).map_err(|e| e.to_string())?;
     let mut d = lp_canon::Object::new();
@@ -858,18 +740,16 @@ pub fn add_user(
         lp_canon::HashKind::AuditEntry,
         &lp_canon::Value::Object(d.clone()),
     );
-    audit
-        .append(lp_evidence::audit::EntryInput {
-            ts: now.clone(),
-            actor_id: LOCAL_OPERATOR.to_owned(),
-            action: "user-create".to_owned(),
-            object_type: "person".to_owned(),
-            object_id: actor_id.clone(),
-            object_hash: hash,
-            details: d,
-        })
-        .map_err(|e| e.to_string())?;
-    state.users.insert(
+    off.inner.audit.append(lp_evidence::audit::EntryInput {
+        ts: now,
+        actor_id: LOCAL_OPERATOR.to_owned(),
+        action: "user-create".to_owned(),
+        object_type: "person".to_owned(),
+        object_id: actor_id.clone(),
+        object_hash: hash,
+        details: d,
+    })?;
+    off.inner.state.users.insert(
         actor_id.clone(),
         store::User {
             username: username.to_owned(),
@@ -889,9 +769,179 @@ pub fn add_user(
             sso: None,
         },
     );
-    persist_state(data_dir, &state, &mut state_sha256, &audit, &signer, &now)?;
-    write_checkpoint(config, &audit, &signer, &now)?;
+    off.persist()?;
+    off.checkpoint(config)?;
     Ok(actor_id)
+}
+
+/// Test support (not part of the server's interface).
+#[doc(hidden)]
+pub mod testing {
+    pub use crate::backend::postgres::test_store;
+
+    /// The store the API tests use: PostgreSQL when `LP_TEST_PG_URL` names a test cluster
+    /// (`just test-pg`; a fresh database per test), else the file store.
+    ///
+    /// # Panics
+    /// The test cluster cannot be reached.
+    #[allow(clippy::panic, reason = "test support")]
+    /// The database is named after the test's folder (unique per test).
+    pub fn store_for_test(dir: &std::path::Path) -> crate::config::StoreConfig {
+        match std::env::var("LP_TEST_PG_URL") {
+            Ok(url) if !url.is_empty() => crate::config::StoreConfig::Postgres(
+                test_store(
+                    &url,
+                    &dir.file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+                    &dir.join("pg"),
+                )
+                .unwrap_or_else(|e| panic!("LP_TEST_PG_URL: {e}")),
+            ),
+            _ => crate::config::StoreConfig::File,
+        }
+    }
+
+    /// Changes the stored state outside the server (no seal, no audit entry): `state.json`
+    /// in the file store, the rows in PostgreSQL.
+    ///
+    /// # Errors
+    /// The store cannot be read or written.
+    pub fn tamper_state(
+        config: &crate::Config,
+        f: impl FnOnce(&mut serde_json::Value),
+    ) -> Result<(), String> {
+        match &config.store {
+            crate::config::StoreConfig::File => {
+                let p = config.data_dir.join("state.json");
+                let mut v: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&p).map_err(|e| e.to_string())?)
+                        .map_err(|e| e.to_string())?;
+                f(&mut v);
+                std::fs::write(&p, serde_json::to_vec(&v).map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string())
+            }
+            crate::config::StoreConfig::Postgres(pg) => {
+                crate::backend::postgres::tamper_state(pg, f)
+            }
+        }
+    }
+
+    /// `true` when the API tests run on PostgreSQL.
+    pub fn on_postgres() -> bool {
+        std::env::var("LP_TEST_PG_URL").is_ok_and(|u| !u.is_empty())
+    }
+}
+
+pub use backend::postgres::ImportReport;
+
+/// Copies the file store in `from` (a data folder, checked as at server start) into the
+/// empty PostgreSQL database of `config` (`lp-server store-import`; every server stopped):
+/// the same audit lines and state, so every checkpoint, seal anchor and approval still
+/// verifies; objects are copied into `config.data_dir` when it is another folder.
+///
+/// # Errors
+/// The source does not verify, the database is not empty, I/O or database errors.
+pub fn import_file_store(
+    config: &Config,
+    from: &Path,
+    clock: &dyn Clock,
+) -> Result<ImportReport, String> {
+    let signer = read_signing_key(&config.signing_key)?;
+    let now = clock::rfc3339(clock.now());
+    backend::postgres::import_file_store(config, from, &signer, &now)
+}
+
+/// What [`verify_store`] checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreReport {
+    /// `file` or `postgres`.
+    pub kind: &'static str,
+    /// Audit entries (the chain verified, and against every signed checkpoint found).
+    pub audit_entries: u64,
+    /// Sequence number and entry hash of the last entry.
+    pub head: (u64, String),
+    /// SHA-256 of the state (as `state.json` bytes), matching its signed seal.
+    pub state_sha256: String,
+    /// Objects the state refers to, each read back and checked against its key.
+    pub objects_referenced: u64,
+    /// Problems found (empty: everything verified).
+    pub problems: Vec<String>,
+}
+
+/// Checks a store after a restore (FR-084; `lp-server verify-store`, every server stopped):
+/// the same checks as at server start (audit chain, signed checkpoints, state seal; the
+/// server refuses on the first failure), then every object the state refers to (results,
+/// signed records and statements, registers, logic files, packs) read back against its
+/// SHA-256 key, and an `lp-cas` check of every stored object.
+///
+/// # Errors
+/// A check the server start would refuse (named), I/O or database errors.
+pub fn verify_store(config: &Config, clock: &dyn Clock) -> Result<StoreReport, String> {
+    let signer = read_signing_key(&config.signing_key)?;
+    let now = clock::rfc3339(clock.now());
+    let b = backend::open_backend(config, &signer.public_key())?;
+    let loaded = b.open(config, &signer, &now, Check::Strict)?;
+    let log = loaded.audit.log_bytes()?;
+    let entries = lp_evidence::audit::verify_chain(&log).map_err(|e| e.to_string())?;
+    let head = entries.last().ok_or("empty audit log")?;
+    let objects = Objects::open(&config.data_dir)?;
+    let mut problems = Vec::new();
+    let keys = referenced_objects(&loaded.state);
+    for (key, what) in &keys {
+        if let Err(e) = objects.get(key) {
+            problems.push(format!("{what}: {e}"));
+        }
+    }
+    let fsck = objects.fsck()?;
+    for p in &fsck.problems {
+        problems.push(format!("object store: {p:?}"));
+    }
+    Ok(StoreReport {
+        kind: b.kind(),
+        audit_entries: u64::try_from(entries.len()).unwrap_or(u64::MAX),
+        head: (head.seq, head.entry_hash.to_hex()),
+        state_sha256: lp_canon::sha256(&loaded.state.to_bytes()?).to_hex(),
+        objects_referenced: u64::try_from(keys.len()).unwrap_or(u64::MAX),
+        problems,
+    })
+}
+
+/// Every object key the state refers to, with what refers to it (sorted, unique).
+fn referenced_objects(state: &State) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    let mut add = |k: &str, what: String| {
+        m.entry(k.to_owned()).or_insert(what);
+    };
+    for a in state.analyses.values() {
+        add(&a.result_sha256, format!("analysis {} result", a.id));
+        for ap in a.approval.iter().chain(&a.superseded_approvals) {
+            add(
+                &ap.record_sha256,
+                format!("analysis {} signed record", a.id),
+            );
+            if let Some(k) = &ap.approval_sha256 {
+                add(k, format!("analysis {} approval statement", a.id));
+            }
+        }
+    }
+    for r in state.releases.values() {
+        add(&r.register_sha256, format!("release {} register", r.id));
+        add(&r.pack_sha256, format!("release {} pack", r.id));
+        for l in &r.logic {
+            add(
+                &l.sha256,
+                format!("release {} logic file {}", r.id, l.origin),
+            );
+        }
+        for c in &r.changes {
+            add(&c.record_sha256, format!("release {} record", r.id));
+            add(&c.result_sha256, format!("release {} result", r.id));
+            if let Some(k) = &c.approval_sha256 {
+                add(k, format!("release {} approval statement", r.id));
+            }
+        }
+    }
+    m
 }
 
 /// Builds the application router: `/healthz`, `/api/v1/…` and, if configured, the web app.

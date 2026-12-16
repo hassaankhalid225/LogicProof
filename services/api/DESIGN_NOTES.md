@@ -20,8 +20,10 @@ every analysis is a job run by a separate `lp-analyzer` process through a job fo
 `data_dir/state.json` (users, projects, members, analyses, history) is written atomically
 (temporary file, `fsync`, rename) under one in-process lock. Results and signed records are
 immutable blobs in `data_dir/objects/ab/cdef…` keyed by SHA-256 and re-hashed on read. The
-audit log is `data_dir/audit.log` (API-09). One server process per data folder. **Follow-up:**
-PostgreSQL per ADR-0007 (row-level history, DB-level append-only audit table).
+audit log is `data_dir/audit.log` (API-09). One server process per data folder. Since
+ADR-0044 this is the default `file` store behind the `StoreBackend` seam; an optional
+PostgreSQL store with a DB-level append-only audit table exists (API-21), and objects go
+through `lp-cas` (zstd at rest for new objects, old raw objects still read).
 
 ## API-03 Hand-written TypeScript types, no OpenAPI document yet
 
@@ -566,6 +568,35 @@ has an `sso` section; `GET /api/v1/sso` tells the web app.
   SSO account, RP-initiated logout, unlink ending sessions, and the audit trail free of
   secrets.
 
+## API-21 Store seam and PostgreSQL store (ADR-0044)
+
+`src/backend/`: `StoreBackend` (`open`, `begin`, `persist`, `end`) with `FileBackend` (the
+former `DataFolder`, unchanged behaviour) and `PgBackend`. `AppState::lock()` returns a
+`Guard` that calls `begin` (PostgreSQL: advisory lock, transaction, re-read on a new
+generation) and, on drop, `end` (roll back what was not committed, unlock). `persist`
+writes changed rows, `lp_meta` with the seal, and the audit entries of the section in one
+commit. `Audit` is `File(lp_audit::AuditLog)` or `Db(DbAudit)`; both append through
+`lp_evidence::audit`, so `audit_log_bytes()` is identical across stores. A store error in
+`begin` marks the section unavailable: `caller()`, `audit()` and `save()` answer
+`503 store.unavailable` (no connection detail), the next request tries again.
+
+Decisions taken here:
+- the database runs on one dedicated thread with a current-thread tokio runtime and one
+  connection (critical sections are serialised anyway); `pg_run!` sends a job and waits;
+- state rows are JSON documents of the same structs plus indexed columns, so the state
+  bytes and the seal match the file store;
+- migrations and `store-import` are not audit entries (byte identity across stores); they
+  are in `lp_schema_migrations`, `lp_meta` and the server log (deviation from ADR-0010,
+  flagged for the founder);
+- on PostgreSQL an unsaved change is rolled back from memory at guard drop; the file store
+  keeps it in memory as before;
+- offline commands (`user-add`, `reseal`, `verify-store`, `store-import`) use `Offline`,
+  the same backend code with the same checks.
+
+Residual risks: sessions, lockout and jobs per process (sticky sessions needed); each process
+needs its own `data_dir` because the spool is cleared at start; only PostgreSQL 16.15 tested.
+User guide: `docs/user-guide/postgresql-store.md`.
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie
@@ -587,4 +618,9 @@ refusals, product-defect P0 entry, `dispositions.changed`, approval/3 checked wi
 invalidation after approval, idempotent repeat, rejected is final; comments, mentions of
 members only, notifications and read marks, refusals (viewer, non-member 404, empty, control
 characters, too long, unknown fields, CSRF). End-to-end in a browser: `tests/e2e`
-(`just e2e`).
+(`just e2e`). Store (ADR-0044, `tests/store.rs`): a data folder of the previous server opens
+byte for byte. `just test-pg` runs the whole suite again on a throwaway PostgreSQL cluster
+(`LP_TEST_PG_URL`; a few file-layout tests return early there), plus: the same actions on
+both stores give byte-identical state, audit log, records and objects; the audit table
+refuses UPDATE, DELETE and TRUNCATE (role and trigger); tampered rows refuse the start; two
+processes share one database; a busy or unreachable database answers 503 and recovers.

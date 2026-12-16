@@ -453,6 +453,7 @@ history-audit = audit entry { $seq }
 error-generic = The request failed (code { $code }).
 error-network-unreachable = The server cannot be reached. Check the connection and try again.
 error-server-internal = The server could not complete the request. The details are in the server log.
+error-store-unavailable = The server cannot reach its database right now. Try again in a minute; if this continues, contact the administrator.
 error-analysis-internal = The analysis could not be completed. The details are in the server log.
 error-api-not-found = This function is not available on the server.
 error-auth-required = Please sign in.
