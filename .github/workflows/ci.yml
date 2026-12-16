@@ -132,3 +132,7 @@ jobs:
         run: just fuzz-secs=60 fuzz st_parser
       - name: simaticml_reader (60 s)
         run: just fuzz-secs=60 fuzz simaticml_reader
+      - name: st_lower (60 s)
+        run: just fuzz-secs=60 fuzz st_lower
+      - name: sd_reader (60 s)
+        run: just fuzz-secs=60 fuzz sd_reader
