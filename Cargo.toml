@@ -35,6 +35,10 @@ lp-slice = { path = "crates/lp-slice" }
 lp-diff = { path = "crates/lp-diff" }
 lp-impact = { path = "crates/lp-impact" }
 lp-evidence = { path = "crates/lp-evidence" }
+lp-api-types = { path = "services/api/crates/lp-api-types" }
+lp-auth = { path = "services/api/crates/lp-auth" }
+lp-workflow = { path = "services/api/crates/lp-workflow" }
+lp-audit = { path = "services/api/crates/lp-audit" }
 
 # Third-party (licences checked by cargo-deny against POLICIES §2.1; see deny.toml)
 # Evidence signing (ADR-0009; lp-evidence DESIGN_NOTES EV-10): Ed25519, BSD-3-Clause.
@@ -43,6 +47,9 @@ ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast
 getrandom = { version = "0.4.4", default-features = false }
 # Wipes private-key buffers on drop (already used by ed25519-dalek). Apache-2.0 OR MIT.
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+# Local-account password hashes (ADR-0011, NFR-024): Argon2id, pure Rust (RustCrypto),
+# MIT OR Apache-2.0. Default parameters m=19 MiB, t=2, p=1 (services/api DESIGN_NOTES AU-02).
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash"] }
 axum = { version = "0.8.9", default-features = false }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 quick-xml = { version = "0.42.0", default-features = false }
@@ -100,3 +107,10 @@ opt-level = 2
 
 [profile.dev.package.sha2]
 opt-level = 2
+
+# Argon2id with production parameters in debug-built tests and E2E runs.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

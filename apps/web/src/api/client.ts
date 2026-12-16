@@ -1,0 +1,111 @@
+// Same-origin JSON client for /api/v1. No third-party hosts, no telemetry (NFR-030).
+import type {
+  AnalysisDetail,
+  CreateAnalysis,
+  DecisionRequest,
+  KeyInfo,
+  ProjectDetail,
+  ProjectSummary,
+  SessionInfo,
+} from "./types";
+
+/** An API error: the stable `code` selects the Fluent message `error-<code>`. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly violations: readonly string[];
+
+  constructor(status: number, code: string, violations: readonly string[], detail: string) {
+    super(detail || code);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.violations = violations;
+  }
+}
+
+let csrfToken = "";
+
+/** Window event fired when the server answers 401 (no or expired session). */
+export const UNAUTHORIZED_EVENT = "lp:unauthorized";
+
+/** Sets the CSRF token sent with every state-changing request (from the session). */
+export function setCsrfToken(token: string): void {
+  csrfToken = token;
+}
+
+type Method = "GET" | "POST" | "PUT" | "DELETE";
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
+}
+
+async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      credentials: "same-origin",
+      body: body === undefined ? null : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "network.unreachable", [], "");
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  let data: unknown = null;
+  if (text !== "") {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+  if (!res.ok) {
+    const code = isRecord(data) && typeof data.code === "string" ? data.code : "server.internal";
+    const violations =
+      isRecord(data) && Array.isArray(data.violations)
+        ? data.violations.filter((v): v is string => typeof v === "string")
+        : [];
+    const detail = isRecord(data) && typeof data.detail === "string" ? data.detail : "";
+    // An expired or missing session sends the user back to the login screen.
+    if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    throw new ApiError(res.status, code, violations, detail);
+  }
+  return data as T;
+}
+
+const base = "/api/v1";
+const enc = encodeURIComponent;
+
+export const api = {
+  session: () => request<SessionInfo>("GET", `${base}/session`),
+  login: (username: string, password: string) =>
+    request<SessionInfo>("POST", `${base}/session`, { username, password }),
+  logout: () => request<void>("DELETE", `${base}/session`),
+  projects: () => request<ProjectSummary[]>("GET", `${base}/projects`),
+  createProject: (name: string) => request<ProjectSummary>("POST", `${base}/projects`, { name }),
+  project: (pid: string) => request<ProjectDetail>("GET", `${base}/projects/${enc(pid)}`),
+  createAnalysis: (pid: string, body: CreateAnalysis) =>
+    request<AnalysisDetail>("POST", `${base}/projects/${enc(pid)}/analyses`, body),
+  analysis: (pid: string, aid: string) =>
+    request<AnalysisDetail>("GET", `${base}/projects/${enc(pid)}/analyses/${enc(aid)}`),
+  decide: (pid: string, aid: string, body: DecisionRequest) =>
+    request<AnalysisDetail>(
+      "POST",
+      `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/decisions`,
+      body,
+    ),
+  serverKey: () => request<KeyInfo>("GET", `${base}/keys/server`),
+};
+
+/** Download URLs (plain links: the browser sends the session cookie; GET needs no CSRF). */
+export const downloads = {
+  record: (pid: string, aid: string) => `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/record`,
+  result: (pid: string, aid: string) => `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/result`,
+  publicKey: () => `${base}/keys/server.pem`,
+};

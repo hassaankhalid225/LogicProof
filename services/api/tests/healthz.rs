@@ -1,4 +1,4 @@
-//! HTTP-level tests for the router, without opening a socket.
+//! HTTP-level tests for the health route, without opening a socket.
 #![allow(clippy::unwrap_used, reason = "test code")]
 
 use axum::body::Body;
@@ -7,7 +7,7 @@ use http_body_util::BodyExt as _;
 use tower::ServiceExt as _;
 
 async fn get(path: &str) -> (StatusCode, Option<String>, Vec<u8>) {
-    let response = lp_server::app()
+    let response = lp_server::health_router()
         .oneshot(Request::get(path).body(Body::empty()).unwrap())
         .await
         .unwrap();
@@ -36,14 +36,8 @@ async fn healthz_returns_ok_json() {
 }
 
 #[tokio::test]
-async fn unknown_paths_are_not_found() {
-    let (status, _, _) = get("/api/v1/projects").await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
 async fn healthz_rejects_other_methods() {
-    let response = lp_server::app()
+    let response = lp_server::health_router()
         .oneshot(Request::post("/healthz").body(Body::empty()).unwrap())
         .await
         .unwrap();

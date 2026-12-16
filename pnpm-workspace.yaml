@@ -1,5 +1,7 @@
 packages:
   - "apps/*"
+  # Playwright E2E + axe accessibility tests (dev-only; never shipped). `just e2e`.
+  - "tests/e2e"
 
 # SECURE_DEVELOPMENT DP-6: cool-down before adopting freshly published versions (minutes; 3 days).
 minimumReleaseAge: 4320

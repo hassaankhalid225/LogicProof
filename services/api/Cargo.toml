@@ -18,13 +18,28 @@ path = "src/main.rs"
 
 [dependencies]
 axum = { workspace = true, features = ["http1", "json", "tokio"] }
+lp-api-types = { workspace = true }
+lp-audit = { workspace = true }
+lp-auth = { workspace = true }
+lp-canon = { workspace = true }
+lp-catalog = { workspace = true }
+lp-diff = { workspace = true }
+lp-evidence = { workspace = true }
+lp-graph = { workspace = true }
+lp-impact = { workspace = true }
+lp-intake = { workspace = true }
+lp-ir = { workspace = true }
+lp-safety = { workspace = true }
+lp-slice = { workspace = true }
+lp-workflow = { workspace = true }
 serde = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "signal"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "signal", "fs"] }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }
 http-body-util = { workspace = true }
-serde_json = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 
 [lints]

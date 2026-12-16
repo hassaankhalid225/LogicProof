@@ -105,6 +105,7 @@ jobs:
       - run: just web-install
       - run: just web-lint
       - run: just web-typecheck
+      - run: just e2e-check
       - run: just web-test
       - run: just web-licenses
       - run: just web-build

@@ -1,0 +1,303 @@
+//! Workflow state and the content-addressed object store of the first slice.
+//!
+//! - `state.json`: users (identity register: names live only here, never in the audit chain),
+//!   projects with per-project roles, change analyses and their history. Written atomically
+//!   (temporary file, `fsync`, rename). PostgreSQL replaces it later (ADR-0007; `DESIGN_NOTES.md`
+//!   API-02).
+//! - `objects/ab/cdef…`: immutable blobs keyed by the plain SHA-256 of their bytes (results,
+//!   signed records), written with temporary file + `fsync` + rename (ARCHITECTURE §12.1).
+
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use lp_api_types::{Role, Status};
+use serde::{Deserialize, Serialize};
+
+/// State file schema.
+pub const STATE_SCHEMA: &str = "logicproof.server-state/1";
+
+/// A local account (identity register entry).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct User {
+    /// Login name (unique, case-insensitive).
+    pub username: String,
+    /// Pseudonymous person id.
+    pub actor_id: String,
+    /// Display name.
+    pub display_name: String,
+    /// Argon2id PHC string.
+    pub password_hash: String,
+    /// Global admin.
+    pub admin: bool,
+}
+
+/// A project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Project {
+    /// Id.
+    pub id: String,
+    /// Name.
+    pub name: String,
+    /// Roles per person id.
+    pub members: BTreeMap<String, Vec<Role>>,
+}
+
+/// One step of an analysis's history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Step {
+    /// Time (RFC 3339).
+    pub at: String,
+    /// Person id.
+    pub actor_id: String,
+    /// `created` or an action spelling.
+    pub action: String,
+    /// Role acted in.
+    pub role: Option<Role>,
+    /// Status after.
+    pub status: Status,
+    /// Reason.
+    pub reason: Option<String>,
+    /// Audit-log sequence number.
+    pub audit_seq: u64,
+}
+
+/// The approval of an analysis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Approval {
+    /// Approver's person id.
+    pub approver_id: String,
+    /// Role.
+    pub role: Role,
+    /// Time.
+    pub at: String,
+    /// Reason.
+    pub reason: String,
+    /// Record hash.
+    pub record_hash: String,
+    /// SHA-256 of the signed record file (object key).
+    pub record_sha256: String,
+    /// Signing key id.
+    pub key_id: String,
+    /// Policy label.
+    pub policy: String,
+}
+
+/// A change analysis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Analysis {
+    /// Id.
+    pub id: String,
+    /// Project id.
+    pub project_id: String,
+    /// Title.
+    pub title: String,
+    /// Author's person id.
+    pub author_id: String,
+    /// Creation time.
+    pub created_at: String,
+    /// Status.
+    pub status: Status,
+    /// Old folder (relative to the input root).
+    pub old_path: String,
+    /// New folder.
+    pub new_path: String,
+    /// Register file.
+    pub register_path: String,
+    /// Hints file.
+    pub hints_path: Option<String>,
+    /// Snapshot ids.
+    pub old_snapshot: String,
+    /// Snapshot id of the new version.
+    pub new_snapshot: String,
+    /// Files read per version.
+    pub old_files: u32,
+    /// Files read in the new version.
+    pub new_files: u32,
+    /// Blocking diagnostics per version.
+    pub old_blocking: bool,
+    /// Blocking diagnostics in the new version.
+    pub new_blocking: bool,
+    /// SHA-256 of the canonical result object.
+    pub result_sha256: String,
+    /// Record hash of the binding at analysis time.
+    pub record_hash: String,
+    /// Verdict counts: affected, not affected, unknown.
+    pub counts: (u32, u32, u32),
+    /// Unresolved calls.
+    pub unresolved_calls: u32,
+    /// Person ids that took a review action.
+    pub reviewer_ids: Vec<String>,
+    /// History.
+    pub history: Vec<Step>,
+    /// Approval, once approved.
+    pub approval: Option<Approval>,
+}
+
+/// The whole persisted state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct State {
+    /// [`STATE_SCHEMA`].
+    pub schema: String,
+    /// Users by person id.
+    pub users: BTreeMap<String, User>,
+    /// Projects by id.
+    pub projects: BTreeMap<String, Project>,
+    /// Analyses by id.
+    pub analyses: BTreeMap<String, Analysis>,
+    /// Last project number handed out.
+    pub next_project: u32,
+    /// Last analysis number handed out.
+    pub next_analysis: u32,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            schema: STATE_SCHEMA.to_owned(),
+            users: BTreeMap::new(),
+            projects: BTreeMap::new(),
+            analyses: BTreeMap::new(),
+            next_project: 0,
+            next_analysis: 0,
+        }
+    }
+}
+
+impl State {
+    /// Loads `state.json` from `dir`, or an empty state if there is none.
+    ///
+    /// # Errors
+    /// Unreadable or invalid file.
+    pub fn load(dir: &Path) -> Result<Self, String> {
+        let p = dir.join("state.json");
+        match std::fs::read(&p) {
+            Ok(b) => {
+                let s: Self =
+                    serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", p.display()))?;
+                if s.schema != STATE_SCHEMA {
+                    return Err(format!("{}: unknown schema {:?}", p.display(), s.schema));
+                }
+                Ok(s)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(format!("{}: {e}", p.display())),
+        }
+    }
+
+    /// Writes `state.json` atomically.
+    ///
+    /// # Errors
+    /// I/O errors.
+    pub fn save(&self, dir: &Path) -> Result<(), String> {
+        let bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        write_atomic(&dir.join("state.json"), &bytes)
+    }
+
+    /// The user with this login name (case-insensitive).
+    pub fn user_by_name(&self, username: &str) -> Option<&User> {
+        self.users
+            .values()
+            .find(|u| u.username.eq_ignore_ascii_case(username))
+    }
+
+    /// Roles of a person on a project.
+    pub fn roles(&self, project_id: &str, actor_id: &str) -> Vec<Role> {
+        self.projects
+            .get(project_id)
+            .and_then(|p| p.members.get(actor_id))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Display name of a person id (or the id itself for an unknown person).
+    pub fn display_name(&self, actor_id: &str) -> String {
+        self.users
+            .get(actor_id)
+            .map_or_else(|| actor_id.to_owned(), |u| u.display_name.clone())
+    }
+}
+
+/// Writes `bytes` to `path` via a temporary file, `fsync` and rename.
+///
+/// # Errors
+/// I/O errors.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let tmp = dir.join(format!(
+        ".{}.tmp",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
+    ));
+    let err = |e: std::io::Error| format!("{}: {e}", path.display());
+    {
+        let mut f = std::fs::File::create(&tmp).map_err(err)?;
+        f.write_all(bytes)
+            .and_then(|()| f.sync_all())
+            .map_err(err)?;
+    }
+    std::fs::rename(&tmp, path).map_err(err)?;
+    if let Ok(d) = std::fs::File::open(dir) {
+        let _ = d.sync_all();
+    }
+    Ok(())
+}
+
+/// The content-addressed object store.
+#[derive(Debug, Clone)]
+pub struct Objects {
+    root: PathBuf,
+}
+
+impl Objects {
+    /// The store under `dir/objects`.
+    ///
+    /// # Errors
+    /// The folder cannot be created.
+    pub fn open(dir: &Path) -> Result<Self, String> {
+        let root = dir.join("objects");
+        std::fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+        Ok(Self { root })
+    }
+
+    fn path(&self, hex: &str) -> Option<PathBuf> {
+        let ok = hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
+        ok.then(|| self.root.join(&hex[..2]).join(&hex[2..]))
+    }
+
+    /// Stores `bytes`; returns the SHA-256 hex key. Storing the same bytes twice is a no-op.
+    ///
+    /// # Errors
+    /// I/O errors.
+    pub fn put(&self, bytes: &[u8]) -> Result<String, String> {
+        let key = lp_canon::sha256(bytes).to_hex();
+        let p = self
+            .path(&key)
+            .ok_or_else(|| "internal: bad object key".to_owned())?;
+        if p.exists() {
+            return Ok(key);
+        }
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        }
+        write_atomic(&p, bytes)?;
+        Ok(key)
+    }
+
+    /// Reads an object and checks its hash.
+    ///
+    /// # Errors
+    /// Missing object or hash mismatch (integrity error).
+    pub fn get(&self, key: &str) -> Result<Vec<u8>, String> {
+        let p = self
+            .path(key)
+            .ok_or_else(|| format!("invalid object key {key:?}"))?;
+        let b = std::fs::read(&p).map_err(|e| format!("object {key}: {e}"))?;
+        if lp_canon::sha256(&b).to_hex() != key {
+            return Err(format!("object {key}: content does not match its hash"));
+        }
+        Ok(b)
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@logicproof/e2e",
+  "private": true,
+  "version": "0.1.0",
+  "description": "End-to-end and accessibility tests: lp-server + built web app in Chromium (see README.md).",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "type": "module",
+  "scripts": {
+    "lint": "biome check .",
+    "test": "playwright test --trace off",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "^2.6.11",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^7.0.2"
+  }
+}

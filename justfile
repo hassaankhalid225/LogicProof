@@ -118,10 +118,25 @@ web-licenses:
 web-dev:
     pnpm --filter @logicproof/web dev
 
+# ---------------------------------------------------------------- End-to-end (tests/e2e)
+
+# Playwright E2E + axe (WCAG 2.2 AA rules) against a real lp-server and the built web app.
+# Builds lp-server, lp-cli and apps/web first. Needs a local Chromium for Playwright 1.63
+# (PLAYWRIGHT_BROWSERS_PATH, or LP_E2E_CHROMIUM=<binary>); nothing is downloaded. Not part of
+# `ci`: CI runners have no browser and installing one needs network (tests/e2e/README.md).
+# Screenshots: LP_E2E_SHOTS=<folder>. Keep the temp folder: LP_E2E_KEEP=1.
+e2e: e2e-check
+    pnpm --filter @logicproof/e2e test
+
+# Lint and typecheck the E2E suite (no browser needed; runs in CI).
+e2e-check:
+    pnpm --filter @logicproof/e2e lint
+    pnpm --filter @logicproof/e2e typecheck
+
 # ---------------------------------------------------------------- Aggregates
 
 # Fast checks for the pre-commit hook.
 precommit: fmt-check clippy web-lint web-typecheck
 
 # Everything CI runs (except the OS matrix and the optional fuzz smoke).
-ci: web-install fmt-check clippy test-rust determinism deny web-lint web-typecheck web-test web-licenses
+ci: web-install fmt-check clippy test-rust determinism deny web-lint web-typecheck e2e-check web-test web-licenses
