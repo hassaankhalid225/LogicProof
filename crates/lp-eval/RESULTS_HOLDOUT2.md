@@ -22,6 +22,7 @@ SYNTHETIC inputs, not a certification of anything.
 | CLI runs | 1 314 (every pair twice, plus base vs identical copy per machine) |
 | Generation fingerprint | `4fc469ba021682196d6cfc565d8e3436e34837095def68def9185be866eb765e` |
 | Output fingerprint | `f64e8986f98c823be7d9913034736b756f73ae2a355645242bec2afe2ca5cf4a` |
+| Raw output of this run | `crates/lp-eval/results-holdout2/report.md` (generated report) and `pairs.tsv` (one row per mutation × SF) |
 | Reproduce | `cargo test -p lp-eval --test holdout2 holdout2 -- --ignored --exact --nocapture` (report: `target/lp-eval/holdout2.md`, per-pair TSV: `target/lp-eval/holdout2/pairs.tsv`) |
 
 The frozen corpus is `crates/lp-eval/corpus-holdout2/<machine>/` (base artefacts, register,
