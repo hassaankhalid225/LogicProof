@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 
 mod bundle;
+mod cache;
 mod change;
 mod evidence;
 mod ir;
@@ -51,6 +52,9 @@ USAGE:
                                        flags which confirmed safety functions the changes
                                        may affect, with evidence (see
                                        `logicproof impact --help`)
+    logicproof cache stats|verify|clear [--cache <dir>]
+                                       the local result cache of `diff` and `impact` (see
+                                       `logicproof cache --help`)
     logicproof rules list|check [OPTIONS] ...
                                        safety rule checks that flag patterns for review (see
                                        `logicproof rules --help`)
@@ -121,6 +125,7 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("diff") => change::diff(args.get(1..).unwrap_or_default(), io),
         Some("impact") => change::impact(args.get(1..).unwrap_or_default(), io),
         Some("rules") => rules::run(args.get(1..).unwrap_or_default(), io),
+        Some("cache") => cache::run(args.get(1..).unwrap_or_default()),
         Some("keygen") => evidence::keygen(args.get(1..).unwrap_or_default()),
         Some("record") => evidence::record(args.get(1..).unwrap_or_default(), io),
         Some("verify") => evidence::verify(args.get(1..).unwrap_or_default(), io),
@@ -174,6 +179,7 @@ fn fs_folder(path: &str) -> Option<FolderResult> {
 )]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    cache::set_default_root(cache::user_cache_root());
     let io = Io {
         read: &|p| std::fs::read(p),
         folder: &fs_folder,

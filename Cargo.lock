@@ -622,6 +622,7 @@ dependencies = [
  "lp-graph",
  "lp-i18n",
  "lp-impact",
+ "lp-incr",
  "lp-intake",
  "lp-ir",
  "lp-l5x",
@@ -718,6 +719,11 @@ dependencies = [
 [[package]]
 name = "lp-incr"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "proptest",
+ "sha2",
+]
 
 [[package]]
 name = "lp-intake"
@@ -792,6 +798,7 @@ dependencies = [
  "lp-evidence",
  "lp-graph",
  "lp-impact",
+ "lp-incr",
  "lp-intake",
  "lp-ir",
  "lp-rules",

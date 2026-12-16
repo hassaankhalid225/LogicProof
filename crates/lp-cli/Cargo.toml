@@ -21,6 +21,7 @@ lp-pipeline = { workspace = true }
 lp-graph = { workspace = true }
 lp-i18n = { workspace = true }
 lp-impact = { workspace = true }
+lp-incr = { workspace = true }
 lp-intake = { workspace = true }
 lp-l5x = { workspace = true }
 lp-ir = { workspace = true }
