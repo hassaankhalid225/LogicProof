@@ -1,7 +1,7 @@
 # ADR-0034: Finding dispositions, approval/3, comments and in-app notifications
 
-- **Status:** Accepted (lead engineer, v1 build-out wave 1); decision 1's kind set is flagged
-  for the founder (see "Open for the founder")
+- **Status:** Accepted (lead engineer, v1 build-out wave 1); the questions under "Open for the
+  founder" are decided (see the addendum at the end; implemented with ADR-0038)
 - **Date:** 2026-12-16
 - **Deciders:** review-workflow engineer, under the founder's delegation of gate decisions
   (ADR-0021)
