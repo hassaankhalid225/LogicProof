@@ -26,8 +26,9 @@
 #
 # Reproducibility: --locked builds, SOURCE_DATE_EPOCH (default: the last commit's time),
 # --remap-path-prefix for the source and cargo folders, codegen-units = 1 (workspace release
-# profile), deterministic SBOM/VEX/tar (sorted, fixed owner and times, gzip -n). Only the
-# packaging step has been shown to be byte-reproducible on one machine (deploy/README.md).
+# profile), deterministic SBOM/VEX/tar (sorted, fixed owner and times, gzip -n). With a fixed
+# key, builds from empty target folders and from checkouts at different absolute paths gave
+# the same archive on one machine, with and without --build-image (deploy/README.md).
 # Network: none beyond what the Rust and pnpm caches already need (`--offline` for cargo-deny).
 set -euo pipefail
 

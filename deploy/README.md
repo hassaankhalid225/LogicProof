@@ -466,19 +466,39 @@ responsibility.
 From a source checkout on Linux (no network needed once dependencies are cached):
 
 ```sh
-just bundle key=/secure/path/release.key    # Ed25519 PKCS#8 PEM from `logicproof keygen`, mode 0600
+just bundle-build-image                     # once, needs Docker and network: Rocky Linux 9 + gcc
+just bundle key=/secure/path/release.key image=logicproof-build:el9
 ```
 
-Without `key=`, the manifest is signed with a throwaway **test** key generated in a temporary
-folder. Its public key lands in `dist/TEST-KEY.pub` and the build warns. Such bundles are
-for testing only. Keys are never written into the repository. `dist/` is git-ignored.
+`key=` is an Ed25519 PKCS#8 PEM from `logicproof keygen`, mode 0600. Without `key=`, the
+manifest is signed with a throwaway **test** key generated in a temporary folder. Its public
+key lands in `dist/TEST-KEY.pub` and the build warns. Such bundles are for testing only. Keys
+are never written into the repository. `dist/` is git-ignored.
+
+`image=` builds the three Rust binaries inside that container image (offline,
+`--network none`; the source, cargo and rustup folders are mounted at their own paths), so
+they link against its glibc 2.34 and run on RHEL 9, Debian 12 and Ubuntu 24.04; the build
+fails if they need more (`--max-glibc 2.34`). The web app, SBOMs, VEX and signature are
+made on the host as before. Without `image=`, the binaries need the build host's glibc
+(Rust's standard library references `pidfd_spawnp@GLIBC_2.39` when built on glibc 2.39), and
+`VERSION` says so (`glibc_min=`); `install.sh` refuses older hosts.
 
 Reproducibility: `SOURCE_DATE_EPOCH` defaults to the last commit time. File order, owners,
 modes and mtimes in the archive are normalised, gzip carries no timestamp, and build paths
-are remapped. Two builds of the same commit, toolchain and lockfile on the same machine
-produce the same archive. Builds on different machines have not been compared yet.
-`just fresh-install-test` installs a bundle into a clean temporary root without network
-and runs a full review journey (see `deploy/bundle/fresh-install-test.sh`).
+are remapped. Checked on 2026-12-16 with one fixed key: two builds from empty `target/`
+folders and a third from a second checkout under a different absolute path gave the same
+archive SHA-256, and so did two `image=` builds from the two checkouts (a different archive
+from the host build, as the binaries differ); no build path appears in any file. Same
+machine, toolchain, lockfile, cargo and pnpm caches and RustSec database each time: builds
+on different machines have not been compared, and a newer advisory database changes the VEX
+file and with it the archive. The signature is deterministic (Ed25519), so the same key gives
+the same `MANIFEST.dsse.json`; a test-key build differs every time.
+
+Install tests: `just fresh-install-test` installs a bundle into a clean temporary root
+without network and runs a full review journey (`deploy/bundle/fresh-install-test.sh`).
+`just clean-vm-kit` and `just container-install-test <debian12|ubuntu2404|rocky9>` repeat the
+install as an operator on a stock distribution image with systemd as PID 1, and
+[`CLEAN_VM_RUNBOOK.md`](CLEAN_VM_RUNBOOK.md) describes the same on a real VM.
 
 ## Windows (manual steps)
 

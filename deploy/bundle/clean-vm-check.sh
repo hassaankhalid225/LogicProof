@@ -116,8 +116,16 @@ proc_flags() {
 check "server-process" "lp-server runs as $SVC with no_new_privs and a seccomp filter (unit)" proc_flags
 
 # --- Analyzer sandbox ------------------------------------------------------------------------
+# Core layers (rlimits, no-new-privs, landlock-fs, seccomp) decide "enforced"; landlock-fs is
+# "partial" below Landlock ABI 3, landlock-net needs ABI 4 (Linux 6.7), landlock-scope ABI 6
+# (Linux 6.12). Anything short of all six enforced is a WARN to record and accept.
 if as_svc "$BIN/lp-analyzer" sandbox-status > "$WORK/sandbox-status.json" 2>&1; then
-    row PASS "sandbox-status" "$(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); print("enforced=%s: " % r["enforced"] + ", ".join("%s=%s" % (l["name"], l["state"]) for l in r["layers"]))' "$WORK/sandbox-status.json" 2>/dev/null)"
+    LAYERS=$(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); print(", ".join("%s=%s" % (l["name"], l["state"]) for l in r["layers"]))' "$WORK/sandbox-status.json" 2>/dev/null)
+    ABI=$(grep -o 'Landlock ABI [0-9]*' "$WORK/sandbox-status.json" | head -n 1)
+    case "$LAYERS" in
+        *=partial*|*=unavailable*|*=failed*) row WARN "sandbox-status" "core layers enforced, others not ($ABI): $LAYERS" ;;
+        *) row PASS "sandbox-status" "all layers enforced ($ABI): $LAYERS" ;;
+    esac
 else
     row FAIL "sandbox-status" "not enforced (exit $?): $(head -c 400 "$WORK/sandbox-status.json")"
 fi
