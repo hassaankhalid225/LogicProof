@@ -93,7 +93,10 @@ The hints file states facts that the export does not contain. Pass it with `--hi
              { "ob": "Startup", "kind": "startup", "restart_only": true } ],
   "runtime_groups": [ { "id": "RTG1", "main_block": "SafetyMain", "calling_ob": "Cyclic" } ],
   "f_io": [ { "tag": "estop_ch", "direction": "in", "module": "F-DI 8x24VDC", "channel": "0" } ],
-  "standard_io": [ "ack_btn", "lamp" ]
+  "standard_io": [ "ack_btn", "lamp" ],
+  "external_access": { "writable": [ "\"HMI_Reset\"", "\"Recipe\".speed_sp" ],
+                       "complete": false,
+                       "note": "HMI tag list exported 2026-12-01" }
 }
 ```
 
@@ -104,6 +107,13 @@ The hints file states facts that the export does not contain. Pass it with `--hi
 | `runtime_groups[]` | F-runtime group `id`, `main_block` name, optional `calling_ob`; ids and main blocks unique. A group listed here is **confirmed**; groups LogicProof infers stay unconfirmed until listed |
 | `f_io[]` | PLC `tag` that is an F-I/O channel; optional `direction` (`in`/`out`, else from the address), `module`, `channel` (text) |
 | `standard_io[]` | PLC tags that are standard I/O, i.e. not F-I/O candidates; must not overlap `f_io` |
+| `external_access` | Optional (SB-17). `writable[]`: references in register syntax that an HMI, SCADA or communication partner can write (unique); `complete` (default `false`): `true` states that the list names **every** externally writable location; `note`: where the list comes from. Input of the safety rule `RC-01` only (`crates/lp-rules/RULES.md`); it never changes the model, slices or verdicts |
+
+Writability for `RC-01`, per location on a safety path: listed in `external_access.writable`
+→ writable (stated by a person); else the export says writable (L5X `ExternalAccess=
+"Read/Write"`, meaning UNVERIFIED) → writable; else `complete: true` → not writable; else the
+location is listed under "not checked" (never guessed). Without `external_access` and without
+writability in the export (most TIA Portal exports), `RC-01` is **not checked**.
 
 Without hints, tags with an I/O address that safety code accesses are listed as F-I/O
 *candidates* and inferred F-runtime groups are flagged as not confirmed. Use the hints file

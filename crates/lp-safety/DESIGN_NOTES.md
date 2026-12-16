@@ -217,6 +217,19 @@ not use these maps, so the analysis output is unchanged (no `ANALYSIS_VERSION` b
 (positive: AOI actual read and written; negative: a tag never read, a tag read only by
 standard code); the isolation golden lost its false `"Door_Closed"` flag.
 
+**SB-17 External-access hints (2026-12-16, ADR-0036).** The hints file gains an optional
+`external_access {writable[], complete, note}`: which locations an HMI, SCADA or
+communication partner can write, as stated by a person. The IR holds writability only where
+an export states it (`Declaration.hmi`; L5X `ExternalAccess`, semantics UNVERIFIED); TIA
+Portal exports mostly do not, so the safety rule `RC-01` (`lp-rules`) needs a user-supplied
+fact and says "not checked" without one. The member is not a model hint
+(`Hints::model_hints` ignores it), so intake, the model, `B`, slices and verdicts are
+unchanged and A-07 still adds an external writer for every location of unknown writability.
+A hints file with the member still changes `hints_sha256` in a record (the file is bound as
+bytes). Validation: names checked like other hint names, no duplicates, note text checked;
+unknown members rejected. Tests: `hints.rs` (`external_access_is_optional_and_not_a_model_hint`,
+four `strict_schema` cases).
+
 ## Vendor facts
 
 | Fact | Status |

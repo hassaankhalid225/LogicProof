@@ -663,20 +663,7 @@ impl Boundary {
         o.insert("standard_read_by_safety", Value::Object(std));
         o.insert(
             "safety_writes_to_standard",
-            Value::Array(
-                self.safety_writes_to_standard
-                    .iter()
-                    .map(|(l, a)| {
-                        let mut o = Object::new();
-                        o.insert("location", l.to_canonical(Form::Semantic));
-                        if let Some(text) = resolver.display(l) {
-                            o.insert("ref", text);
-                        }
-                        o.insert("written_by", accesses(a));
-                        Value::Object(o)
-                    })
-                    .collect(),
-            ),
+            located_accesses(&self.safety_writes_to_standard, "written_by", resolver),
         );
         // Only present when safety code reads or writes safety-class tags (SB-16), so the
         // output of projects without them (Siemens) is unchanged.
@@ -691,22 +678,7 @@ impl Boundary {
             if map.is_empty() {
                 continue;
             }
-            o.insert(
-                name,
-                Value::Array(
-                    map.iter()
-                        .map(|(l, a)| {
-                            let mut o = Object::new();
-                            o.insert("location", l.to_canonical(Form::Semantic));
-                            if let Some(text) = resolver.display(l) {
-                                o.insert("ref", text);
-                            }
-                            o.insert(by, accesses(a));
-                            Value::Object(o)
-                        })
-                        .collect(),
-                ),
-            );
+            o.insert(name, located_accesses(map, by, resolver));
         }
         o.insert(
             "standard_top_writers",
@@ -1057,6 +1029,27 @@ fn siks(set: &BTreeSet<Sik>) -> Value {
 
 fn accesses(set: &BTreeSet<Access>) -> Value {
     Value::Array(set.iter().map(Access::value).collect())
+}
+
+/// `[{location, ref?, <by>: [access]}]` for a location → accesses map.
+fn located_accesses(
+    map: &BTreeMap<Location, BTreeSet<Access>>,
+    by: &str,
+    resolver: &Resolver<'_>,
+) -> Value {
+    Value::Array(
+        map.iter()
+            .map(|(l, a)| {
+                let mut o = Object::new();
+                o.insert("location", l.to_canonical(Form::Semantic));
+                if let Some(text) = resolver.display(l) {
+                    o.insert("ref", text);
+                }
+                o.insert(by, accesses(a));
+                Value::Object(o)
+            })
+            .collect(),
+    )
 }
 
 fn idx(i: usize) -> u32 {
