@@ -585,3 +585,108 @@ proptest! {
         }
     }
 }
+
+// ---------------------------------------------------------------- scale (ignored)
+
+/// The S-03 benchmark shape at scale (`LP_TRACE_MODULES`, default 600; `LP_TRACE_REPS`,
+/// default 4; 50 confirmed functions, one input statement of chain 0 changed, as
+/// `lp-pipeline/tests/bench_gen.rs`): every graph equals the first version's, and the shared
+/// tables stay far below the expanded size. Prints the times of a run without and with the
+/// oracle (the difference is roughly the first version's builder).
+///
+/// Run: `cargo test -p lp-impact --release --lib scale -- --ignored --nocapture`.
+///
+/// Recorded 2026-12-16 (release, 4-core shared machine, load about 5; ADR-0045
+/// §Measurements): 600 modules (646 POUs, REPS=4), 50 functions all equal to the oracle;
+/// tables 930 elements / 11,406 connections, expanded 43,250 / 563,950; trace/2 4,440,875
+/// bytes, trace/1 functions 245,951,575 bytes; impact 61.3 s without the oracle, 233.2 s with
+/// it (the first builder about 172 s). `impact --json` at 2,000 POUs (default modules):
+/// tables 2,284 / 35,905, expanded 110,950 / 1,788,900.
+#[test]
+#[ignore = "scale: minutes in release; cargo test -p lp-impact --release --lib scale -- --ignored --nocapture"]
+#[allow(
+    clippy::disallowed_methods,
+    clippy::print_stderr,
+    reason = "scale test: parameters from the environment, wall times printed for the record"
+)]
+fn the_s03_benchmark_agrees_with_the_first_version_at_scale() {
+    let num = |k: &str, d: usize| {
+        std::env::var(k)
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(d)
+    };
+    let (modules, reps, sfs) = (num("LP_TRACE_MODULES", 600), num("LP_TRACE_REPS", 4), 50);
+    let p = synth::generate(synth::Params {
+        modules,
+        fb_types: 40,
+        sfs,
+        reps,
+        opaque_every: 97,
+        varidx_every: 50,
+    });
+    let from = "\"CH\".c0_0 := \"sfin_0\" AND NOT \"rst_0\";";
+    let new: Vec<(String, String)> = p
+        .files
+        .iter()
+        .map(|(f, t)| {
+            (
+                f.clone(),
+                t.replace(
+                    from,
+                    "\"CH\".c0_0 := \"sfin_0\" AND NOT \"rst_0\" AND \"din_1\";",
+                ),
+            )
+        })
+        .collect();
+    assert_ne!(new, p.files, "the edit must change one file");
+    let names: Vec<(String, String)> = (0..sfs)
+        .map(|i| (format!("SF-{i:02}"), format!("Q_SF_{i}")))
+        .collect();
+    let sf_refs: Vec<(&str, &str, Option<&str>)> = names
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str(), None))
+        .collect();
+    let reg = register_json(&sf_refs);
+    let hints = lp_safety::Hints::parse(
+        "{\"schema\":\"logicproof.model-hints/1\",\"runtime_groups\":[{\"id\":\"RTG1\",\"main_block\":\"F_Main\",\"calling_ob\":\"CycF\"}]}",
+    )
+    .unwrap();
+    let (o, n) = (
+        ingest_generated(&p.files, &hints),
+        ingest_generated(&new, &hints),
+    );
+
+    let t = std::time::Instant::now();
+    let plain = assess(&o, &n, &reg, SliceMode::CiRefine);
+    let without = t.elapsed();
+    let t = std::time::Instant::now();
+    let (r, oracle) = with_oracle(|| assess(&o, &n, &reg, SliceMode::CiRefine));
+    let with = t.elapsed();
+
+    let (functions, nodes, edges) = agrees(&r, &oracle).unwrap();
+    assert_eq!(functions, sfs);
+    assert_eq!(r.trace.expanded_sizes(), (nodes, edges));
+    let (tn, te) = r.trace.table_sizes();
+    assert!(
+        tn * 10 < nodes && te * 10 < edges,
+        "tables {tn}/{te}, expanded {nodes}/{edges}"
+    );
+    let v2 = to_canonical_string(&r.trace_value()).len();
+    let v1: usize = oracle.iter().map(|f| to_canonical_string(f).len()).sum();
+    assert!(
+        v2 * 10 < v1,
+        "trace/2 {v2} bytes, trace/1 functions {v1} bytes"
+    );
+    // The trace does not touch the rest of the report.
+    assert_eq!(
+        to_canonical_string(&plain.to_value()),
+        to_canonical_string(&r.to_value())
+    );
+    eprintln!(
+        "scale: {} POUs, {functions} functions; tables {tn} elements / {te} connections, \
+         expanded {nodes} / {edges}; trace/2 {v2} bytes, trace/1 functions {v1} bytes; \
+         impact {without:.1?} without oracle, {with:.1?} with",
+        p.params.pous()
+    );
+}

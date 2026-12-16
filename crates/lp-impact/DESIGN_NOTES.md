@@ -33,7 +33,7 @@ pub struct VendorCompare { source, filter: Filter, changed: Vec<VendorEntry>, si
 pub fn reconcile(old, new, &ChangeSet, &VendorCompare, attested: &BTreeSet<String>) -> Reconciliation;
 pub struct Reconciliation { input_hash, input, matched, invisible_named, established, findings: Vec<Finding>, notes }
 
-// traceability graph (module trace, IM-23; ImpactReport::trace, ImpactReport::trace_value())
+// traceability graph (module trace, IM-23, IM-24; ImpactReport::trace, ImpactReport::trace_value())
 pub struct TraceSet { functions: Vec<FunctionTrace> /* report order */ }   // to_value(impact_hash), hash(impact_hash), function(id)
 pub struct FunctionTrace { id, name, verdict, rule, reason, modes, nodes, edges, path, unchanged_paths, notes }
 pub struct TraceNode { id, kind: ElementKind, label, detail, versions, changes, impact: Impact, basis, on_path, unchanged_affected, declared, widened, members }
@@ -229,7 +229,8 @@ actuator graph (`schemas/trace/logicproof.trace-1.schema.json`). It is built ins
 report, its hash, the binding and every signed record are unchanged, so there is no
 `ANALYSIS_VERSION` bump. `trace_value()` gives the canonical JSON (schema
 `logicproof.trace/1`, bound to the impact hash); `lp-pipeline` adds it and its hash to the
-result document.
+result document. Since ADR-0045 the stored form is `logicproof.trace/2` (IM-24); the graph of
+each function described here is unchanged and is what `/2` expands to.
 - *Granularity:* one element per POU (block), per register input (sensor) and per register
   output (actuator); not per op, which makes graphs of hundreds of nodes. Call glue
   (parameter/link nodes and resolved call ops) is transparent for data edges and credited to
@@ -256,6 +257,31 @@ result document.
   `changes.renames`, so one element shows both versions (`versions`).
 - *Order:* nodes by (role, kind, label, id), edges by (from, to); all sets are `BTreeSet`; the
   output is independent of file order (property test).
+
+**IM-24 Traceability graphs as shared tables (2026-12-16; ADR-0045).** `trace_value()` now
+writes `logicproof.trace/2` (`schemas/trace/logicproof.trace-2.schema.json`): `ids` (sorted
+element ids), `nodes` and `edges` (each distinct IM-23 element and connection once, ids as
+indices into `ids`) and per function the IM-23 members plus `node_count`, `edge_count` and
+`nodes` / `edges` as runs `[first, count]`. Expanding the runs gives exactly the IM-23 (`/1`)
+function; `TraceSet::function()` / `functions()` return that expansion and
+`TraceSet::expanded_value()` the whole `/1` document. Rows are sorted globally by the IM-23
+order key and then by their canonical JSON, so a function's rows form few runs.
+- *Builder* (`trace/build.rs`): per (version, slice mode) one base table node → element, key,
+  caller/callee, member; declared register signals override it per function. Strings and
+  descriptions are interned; the contraction BFS works on integer ids with generation-stamped
+  seen arrays. Wherever IM-23 iterated a string-keyed map, the builder iterates in the same
+  string order, so levels, kinds and `via` are unchanged.
+- *Oracle:* the first builder is kept as `trace/legacy.rs` (`#[cfg(test)]`) and records its
+  graphs while a test runs; `trace/oracle_tests.rs` compares every function byte for byte
+  (typed expansion and an independent JSON reader) on the press fixture, three property
+  tests and an ignored S-03 scale test.
+- *Memory:* after a function's graph is built, `traceability()` drops the function's
+  backward-op set and inputs, and its witness tree when no change reaches it (`tree` is
+  `Option`; only unchanged-affected paths read it later).
+- *Versions:* no `ANALYSIS_VERSION` bump (the impact report and its hash are unchanged);
+  `trace_hash` changes; the result-cache key holds `trace_schema`, so `/1` entries miss.
+- *Numbers* (S-03, 600 modules, release): 263.9 s → 52–62 s, 4,725 → 1,066 MiB, output 247.6 →
+  6.05 MB; 2,000 POUs: 231 s, 3,337 MiB, 18.9 MB (ADR-0045 §Measurements).
 
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 

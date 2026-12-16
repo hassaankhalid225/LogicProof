@@ -196,8 +196,8 @@ fn path_maps(
     Ok(())
 }
 
-/// The properties every traceability graph has (module documentation).
-fn invariants(r: &ImpactReport) -> Result<(), String> {
+/// The stored document matches the `/2` schema and its expansion the `/1` schema.
+fn schemas_match(r: &ImpactReport) -> Result<(), String> {
     let mut errors = Vec::new();
     check(&trace_json(r), schema(true), schema(true), "$", &mut errors);
     check(
@@ -207,9 +207,16 @@ fn invariants(r: &ImpactReport) -> Result<(), String> {
         "$",
         &mut errors,
     );
-    if !errors.is_empty() {
-        return Err(errors.join("\n"));
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
     }
+}
+
+/// The properties every traceability graph has (module documentation).
+fn invariants(r: &ImpactReport) -> Result<(), String> {
+    schemas_match(r)?;
     // The report's own JSON and hash do not contain or depend on the graph.
     let mut bare = r.clone();
     bare.trace = lp_impact::trace::TraceSet::default();
