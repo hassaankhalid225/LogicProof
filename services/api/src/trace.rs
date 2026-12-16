@@ -27,10 +27,10 @@
 
 use std::collections::BTreeSet;
 
+use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
-use axum::{Json, Router};
 use lp_api_types::API_BASE;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -47,8 +47,8 @@ pub(crate) const NODE_LIMIT: usize = 250;
 /// Connections shown before the display cap applies (ADR-0045).
 pub(crate) const EDGE_LIMIT: usize = 1000;
 
-pub(crate) fn routes() -> Router<Shared> {
-    Router::new().route(
+pub(crate) fn routes() -> crate::api::Routes {
+    crate::api::Routes::new().route(
         &format!("{API_BASE}/projects/{{pid}}/analyses/{{aid}}/trace/{{sf}}"),
         get(get_trace),
     )

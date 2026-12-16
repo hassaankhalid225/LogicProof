@@ -42,12 +42,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use axum::Json;
 use axum::body::Body;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
-use axum::{Json, Router};
 use lp_api_types::{API_BASE, Role, Status};
 use lp_auth::Permission;
 use lp_canon::{Object, Value, sha256};
@@ -445,9 +445,9 @@ pub struct AssignResult {
 
 // ---------------------------------------------------------------- routes
 
-pub(crate) fn routes() -> Router<Shared> {
+pub(crate) fn routes() -> crate::api::Routes {
     let b = API_BASE;
-    Router::new()
+    crate::api::Routes::new()
         .route(
             &format!("{b}/projects/{{pid}}/releases"),
             get(list_releases).post(create_release),

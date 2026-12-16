@@ -828,6 +828,15 @@ pub fn add_user(
 /// Test support (not part of the server's interface).
 #[doc(hidden)]
 pub mod testing {
+    /// Every route path the server registers: `/healthz` and the `/api/v1` path templates
+    /// (`{param}`), sorted; the OpenAPI document must list exactly these (`tests/openapi.rs`).
+    pub fn route_paths() -> Vec<String> {
+        let mut p = crate::api::api_paths();
+        p.push("/healthz".to_owned());
+        p.sort();
+        p
+    }
+
     pub use crate::backend::postgres::test_store;
 
     /// The store the API tests use: PostgreSQL when `LP_TEST_PG_URL` names a test cluster

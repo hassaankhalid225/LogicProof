@@ -17,10 +17,10 @@
     reason = "handlers use s (state), c (caller), a (analysis), f (finding), d (disposition) and v (violations) consistently, as in api.rs"
 )]
 
+use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post, put};
-use axum::{Json, Router};
 use lp_api_types::{
     API_BASE, AnalysisDetail, CommentInfo, CommentRequest, DispositionInfo, DispositionKind,
     DispositionRequest, FindingInfo, FindingSource, FindingsStatus, MarkNotificationsRead,
@@ -50,9 +50,9 @@ const MAX_COMMENTS_PER_ANALYSIS: usize = 1000;
 /// Characters of a comment shown in a notification.
 const EXCERPT_CHARS: usize = 200;
 
-pub(crate) fn routes() -> Router<Shared> {
+pub(crate) fn routes() -> crate::api::Routes {
     let b = API_BASE;
-    Router::new()
+    crate::api::Routes::new()
         .route(
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}/findings/{{fid}}/disposition"),
             put(put_disposition),

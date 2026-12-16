@@ -1,9 +1,10 @@
 //! Request/response types for the `/api/v1` HTTP API (ARCHITECTURE §13.1).
 //!
 //! Every type here is a JSON contract between `lp-server` and the web app. The web app mirrors
-//! them by hand in `apps/web/src/api/types.ts` for this first slice (M7); generating OpenAPI 3.1
-//! from these types (`schemas/openapi/v1.json`) is a follow-up (see `services/api/DESIGN_NOTES.md`
-//! API-03).
+//! them by hand in `apps/web/src/api/types.ts`. The OpenAPI 3.1 document
+//! `services/api/openapi.json` describes them (hand-written; `services/api/tests/openapi.rs`
+//! checks it against the router and validates real responses; `services/api/DESIGN_NOTES.md`
+//! API-03). A change here must change the document too.
 //!
 //! Rules: members are only ever added within v1 (additive changes); enums use kebab-case
 //! spellings; errors are RFC 9457 problem documents ([`Problem`]) whose `code` is stable and doubles

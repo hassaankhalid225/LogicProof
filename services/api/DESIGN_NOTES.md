@@ -25,12 +25,26 @@ ADR-0044 this is the default `file` store behind the `StoreBackend` seam; an opt
 PostgreSQL store with a DB-level append-only audit table exists (API-21), and objects go
 through `lp-cas` (zstd at rest for new objects, old raw objects still read).
 
-## API-03 Hand-written TypeScript types, no OpenAPI document yet
+## API-03 Wire types, the OpenAPI 3.1 document (ADR-0047)
 
-`lp-api-types` is the single source of the wire contract; `apps/web/src/api/types.ts` mirrors
-it by hand. Rules: v1 changes are additive only; enums are kebab-case strings; errors are
-RFC 9457-style problem objects with a stable `code` (and `violations` for workflow refusals).
-**Follow-up:** generate `schemas/openapi/v1.json` from the Rust types and the TS types from it.
+`lp-api-types` (plus the release and trace response types in `src/release.rs`, `src/trace.rs`)
+is the source of the wire contract; `apps/web/src/api/types.ts` mirrors it by hand. Rules: v1
+changes are additive only; enums are kebab-case strings; errors are RFC 9457-style problem
+objects with a stable `code` (and `violations` for workflow refusals).
+
+`services/api/openapi.json` (OpenAPI 3.1.0, JSON Schema 2020-12) describes every route and
+method, path and query parameters, request and response bodies (closed objects:
+`additionalProperties: false`, except the analysis `result` and the trace `function`, which
+have their own schemas), the cookie session (`lp_session` / `__Host-lp_session`) and the
+`X-CSRF-Token` header as security schemes, and the problem codes: a catalogue
+`x-problem-codes` (code → statuses, description) and per operation the codes it can answer.
+It is hand-written, not generated: no OpenAPI or JSON Schema generator crate is in the lock
+file, and `deny.toml` is not widened for one. `tests/openapi.rs` keeps it honest: paths equal
+the router's (`api::Routes` records every path it registers; `testing::route_paths`), methods
+equal the router's (`Allow` of a `405`), every problem code the server can send is catalogued
+and every catalogued code exists in the sources, and 44 real responses of a fixture journey
+validate against the operation's schema (Python `jsonschema`; skipped with a message when
+missing). Integration notes for API users: `docs/user-guide/api.md`.
 
 ## API-04 Shared analysis pipeline (resolved, EV-08)
 
@@ -373,8 +387,8 @@ the caller may do. Routes:
 State: per analysis `dispositions` (by finding id), `comments`, `superseded_approvals`; global
 `notifications`, `next_notification`; all omitted when empty so older state files
 re-serialise byte-identically (the seal stays valid). Analyses already In review need
-dispositions before approval; approved ones are untouched. Not kept in sync: an OpenAPI
-document (`schemas/openapi` holds only `.gitkeep`; API-03).
+dispositions before approval; approved ones are untouched. The OpenAPI document
+(`services/api/openapi.json`, API-03) describes these routes.
 
 ## API-17 Safety rule checks in review, rule-set invalidation, audit export (ADR-0038)
 

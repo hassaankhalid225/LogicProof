@@ -18,7 +18,6 @@
 //! refusals with the issuer and the SHA-256 of the subject; never a token, code or secret.
 
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -40,9 +39,9 @@ pub(crate) const CALLBACK_PATH: &str = "/api/v1/sso/callback";
 const FLOW_COOKIE: &str = "lp_sso";
 const FLOW_COOKIE_TLS: &str = "__Host-lp_sso";
 
-pub(crate) fn routes() -> Router<Shared> {
+pub(crate) fn routes() -> crate::api::Routes {
     let b = API_BASE;
-    Router::new()
+    crate::api::Routes::new()
         .route(&format!("{b}/sso"), get(info))
         .route(&format!("{b}/sso/login"), get(start))
         .route(CALLBACK_PATH, get(callback))
