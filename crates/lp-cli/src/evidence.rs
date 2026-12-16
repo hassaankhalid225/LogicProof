@@ -140,7 +140,8 @@ caller.
 
 Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
 release, export, reconciliation, role-change, checkpoint, restore, project-create,
-user-create, user-update, product-defect, comment, invalidation.
+user-create, user-update, product-defect, comment, invalidation, sso.login, sso.link,
+sso.unlink, sso.reauth, sso.refused, sso.request, sso.request-dismiss.
 
 EXIT CODES:
     0  done; for verify: every check that could be run passed

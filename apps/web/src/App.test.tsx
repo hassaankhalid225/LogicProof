@@ -209,6 +209,24 @@ describe("i18n", () => {
       "audit.action-unknown",
       "audit.query-invalid",
       "audit.broken",
+      // Single sign-on (ADR-0041): server codes and the client's re-authentication codes.
+      "sso.not-configured",
+      "sso.unavailable",
+      "sso.state",
+      "sso.token",
+      "sso.id-token",
+      "sso.reauth-stale",
+      "sso.denied",
+      "sso.pending",
+      "sso.refused",
+      "sso.link-taken",
+      "sso.already-linked",
+      "sso.reauth-other-user",
+      "sso.reauth-not-sso",
+      "sso.request-not-found",
+      "sso.not-linked",
+      "reauth.sso-missing",
+      "reauth.sso-failed",
     ];
     const ids = new Set(messageIds(FTL_SOURCES.en));
     const missing = codes.map(errorMessageId).filter((id) => !ids.has(id));

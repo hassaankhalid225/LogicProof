@@ -1159,3 +1159,13 @@ html:has(.lp-session-warning) {
     width: auto;
   }
 }
+
+/* Single sign-on (ADR-0041): the outcome notice sits above the page's main region. */
+.lp-sso-notice {
+  flex: 0 0 auto;
+  padding-bottom: 0;
+}
+
+.lp-sso-login {
+  margin-bottom: var(--lp-space-6);
+}

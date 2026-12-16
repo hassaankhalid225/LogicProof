@@ -370,6 +370,15 @@ files, 64 MiB per file. Audit `ACTIONS` gain `test-record`, `serial-assign` and 
 (22 codes; ADR-0034's "19 codes" predates them). Tests: `pack.rs` unit tests; the tamper and
 golden tests live in `lp-pack` (PK-11, PK-12).
 
+**EV-27 Single sign-on (ADR-0041).** `approval` accepts `reauthentication: "oidc"` next to
+`"password"` in every version (v1–v3): a fresh sign-in at the site's OpenID Connect provider
+(`prompt=login`, `auth_time` at most 5 minutes old, checked by lp-server). The field's shape
+and meaning ("how the approver re-authenticated") are unchanged, so no new schema version; a
+verifier built before this change refuses an `oidc` statement with
+`reauthentication: "oidc", expected one of password` instead of misreading it (flagged in ADR-0041 for the
+lead). Audit `ACTIONS` gain `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`,
+`sso.refused`, `sso.request`, `sso.request-dismiss` (26 codes).
+
 ## Verification checks
 
 | Check | Recomputes | Needs |

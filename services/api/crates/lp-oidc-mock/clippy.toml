@@ -1,0 +1,14 @@
+# Test-only crate (mock identity provider): may read the clock, arguments and environment.
+# Keeps the HashMap/HashSet ban of the root clippy.toml.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = true
+
+# Product and vendor names that are not code identifiers ("..": keep clippy's defaults).
+doc-valid-idents = ["OpenID", "EdDSA", "LogicProof", "SimaticML", "PLCopen", "TwinCAT", "GuardLogix", "OpenAPI", "WebAssembly", "ScanDG", "PostgreSQL", ".."]
+
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order is random; use BTreeMap or sort before output (determinism, ARCHITECTURE §17)" },
+    { path = "std::collections::HashSet", reason = "iteration order is random; use BTreeSet or sort before output (determinism, ARCHITECTURE §17)" },
+]

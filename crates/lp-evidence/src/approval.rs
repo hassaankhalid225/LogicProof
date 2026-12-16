@@ -50,8 +50,11 @@ pub const SUBJECT_CHANGE_RECORD: &str = "change-record";
 pub const MAX_DISPLAY_NAME_CHARS: usize = 120;
 /// Maximum length of a policy id, in characters.
 const MAX_POLICY_CHARS: usize = 200;
-/// Re-authentication methods this version writes and reads.
-const REAUTH_METHODS: [&str; 1] = ["password"];
+/// Re-authentication methods this version writes and reads: the local password, or a fresh
+/// sign-in at the site's `OpenID` Connect provider (`prompt=login`, `auth_time` checked;
+/// ADR-0041). A verifier that predates `oidc` refuses such a statement with a clear error
+/// instead of misreading it.
+const REAUTH_METHODS: [&str; 2] = ["password", "oidc"];
 
 /// What an `approval/v1` statement shows and what it does not. Part of every v1 approval.
 pub const APPROVAL_NOTICE: &str = "This statement records that the named person, as authenticated by the LogicProof server that signed it, approved the change record named in its subject under the stated four-eyes policy. It is a server attestation of a human decision, not a qualified electronic signature. It does not show that the analysis is correct or complete. LogicProof flags and suggests; people decide.";
@@ -834,6 +837,18 @@ mod tests {
         );
         let (v, _) = verify_approval(&b, &other.public_key(), b"record", None);
         assert!(!v.passed());
+    }
+
+    /// ADR-0041: an approval re-authenticated at the `OpenID` Connect provider.
+    #[test]
+    fn oidc_reauthentication_signs_and_verifies() {
+        let s = FileSigner::from_seed(&[7; 32]);
+        let mut a = sample();
+        a.reauthentication = "oidc".to_owned();
+        let b = a.sign(&s).unwrap();
+        let (v, parsed) = verify_approval(&b, &s.public_key(), b"record", None);
+        assert!(v.passed(), "{v:?}");
+        assert_eq!(parsed.unwrap().reauthentication, "oidc");
     }
 
     #[test]
