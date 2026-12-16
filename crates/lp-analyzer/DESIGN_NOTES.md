@@ -77,6 +77,8 @@ Evidence (`crates/lp-analyzer/tests/spool.rs`, all with the real binary where it
 - `the_analyzer_process_gives_the_cli_bytes_with_and_without_a_vendor_list`: the binary's
   `result.json` equals the in-process `lp_pipeline` result byte for byte, twice (determinism),
   with and without the vendor-compare list; the binding equals `Analysis::binding`;
+- `rockwell_l5x_folders_give_the_cli_bytes_too`: the same for the SYNTHETIC L5X fixture of
+  `lp-l5x` (M3) with an edited safety rung and no hints file;
 - `services/api/tests/api.rs`: the stored result of a server job equals the bytes printed by
   the real `logicproof impact --json --revalidation [--vendor-compare]`, and the record hash
   equals the one in a record made by `logicproof record` (with

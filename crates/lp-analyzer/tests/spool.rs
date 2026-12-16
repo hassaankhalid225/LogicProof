@@ -122,10 +122,12 @@ fn direct(
     old: &Path,
     new: &Path,
     register: &[u8],
-    hints: &[u8],
+    hints: Option<&[u8]>,
     vendor: Option<(&[u8], &str)>,
 ) -> (Vec<u8>, lp_evidence::Binding) {
-    let h = Hints::parse(std::str::from_utf8(hints).unwrap()).unwrap();
+    let h = hints.map_or_else(Hints::none, |b| {
+        Hints::parse(std::str::from_utf8(b).unwrap()).unwrap()
+    });
     let reg = Register::parse(std::str::from_utf8(register).unwrap()).unwrap();
     let vc = vendor.map(|(b, _)| {
         lp_impact::reconcile::VendorCompare::parse(std::str::from_utf8(b).unwrap()).unwrap()
@@ -139,7 +141,7 @@ fn direct(
     let binding = run
         .binding(&lp_pipeline::BoundFiles {
             register,
-            hints: Some(hints),
+            hints,
             vendor_compare: vendor,
         })
         .unwrap();
@@ -242,7 +244,7 @@ fn the_analyzer_process_gives_the_cli_bytes_with_and_without_a_vendor_list() {
             String::from_utf8_lossy(&out.stderr)
         );
         let result = std::fs::read(job_dir.join(OUT_DIR).join(RESULT_FILE)).unwrap();
-        let (want, binding) = direct(&old, &new, &register, &hints, vendor);
+        let (want, binding) = direct(&old, &new, &register, Some(&hints), vendor);
         assert_eq!(result, want, "result bytes differ from the CLI pipeline");
         let Produced::Done(done) = read_output(&job_dir, &job, &sha, 64 << 20).unwrap() else {
             panic!("refused")
@@ -265,6 +267,51 @@ fn the_analyzer_process_gives_the_cli_bytes_with_and_without_a_vendor_list() {
             );
         }
     }
+}
+
+#[test]
+fn rockwell_l5x_folders_give_the_cli_bytes_too() {
+    // SYNTHETIC L5X fixture of lp-l5x (M3); a safety rung gains a contact. No hints file.
+    let d = scratch("l5x");
+    let src =
+        std::fs::read_to_string(repo().join("crates/lp-l5x/tests/fixtures/cell/Cell.L5X")).unwrap();
+    let from = "XIC(Ok_Local)[XIC(Reset_PB) ,XIC(SF1_Out) ]OTE(SF1_Out);";
+    assert!(src.contains(from));
+    let (old, new) = (d.join("old"), d.join("new"));
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::create_dir_all(&new).unwrap();
+    std::fs::write(old.join("Cell.L5X"), &src).unwrap();
+    std::fs::write(
+        new.join("Cell.L5X"),
+        src.replacen(
+            from,
+            "XIC(Ok_Local)[XIC(Reset_PB) ,XIC(SF1_Out) ,XIC(Lamp) ]OTE(SF1_Out);",
+            1,
+        ),
+    )
+    .unwrap();
+    let register = br#"{"schema":"logicproof.sf-register/1","safety_functions":[
+        {"id":"SF-1","name":"Door interlock","outputs":[{"ref":"\"SafeIO:SO\".Pt00Data"}],
+         "status":"confirmed","confirmed_by":"Test","confirmed_at":"2026-12-16"}]}"#;
+    let job_dir = d.join("job");
+    let (job, sha) = spool(&job_dir, &old, &new, register, None, None);
+    let out = run_bin(&job_dir);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let (want, binding) = direct(&old, &new, register, None, None);
+    let Produced::Done(done) = read_output(&job_dir, &job, &sha, 64 << 20).unwrap() else {
+        panic!("refused")
+    };
+    assert_eq!(
+        done.result, want,
+        "result bytes differ from the CLI pipeline"
+    );
+    assert_eq!(done.binding, binding);
+    assert_eq!(done.summary.affected, 1, "SF-1 is flagged");
 }
 
 fn refusal_code(job_dir: &Path) -> String {
