@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-16
-**Current phase:** M5: semantic diff + impact
-**Next gate:** M5 gate (mutation testing: ≥95% recall on seeded safety-path changes; deterministic results)
+**Current phase:** M5 fixes (ADR-0025 open conditions), then M6-lite: evidence record + verify
+**Next gate:** M6 gate (tamper test detects any modification; export reviewed against MR §1.1.9/§1.2.1 checklist)
 
 ## Task list
 
@@ -78,11 +78,14 @@
 
 - 2026-12-16: M5 part B merged (closes ADR-0024 conditions 4, 6 and the slice side of 3a): perf fixes in lp-graph (alias-global linking per call site via root index), lp-lower (SIK index, no DB member copies), lp-slice (one-pass tiers, targeted witness search, bitsets); outputs byte-identical before/after. 2,000 POUs / 159k ops: 207 s → **88.8 s** parse→slices (lead re-run; 4.5 GiB peak), 65k ops 64 s → 34.6 s. `lp_slice::Incompleteness` (project and per-slice summary of unresolved calls, variable indices, opaque contributors). `logicproof slice` streams. SCL `#FcName :=` now lowers to the return value (UNVERIFIED TIA meaning; `unit.sem` changes only for such FCs). Lead re-ran: 494 tests (+5 ignored), all gates.
 
+- 2026-12-16: M5 part C merged: `crates/lp-eval`, an independent evaluation (agent did not read analysis code): 3 synthetic machines (robot cell, two-hand station, press), 122 labelled elements, 882 seeded mutations (MO-01..MO-20), 20 % hold-out; `ci_subset` in CI. Open: recall 100 % (403/403), Q-07 26.1 %, deterministic 706/706, noise 0/88 failures. Hold-out: recall 100 % (102/102), Q-07 25.0 %. Lead re-ran both: identical; reproduced F-2 by hand.
+- 2026-12-16: **M5 gate passed with open conditions** (delegated; `docs/decisions/ADR-0025-m5-gate.md`): recall and determinism met; FP 26 % above the 20 % target, almost all from F-2 (uncalled blocks analysed as running); six conservative-side findings F-1..F-6 to fix before v0.5.
+
 ## In progress (parallel agents)
-- M5 part C: independent seeded mutation suite (EVALUATION_PLAN MO-01..MO-21) for the M5 gate; written without reading lp-diff/lp-impact internals
+- M5 fixes: F-1..F-6, analysis version in outputs (ADR-0025 condition 8), Incompleteness reasons in `unknown` verdicts
 
 ## Next steps
-1. M5: after parts A/B merge, revalidation scope (§h), vendor-compare reconciliation (§i), and an **independent** mutation suite (EVALUATION_PLAN MO-01..MO-21) written by an agent that does not write the analysis; then the M5 gate.
+1. After the M5 fixes: lead runs the hold-out again; then revalidation scope (§h) and vendor-compare reconciliation (§i); then M6-lite (evidence record + verify, PRD §12.2).
 2. Follow-ups: add an analysis/lowering version to snapshot metadata so lowering changes that alter `unit.sem` force a rebuild (before first pilot); wire `Incompleteness` reasons into lp-impact's V3 explanations; S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
 3. Then M6-lite (record + verify), M7 web, M3 Rockwell, M8 (PRD §12.2 order).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
@@ -112,6 +115,6 @@
 | Parse coverage L5X | — | ≥90% |
 | Slicing recall (seeded) | 100% (synthetic, same author; S-03) | ≥95% |
 | Slicing false-positive rate | 0% "affected" (ci+refine); "unknown" 1.9–100% with widening sources (S-03) | ≤20% |
-| Impact recall (mutation suite) | — | ≥95% |
+| Impact recall (mutation suite) | 100% open (403/403), 100% hold-out (102/102); Q-07 FP 26.1% (independent synthetic corpus) | ≥95% |
 | Analysis time, 2,000 POUs | 34.6 s at 65k ops; 88.8 s at 159k ops (synthetic, 4-core container) | <5 min |
 | Crash-free fuzzing hours | st_parser 0.5 h; xml_reader/canon_json smoke only | ≥0.5 h per parser |
