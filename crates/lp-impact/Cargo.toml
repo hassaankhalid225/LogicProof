@@ -15,6 +15,7 @@ lp-diff = { workspace = true }
 lp-graph = { workspace = true }
 lp-ir = { workspace = true }
 lp-model = { workspace = true }
+lp-rules = { workspace = true }
 lp-safety = { workspace = true }
 lp-slice = { workspace = true }
 serde = { workspace = true }

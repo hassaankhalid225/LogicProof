@@ -56,6 +56,18 @@ pub struct ImpactOptions {
     /// (the vendor compare list, `reconcile` RC-07), by SIK or name → the source as shown in
     /// the report (`DESIGN_NOTES.md` RC-07).
     pub unchanged_evidence: BTreeMap<String, String>,
+    /// Safety rule checks to run on the new version (`lp-rules`, ADR-0036); `None`: no rule
+    /// checks, and the report has no `rules` member.
+    pub rules: Option<RuleOptions>,
+}
+
+/// Options of the safety rule checks (`lp-rules`). The checks only flag: their findings never
+/// change a verdict (`DESIGN_NOTES.md` IM-21).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleOptions {
+    /// The hints file the analysis used: the safety boundary of the new version is computed
+    /// with it, and `external_access` gives the writability RC-01 needs.
+    pub hints: lp_safety::Hints,
 }
 
 impl Default for ImpactOptions {
@@ -65,6 +77,7 @@ impl Default for ImpactOptions {
             graph: GraphOptions::default(),
             attested_unchanged: BTreeSet::new(),
             unchanged_evidence: BTreeMap::new(),
+            rules: None,
         }
     }
 }
@@ -79,12 +92,15 @@ pub enum ImpactError {
         /// The error.
         error: GraphError,
     },
+    /// The built-in rule set does not load (a build defect).
+    Rules(String),
 }
 
 impl std::fmt::Display for ImpactError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Graph { side, error } => write!(f, "{} version: {error}", side.as_str()),
+            Self::Rules(e) => write!(f, "rule set: {e}"),
         }
     }
 }
@@ -235,6 +251,9 @@ pub struct ImpactReport {
     /// by name. Empty unless an attestation or vendor-compare evidence is given; then the
     /// JSON has `unchanged_status`.
     pub unchanged_status: Vec<UnchangedStatus>,
+    /// Safety rule checks on the new version (`lp-rules`), when requested
+    /// ([`ImpactOptions::rules`]); then the JSON has `rules`. Never an input of a verdict.
+    pub rules: Option<lp_rules::RuleReport>,
 }
 
 /// Output locations (or the resolution error) per function id.
@@ -1127,6 +1146,10 @@ pub fn impact(
             e.sources.extend(sources.iter().cloned());
         }
     }
+    let rules = match &opts.rules {
+        None => None,
+        Some(ro) => Some(rule_checks(&vn, &res_new, changes, ro)?),
+    };
     // Never report less for missing nodes: an unmapped seed of a removed or added element is
     // expected; others are listed for review.
     Ok(ImpactReport {
@@ -1140,7 +1163,72 @@ pub fn impact(
         unmapped_seeds,
         not_called,
         unchanged_status: status.into_values().collect(),
+        rules,
     })
+}
+
+/// The safety rule checks on the new version (IM-21): the ci graph the verdicts used, the
+/// outputs as resolved for the verdicts (renames mapped) and the timer-preset changes with
+/// their seed nodes. The result is reported next to the verdicts and changes none of them.
+fn rule_checks(
+    vn: &Version<'_>,
+    res_new: &Resolved,
+    changes: &ChangeSet,
+    ro: &RuleOptions,
+) -> Result<lp_rules::RuleReport, ImpactError> {
+    let set = lp_rules::RuleSet::builtin().map_err(ImpactError::Rules)?;
+    let functions: Vec<lp_rules::FunctionInput> = res_new
+        .iter()
+        .map(|(id, r)| lp_rules::FunctionInput {
+            id: id.clone(),
+            outputs: r.clone(),
+        })
+        .collect();
+    let mut nodes_of: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+    for (n, recs) in &vn.ci_seeds.nodes {
+        for i in recs {
+            nodes_of.entry(*i).or_default().push(*n);
+        }
+    }
+    let timer: Vec<lp_rules::TimerChange> = changes
+        .records
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.semantic && r.categories.contains(&lp_diff::Category::TimerPreset))
+        .map(|(i, r)| {
+            let edit = r
+                .edits
+                .iter()
+                .find(|e| e.category == lp_diff::Category::TimerPreset);
+            let values = match edit {
+                Some(e) => e.old.clone().zip(e.new.clone()),
+                None => r.value_old.clone().zip(r.value_new.clone()),
+            };
+            lp_rules::TimerChange {
+                id: r.id.clone(),
+                element: r
+                    .element_new
+                    .as_ref()
+                    .or(r.element_old.as_ref())
+                    .map(lp_diff::ElementRef::label)
+                    .unwrap_or_default(),
+                values,
+                nodes: nodes_of.remove(&i).unwrap_or_default(),
+            }
+        })
+        .collect();
+    let boundary = lp_safety::Boundary::compute(vn.model, &ro.hints);
+    Ok(lp_rules::check(
+        set,
+        lp_rules::Input {
+            model: vn.model,
+            graph: &vn.ci,
+            boundary: &boundary,
+            functions: &functions,
+            external: ro.hints.external_access.as_ref(),
+            timer_changes: Some(&timer),
+        },
+    ))
 }
 
 impl UnchangedStatus {
@@ -1317,6 +1405,11 @@ impl ImpactReport {
                         .collect(),
                 ),
             );
+        }
+        // Only present when the rule checks ran (IM-21), so the report form without them is
+        // unchanged.
+        if let Some(r) = &self.rules {
+            o.insert("rules", r.to_value());
         }
         let mut s = Object::new();
         for v in [Verdict::Affected, Verdict::Unknown, Verdict::NotAffected] {
@@ -1503,6 +1596,9 @@ impl ImpactReport {
             for u in &self.unmapped_seeds {
                 let _ = writeln!(s, "  - {u}");
             }
+        }
+        if let Some(r) = &self.rules {
+            let _ = write!(s, "\n{}", r.render_text());
         }
         s
     }

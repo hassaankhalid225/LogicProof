@@ -632,6 +632,7 @@ dependencies = [
  "lp-intake",
  "lp-ir",
  "lp-model",
+ "lp-rules",
  "lp-safety",
  "lp-slice",
  "proptest",

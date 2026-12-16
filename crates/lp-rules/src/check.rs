@@ -273,8 +273,17 @@ impl<'a> Ctx<'a> {
         )
     }
 
+    /// The reference text of a location; a member of the merged instances of an FB type
+    /// (`ci` graph) as `<member> (any instance of <FB>)`.
     fn display(&self, loc: &Location) -> String {
-        self.resolver.display_or_fmt(loc)
+        let raw = self.resolver.display_or_fmt(loc);
+        if let Root::InstT { fb } = &loc.root
+            && let Some(i) = raw.find(").")
+        {
+            let member = raw.get(i + 2..).unwrap_or_default();
+            return format!("{member} (any instance of {})", self.unit_name(fb.as_str()));
+        }
+        raw
     }
 
     // ---------------------------------------------------------------- RC-01
