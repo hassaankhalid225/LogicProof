@@ -450,6 +450,8 @@ mod tests {
             Outcome::Stdout(_)
         ));
         let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_file(&k);
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
