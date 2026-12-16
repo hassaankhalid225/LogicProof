@@ -26,21 +26,21 @@
   scroll-behavior: auto;
 }
 
-/* German compounds stay whole in short labels, pills and table cells (audit: "Be-trof-fen"). */
+/* German compounds stay whole in short labels, pills and table cells (audit: "Be-trof-fen").
+   Descendants too: every element matches :lang(de) on its own. */
 .lp-verdict,
 .lp-status,
 .lp-chip,
 .lp-count,
 .lp-button,
+.lp-queue__tile *,
 .lp-table th,
+.lp-table th *,
 .lp-table td,
+.lp-table td *,
 .lp-nav a,
 .lp-page-head h2 {
   hyphens: manual;
-}
-.lp-verdict,
-.lp-status {
-  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------- buttons and links */
@@ -357,19 +357,25 @@ th[aria-sort="descending"] .lp-sort__mark {
   }
   .lp-table--cards tbody th,
   .lp-table--cards tbody td {
-    display: grid;
-    grid-template-columns: minmax(6.5rem, 38%) minmax(0, 1fr);
-    gap: var(--lp-space-4);
-    padding: var(--lp-space-2) 0;
+    display: block;
+    position: relative;
+    min-height: 1.5rem;
+    padding: var(--lp-space-2) 0 var(--lp-space-2) calc(38% + var(--lp-space-4));
     border: 0;
     overflow-wrap: anywhere;
   }
   .lp-table--cards tbody th::before,
   .lp-table--cards tbody td::before {
     content: attr(data-label);
+    position: absolute;
+    left: 0;
+    top: var(--lp-space-2);
+    width: 38%;
     font-size: var(--lp-text-xs);
     font-weight: 600;
+    line-height: 1.6;
     color: var(--lp-text-muted);
+    overflow-wrap: anywhere;
   }
   .lp-table--cards tbody tr:hover > * {
     background: none;
@@ -439,10 +445,8 @@ th[aria-sort="descending"] .lp-sort__mark {
 
 /* ---------------------------------------------------------------- analysis page */
 
+/* Not sticky: a bar over the page would cover focused controls and targets (2.4.11, 2.5.8). */
 .lp-toc {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   margin: 0 0 var(--lp-space-6);
   padding: var(--lp-space-3) 0;
   background: var(--lp-bg-canvas);
@@ -470,10 +474,6 @@ th[aria-sort="descending"] .lp-sort__mark {
   background: var(--lp-accent-bg);
   text-decoration: underline;
 }
-/* The sticky bar must not cover the heading a jump moves to (2.4.11). */
-html:has(.lp-toc) {
-  scroll-padding-top: 4rem;
-}
 
 .lp-summary-strip {
   display: flex;
@@ -490,6 +490,12 @@ html:has(.lp-toc) {
   margin: 0;
 }
 
+/* Disclosure toggles are 24 px targets (2.5.8). */
+.lp-main summary {
+  min-height: var(--lp-target-min);
+  padding: var(--lp-space-1) 0;
+}
+
 .lp-help {
   margin: var(--lp-space-5) 0;
   padding: var(--lp-space-4) var(--lp-space-6);
@@ -501,6 +507,12 @@ html:has(.lp-toc) {
   min-height: var(--lp-target-min);
   font-weight: 500;
   cursor: pointer;
+}
+.lp-summary-strip .lp-help {
+  flex: 1 1 24rem;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
 }
 
 .lp-findings__filter {
@@ -524,14 +536,22 @@ html:has(.lp-toc) {
 
 /* ---------------------------------------------------------------- help and settings */
 
+/* A definition list of term/definition pairs, each pair wrapped in a div. */
 .lp-glossary {
   display: grid;
-  grid-template-columns: minmax(10rem, max-content) minmax(0, 1fr);
-  gap: var(--lp-space-5) var(--lp-space-8);
+  gap: var(--lp-space-5);
   margin: var(--lp-space-5) 0 0;
+}
+.lp-glossary > div {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: var(--lp-space-3) var(--lp-space-8);
+  align-items: start;
 }
 .lp-glossary dt {
   font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .lp-glossary dd {
   margin: 0;
@@ -539,15 +559,16 @@ html:has(.lp-toc) {
   color: var(--lp-text-muted);
 }
 .lp-glossary--compact {
-  gap: var(--lp-space-3) var(--lp-space-6);
+  gap: var(--lp-space-3);
+}
+.lp-glossary--compact > div {
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: var(--lp-space-2) var(--lp-space-6);
 }
 @media (max-width: 40rem) {
-  .lp-glossary {
+  .lp-glossary > div,
+  .lp-glossary--compact > div {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--lp-space-2);
-  }
-  .lp-glossary dd {
-    margin-bottom: var(--lp-space-5);
   }
 }
 

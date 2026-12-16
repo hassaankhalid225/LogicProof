@@ -601,19 +601,25 @@ function CreateReleaseForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    // A release is permanent (DELETE is always refused): say so before it is made.
+    // A release is permanent (DELETE is always refused): say so before it is made. With a
+    // required field empty the server refuses anyway and lists everything that is missing.
     const chosen = candidates.filter((c) => picked.includes(c.analysis_id));
-    const ok = await confirm({
-      title: t("confirm-release-title", { label: form.label.trim() === "" ? "—" : form.label }),
-      body: [
-        t("confirm-release-body", {
-          n: chosen.length,
-          ids: chosen.map((c) => c.analysis_id).join(", ") || "—",
-        }),
-        t("confirm-release-permanent"),
-      ],
-      confirmLabel: t("confirm-release-ok"),
-    });
+    const complete = [form.label, form.manufacturer, form.machine_type].every(
+      (v) => v.trim() !== "",
+    );
+    const ok =
+      !complete ||
+      (await confirm({
+        title: t("confirm-release-title", { label: form.label.trim() === "" ? "—" : form.label }),
+        body: [
+          t("confirm-release-body", {
+            n: chosen.length,
+            ids: chosen.map((c) => c.analysis_id).join(", ") || "—",
+          }),
+          t("confirm-release-permanent"),
+        ],
+        confirmLabel: t("confirm-release-ok"),
+      }));
     if (!ok) return;
     setBusy(true);
     setError(null);
