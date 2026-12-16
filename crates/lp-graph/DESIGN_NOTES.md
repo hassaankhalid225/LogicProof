@@ -162,6 +162,14 @@ ANALYSIS_SPEC.md is for the lead (docs/ is outside this task).
   `(unit rank, network, op)` with the sorted unit list (`op_slot`, `op_unit`, `op_units`).
   Slicing uses them instead of cloning and comparing SIK strings per node.
 
+**G-18 Not-called code and group activation (ADR-0025 F-2, F-4).** Units in
+`TaskModel::not_called` (lp-model LM-18) get no frames in either mode: they are not analysed as
+executing. A change inside them has no node to seed; lp-impact lists it under "changed but not
+called" (IM-16). In `is` mode a clone frame's contexts are the parent frame's contexts
+intersected with the callee's `pou_contexts`; when the intersection is empty (the call of an
+F-runtime group's main block from its OB, LM-17) the callee's own contexts are used, so the
+group code runs in the group's context only and the OB's call op links to it there.
+
 ## Deviations from ANALYSIS_SPEC (summary)
 
 | Spec | Here | Why |
