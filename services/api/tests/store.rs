@@ -6,6 +6,15 @@
 //!
 //! The fixture was signed with the throwaway test key `FileSigner::from_seed(&[42; 32])`,
 //! regenerated here; no key is committed.
+//!
+//! With `LP_TEST_PG_URL` (a superuser connection string to a throwaway cluster; `just
+//! test-pg`) the PostgreSQL tests run too, each in a fresh database: the fixture imported into
+//! PostgreSQL and the same actions on both stores give byte-identical state, audit log,
+//! records and objects; the audit table refuses UPDATE, DELETE and TRUNCATE (role privileges
+//! and trigger); a state row or audit row changed outside the server refuses the start; two
+//! server processes on one database serialise their changes; an unreachable or locked
+//! database answers `503 store.unavailable`. Without it they return at once (CI has no
+//! database).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -109,6 +118,29 @@ fn sandbox_mode() -> lp_server::config::SandboxMode {
     }
 }
 
+/// The inputs the fixture's analyses ran on (as the API test harness writes them): the
+/// SYNTHETIC `press` project before and after the AND → OR edit, its register and hints.
+fn press_inputs(root: &Path) {
+    let press = repo().join("crates/lp-safety/tests/projects/press");
+    copy_dir(&press, &root.join("press/old"));
+    copy_dir(&press, &root.join("press/new"));
+    let f = root.join("press/new/safety/SafetyMain.s7dcl");
+    let t = std::fs::read_to_string(&f).unwrap();
+    let edited = t.replace(
+        "\"SafeData\".out := #Enable AND \"SafeData\".release;",
+        "\"SafeData\".out := #Enable OR \"SafeData\".release;",
+    );
+    assert_ne!(t, edited);
+    std::fs::write(&f, edited).unwrap();
+    let data = repo().join("crates/lp-safety/tests/data");
+    std::fs::copy(
+        data.join("press-register.json"),
+        root.join("press/register.json"),
+    )
+    .unwrap();
+    std::fs::copy(data.join("press-hints.json"), root.join("press/hints.json")).unwrap();
+}
+
 /// A config over a copy of the fixture data folder in `CARGO_TARGET_TMPDIR`.
 fn fixture_config(name: &str) -> (lp_server::Config, PathBuf) {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lp-store-{name}"));
@@ -116,7 +148,7 @@ fn fixture_config(name: &str) -> (lp_server::Config, PathBuf) {
     let data = dir.join("data");
     copy_dir(&fixture(), &data);
     let inputs = dir.join("inputs");
-    std::fs::create_dir_all(&inputs).unwrap();
+    press_inputs(&inputs);
     let signer = FileSigner::from_seed(&[42; 32]);
     let key_path = dir.join("server.key");
     std::fs::write(&key_path, signer.to_pem().as_bytes()).unwrap();
@@ -148,16 +180,25 @@ fn fixture_config(name: &str) -> (lp_server::Config, PathBuf) {
     (config, dir)
 }
 
+struct Who {
+    cookie: String,
+    csrf: String,
+}
+
 async fn call(
     app: &Router,
     method: Method,
     path: &str,
-    cookie: Option<&str>,
+    who: Option<&Who>,
     body: Option<Value>,
 ) -> (StatusCode, Vec<u8>, axum::http::HeaderMap) {
+    let mutating = method != Method::GET;
     let mut b = Request::builder().method(method).uri(path);
-    if let Some(c) = cookie {
-        b = b.header(header::COOKIE, c);
+    if let Some(w) = who {
+        b = b.header(header::COOKIE, &w.cookie);
+        if mutating {
+            b = b.header("x-csrf-token", &w.csrf);
+        }
     }
     let req = match body {
         Some(v) => b
@@ -173,7 +214,23 @@ async fn call(
     (status, body, headers)
 }
 
-async fn login(app: &Router, user: &str) -> String {
+async fn json_ok(
+    app: &Router,
+    method: Method,
+    path: &str,
+    who: &Who,
+    body: Option<Value>,
+) -> Value {
+    let (st, b, _) = call(app, method, path, Some(who), body).await;
+    assert!(
+        st.is_success(),
+        "{path}: {st} {}",
+        String::from_utf8_lossy(&b)
+    );
+    serde_json::from_slice(&b).unwrap_or(Value::Null)
+}
+
+async fn login(app: &Router, user: &str) -> Who {
     let (st, body, h) = call(
         app,
         Method::POST,
@@ -183,13 +240,17 @@ async fn login(app: &Router, user: &str) -> String {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-    h[header::SET_COOKIE]
-        .to_str()
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_owned()
+    let v: Value = serde_json::from_slice(&body).unwrap();
+    Who {
+        cookie: h[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned(),
+        csrf: v["csrf_token"].as_str().unwrap().to_owned(),
+    }
 }
 
 /// A data folder written before the store seam opens unchanged: the state re-serialises to
@@ -268,4 +329,539 @@ async fn a_data_folder_of_the_previous_server_opens_byte_for_byte() {
         }
     }
     assert_eq!(approved, 1);
+}
+
+// ---------------------------------------------------------------- PostgreSQL (LP_TEST_PG_URL)
+
+const REASON: &str = "Reviewed the path to SF-03 and the suggested re-test VT-03.";
+const SENTENCE: &str = "Checked against the evidence path during the review.";
+/// The advisory lock of a critical section (`backend/postgres.rs`, `STATE_LOCK`).
+const STATE_LOCK: i64 = 0x4C50_5354_4154_4501;
+
+fn pg_url() -> Option<String> {
+    std::env::var("LP_TEST_PG_URL")
+        .ok()
+        .filter(|u| !u.is_empty())
+}
+
+fn clock() -> Arc<FixedClock> {
+    Arc::new(FixedClock(AtomicU64::new(1_797_500_000)))
+}
+
+/// The fixture on PostgreSQL: a fresh database, the fixture data folder imported with
+/// `store-import`, objects and checkpoint copied into a new data folder `pgdata`.
+fn pg_fixture(name: &str) -> (lp_server::Config, PathBuf) {
+    let url = pg_url().unwrap();
+    let (mut config, dir) = fixture_config(name);
+    let src = dir.join("data");
+    let pg =
+        lp_server::testing::test_store(&url, &format!("lp-store-{name}"), &dir.join("pg")).unwrap();
+    config.store = lp_server::config::StoreConfig::Postgres(pg);
+    config.data_dir = dir.join("pgdata");
+    let r = lp_server::import_file_store(&config, &src, clock().as_ref()).unwrap();
+    assert_eq!(r.objects_copied, 3);
+    assert_eq!(
+        r.state_sha256,
+        lp_canon::sha256(&std::fs::read(fixture().join("state.json")).unwrap()).to_hex()
+    );
+    (config, dir)
+}
+
+fn pg_of(config: &lp_server::Config) -> &lp_server::config::PgConfig {
+    match &config.store {
+        lp_server::config::StoreConfig::Postgres(pg) => pg,
+        lp_server::config::StoreConfig::File => panic!("postgres expected"),
+    }
+}
+
+async fn connect(file: &Path) -> sqlx::PgConnection {
+    use sqlx::Connection as _;
+    let url = std::fs::read_to_string(file).unwrap();
+    sqlx::PgConnection::connect(url.trim()).await.unwrap()
+}
+
+/// The analysis of the fixture that waits for its approval.
+fn in_review() -> (String, String) {
+    let st: Value =
+        serde_json::from_slice(&std::fs::read(fixture().join("state.json")).unwrap()).unwrap();
+    let (aid, a) = st["analyses"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(_, a)| a["status"] == "in-review")
+        .unwrap();
+    (a["project_id"].as_str().unwrap().to_owned(), aid.clone())
+}
+
+/// The same review work on a server: approve the waiting analysis, run a new one through the
+/// analyzer, disposition its findings, comment, submit, create a project, export the audit
+/// log. Returns every document downloaded on the way.
+async fn same_work(app: &Router) -> Vec<(String, Vec<u8>)> {
+    let (admin, alice, bob) = (
+        login(app, "admin").await,
+        login(app, "alice").await,
+        login(app, "bob").await,
+    );
+    let (pid, aid) = in_review();
+    let base = format!("/api/v1/projects/{pid}/analyses");
+    json_ok(
+        app,
+        Method::POST,
+        &format!("{base}/{aid}/decisions"),
+        &bob,
+        Some(json!({"action": "approve", "reason": REASON, "password": PW, "statement_confirmed": true})),
+    )
+    .await;
+    let job = json_ok(
+        app,
+        Method::POST,
+        &base,
+        &alice,
+        Some(
+            json!({"title": "Second edit", "old_path": "press/old", "new_path": "press/new",
+            "register_path": "press/register.json", "hints_path": "press/hints.json"}),
+        ),
+    )
+    .await;
+    let jid = job["id"].as_str().unwrap().to_owned();
+    let mut new = String::new();
+    for _ in 0..12_000 {
+        let j = json_ok(
+            app,
+            Method::GET,
+            &format!("/api/v1/projects/{pid}/jobs/{jid}"),
+            &alice,
+            None,
+        )
+        .await;
+        if j["state"] == "done" {
+            new = j["analysis_id"].as_str().unwrap().to_owned();
+            break;
+        }
+        assert!(j["state"] == "queued" || j["state"] == "running", "{j}");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(!new.is_empty(), "the job did not finish");
+    let d = json_ok(app, Method::GET, &format!("{base}/{new}"), &alice, None).await;
+    let findings = d["findings"].as_array().unwrap().clone();
+    for f in &findings {
+        let kind = if f["allowed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k == "confirmed")
+        {
+            "confirmed"
+        } else {
+            "not-relevant"
+        };
+        json_ok(
+            app,
+            Method::PUT,
+            &format!(
+                "{base}/{new}/findings/{}/disposition",
+                f["id"].as_str().unwrap()
+            ),
+            &alice,
+            Some(json!({"kind": kind, "justification": SENTENCE})),
+        )
+        .await;
+    }
+    json_ok(
+        app,
+        Method::POST,
+        &format!(
+            "{base}/{new}/findings/{}/comments",
+            findings[0]["id"].as_str().unwrap()
+        ),
+        &alice,
+        Some(json!({"text": "Re-test planned with the machine stopped."})),
+    )
+    .await;
+    json_ok(
+        app,
+        Method::POST,
+        &format!("{base}/{new}/decisions"),
+        &alice,
+        Some(json!({"action": "submit"})),
+    )
+    .await;
+    json_ok(
+        app,
+        Method::POST,
+        "/api/v1/projects",
+        &admin,
+        Some(json!({"name": "Second line"})),
+    )
+    .await;
+    let mut out = Vec::new();
+    for (what, path) in [
+        ("record", format!("{base}/{aid}/record")),
+        ("approval", format!("{base}/{aid}/approval")),
+        ("result", format!("{base}/{new}/result")),
+        ("detail-approved", format!("{base}/{aid}")),
+        ("detail-new", format!("{base}/{new}")),
+        ("dashboard", "/api/v1/dashboard".to_owned()),
+        ("export", "/api/v1/audit/export".to_owned()),
+    ] {
+        let who = if what == "export" { &admin } else { &alice };
+        let (st, body, _) = call(app, Method::GET, &path, Some(who), None).await;
+        assert_eq!(
+            st,
+            StatusCode::OK,
+            "{what}: {}",
+            String::from_utf8_lossy(&body)
+        );
+        out.push((what.to_owned(), body));
+    }
+    out
+}
+
+fn object_keys(data: &Path) -> Vec<String> {
+    let mut v: Vec<String> = lp_cas::Store::open(data)
+        .unwrap()
+        .list()
+        .unwrap()
+        .iter()
+        .map(lp_canon::Sha256Digest::to_hex)
+        .collect();
+    v.sort();
+    v
+}
+
+/// ADR-0044: identical results whichever store is used. The fixture is opened on the file
+/// store and imported into PostgreSQL; the same actions on both give the same state bytes,
+/// the same audit log (so the same entry hashes and checkpoints), the same signed records and
+/// statements and the same objects; `verify-store` passes on both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_same_actions_give_the_same_bytes_in_both_stores() {
+    if pg_url().is_none() {
+        return;
+    }
+    let (file_cfg, _d1) = fixture_config("same-file");
+    let (pg_cfg, _d2) = pg_fixture("same-pg");
+    let f = lp_server::AppState::open(file_cfg.clone(), clock()).unwrap();
+    let p = lp_server::AppState::open(pg_cfg.clone(), clock()).unwrap();
+    assert_eq!((f.store_kind(), p.store_kind()), ("file", "postgres"));
+    assert_eq!(f.state_bytes().unwrap(), p.state_bytes().unwrap());
+    assert_eq!(f.audit_log_bytes().unwrap(), p.audit_log_bytes().unwrap());
+    assert_eq!(
+        f.audit_log_bytes().unwrap(),
+        std::fs::read(fixture().join("audit.log")).unwrap()
+    );
+    let from_file = same_work(&lp_server::app(Arc::clone(&f))).await;
+    let from_pg = same_work(&lp_server::app(Arc::clone(&p))).await;
+    for ((what, a), (_, b)) in from_file.iter().zip(&from_pg) {
+        assert!(a == b, "{what} differs between the stores");
+    }
+    let state = f.state_bytes().unwrap();
+    assert_eq!(state, p.state_bytes().unwrap());
+    assert_eq!(
+        state,
+        std::fs::read(file_cfg.data_dir.join("state.json")).unwrap()
+    );
+    let log = f.audit_log_bytes().unwrap();
+    assert_eq!(log, p.audit_log_bytes().unwrap());
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    assert!(entries.len() > 30, "{}", entries.len());
+    assert_eq!(
+        object_keys(&file_cfg.data_dir),
+        object_keys(&pg_cfg.data_dir)
+    );
+    // New objects are compressed at rest in both; the record verifies.
+    let (_, record) = &from_pg[0];
+    let (checks, _) =
+        lp_evidence::verify_record(record, &FileSigner::from_seed(&[42; 32]).public_key());
+    assert!(checks.passed(), "{}", checks.render_text());
+    drop((f, p));
+    let rf = lp_server::verify_store(&file_cfg, clock().as_ref()).unwrap();
+    let rp = lp_server::verify_store(&pg_cfg, clock().as_ref()).unwrap();
+    assert!(
+        rf.problems.is_empty() && rp.problems.is_empty(),
+        "{rf:?} {rp:?}"
+    );
+    assert_eq!((rf.kind, rp.kind), ("file", "postgres"));
+    assert_eq!(rf.head, rp.head);
+    assert_eq!(rf.state_sha256, rp.state_sha256);
+    assert_eq!(rf.objects_referenced, rp.objects_referenced);
+}
+
+/// ADR-0010 decision 3 at the database level: the server's role may only read and append;
+/// even the owner (here a superuser) is refused by the trigger. Nothing changed afterwards.
+#[tokio::test]
+async fn the_audit_table_refuses_update_delete_and_truncate() {
+    if pg_url().is_none() {
+        return;
+    }
+    let (cfg, _dir) = pg_fixture("append-only");
+    let pg = pg_of(&cfg);
+    let before = lp_server::verify_store(&cfg, clock().as_ref()).unwrap();
+    let mut app = connect(pg.url_file.as_deref().unwrap()).await;
+    let mut owner = connect(pg.migration_url_file.as_deref().unwrap()).await;
+    for sql in [
+        "UPDATE lp_audit_log SET ts = ts WHERE seq = 1",
+        "DELETE FROM lp_audit_log WHERE seq = (SELECT max(seq) FROM lp_audit_log)",
+        "TRUNCATE lp_audit_log",
+    ] {
+        let e = sqlx::query(sql).execute(&mut app).await.unwrap_err();
+        let d = e.as_database_error().unwrap();
+        assert_eq!(d.code().as_deref(), Some("42501"), "{sql}: {d}");
+        assert!(d.message().contains("permission denied"), "{sql}: {d}");
+        let e = sqlx::query(sql).execute(&mut owner).await.unwrap_err();
+        let d = e.as_database_error().unwrap();
+        assert!(d.message().contains("append-only"), "{sql}: {d}");
+    }
+    // The server's role can still read and append (what the server needs), not more.
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM lp_audit_log")
+        .fetch_one(&mut app)
+        .await
+        .unwrap();
+    assert_eq!(u64::try_from(n).unwrap(), before.audit_entries);
+    let after = lp_server::verify_store(&cfg, clock().as_ref()).unwrap();
+    assert_eq!(before, after);
+}
+
+/// M8 review F-07 on PostgreSQL: a state row changed outside the server, an audit row
+/// removed or changed by someone who disabled the trigger, or an emptied audit table refuse
+/// the start; the audited `reseal` accepts a checked state.
+#[tokio::test]
+async fn changes_outside_the_server_refuse_the_start() {
+    if pg_url().is_none() {
+        return;
+    }
+    let (cfg, _dir) = pg_fixture("tamper");
+    let open = |c: &lp_server::Config| lp_server::AppState::open(c.clone(), clock()).map(|_| ());
+    open(&cfg).unwrap();
+    // (a) An extra admin flag in a user row.
+    lp_server::testing::tamper_state(&cfg, |st| {
+        for u in st["users"].as_object_mut().unwrap().values_mut() {
+            if u["username"] == "vera" {
+                u["admin"] = json!(true);
+            }
+        }
+    })
+    .unwrap();
+    let e = open(&cfg).unwrap_err();
+    assert!(e.contains("changed outside the server"), "{e}");
+    assert!(lp_server::add_user(&cfg, clock().as_ref(), "otto", "Otto", PW, false).is_err());
+    // Checked by the operator: the audited reseal accepts it.
+    lp_server::reseal(&cfg, clock().as_ref()).unwrap();
+    open(&cfg).unwrap();
+    let s = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
+    let log = s.audit_log_bytes().unwrap();
+    drop(s);
+    let last = lp_evidence::audit::verify_chain(&log)
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(last.input.action, "restore");
+    let pg = pg_of(&cfg);
+    let mut owner = connect(pg.migration_url_file.as_deref().unwrap()).await;
+    // (b) The last entry removed with the trigger switched off: the signed checkpoint and
+    // the seal no longer match.
+    sqlx::raw_sql(
+        "ALTER TABLE lp_audit_log DISABLE TRIGGER ALL; \
+         DELETE FROM lp_audit_log WHERE seq = (SELECT max(seq) FROM lp_audit_log); \
+         ALTER TABLE lp_audit_log ENABLE TRIGGER ALL",
+    )
+    .execute(&mut owner)
+    .await
+    .unwrap();
+    let e = open(&cfg).unwrap_err();
+    assert!(
+        e.contains("lp_audit_log") && e.contains("checkpoint"),
+        "{e}"
+    );
+    // (c) An entry rewritten: the chain names the first broken entry.
+    sqlx::raw_sql(
+        "ALTER TABLE lp_audit_log DISABLE TRIGGER ALL; \
+         UPDATE lp_audit_log SET line = replace(line, 'offline', 'onlin_') WHERE seq = 2; \
+         ALTER TABLE lp_audit_log ENABLE TRIGGER ALL",
+    )
+    .execute(&mut owner)
+    .await
+    .unwrap();
+    let e = open(&cfg).unwrap_err();
+    assert!(e.contains("first broken entry: line 3 (seq 2)"), "{e}");
+    // (d) The whole trail gone: never a new genesis.
+    sqlx::raw_sql(
+        "ALTER TABLE lp_audit_log DISABLE TRIGGER ALL; TRUNCATE lp_audit_log; \
+         ALTER TABLE lp_audit_log ENABLE TRIGGER ALL",
+    )
+    .execute(&mut owner)
+    .await
+    .unwrap();
+    let e = open(&cfg).unwrap_err();
+    assert!(e.contains("empty although"), "{e}");
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM lp_audit_log")
+        .fetch_one(&mut owner)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+/// Several server processes on one database (ADR-0044): their changes are serialised by the
+/// advisory lock, each sees the other's (re-read on a new generation), ids stay unique and
+/// the audit chain stays linear.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_server_processes_share_one_database() {
+    if pg_url().is_none() {
+        return;
+    }
+    let (cfg, _dir) = pg_fixture("two");
+    let a = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
+    let b = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
+    let (app_a, app_b) = (
+        lp_server::app(Arc::clone(&a)),
+        lp_server::app(Arc::clone(&b)),
+    );
+    let (admin_a, admin_b) = (login(&app_a, "admin").await, login(&app_b, "admin").await);
+    let admin_a = Arc::new(admin_a);
+    let admin_b = Arc::new(admin_b);
+    let mut tasks = Vec::new();
+    for i in 0..10 {
+        for (app, who, side) in [
+            (app_a.clone(), Arc::clone(&admin_a), "A"),
+            (app_b.clone(), Arc::clone(&admin_b), "B"),
+        ] {
+            tasks.push(tokio::spawn(async move {
+                let (st, body, _) = call(
+                    &app,
+                    Method::POST,
+                    "/api/v1/projects",
+                    Some(&who),
+                    Some(json!({ "name": format!("Line {side}{i}") })),
+                )
+                .await;
+                assert_eq!(
+                    st,
+                    StatusCode::CREATED,
+                    "{}",
+                    String::from_utf8_lossy(&body)
+                );
+                serde_json::from_slice::<Value>(&body).unwrap()["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            }));
+        }
+    }
+    let mut ids = Vec::new();
+    for t in tasks {
+        ids.push(t.await.unwrap());
+    }
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 20, "{ids:?}");
+    assert_eq!(a.state_bytes().unwrap(), b.state_bytes().unwrap());
+    let log = a.audit_log_bytes().unwrap();
+    assert_eq!(log, b.audit_log_bytes().unwrap());
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|e| e.input.action == "project-create")
+            .count(),
+        21
+    );
+    let listed = json_ok(&app_b, Method::GET, "/api/v1/projects", &admin_b, None).await;
+    assert_eq!(listed.as_array().unwrap().len(), 21);
+    drop((a, b));
+    assert!(
+        lp_server::verify_store(&cfg, clock().as_ref())
+            .unwrap()
+            .problems
+            .is_empty()
+    );
+}
+
+/// A database that another server process holds longer than `lock_timeout_secs`, or that
+/// cannot be reached, answers `503 store.unavailable` (no connection details); the server
+/// recovers by itself once the database is back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_busy_or_unreachable_database_answers_503_and_recovers() {
+    if pg_url().is_none() {
+        return;
+    }
+    let (mut cfg, _dir) = pg_fixture("down");
+    if let lp_server::config::StoreConfig::Postgres(pg) = &mut cfg.store {
+        pg.lock_timeout_secs = 1;
+    }
+    let s = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
+    let app = lp_server::app(Arc::clone(&s));
+    let admin = login(&app, "admin").await;
+    let pg = pg_of(&cfg).clone();
+    let mut owner = connect(pg.migration_url_file.as_deref().unwrap()).await;
+    let get = |app: Router, who: Arc<Who>| async move {
+        call(&app, Method::GET, "/api/v1/projects", Some(&who), None).await
+    };
+    let admin = Arc::new(admin);
+    let unavailable = |r: &(StatusCode, Vec<u8>, axum::http::HeaderMap)| {
+        let text = String::from_utf8_lossy(&r.1).into_owned();
+        assert!(
+            !text.contains("postgres") && !text.contains("127.0.0.1"),
+            "{text}"
+        );
+        r.0 == StatusCode::SERVICE_UNAVAILABLE && text.contains("store.unavailable")
+    };
+    // Busy: another process holds the critical section.
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(STATE_LOCK)
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    let r = get(app.clone(), Arc::clone(&admin)).await;
+    assert!(unavailable(&r), "{:?}", r.0);
+    sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(STATE_LOCK)
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    assert_eq!(get(app.clone(), Arc::clone(&admin)).await.0, StatusCode::OK);
+    // Unreachable: the server's connection ended and new ones refused.
+    let db: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&mut owner)
+        .await
+        .unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "ALTER DATABASE \"{db}\" CONNECTION LIMIT 0"
+    )))
+    .execute(&mut owner)
+    .await
+    .unwrap();
+    sqlx::query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+         WHERE datname = current_database() AND usename = 'lp_test_app'",
+    )
+    .execute(&mut owner)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        let r = get(app.clone(), Arc::clone(&admin)).await;
+        assert!(unavailable(&r), "{:?}", r.0);
+    }
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "ALTER DATABASE \"{db}\" CONNECTION LIMIT -1"
+    )))
+    .execute(&mut owner)
+    .await
+    .unwrap();
+    // Back: the session (in memory) is still valid, the state re-read.
+    assert_eq!(get(app.clone(), Arc::clone(&admin)).await.0, StatusCode::OK);
+    let (st, _, _) = call(
+        &app,
+        Method::POST,
+        "/api/v1/projects",
+        Some(&admin),
+        Some(json!({"name": "After the outage"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    drop(s);
+    assert!(
+        lp_server::verify_store(&cfg, clock().as_ref())
+            .unwrap()
+            .problems
+            .is_empty()
+    );
 }
