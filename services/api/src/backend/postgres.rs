@@ -1345,11 +1345,10 @@ pub(crate) fn import_file_store(
     // ADR-0047 (ADR-0044 F-6): after the verbatim lines, the import itself and the
     // migrations this database received, so the chain names how the store came to be. Up to
     // the source head the log is byte-identical to the file store's `audit.log`.
-    let mut added = vec![AuditEntry::new(
-        Some(&head),
-        import_entry(&head, &log, n, &digest, now),
-    )
-    .map_err(|e| e.to_string())?];
+    let mut added = vec![
+        AuditEntry::new(Some(&head), import_entry(&head, &log, n, &digest, now))
+            .map_err(|e| e.to_string())?,
+    ];
     for input in migration_entries(&target.pg, &log, now)? {
         let prev = added.last().unwrap_or(&head);
         added.push(AuditEntry::new(Some(prev), input).map_err(|e| e.to_string())?);

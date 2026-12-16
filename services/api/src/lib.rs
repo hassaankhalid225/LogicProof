@@ -1055,7 +1055,10 @@ mod tests {
         assert!(db.starts_with("audit checkpoint: head seq 7 entry_hash ab12 ("));
         assert!(!db.contains("<audit.log>"), "{db}");
         assert!(db.contains("GET /api/v1/audit/export"), "{db}");
-        assert!(db.contains("SELECT line FROM lp_audit_log ORDER BY seq"), "{db}");
+        assert!(
+            db.contains("SELECT line FROM lp_audit_log ORDER BY seq"),
+            "{db}"
+        );
         assert!(
             db.contains("logicproof audit verify <exported file> --expect-head 7:ab12"),
             "{db}"

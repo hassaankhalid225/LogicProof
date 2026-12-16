@@ -32,7 +32,7 @@ use crate::verify::Verification;
 /// (ADR-0040). The
 /// `sso.*` codes (single sign-on: sign-in, link, unlink, re-authentication, refusal, sign-in
 /// request and its dismissal) were added with ADR-0041. `store-import` (a file store copied
-/// into the PostgreSQL store, appended after the copied lines) and `store-migration` (a
+/// into the `PostgreSQL` store, appended after the copied lines) and `store-migration` (a
 /// database schema migration, recorded by the import or at the next start) were added with
 /// ADR-0047 (ADR-0044 follow-up F-6).
 pub const ACTIONS: [&str; 31] = [

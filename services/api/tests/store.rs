@@ -628,7 +628,9 @@ async fn the_import_and_the_migrations_are_audited() {
     // The checkpoint the import itself wrote (before any server start).
     let cp = std::fs::read(cfg.data_dir.join(lp_server::integrity::CHECKPOINT_FILE)).unwrap();
     let fixture_log = std::fs::read(fixture().join("audit.log")).unwrap();
-    let n = lp_evidence::audit::verify_chain(&fixture_log).unwrap().len() as u64;
+    let n = lp_evidence::audit::verify_chain(&fixture_log)
+        .unwrap()
+        .len() as u64;
     for _ in 0..2 {
         let s = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
         let log = s.audit_log_bytes().unwrap();
@@ -653,7 +655,10 @@ async fn the_import_and_the_migrations_are_audited() {
         let import = &entries[usize::try_from(n).unwrap()];
         let d = &import.input.details;
         assert_eq!(import.input.object_hash, lp_canon::sha256(&fixture_log));
-        assert_eq!(d.get("entries"), Some(&lp_canon::Value::from(u32::try_from(n).unwrap())));
+        assert_eq!(
+            d.get("entries"),
+            Some(&lp_canon::Value::from(u32::try_from(n).unwrap()))
+        );
         assert_eq!(
             d.get("source_head_hash"),
             Some(&lp_canon::Value::from(
@@ -671,7 +676,10 @@ async fn the_import_and_the_migrations_are_audited() {
             Some(&lp_canon::Value::from("init"))
         );
         let text = String::from_utf8_lossy(&log[fixture_log.len()..]).into_owned();
-        assert!(!text.contains(&dir.to_string_lossy().into_owned()), "{text}");
+        assert!(
+            !text.contains(&dir.to_string_lossy().into_owned()),
+            "{text}"
+        );
         assert!(!text.contains("postgres://"), "{text}");
     }
     // The checkpoint written by the import covers the new entries: the whole log passes, the
