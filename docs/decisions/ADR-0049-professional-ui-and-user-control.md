@@ -163,6 +163,19 @@ Counted as page visits and deliberate actions; scrolling not counted.
 - **Q-4** German strings of this ADR are drafts for native review (UX-Q08 terminology
   applied per the lead's decision: "Unbekannt", "Änderungsnachweis").
 
+### Lead decisions (2026-12-16, delegated per ADR-0021)
+
+- **Q-1** No confirmation for "Send for review": it is reversible while in review and the
+  four-eyes approval that follows is the real gate. A-27 stays "Left"; revisit if pilot
+  users send by mistake.
+- **Q-2** Accepted: a toast keeps the language it was written in; toasts close by themselves
+  and the next action uses the new language. No change.
+- **Q-3** Sign-out keeps drafts (they are per user, local only, dropped after 30 days, and
+  "Delete unsent texts" is in Settings). A site policy "clear drafts on sign-out" is a
+  follow-up for shared workstations, to be asked of the pilot.
+- **Q-4** German strings stay drafts until the native review (founder item);
+  `DESIGN_SYSTEM.md` glossary updated to "Unbekannt" / "Änderungsnachweis".
+
 ## UNVERIFIED
 
 - Exact wording of Nielsen's heuristics and WCAG 2.2 success-criterion titles (not

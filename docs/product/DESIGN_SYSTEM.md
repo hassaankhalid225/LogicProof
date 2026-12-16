@@ -98,7 +98,7 @@ Hues are based on the colour-universal-design approach of Okabe & Ito (orange, v
 |---|---|---|---|---|---|
 | **Affected** | Triangle (tinted fill) with "!" ▲ | Affected / Betroffen | Solid tinted fill + solid 1 px border; graph edge: thick solid line | `#9A4A00` / `#C76A00` / `#FFF1DE` | `#FFB561` / `#E08A2E` / `#33230F` |
 | **Not affected** | Hollow circle with a bar ○ | Not affected / Nicht betroffen | No fill, outline border only | `#3E5670` / `#7D90A6` / `#EEF2F6` | `#AFC0D4` / `#677A91` / `#1C2430` |
-| **Unknown** | Diamond with "?" ◇ | Unknown / Unbestimmt | Diagonal hatch fill (135°) + dashed border; graph edge: dashed line | `#8A2C72` / `#8E2F74` / `#F9EAF4` | `#F0A0D8` / `#F29AD2` / `#33172B` |
+| **Unknown** | Diamond with "?" ◇ | Unknown / Unbekannt | Diagonal hatch fill (135°) + dashed border; graph edge: dashed line | `#8A2C72` / `#8E2F74` / `#F9EAF4` | `#F0A0D8` / `#F29AD2` / `#33172B` |
 | **Added** | Square with "+" | Added / Hinzugefügt | Solid 3 px left bar; `+` gutter sign | `#0A6A4C` / `#1A9A70` / `#E3F5EE` | `#5DD6A6` / `#45CF98` / `#0F2C22` |
 | **Removed** | Square with "−" | Removed / Entfernt | Dashed 3 px left bar; `−` gutter sign; strike-through on removed tokens in LAD/FBD (not in SCL text, which stays readable) | `#B0262F` / `#A8232D` / `#FCE8E9` | `#FF9AA0` / `#C8434D` / `#3A1518` |
 | **Changed** | Square with "~" | Changed / Geändert | Dotted 2 px outline around the changed element; `~` gutter sign | `#1C5FB8` / `#2F74D0` / `#E8F0FC` | `#8DB8FF` / `#4C8DEB` / `#132440` |
@@ -559,13 +559,13 @@ Rules:
 | Acceptance | Abnahme | PRD | The engineer's act under the vendor procedure; LogicProof never "performs" it |
 | Acceptance of changes | Abnahme von Änderungen | PRD | |
 | Change | Änderung | PRD (Siemens wording "Abnahme von Änderungen") | |
-| Change record | Änderungsvorgang | WT | Alternative: "Änderungsdatensatz" |
+| Change record | Änderungsnachweis | WT | Lead decision 2026-12-16 (ADR-0049); replaces "Änderungsdatensatz" in the UI |
 | Impact analysis | Auswirkungsanalyse | PRD (WT there) | |
 | Impact analysis for acceptance | Auswirkungsanalyse zur Abnahmevorbereitung | PRD | Product wording |
 | Freedom from side effects (on unchanged parts) | Rückwirkungsfreiheit | PRD | Keep German term in EN UI tooltips for recognition |
 | Affected | Betroffen | WT | |
 | Not affected | Nicht betroffen | WT | |
-| Unknown | Unbestimmt | WT | Not "unbekannt": the state means "could not be determined" |
+| Unknown | Unbekannt | WT | Lead decision 2026-12-16 (ADR-0049): matches the CLI and reports; native review still open (UX-Q08) |
 | Evidence path | Nachweispfad | PRD (WT) | |
 | Evidence pack | Nachweispaket | WT | |
 | Finding | Befund | WT | |
@@ -714,7 +714,7 @@ React, Tailwind CSS, Radix UI, shadcn/ui and Lucide are on the POLICIES_DRAFT §
 | UX-Q05 | Should "Unknown" block submission until dispositioned (like vendor-compare differences)? | FS advisor; founder |
 | UX-Q06 | Are the hop labels ("same scan / next scan / other task") understood without training? | Think-aloud test |
 | UX-Q07 | German shortcut keys on DE keyboard layouts | Testers with DE layouts |
-| UX-Q08 | Is "Unbestimmt" the right DE term for *unknown*? | Native safety engineer |
+| UX-Q08 | Is "Unbekannt" (lead decision; was "Unbestimmt") the right DE term for *unknown*? | Native safety engineer |
 | UX-Q09 | Print/PDF styling of evidence packs (greyscale, PDF/A) | Phase 2 evidence-pack spec |
 | UX-Q10 | Per-safety-function owners (F-045, Could): how to show required approvers per SF | After v1 |
 | UX-Q11 | "Freigabe" ambiguity (approval vs release) and the DE glossary terms marked WT | Native safety engineer review |
