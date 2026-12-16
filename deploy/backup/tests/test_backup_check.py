@@ -159,6 +159,29 @@ class ObjectsTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("named by the state is missing", err)
 
+    def test_release_objects_are_references_too(self):
+        # release.rs: register_sha256, pack_sha256 and logic[].sha256 name objects.
+        with tempfile.TemporaryDirectory() as t:
+            blobs = [b"SYNTHETIC register", b"SYNTHETIC pack", b"SYNTHETIC logic"]
+            reg, pack, logic = (h(b) for b in blobs)
+            state = json.dumps({"releases": {"R-1": {
+                "register_sha256": reg, "pack_sha256": pack, "manifest_sha256": h(b"not stored"),
+                "logic": [{"origin": "a.scl", "sha256": logic}]}}}).encode()
+            f = Folder(t, state=state)
+            for b in blobs:
+                k = h(b)
+                (f.d / "objects" / k[:2]).mkdir(parents=True, exist_ok=True)
+                (f.d / "objects" / k[:2] / k[2:]).write_bytes(b)
+            rc, out, err = run("objects", f.d)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(json.loads(out), {"objects": 3, "referenced": 3})
+            for k in (pack, logic):
+                (f.d / "objects" / k[:2] / k[2:]).rename(f.d / "gone")
+                rc, _, err = run("objects", f.d)
+                self.assertEqual(rc, 1, k)
+                self.assertIn("named by the state is missing", err)
+                (f.d / "gone").rename(f.d / "objects" / k[:2] / k[2:])
+
 
 class ManifestAndConfigTest(unittest.TestCase):
     def test_manifest_detects_changed_missing_and_extra_files(self):
@@ -181,7 +204,8 @@ class ManifestAndConfigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             src = pathlib.Path(t) / "server.json"
             src.write_text(json.dumps({"bind": "0.0.0.0:443", "audit_checkpoint_copy": "/mnt/worm",
-                                       "allowed_hosts": ["lp"], "analyzer": {"sandbox": "required"}}))
+                                       "allowed_hosts": ["lp"], "analyzer": {"sandbox": "required"},
+                                       "sso": {"issuer": "https://idp.example.test"}}))
             out = pathlib.Path(t) / "scratch.json"
             rc, _, err = run("scratch-config", src, out, "/d", "/k", "/i", "/w")
             self.assertEqual(rc, 0, err)
@@ -189,6 +213,7 @@ class ManifestAndConfigTest(unittest.TestCase):
             self.assertEqual(c["bind"], "127.0.0.1:0")
             self.assertIsNone(c["audit_checkpoint_copy"])
             self.assertNotIn("allowed_hosts", c)
+            self.assertNotIn("sso", c)
             self.assertEqual(c["analyzer"]["sandbox"], "best-effort")
             self.assertEqual(out.stat().st_mode & 0o777, 0o600)
             self.assertEqual(run("config", src, "audit_checkpoint_copy")[1].strip(), "/mnt/worm")

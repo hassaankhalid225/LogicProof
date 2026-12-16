@@ -22,10 +22,16 @@ One archive `logicproof-backup-<UTC time>-seq<n>.tar.gz` (mode 0600) and its `.s
 
 - `data/`: `state.json` and `state.seal` (users, projects, analyses, decisions),
   `audit.log` and `audit.checkpoint`, `objects/` (content-addressed analysis results, signed
-  change records and approval statements). Not `spool/`: it only holds running jobs.
+  change records, approval statements, release registers, logic files and packs). Not
+  `spool/`: it only holds running jobs.
 - `etc/`: `server.json` and `keys/server.key` + `server.pub`. **The archive contains the
   private signing key.** Treat it like the key: encrypt it (for example with your backup
   system or `gpg --encrypt`) and keep copies off the host.
+- **Not included:** files that `server.json` only points to outside `/etc/logicproof/keys`,
+  such as the single sign-on client secret and CA files (`sso` section, ADR-0041) or a TLS
+  proxy's certificates. Keep them with your identity-provider registration; after a restore
+  on a new host, put them back at the paths `server.json` names. The start check runs
+  without the `sso` section, so it never contacts the identity provider.
 - `MANIFEST.json` (schema `logicproof.backup/1`): the SHA-256 of every file, the audit head
   (sequence number and entry hash), the state hash and the object counts.
 - `checks/`: the output of the verification steps below, for your records.

@@ -38,8 +38,10 @@ import re
 import sys
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-# State fields that name objects in data/objects (services/api/src/store.rs).
-OBJECT_REFS = ("result_sha256", "record_sha256", "approval_sha256")
+# State fields that name objects in data/objects (services/api/src/store.rs, api.rs, release.rs).
+OBJECT_REFS = ("result_sha256", "record_sha256", "approval_sha256", "register_sha256", "pack_sha256")
+# Lists whose items name an object in their plain `sha256` field (release.rs `StoredLogic`).
+OBJECT_LISTS = ("logic",)
 MANIFEST_SCHEMA = "logicproof.backup/1"
 
 
@@ -150,6 +152,11 @@ def walk_refs(v, out):
         for k, x in v.items():
             if k in OBJECT_REFS and isinstance(x, str) and HEX64.match(x):
                 out.add(x)
+            if k in OBJECT_LISTS and isinstance(x, list):
+                for item in x:
+                    h = item.get("sha256") if isinstance(item, dict) else None
+                    if isinstance(h, str) and HEX64.match(h):
+                        out.add(h)
             walk_refs(x, out)
     elif isinstance(v, list):
         for x in v:
@@ -202,6 +209,9 @@ def scratch_config(src, out, data_dir, key, input_root, web_dist):
     c["web_dist"] = web_dist
     c["audit_checkpoint_copy"] = None
     c.pop("allowed_hosts", None)
+    # The start check never talks to an identity provider and never needs the SSO client
+    # secret (ADR-0041): SSO-provisioned users stay in the state and load without it.
+    c.pop("sso", None)
     c.setdefault("analyzer", {})["sandbox"] = "best-effort"
     fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
