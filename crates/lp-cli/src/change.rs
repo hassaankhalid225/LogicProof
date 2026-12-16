@@ -5,6 +5,8 @@
 use lp_canon::{Object, Value, to_canonical_string};
 use lp_diff::{ChangeSet, DiffOptions};
 use lp_impact::ImpactOptions;
+use lp_impact::reconcile::{Reconciliation, VendorCompare};
+use lp_impact::scope::{RevalidationScope, ValidationPlan};
 use lp_intake::{IngestOptions, Ingested};
 use lp_safety::{Hints, Register};
 use lp_slice::SliceMode;
@@ -48,18 +50,34 @@ no mapped output, inputs that start or stop reaching a function, and, once, the 
 unknown code that limit verdicts to unknown. The result suggests where to look; a qualified
 person decides.
 
+With --revalidation, LogicProof also suggests which validation tests of the register to
+re-run, with the rule and reason for every test (also for tests it does not suggest), plus
+wiring, response-time and restart checks, and flags functions that need revalidation but
+have no test. A qualified person decides the final scope.
+
+With --vendor-compare, LogicProof reconciles its changes with a list of changed blocks that a
+person typed from the vendor compare (format logicproof.vendor-compare/1; a LogicProof file,
+not a vendor format). Every difference is a blocking finding that needs a disposition. A
+know-how-protected block within the compare scope that the list does not name counts as
+unchanged for rule V4, and the report names this source.
+
 OPTIONS:
-    --register <file>   Safety-function register (JSON); only confirmed functions are used
-    --hints <file>      Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
-    --mode <mode>       ci, is or ci+refine (default ci+refine)
-    --no-kills          Analysis option analysis.kills = off (A-08)
-    --json              Canonical JSON instead of text
+    --register <file>         Safety-function register (JSON); only confirmed functions are used
+    --hints <file>            Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
+    --mode <mode>             ci, is or ci+refine (default ci+refine)
+    --no-kills                Analysis option analysis.kills = off (A-08)
+    --revalidation            Also suggest the revalidation scope (tests of the register)
+    --vendor-compare <file>   Also reconcile with a typed vendor-compare list (JSON)
+    --json                    Canonical JSON instead of text
 
 EXIT CODES:
-    0  done: every confirmed function is not affected
+    0  done: every confirmed function is not affected (and, with the options above, nothing
+       is suggested or flagged and the reconciliation has no finding)
     1  done, with findings to review: a function is affected or unknown, the project is
-       incomplete (calls of unknown code), or a version has blocking diagnostics
-    2  usage or I/O error, invalid hints or register, or an internal graph error";
+       incomplete (calls of unknown code), a version has blocking diagnostics, a test or
+       check is suggested or a function flagged, or the reconciliation has a finding
+    2  usage or I/O error, invalid hints, register or vendor-compare list, or an internal
+       graph error";
 
 #[derive(Debug, Default)]
 struct Args {
@@ -67,6 +85,8 @@ struct Args {
     hints: Option<String>,
     mode: Option<String>,
     no_kills: bool,
+    revalidation: bool,
+    vendor_compare: Option<String>,
     json: bool,
     folders: Vec<String>,
 }
@@ -88,6 +108,10 @@ fn parse_args(cmd: &str, text: &str, args: &[String]) -> Result<Args, Outcome> {
             "--register" if cmd == "impact" => a.register = Some(value("--register")?),
             "--mode" if cmd == "impact" => a.mode = Some(value("--mode")?),
             "--no-kills" if cmd == "impact" => a.no_kills = true,
+            "--revalidation" if cmd == "impact" => a.revalidation = true,
+            "--vendor-compare" if cmd == "impact" => {
+                a.vendor_compare = Some(value("--vendor-compare")?);
+            }
             "--hints" => a.hints = Some(value("--hints")?),
             "--json" => a.json = true,
             s if s.starts_with('-') => {
@@ -201,6 +225,87 @@ pub(crate) fn diff(args: &[String], io: &Io<'_>) -> Outcome {
     }
 }
 
+/// The register and the optional vendor-compare list of `impact`.
+fn read_inputs(a: &Args, io: &Io<'_>) -> Result<(Register, Option<VendorCompare>), Outcome> {
+    let (cmd, text) = ("impact", IMPACT_USAGE);
+    let Some(reg_path) = &a.register else {
+        return Err(usage(cmd, text, "no register given (--register)"));
+    };
+    let register = match read_text(io, cmd, text, reg_path).map(|t| Register::parse(&t)) {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => {
+            return Err(usage(
+                cmd,
+                text,
+                &format!("{reg_path} is not valid: {}", e.join("; ")),
+            ));
+        }
+        Err(o) => return Err(o),
+    };
+    let vendor = match &a.vendor_compare {
+        None => None,
+        Some(path) => match read_text(io, cmd, text, path).map(|t| VendorCompare::parse(&t)) {
+            Ok(Ok(v)) => Some(v),
+            Ok(Err(e)) => {
+                return Err(usage(
+                    cmd,
+                    text,
+                    &format!("{path} is not valid: {}", e.join("; ")),
+                ));
+            }
+            Err(o) => return Err(o),
+        },
+    };
+    Ok((register, vendor))
+}
+
+/// The `impact` output: the report, then the reconciliation and the revalidation scope when
+/// asked for. Without them the output is the same as before the options existed.
+fn render_impact(
+    json: bool,
+    (sem_old, sem_new): (&str, &str),
+    register: &Register,
+    report: &lp_impact::ImpactReport,
+    reconciliation: Option<&Reconciliation>,
+    scope: Option<&RevalidationScope>,
+) -> String {
+    if json {
+        let mut o = Object::new();
+        o.insert("old_project_sem", sem_old);
+        o.insert("new_project_sem", sem_new);
+        o.insert("register_hash", register.hash().to_hex());
+        o.insert("impact", report.to_value());
+        o.insert("impact_hash", report.hash());
+        // Present only with the options, so the JSON without them is unchanged.
+        if let Some(r) = reconciliation {
+            o.insert("vendor_compare", r.to_value());
+            o.insert("vendor_compare_hash", r.hash());
+        }
+        if let Some(sc) = scope {
+            o.insert("revalidation", sc.to_value());
+            o.insert("revalidation_hash", sc.hash());
+        }
+        to_canonical_string(&Value::Object(o))
+    } else {
+        let mut t = format!(
+            "old project.sem {sem_old}\nnew project.sem {sem_new}\nanalysis {}\nregister {}\nimpact hash {}\n\n{}",
+            lp_ir::ANALYSIS_VERSION,
+            register.hash().to_hex(),
+            report.hash(),
+            report.render_text()
+        );
+        if let Some(r) = reconciliation {
+            t.push('\n');
+            t.push_str(&r.render_text());
+        }
+        if let Some(sc) = scope {
+            t.push('\n');
+            t.push_str(&sc.render_text());
+        }
+        t
+    }
+}
+
 /// `logicproof impact …`.
 pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
     let (cmd, text) = ("impact", IMPACT_USAGE);
@@ -218,18 +323,8 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
             None => return usage(cmd, text, &format!("unknown mode: {m}")),
         },
     };
-    let Some(reg_path) = &a.register else {
-        return usage(cmd, text, "no register given (--register)");
-    };
-    let register = match read_text(io, cmd, text, reg_path).map(|t| Register::parse(&t)) {
-        Ok(Ok(r)) => r,
-        Ok(Err(e)) => {
-            return usage(
-                cmd,
-                text,
-                &format!("{reg_path} is not valid: {}", e.join("; ")),
-            );
-        }
+    let (register, vendor) = match read_inputs(&a, io) {
+        Ok(x) => x,
         Err(o) => return o,
     };
     let p = match load(cmd, text, &a, io) {
@@ -240,6 +335,17 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(x) => x,
         Err(o) => return o,
     };
+    // §i before §g: a protected block the vendor list does not name, within the compare
+    // scope, has an established unchanged status (§g.3 V4, lp-impact RC-07).
+    let reconciliation: Option<Reconciliation> = vendor.as_ref().map(|v| {
+        lp_impact::reconcile::reconcile(
+            &p.old.model,
+            &p.new.model,
+            &p.changes,
+            v,
+            &std::collections::BTreeSet::new(),
+        )
+    });
     let catalog = match lp_catalog::Catalogue::builtin() {
         Ok(c) => c,
         Err(e) => return Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")),
@@ -250,6 +356,10 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
             kills: !a.no_kills,
             ..lp_graph::GraphOptions::default()
         },
+        unchanged_evidence: reconciliation
+            .as_ref()
+            .map(Reconciliation::established_unchanged)
+            .unwrap_or_default(),
         ..ImpactOptions::default()
     };
     let report = match lp_impact::impact(
@@ -263,30 +373,28 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(r) => r,
         Err(e) => return Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")),
     };
+    let scope: Option<RevalidationScope> = a
+        .revalidation
+        .then(|| lp_impact::scope::suggest(&report, &ValidationPlan::from_register(&register)));
     let findings = p.old.has_blocking()
         || p.new.has_blocking()
         || report.unresolved_calls() > 0
         || report
             .functions
             .iter()
-            .any(|f| f.verdict != lp_impact::Verdict::NotAffected);
-    let out = if a.json {
-        let mut o = Object::new();
-        o.insert("old_project_sem", sem_old.as_str());
-        o.insert("new_project_sem", sem_new.as_str());
-        o.insert("register_hash", register.hash().to_hex());
-        o.insert("impact", report.to_value());
-        o.insert("impact_hash", report.hash());
-        to_canonical_string(&Value::Object(o))
-    } else {
-        format!(
-            "old project.sem {sem_old}\nnew project.sem {sem_new}\nanalysis {}\nregister {}\nimpact hash {}\n\n{}",
-            lp_ir::ANALYSIS_VERSION,
-            register.hash().to_hex(),
-            report.hash(),
-            report.render_text()
-        )
-    };
+            .any(|f| f.verdict != lp_impact::Verdict::NotAffected)
+        || reconciliation
+            .as_ref()
+            .is_some_and(Reconciliation::blocking)
+        || scope.as_ref().is_some_and(RevalidationScope::has_findings);
+    let out = render_impact(
+        a.json,
+        (&sem_old, &sem_new),
+        &register,
+        &report,
+        reconciliation.as_ref(),
+        scope.as_ref(),
+    );
     if findings {
         Outcome::Findings(out)
     } else {
@@ -315,6 +423,30 @@ mod tests {
          "confirmed_by":"Test","confirmed_at":"2026-12-16"},
         {"id":"SF-2","name":"Draft","outputs":[{"ref":"\"lamp\""}],"status":"draft"}]}"#;
 
+    const REGISTER_TESTS: &str = r#"{"schema":"logicproof.sf-register/1","safety_functions":[
+        {"id":"SF-1","name":"Interlock","outputs":[{"ref":"\"Q_SF1\""}],
+         "tests":[{"id":"VT-01","text":"Open the guard; Q_SF1 drops."}],"status":"confirmed",
+         "confirmed_by":"Test","confirmed_at":"2026-12-16"}]}"#;
+
+    const VENDOR: &str = r#"{"schema":"logicproof.vendor-compare/1","filter":"all",
+        "source":"typed from the compare editor (test)","changed":[{"name":"Main"}]}"#;
+
+    fn file(p: &str) -> std::io::Result<Vec<u8>> {
+        let t = match p {
+            "reg.json" => REGISTER,
+            "reg-tests.json" => REGISTER_TESTS,
+            "vc.json" => VENDOR,
+            "vc-empty.json" => {
+                r#"{"schema":"logicproof.vendor-compare/1","filter":"all","changed":[]}"#
+            }
+            "vc-bad.json" => {
+                r#"{"schema":"logicproof.vendor-compare/1","filter":"some","changed":[]}"#
+            }
+            _ => return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no file")),
+        };
+        Ok(t.as_bytes().to_vec())
+    }
+
     fn folder(main: &str) -> lp_intake::MemSource {
         let mut m = lp_intake::MemSource::new();
         m.file("main.scl", main.as_bytes().to_vec());
@@ -336,13 +468,7 @@ mod tests {
         crate::run(
             &args,
             &Io {
-                read: &|p| {
-                    if p == "reg.json" {
-                        Ok(REGISTER.as_bytes().to_vec())
-                    } else {
-                        Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no file"))
-                    }
-                },
+                read: &file,
                 folder: &folders,
             },
         )
@@ -418,6 +544,72 @@ mod tests {
     }
 
     #[test]
+    fn revalidation_and_vendor_compare_extend_the_output_only_when_asked() {
+        let related = OLD.replace("\"a\" AND \"b\"", "\"a\" OR \"b\"");
+        let base = ["impact", "--register", "reg-tests.json", "old", "new"];
+        let plain = run_args(&base, &related);
+        let with = |extra: &[&str], json: bool| {
+            let mut v: Vec<&str> = vec!["impact"];
+            if json {
+                v.push("--json");
+            }
+            v.extend_from_slice(extra);
+            v.extend_from_slice(&base[1..]);
+            run_args(&v, &related)
+        };
+        // Text: the impact part is byte-identical; the sections follow it.
+        let r = with(&["--revalidation"], false);
+        assert!(matches!(r, Outcome::Findings(_)), "{r:?}");
+        assert!(text(&r).starts_with(text(&plain)), "{}", text(&r));
+        assert!(
+            text(&r).contains("Suggested for re-run (1):"),
+            "{}",
+            text(&r)
+        );
+        assert!(text(&r).contains("VT-01 Open the guard; Q_SF1 drops. [S1]"));
+        let v = with(&["--vendor-compare", "vc.json"], false);
+        assert!(text(&v).starts_with(text(&plain)), "{}", text(&v));
+        assert!(text(&v).contains("No differences found."), "{}", text(&v));
+        assert!(text(&v).contains("not a vendor file"));
+        let v = with(&["--vendor-compare", "vc-empty.json"], false);
+        assert!(text(&v).contains("[R2] Main:"), "{}", text(&v));
+        // JSON: without the options no new member; with them, the impact is the same.
+        let pj = {
+            let mut v = vec!["impact", "--json"];
+            v.extend_from_slice(&base[1..]);
+            run_args(&v, &related)
+        };
+        for k in ["revalidation", "vendor_compare", "unchanged_status"] {
+            assert!(!text(&pj).contains(&format!("\"{k}")), "{k}");
+        }
+        let j = with(&["--revalidation", "--vendor-compare", "vc.json"], true);
+        assert_eq!(
+            j,
+            with(&["--revalidation", "--vendor-compare", "vc.json"], true)
+        );
+        assert!(lp_canon::is_canonical(text(&j).as_bytes()).unwrap());
+        let impact_hash = |t: &str| {
+            let at = t.find("\"impact_hash\":\"").unwrap() + 15;
+            t[at..at + 64].to_owned()
+        };
+        assert_eq!(impact_hash(text(&j)), impact_hash(text(&pj)));
+        assert!(text(&j).contains("\"revalidation_hash\""));
+        assert!(text(&j).contains("\"vendor_compare_hash\""));
+        // Wording.
+        let lower = format!("{}{}", text(&r), text(&j)).to_lowercase();
+        for banned in ["certif", "guarantee", "ensure", "prove", "skip", "safely"] {
+            assert!(!lower.contains(banned), "banned word {banned}");
+        }
+        // Not affected and nothing suggested: exit 0 with the options.
+        let unrelated = OLD.replace("\"lamp\" := \"c\"", "\"lamp\" := \"e\"");
+        let mut v = vec!["impact", "--revalidation"];
+        v.extend_from_slice(&base[1..]);
+        let o = run_args(&v, &unrelated);
+        assert!(matches!(o, Outcome::Stdout(_)), "{o:?}");
+        assert!(text(&o).contains("Not suggested (1)"), "{}", text(&o));
+    }
+
+    #[test]
     fn usage_errors_exit_2() {
         for args in [
             vec!["diff"],
@@ -435,6 +627,33 @@ mod tests {
                 "new",
             ],
             vec!["impact", "--register", "reg.json", "old", "nowhere"],
+            vec![
+                "impact",
+                "--register",
+                "reg.json",
+                "--vendor-compare",
+                "vc-bad.json",
+                "old",
+                "new",
+            ],
+            vec![
+                "impact",
+                "--register",
+                "reg.json",
+                "--vendor-compare",
+                "missing.json",
+                "old",
+                "new",
+            ],
+            vec![
+                "impact",
+                "--register",
+                "reg.json",
+                "old",
+                "new",
+                "--vendor-compare",
+            ],
+            vec!["diff", "--revalidation", "old", "new"],
         ] {
             assert!(
                 matches!(run_args(&args, OLD), Outcome::Usage(_)),
