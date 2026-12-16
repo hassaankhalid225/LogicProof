@@ -27,8 +27,8 @@ const FILES: [(&str, &str); 5] = [
 /// and a new rule-set version) and update both values here. Cross-checked independently:
 /// `sha256(b"LPIR/1\x00catalogue\x00" + canonical_json({schema, version, spec,
 /// temps_initialized, entries sorted by id}))` in Python.
-const PINNED_VERSION: &str = "2026.12.2";
-const PINNED_HASH: &str = "6c0f81e1a77c417a645390abae65c95ac5dedb5c8fca6e4d5d64f8a6cade85ed";
+const PINNED_VERSION: &str = "2026.12.3";
+const PINNED_HASH: &str = "afb0b39d80d7ad652cef7505a9e3dbd7e851734d11f61331937d216294b9da60";
 
 fn catalogue() -> &'static Catalogue {
     Catalogue::builtin().expect("builtin catalogue loads")
@@ -88,8 +88,8 @@ fn every_file_entry_loads() {
         total += entries.len();
     }
     assert_eq!(total, c.entries().len());
-    assert_eq!(c.entries().len(), 138);
-    assert_eq!(c.entries_by_vendor(Vendor::Siemens).count(), 61);
+    assert_eq!(c.entries().len(), 141);
+    assert_eq!(c.entries_by_vendor(Vendor::Siemens).count(), 64);
     assert_eq!(c.entries_by_vendor(Vendor::Rockwell).count(), 56);
     assert_eq!(c.entries_by_vendor(Vendor::Generic).count(), 21);
 }
@@ -168,7 +168,7 @@ fn unknown_names_resolve_to_the_unknown_entry() {
         (Dialect::SimaticmlPart, "contact"), // Part names match exactly
         (Dialect::SimaticmlPart, "XOR"),
         (Dialect::SimaticmlPart, "TONR"),
-        (Dialect::SystemType, "TOF_TIME"), // not in the spec
+        (Dialect::SystemType, "TONR_TIME"), // not in the catalogue (siemens.tonr has no pins)
         (Dialect::L5x, "xic"),
         (Dialect::L5x, "Contact"),
         (Dialect::Sd, "XIC"),
@@ -252,7 +252,22 @@ fn stateful_and_edge_entries_are_all_to_all() {
         c.system_type("R_TRIG").map(|e| e.id.as_str()),
         Some("siemens.r_trig")
     );
-    assert_eq!(c.system_type("TOF_TIME"), None);
+    // Catalogue 2026.12.3 (holdout2 F-6): the IEC timer instance family, name status
+    // `unverified`, resolves to an entry with the base instruction's pins and dependence.
+    for (name, id) in [
+        ("TOF_TIME", "siemens.tof.iec-instance"),
+        ("TOF_LTIME", "siemens.tof.iec-instance"),
+        ("TP_TIME", "siemens.tp.iec-instance"),
+        ("TP_LTIME", "siemens.tp.iec-instance"),
+        ("TON_LTIME", "siemens.ton.iec-instance"),
+    ] {
+        assert_eq!(
+            c.system_type(name).map(|e| e.id.as_str()),
+            Some(id),
+            "{name}"
+        );
+    }
+    assert_eq!(c.system_type("TONR_TIME"), None);
 
     let pc = look(c, Dialect::SimaticmlPart, "PContact").entry;
     assert_eq!(pc.treatment, Treatment::Coarse);

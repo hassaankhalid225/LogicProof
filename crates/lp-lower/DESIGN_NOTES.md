@@ -79,7 +79,10 @@ scalar values, a BOM does not shift columns, `\n`, `\r\n` and lone `\r` end line
   `R_TRIG`, `ESTOP1`, …; a version outside `versions.applies` still matches by name) →
   `SysInstance{catalogue id}` (`siemens.ton`, …) with `member_list_incomplete = true`; a
   `LibVersion` member attribute becomes its version, else `not-recorded`. Names the catalogue
-  does not list (`TOF_TIME`, `CTUD`, `IEC_TIMER`) → `Opaque{"unresolved-type:<name>"}`. `TON`
+  does not list (`CTUD`, `IEC_TIMER`, `TONR_TIME`) → `Opaque{"unresolved-type:<name>"}`. Since
+  catalogue 2026.12.3 (holdout2 F-6), `TOF_TIME`, `TP_TIME` and the `*_LTIME` timer types are
+  catalogue names (status `unverified`) in entries `siemens.{ton,tof,tp}.iec-instance` with
+  the base instruction's pins; E-UNV, so widened (CR-6). `TON`
   and `TON_TIME` share one type id, so the declared spelling is no longer in the type hash.
 - Start values: literal → `Known`; aggregate (`[…]`, `(a := …)`) → `Literal::raw(canonical
   JSON, ty "AGGREGATE")`; anything else → `Unknown{"non-literal:<normalised text>"}` + warning.

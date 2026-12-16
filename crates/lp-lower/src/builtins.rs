@@ -228,9 +228,24 @@ mod tests {
             "known-name-unverified is a known name"
         );
         // Names the former interim table knew but the catalogue does not: unknown (§4.1).
-        for n in ["TOF_TIME", "TP_TIME", "CTUD", "IEC_TIMER", "SR", "Motor"] {
+        for n in ["CTUD", "IEC_TIMER", "SR", "Motor", "TONR_TIME"] {
             assert_eq!(system_type(n), None, "{n}");
         }
+        // Catalogue 2026.12.3 (holdout2 F-6): the IEC timer instance family resolves to its own
+        // entries (base instruction's pins; name status `unverified`, E-UNV, widened).
+        assert_eq!(
+            system_type("TOF_TIME").as_deref(),
+            Some("siemens.tof.iec-instance")
+        );
+        assert_eq!(
+            system_type("TP_TIME").as_deref(),
+            Some("siemens.tp.iec-instance")
+        );
+        assert_eq!(
+            sys_call("siemens.tof.iec-instance", None),
+            SysCall::Stateful { coarse: true },
+            "E-UNV names: widened entry"
+        );
         assert_eq!(
             pure_function("int_to_real").as_deref(),
             Some("siemens.convert:INT_TO_REAL")
