@@ -281,6 +281,20 @@ fn session_token(s: &AppState, headers: &HeaderMap) -> Option<String> {
     Some(first).filter(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
+/// `503 store.unavailable` when the store could not be reached as the lock was taken
+/// (PostgreSQL down, or another server process held its critical section longer than
+/// `store.lock_timeout_secs`; ADR-0044). The detail never names the connection.
+pub(crate) fn store_available(inner: &Inner) -> ApiResult<()> {
+    match &inner.tx.unavailable {
+        None => Ok(()),
+        Some(_) => Err(problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "store.unavailable",
+            "the database cannot be reached right now; try again in a minute",
+        )),
+    }
+}
+
 /// Authenticates the request; `mutating` requests also need the CSRF token.
 pub(crate) fn caller(
     s: &AppState,
@@ -288,6 +302,7 @@ pub(crate) fn caller(
     headers: &HeaderMap,
     mutating: bool,
 ) -> ApiResult<Caller> {
+    store_available(inner)?;
     let now = s.now();
     let token = session_token(s, headers)
         .ok_or_else(|| problem(StatusCode::UNAUTHORIZED, "auth.required", "log in first"))?;
@@ -546,6 +561,7 @@ pub(crate) fn audit(
     object: (&str, &str, Sha256Digest),
     details: Object,
 ) -> ApiResult<u64> {
+    store_available(inner)?;
     let (object_type, object_id, object_hash) = object;
     let e = inner
         .audit
@@ -558,7 +574,7 @@ pub(crate) fn audit(
             object_hash,
             details,
         })
-        .map_err(|e| internal(e.to_string()))?;
+        .map_err(internal)?;
     if e.seq % crate::integrity::CHECKPOINT_EVERY == 0
         && let Err(err) = s.write_checkpoint(inner)
     {
@@ -568,6 +584,7 @@ pub(crate) fn audit(
 }
 
 pub(crate) fn save(s: &AppState, inner: &mut Inner) -> ApiResult<()> {
+    store_available(inner)?;
     s.persist(inner).map_err(internal)
 }
 

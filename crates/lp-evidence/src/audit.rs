@@ -238,6 +238,23 @@ impl AuditEntry {
         b
     }
 
+    /// Parses one log line (with or without its `\n`) and checks its own `entry_hash`; the
+    /// chain links are not checked (that needs the entries before it: [`verify_chain`]). Used
+    /// to read the head of a log kept elsewhere than in a file (the `PostgreSQL` store of lp-server,
+    /// ADR-0044).
+    ///
+    /// # Errors
+    /// [`EvidenceError::Format`] for an unreadable or non-canonical line or a wrong hash.
+    pub fn from_line(line: &[u8]) -> Result<Self, EvidenceError> {
+        let e = Self::parse(line.strip_suffix(b"\n").unwrap_or(line))?;
+        if e.compute_hash() != e.entry_hash {
+            return Err(EvidenceError::Format(
+                "entry_hash does not match the entry: the entry was changed".to_owned(),
+            ));
+        }
+        Ok(e)
+    }
+
     fn parse(line: &[u8]) -> Result<Self, EvidenceError> {
         let v = parse_canonical(line, "entry")?;
         let mut f = Fields::new(&v, "entry")?;
@@ -575,5 +592,22 @@ pub fn verify_anchor_from_approval(
                 anchor.seq, anchor.entry_hash
             ),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ACTIONS;
+
+    /// The design notes state the current number of action codes (counts in ADRs are as of
+    /// their step); this keeps that one sentence true.
+    #[test]
+    fn design_notes_state_the_action_count() {
+        let notes = include_str!("../DESIGN_NOTES.md").replace('\n', " ");
+        let want = format!(
+            "`lp_evidence::audit::ACTIONS` currently has {} codes",
+            ACTIONS.len()
+        );
+        assert!(notes.contains(&want), "DESIGN_NOTES.md must say: {want}");
     }
 }

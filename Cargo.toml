@@ -89,6 +89,10 @@ base64ct = { version = "1.8.3", default-features = false, features = ["alloc"] }
 fluent-bundle = { version = "0.16.0", default-features = false }
 unic-langid = { version = "0.9.6", default-features = false }
 logos = "0.16.2"
+# Optional PostgreSQL store of lp-server (ADR-0007, ADR-0044): sqlx without macros (runtime
+# queries only, so builds need no database), Postgres driver, tokio runtime, rustls with ring
+# and the system's trust store (MIT OR Apache-2.0).
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots"] }
 rowan = "0.17.0"
 
 [workspace.lints.rust]

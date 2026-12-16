@@ -39,6 +39,12 @@ test-rust:
 # All tests: Rust and web.
 test: test-rust web-test
 
+# lp-server tests against a throwaway local PostgreSQL cluster (ADR-0044): the same suite as
+# on the file store, plus the PostgreSQL-only tests in services/api/tests/store.rs. Needs the
+# PostgreSQL server binaries (initdb, pg_ctl); the cluster is removed afterwards. Not in `ci`.
+test-pg:
+    tools/pg-test/with-temp-cluster.sh cargo test -p lp-server --locked --lib --tests --no-fail-fast
+
 # Build all Rust crates (debug) and the web app.
 build: web-build
     cargo build --workspace --locked
@@ -127,6 +133,10 @@ web-dev:
 # Screenshots: LP_E2E_SHOTS=<folder>. Keep the temp folder: LP_E2E_KEEP=1.
 e2e: e2e-check
     pnpm --filter @logicproof/e2e test
+
+# The E2E journeys with the server on a throwaway local PostgreSQL cluster (ADR-0044).
+e2e-pg:
+    tools/pg-test/with-temp-cluster.sh just e2e
 
 # Lint and typecheck the E2E suite (no browser needed; runs in CI).
 e2e-check:

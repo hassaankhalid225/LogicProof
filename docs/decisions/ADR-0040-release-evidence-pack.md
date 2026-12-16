@@ -125,8 +125,8 @@ never deleted through the product (FR-066). ADR-0026 open condition 2 lists "WOR
     §B1/§B4 or reused from `lp-report`. A test checks each quote verbatim against those
     sources. GS-IFA-M25 items and Annex IV Part A (b)(ii) are cited **by number only**, because
     their wording was not verified (UNVERIFIED).
-14. **Audit action codes** gain `test-record`, `serial-assign` and `retention`, for 22 codes.
-    ADR-0034's count of 19 predates them.
+14. **Audit action codes** gain `test-record`, `serial-assign` and `retention`, for 22 codes
+    (29 since ADR-0041 added the `sso.*` codes). ADR-0034's count of 19 predates them.
 
 ## Consequences
 

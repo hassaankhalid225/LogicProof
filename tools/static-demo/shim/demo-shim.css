@@ -42,3 +42,60 @@
 .lpdemo-toast:empty {
   display: none;
 }
+
+/* The file viewer: a captured download (report, record, audit export) in a sandboxed frame. */
+.lpdemo-viewer {
+  width: min(72rem, calc(100vw - 2rem));
+  height: min(52rem, calc(100vh - 2rem));
+  padding: 0;
+  border: 1px solid var(--lp-border, #c5cbd6);
+  border-radius: 8px;
+  background: var(--lp-bg-overlay, #ffffff);
+  color: var(--lp-text, #141922);
+  box-shadow: var(--lp-shadow-3, 0 12px 32px rgba(16, 24, 40, 0.18));
+}
+
+.lpdemo-viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.lpdemo-viewer::backdrop {
+  background: rgba(16, 24, 40, 0.5);
+}
+
+.lpdemo-viewer__head {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem 0;
+}
+
+.lpdemo-viewer__title {
+  margin: 0;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.lpdemo-viewer__note,
+.lpdemo-viewer__sha {
+  margin: 0.25rem 1rem 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.lpdemo-viewer__sha {
+  color: var(--lp-text-muted, #465061);
+  font-family: ui-monospace, "DejaVu Sans Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.lpdemo-viewer__frame {
+  flex: 1;
+  margin: 0.75rem 1rem 1rem;
+  border: 1px solid var(--lp-border, #c5cbd6);
+  border-radius: 4px;
+  /* Reports and JSON files are light documents; keep their own colours in the dark theme. */
+  background: #ffffff;
+}

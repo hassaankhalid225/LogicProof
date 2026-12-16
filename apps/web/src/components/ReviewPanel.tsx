@@ -114,6 +114,15 @@ export function ReviewPanel({
     }
   }, []);
 
+  // A confirmed provider sign-in answers the re-authentication errors of an earlier attempt:
+  // they must not stay next to the confirmation (other errors still hold).
+  useEffect(() => {
+    if (fresh)
+      setErrors((es) =>
+        es.some((e) => e.field === "password") ? es.filter((e) => e.field !== "password") : es,
+      );
+  }, [fresh]);
+
   const canApprove = actions.approve.allowed;
   // An SSO approver may come back from the provider's tab already confirmed.
   useEffect(() => {
@@ -164,6 +173,8 @@ export function ReviewPanel({
     setErrors([]);
     try {
       const d = await api.decide(pid, summary.id, { action, ...body });
+      // Nothing of an earlier attempt stays next to the confirmation.
+      setErrors([]);
       setPassword("");
       setReason("");
       setBackReason("");
@@ -196,6 +207,7 @@ export function ReviewPanel({
 
   function approve(e: FormEvent) {
     e.preventDefault();
+    setDone(null);
     const local: string[] = [];
     if (reason.trim().length < policy.min_reason_chars) local.push("reason.too-short");
     if (!statement) local.push("statement.unconfirmed");

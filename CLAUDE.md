@@ -58,9 +58,9 @@ package.json, pnpm-*.yaml     pnpm workspace (apps/*), lockfile committed
 crates/lp-canon               canonical JSON (RFC 8785, no floats) + SHA-256 hashing (REAL)
 crates/lp-xml                 hardened quick-xml reader (REAL)
 crates/lp-{st,ir,lower,model,intake,simaticml,sd,catalog,safety,graph,slice,diff,impact,evidence,pipeline,l5x}  REAL (M1–M7, M3 L5X); lp-eval = independent evaluation
-crates/lp-{rules,report,render,i18n,cas,pack}  REAL (v1: rule checks, reports, SVG diffs, Fluent, CAS, release pack); lp-incr in progress
+crates/lp-{rules,report,render,i18n,cas,pack}  REAL (v1: rule checks, reports, SVG diffs, Fluent, CAS, release pack); lp-incr result cache (ADR-0042)
 crates/lp-cli, lp-analyzer    binaries `logicproof` and `lp-analyzer` (sandboxed worker: Landlock, seccomp, rlimits); lp-spool job protocol
-services/api                  lp-server (axum; review workflow, four-eyes, signed records, audit) + crates/lp-{api-types,auth,workflow,audit}
+services/api                  lp-server (axum; review workflow, four-eyes, signed records, audit; file or PostgreSQL store, ADR-0044) + crates/lp-{api-types,auth,workflow,audit}
 apps/web                      React + TS + Vite SPA (login, projects, analysis review; Fluent EN/DE, Biome, Vitest)
 tests/e2e                     Playwright + axe journeys against lp-server (`just e2e`; local only)
 locales/{en,de}/*.ftl         Fluent messages shared by web and Rust
@@ -84,6 +84,7 @@ Prereqs: rustup, Node 22+, pnpm 10, `cargo install just cargo-deny --locked`.
   Changing canonical form or hashing: `just determinism-bless` + bump `canon` (IR-35).
 - `just deny`, `just web-licenses`: licence/advisory gates. `just sbom`: cargo-cyclonedx.
 - `just web-install|web-lint|web-typecheck|web-test|web-build|web-dev`; `just e2e` (Playwright+axe, needs local Chromium).
+- `just test-pg` / `just e2e-pg`: lp-server tests / e2e on a throwaway PostgreSQL (`tools/pg-test/`, needs server binaries).
 - `just fuzz <target>`: xml_reader, canon_json, st_parser, st_lower, sd_reader, simaticml_reader, intake_link, l5x_reader (nightly + cargo-fuzz, Unix only; `fuzz-secs=600`).
 - `just setup` enables the pre-commit hook (`just precommit`). CI: `.github/workflows/ci.yml`.
 

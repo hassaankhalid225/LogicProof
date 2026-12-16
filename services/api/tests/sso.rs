@@ -228,6 +228,7 @@ async fn harness(name: &str, provisioning: &str) -> H {
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         sso: Some(sso),
+        store: lp_server::testing::store_for_test(&dir),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -408,7 +409,7 @@ impl H {
     }
 
     fn audit(&self) -> (Vec<lp_evidence::audit::AuditEntry>, String) {
-        let log = std::fs::read(self.state.data_dir().join("audit.log")).unwrap();
+        let log = self.state.audit_log_bytes().unwrap();
         let entries = lp_evidence::audit::verify_chain(&log).unwrap();
         (entries, String::from_utf8(log).unwrap())
     }

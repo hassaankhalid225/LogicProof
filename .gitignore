@@ -51,3 +51,6 @@ Thumbs.db
 
 # Static web demo build output (tools/static-demo/build-demo.sh)
 /tools/static-demo/dist-demo/
+
+# Python bytecode
+__pycache__/

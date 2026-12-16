@@ -10,9 +10,11 @@
   margin: var(--lp-space-6) 0;
 }
 
+/* The details column is at most 20rem so that a four-column graph (sources, two block
+   layers, actuators) fits beside it at 1280 px without falling under the minimum scale. */
 .lp-trace-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem);
   gap: var(--lp-space-6);
   align-items: start;
 }
@@ -33,6 +35,9 @@
 
 .lp-trace-svg {
   display: block;
+  /* Fit the frame width; max-width/min-width are set per graph (TraceGraph). */
+  width: 100%;
+  height: auto;
   font-family: var(--lp-font-sans);
 }
 

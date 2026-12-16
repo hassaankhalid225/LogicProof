@@ -9,7 +9,9 @@
 //! release names the first); serial assignment with a reason required to move a serial
 //! (FR-064) and the serial timeline (J6); deletion refused within and after retention
 //! (FR-066); archive by an administrator only, with a reason; RBAC denials; audit entries for
-//! every state change.
+//! every state change; the pack is built outside the state lock (a concurrent request is
+//! served while it is built; a relevant change meanwhile gives `409 release.changed`, other
+//! activity a rebuild).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -115,6 +117,7 @@ fn sandbox_mode() -> lp_server::config::SandboxMode {
 
 struct H {
     app: Router,
+    state: Arc<lp_server::AppState>,
     clock: Arc<FixedClock>,
     key: lp_evidence::PublicKey,
     data: PathBuf,
@@ -191,6 +194,7 @@ fn harness(name: &str) -> H {
         two_admin_rule: false,
         approver_may_disposition: false,
         sso: None,
+        store: lp_server::testing::store_for_test(&dir),
         allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
@@ -219,7 +223,8 @@ fn harness(name: &str) -> H {
     }
     let state = lp_server::AppState::open(config, Arc::clone(&clock) as _).unwrap();
     H {
-        app: lp_server::app(state),
+        app: lp_server::app(Arc::clone(&state)),
+        state,
         clock,
         key: signer.public_key(),
         data: data_dir,
@@ -386,7 +391,7 @@ impl H {
 
     /// Actions of the audit chain, verified offline.
     fn audit_actions(&self) -> Vec<String> {
-        let log = std::fs::read(self.data.join("audit.log")).unwrap();
+        let log = self.state.audit_log_bytes().unwrap();
         lp_evidence::audit::verify_chain(&log)
             .unwrap()
             .iter()
@@ -823,4 +828,165 @@ async fn release_pack_serials_and_retention() {
     assert_eq!(count("serial-assign"), 2, "{actions:?}");
     assert_eq!(count("retention"), 3, "{actions:?}");
     assert!(count("export") >= 4, "{actions:?}");
+}
+
+/// A test hook that holds the worker thread at a point until the test lets it go.
+struct Gate {
+    /// Hold at the next hook call.
+    hold: std::sync::atomic::AtomicBool,
+    /// Hook calls by point.
+    calls: std::sync::Mutex<Vec<String>>,
+    reached: tokio::sync::mpsc::UnboundedSender<String>,
+    go: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Gate {
+    fn install(
+        h: &H,
+    ) -> (
+        Arc<Self>,
+        tokio::sync::mpsc::UnboundedReceiver<String>,
+        std::sync::mpsc::Sender<()>,
+    ) {
+        let (reached, reached_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (go_tx, go) = std::sync::mpsc::channel();
+        let g = Arc::new(Self {
+            hold: std::sync::atomic::AtomicBool::new(false),
+            calls: std::sync::Mutex::new(Vec::new()),
+            reached,
+            go: std::sync::Mutex::new(go),
+        });
+        let g2 = Arc::clone(&g);
+        h.state.set_test_hook(Arc::new(move |point: &str| {
+            g2.calls.lock().unwrap().push(point.to_owned());
+            if g2.hold.swap(false, Ordering::SeqCst) {
+                g2.reached.send(point.to_owned()).unwrap();
+                g2.go
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(std::time::Duration::from_mins(2))
+                    .unwrap();
+            }
+        }));
+        (g, reached_rx, go_tx)
+    }
+
+    fn calls(&self) -> Vec<String> {
+        std::mem::take(&mut *self.calls.lock().unwrap())
+    }
+}
+
+async fn reached(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> String {
+    tokio::time::timeout(std::time::Duration::from_mins(2), rx.recv())
+        .await
+        .expect("the build did not reach the hook outside the state lock")
+        .unwrap()
+}
+
+#[tokio::test]
+async fn pack_is_built_outside_the_state_lock() {
+    let h = Arc::new(harness("concurrent"));
+    let pid = h.setup_project().await;
+    let (admin, max, rita, vera) = (
+        h.login("admin").await,
+        h.login("max").await,
+        h.login("rita").await,
+        h.login("vera").await,
+    );
+    let base = format!("/api/v1/projects/{pid}");
+    let a1 = h.approved(&pid, "press/old", "press/new").await;
+    let cand = h.get(&format!("{base}/releases"), &max).await.json()["candidates"][0].clone();
+    let tests_path = format!("{base}/analyses/{a1}/tests");
+    let r = h.put(&tests_path, &rita, passed_tests(&cand)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let (gate, mut rx, go) = Gate::install(&h);
+    let start_release = |h: &Arc<H>, who: &Who| {
+        let h = Arc::clone(h);
+        let who = Who {
+            cookie: who.cookie.clone(),
+            csrf: who.csrf.clone(),
+        };
+        let path = format!("{base}/releases");
+        let a1 = a1.clone();
+        tokio::spawn(async move { h.post(&path, &who, release_body("2.3", &[&a1])).await })
+    };
+
+    // 1. While the pack is built, other requests are served (the state lock is free); a
+    //    relevant change meanwhile (the tests are recorded again) refuses the release with a
+    //    retryable 409 and records nothing.
+    gate.hold.store(true, Ordering::SeqCst);
+    let audit_before = h.audit_actions().len();
+    let task = start_release(&h, &max);
+    assert_eq!(reached(&mut rx).await, "release-built");
+    let v = h.get(&format!("{base}/releases"), &vera).await;
+    assert_eq!(v.status, StatusCode::OK, "{}", v.text());
+    assert!(v.json()["releases"].as_array().unwrap().is_empty());
+    let mut changed = passed_tests(&cand);
+    changed["tests"][0]["reference"] = json!("Test report TR-2026-119, page 2");
+    let r = h.put(&tests_path, &rita, changed).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    go.send(()).unwrap();
+    let r = task.await.unwrap();
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "release.changed"),
+        "{}",
+        r.text()
+    );
+    assert_eq!(gate.calls(), ["release-built"]);
+    // Only the test record was audited; no release entry, no release.
+    let actions = h.audit_actions();
+    assert_eq!(actions[audit_before..], ["test-record"]);
+    let v = h.get(&format!("{base}/releases"), &vera).await.json();
+    assert!(v["releases"].as_array().unwrap().is_empty(), "{v}");
+
+    // 2. Other activity that moves the audit log on (a project is created) makes the server
+    //    rebuild the pack with the new log anchor; the release is recorded once.
+    gate.hold.store(true, Ordering::SeqCst);
+    let task = start_release(&h, &max);
+    assert_eq!(reached(&mut rx).await, "release-built");
+    let r = h
+        .post("/api/v1/projects", &admin, json!({"name": "Other line"}))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    go.send(()).unwrap();
+    let r = task.await.unwrap();
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert_eq!(gate.calls(), ["release-built", "release-built"]);
+    let rid = r.json()["id"].as_str().unwrap().to_owned();
+    let log = h.state.audit_log_bytes().unwrap();
+    let chain = lp_evidence::audit::verify_chain(&log).unwrap();
+    let last = chain.last().unwrap();
+    assert_eq!(
+        (last.input.action.as_str(), last.input.object_id.as_str()),
+        ("release", rid.as_str())
+    );
+    assert_eq!(chain[chain.len() - 2].input.action, "project-create");
+    // The pack's anchor (EP-15) is that entry, and the pack verifies.
+    gate.hold.store(true, Ordering::SeqCst);
+    let pack_path = format!("{base}/releases/{rid}/pack");
+    let dl = {
+        let h = Arc::clone(&h);
+        let who = Who {
+            cookie: vera.cookie.clone(),
+            csrf: vera.csrf.clone(),
+        };
+        tokio::spawn(async move { h.get(&pack_path, &who).await })
+    };
+    // 3. A download is built outside the lock too.
+    assert_eq!(reached(&mut rx).await, "pack-built");
+    let v = h.get(&format!("{base}/releases/{rid}"), &max).await;
+    assert_eq!(v.status, StatusCode::OK, "{}", v.text());
+    go.send(()).unwrap();
+    let p = dl.await.unwrap();
+    assert_eq!(p.status, StatusCode::OK, "{}", p.text());
+    let files = unpack(&p.body);
+    let (ver, _) = lp_evidence::pack::verify_pack(&files, &h.key);
+    assert!(ver.passed(), "{}", ver.render_text());
+    let anchor: Value = serde_json::from_slice(&files["elements/EP-15-anchor.json"]).unwrap();
+    assert!(
+        anchor.to_string().contains(&last.entry_hash.to_hex()),
+        "{anchor}"
+    );
+    assert_eq!(gate.calls(), ["pack-built"]);
 }

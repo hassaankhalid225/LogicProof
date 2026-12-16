@@ -175,6 +175,64 @@ for (const locale of ["en", "de"] as const) {
   }
 }
 
+// ADR-0039 follow-up: at common desktop widths every node (with its focus ring) is fully
+// inside the visible graph frame and inside the SVG drawing, without horizontal scrolling.
+for (const width of [1280, 1440]) {
+  test(`no node is clipped at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await signIn(page);
+    await page.goto(
+      `${env("LP_E2E_BASE_URL")}/#/projects/${ids.pid}/analyses/${ids.aid}/trace/SF-03`,
+    );
+    const svg = page.getByTestId("trace-svg");
+    await expect(svg).toBeVisible();
+    const out = await page.evaluate(() => {
+      const frame = document.querySelector(".lp-trace-scroll") as HTMLElement;
+      const f = frame.getBoundingClientRect();
+      const inner = {
+        left: f.left + frame.clientLeft,
+        top: f.top + frame.clientTop,
+        right: f.left + frame.clientLeft + frame.clientWidth,
+        bottom: f.top + frame.clientTop + frame.clientHeight,
+      };
+      const s = (
+        document.querySelector('[data-testid="trace-svg"]') as SVGSVGElement
+      ).getBoundingClientRect();
+      const bad: string[] = [];
+      const nodes = [...document.querySelectorAll("[data-node-id]")];
+      for (const n of nodes) {
+        const r = n.getBoundingClientRect();
+        const id = n.getAttribute("data-node-id");
+        const box = `${r.left.toFixed(1)}..${r.right.toFixed(1)} x ${r.top.toFixed(1)}..${r.bottom.toFixed(1)}`;
+        if (
+          r.left < inner.left ||
+          r.right > inner.right ||
+          r.top < inner.top ||
+          r.bottom > inner.bottom
+        ) {
+          bad.push(
+            `${id} ${box} outside frame ${inner.left}..${inner.right} x ${inner.top}..${inner.bottom}`,
+          );
+        }
+        if (r.left < s.left || r.right > s.right || r.top < s.top || r.bottom > s.bottom) {
+          bad.push(`${id} ${box} outside svg ${s.left}..${s.right} x ${s.top}..${s.bottom}`);
+        }
+      }
+      return {
+        bad,
+        count: nodes.length,
+        scrolls: frame.scrollWidth > frame.clientWidth + 1,
+      };
+    });
+    expect(out.count).toBeGreaterThan(3);
+    expect(out.bad).toEqual([]);
+    expect(out.scrolls, "the graph frame scrolls horizontally").toBe(false);
+    if (OUT !== undefined) {
+      await page.screenshot({ path: `${OUT}/trace-${width}.png`, fullPage: true });
+    }
+  });
+}
+
 test("an unknown safety function is reported, not shown as empty", async ({ page }) => {
   await signIn(page);
   await page.goto(

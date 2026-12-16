@@ -305,6 +305,7 @@ fn harness_users(
             sandbox: sandbox_mode(),
             ..lp_server::config::AnalyzerConfig::default()
         },
+        store: lp_server::testing::store_for_test(&dir),
     };
     let mut config = config;
     change(&mut config);
@@ -1122,7 +1123,7 @@ async fn four_eyes_and_signed_record() {
     assert_eq!(k["public_key_pem"], h.key.to_pem());
 
     // The audit chain verifies offline and records every step with pseudonymous actors.
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     let actions: Vec<&str> = entries.iter().map(|e| e.input.action.as_str()).collect();
     assert_eq!(
@@ -1237,7 +1238,7 @@ async fn four_eyes_and_signed_record() {
     // The approval carries the audit-log head (F-07): the log verifies against it, and a log
     // cut below it does not.
     let anchor = st.audit_anchor.expect("audit anchor");
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let mut anchored = lp_evidence::Verification::default();
     lp_evidence::audit::verify_anchor_from_approval(&log, &r.body, &h.key, &mut anchored);
     assert!(anchored.passed(), "{}", anchored.render_text());
@@ -1464,7 +1465,7 @@ async fn the_sandbox_is_stored_with_the_analysis_and_its_approval() {
     assert_eq!(d["approval"]["sandbox"]["job"], sb["job"], "{d}");
     assert_eq!(d["sandbox"], *sb);
     // Both audit entries record it (hash-chained, under the signed checkpoints).
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     for action in ["import", "approval"] {
         let entry = entries
@@ -1588,7 +1589,7 @@ async fn admin_adds_users_and_creation_is_audited() {
     // The audit log has user-create for the six offline accounts (`lp-server user-add`, actor
     // the local operator), then project-create, role-change and user-create by the admin; no
     // names or passwords.
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     let actions: Vec<&str> = entries.iter().map(|e| e.input.action.as_str()).collect();
     for e in entries.get(1..7).unwrap() {
@@ -1921,6 +1922,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         sso: None,
+        store: h.state.config().store.clone(),
         analyzer: lp_server::config::AnalyzerConfig {
             sandbox: sandbox_mode(),
             ..lp_server::config::AnalyzerConfig::default()
@@ -1928,11 +1930,11 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
     };
     let clock = FixedClock(AtomicU64::new(1_797_413_500));
     let log_path = h.state.data_dir().join("audit.log");
-    let before = lp_evidence::audit::verify_chain(&std::fs::read(&log_path).unwrap())
+    let before = lp_evidence::audit::verify_chain(&h.state.audit_log_bytes().unwrap())
         .unwrap()
         .len();
     let id = lp_server::add_user(&config, &clock, "otto", "Otto Example", PW, false).unwrap();
-    let log = std::fs::read(&log_path).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     assert_eq!(entries.len(), before + 1);
     let last = entries.last().unwrap();
@@ -1943,7 +1945,11 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
     assert!(!text.contains("otto") && !text.contains("Otto") && !text.contains(PW));
     // A refused account (duplicate) writes nothing.
     assert!(lp_server::add_user(&config, &clock, "OTTO", "Otto Again", PW, false).is_err());
-    assert_eq!(std::fs::read(&log_path).unwrap(), log);
+    assert_eq!(h.state.audit_log_bytes().unwrap(), log);
+    if lp_server::testing::on_postgres() {
+        // A changed audit row refuses: tests/store.rs.
+        return;
+    }
     // A broken chain refuses the account (ADR-0010: never extend a broken log).
     let mut broken = log.clone();
     let i = broken.len() / 2;
@@ -1970,6 +1976,7 @@ fn offline_config(h: &H) -> lp_server::Config {
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         sso: None,
+        store: h.state.config().store.clone(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -1982,6 +1989,10 @@ fn offline_config(h: &H) -> lp_server::Config {
 /// its signed checkpoint, or whose state was edited outside it; `reseal` is audited.
 #[tokio::test]
 async fn a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up() {
+    if lp_server::testing::on_postgres() {
+        // The file store's layout; the PostgreSQL equivalents are in tests/store.rs.
+        return;
+    }
     let h = harness("integrity", false);
     h.login("alice").await;
     h.state.checkpoint_now().unwrap();
@@ -2067,6 +2078,10 @@ async fn a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up() {
 /// start is accepted.
 #[tokio::test]
 async fn rollbacks_and_deletions_of_the_data_folder_refuse_start_up() {
+    if lp_server::testing::on_postgres() {
+        // The file store's layout; the PostgreSQL equivalents are in tests/store.rs.
+        return;
+    }
     let h = harness("rollback", false);
     let pid = h.setup_project().await;
     let admin = h.login("admin").await;
@@ -2152,6 +2167,10 @@ async fn rollbacks_and_deletions_of_the_data_folder_refuse_start_up() {
 /// checkpointed entry is still refused.
 #[tokio::test]
 async fn a_torn_audit_line_is_repaired_and_recorded() {
+    if lp_server::testing::on_postgres() {
+        // The file store's layout; the PostgreSQL equivalents are in tests/store.rs.
+        return;
+    }
     let h = harness("torn", false);
     h.login("alice").await;
     let dir = h.state.data_dir().to_owned();
@@ -2342,7 +2361,7 @@ async fn one_admin_cannot_supply_both_sides_of_the_four_eyes_rule() {
     );
     assert_eq!(ap["approver_account"]["created_by"]["actor_id"], admin_id);
     assert_eq!(ap["approver_account"]["password_set_by"]["actor_id"], p2p);
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     let e = entries
         .iter()
@@ -2561,7 +2580,7 @@ async fn a_puppet_admin_cannot_fake_independence_under_the_two_admin_rule() {
         ids(&ap["approver_account"]["controlled_by"]),
         vec![second_admin]
     );
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     let e = entries
         .iter()
@@ -2714,7 +2733,7 @@ async fn account_lifecycle_disable_revoke_reset_and_change() {
     assert_eq!(me["user"]["password_set_by_other"], false);
     login_with(&h, "alice", mine).await.unwrap();
     // Audited (user-update), without names or passwords.
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     let updates: Vec<Value> = entries
         .iter()
@@ -2843,14 +2862,15 @@ async fn internal_errors_do_not_reveal_server_paths() {
     let r = h.create(&pid, &alice, PRESS).await;
     let aid = r.json()["summary"]["id"].as_str().unwrap().to_owned();
     let sha = r.json()["result_sha256"].as_str().unwrap().to_owned();
-    // The stored result vanished from the object store (objects/<2 hex>/<rest>).
-    let object = h
-        .state
-        .data_dir()
-        .join("objects")
-        .join(&sha[..2])
-        .join(&sha[2..]);
-    std::fs::remove_file(&object).unwrap();
+    // The stored result vanished from the object store (objects/<2 hex>/<rest>[.zst], lp-cas).
+    let folder = h.state.data_dir().join("objects").join(&sha[..2]);
+    let mut removed = 0;
+    for name in [sha[2..].to_owned(), format!("{}.zst", &sha[2..])] {
+        if std::fs::remove_file(folder.join(name)).is_ok() {
+            removed += 1;
+        }
+    }
+    assert_eq!(removed, 1);
     let r = h
         .get(
             &format!("/api/v1/projects/{pid}/analyses/{aid}/result"),
@@ -2941,7 +2961,7 @@ async fn jobs_are_visible_to_their_author_only() {
     }
     // A refused input is a failed job with the analyzer's code; nothing is stored or audited.
     std::fs::write(h.dir.join("inputs/press/bad-register.json"), "{}").unwrap();
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let r = h
         .create(
             &pid,
@@ -2953,10 +2973,7 @@ async fn jobs_are_visible_to_their_author_only() {
         (r.status, r.code().as_str()),
         (StatusCode::UNPROCESSABLE_ENTITY, "input.register-invalid")
     );
-    assert_eq!(
-        std::fs::read(h.state.data_dir().join("audit.log")).unwrap(),
-        log
-    );
+    assert_eq!(h.state.audit_log_bytes().unwrap(), log);
     assert!(spool_is_empty(&h));
 }
 
@@ -2975,14 +2992,11 @@ async fn failing_job(
     });
     let pid = h.setup_project().await;
     let alice = h.login("alice").await;
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     let r = h.create(&pid, &alice, PRESS).await;
     assert_ne!(r.status, StatusCode::CREATED);
     // Nothing was stored, nothing audited, and the spool is clean again.
-    assert_eq!(
-        std::fs::read(h.state.data_dir().join("audit.log")).unwrap(),
-        log
-    );
+    assert_eq!(h.state.audit_log_bytes().unwrap(), log);
     assert!(spool_is_empty(&h));
     let list = h
         .get(&format!("/api/v1/projects/{pid}"), &alice)
@@ -3084,6 +3098,7 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         sso: None,
+        store: h.state.config().store.clone(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(fake.clone()),
             sandbox: mode,
@@ -3321,8 +3336,10 @@ async fn data_files_are_private() {
     assert_eq!(mode(d), 0o700);
     assert_eq!(mode(&d.join("objects")), 0o700);
     assert_eq!(mode(&d.join("spool")), 0o700);
-    assert_eq!(mode(&d.join("state.json")), 0o600);
-    assert_eq!(mode(&d.join("audit.log")), 0o600);
+    if !lp_server::testing::on_postgres() {
+        assert_eq!(mode(&d.join("state.json")), 0o600);
+        assert_eq!(mode(&d.join("audit.log")), 0o600);
+    }
     for e in std::fs::read_dir(d.join("objects")).unwrap() {
         let sub = e.unwrap().path();
         assert_eq!(mode(&sub), 0o700, "{}", sub.display());
@@ -3445,7 +3462,7 @@ const SENTENCE: &str =
     "The listed block is not part of either export; checked with the vendor printout.";
 
 fn audit_actions(h: &H) -> Vec<lp_evidence::audit::AuditEntry> {
-    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let log = h.state.audit_log_bytes().unwrap();
     lp_evidence::audit::verify_chain(&log).unwrap()
 }
 
@@ -4466,7 +4483,7 @@ async fn the_site_switch_allows_it_and_product_defects_are_exported_by_hand() {
     assert_eq!(lines[0]["details"]["source"], "rule");
     assert_eq!(lines[0]["details"]["priority"], "unrated");
     // Each exported line is the line of the log, byte for byte.
-    let log = std::fs::read_to_string(h.state.data_dir().join("audit.log")).unwrap();
+    let log = String::from_utf8(h.state.audit_log_bytes().unwrap()).unwrap();
     assert!(log.contains(text.trim_end()));
     let last = audit_actions(&h).pop().unwrap();
     assert_eq!(last.input.action, "export");
@@ -4532,17 +4549,18 @@ async fn a_rule_set_change_withdraws_approvals_at_start_up() {
             .all(|e| e.input.action != "invalidation")
     );
     // As if the first analysis had run an older rule set and the second no rule checks.
-    let state_path = h.state.data_dir().join("state.json");
-    let mut st: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
-    let set = st["analyses"][&approved[0]]["rule_set"].clone();
-    assert_eq!(set["id"], "logicproof.safety-rules");
-    st["analyses"][&approved[0]]["rule_set"]["version"] = json!("2025.9");
-    st["analyses"][&approved[0]]["rule_set"]["content_hash"] = json!("0".repeat(64));
-    st["analyses"][&approved[1]]
-        .as_object_mut()
-        .unwrap()
-        .remove("rule_set");
-    std::fs::write(&state_path, serde_json::to_vec(&st).unwrap()).unwrap();
+    let mut set = Value::Null;
+    lp_server::testing::tamper_state(&config, |st| {
+        set = st["analyses"][&approved[0]]["rule_set"].clone();
+        assert_eq!(set["id"], "logicproof.safety-rules");
+        st["analyses"][&approved[0]]["rule_set"]["version"] = json!("2025.9");
+        st["analyses"][&approved[0]]["rule_set"]["content_hash"] = json!("0".repeat(64));
+        st["analyses"][&approved[1]]
+            .as_object_mut()
+            .unwrap()
+            .remove("rule_set");
+    })
+    .unwrap();
     lp_server::reseal(&config, clock().as_ref()).unwrap();
     let state = lp_server::AppState::open(config, clock()).unwrap();
     let h2 = H {

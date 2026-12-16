@@ -1,0 +1,21 @@
+{
+  "schema": "logicproof.pack-element-schemas/1",
+  "description": "Which schema checks which element file of a release evidence pack (logicproof.release-pack/1). Files not listed are covered elsewhere: elements/EP-11-sbom.cdx.json by schemas/cyclonedx/1.6, changes/<id>.report.json by schemas/report/report-1.schema.json, the DSSE envelopes and manifest.json by logicproof verify-pack (crates/lp-evidence), elements/EP-04-register.source.json is the customer's register as given (verbatim copy).",
+  "files": {
+    "elements/EP-01-header.json": "logicproof.pack-element-1.EP-01.schema.json",
+    "elements/EP-02-inputs.json": "logicproof.pack-element-1.EP-02.schema.json",
+    "elements/EP-03-baseline.json": "logicproof.pack-element-1.EP-03.schema.json",
+    "elements/EP-04-register.json": "logicproof.pack-element-1.EP-04.schema.json",
+    "elements/EP-05-changes.json": "logicproof.pack-element-1.EP-05.schema.json",
+    "elements/EP-06-impact.json": "logicproof.pack-element-1.EP-06.schema.json",
+    "elements/EP-07-revalidation.json": "logicproof.pack-element-1.EP-07.schema.json",
+    "elements/EP-08-rules.json": "logicproof.pack-element-1.EP-08.schema.json",
+    "elements/EP-09-coverage.json": "logicproof.pack-element-1.EP-09.schema.json",
+    "elements/EP-10-approvals.json": "logicproof.pack-element-1.EP-10.schema.json",
+    "elements/EP-11-identification.json": "logicproof.pack-element-1.EP-11.schema.json",
+    "elements/EP-12-serials.json": "logicproof.pack-element-1.EP-12.schema.json",
+    "elements/EP-13-reproducibility.json": "logicproof.pack-element-1.EP-13.schema.json",
+    "elements/EP-15-anchor.json": "logicproof.pack-element-1.EP-15.schema.json",
+    "elements/EP-17-logic-archive.json": "logicproof.pack-element-1.EP-17.schema.json"
+  }
+}

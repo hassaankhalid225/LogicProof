@@ -626,18 +626,15 @@ pub(crate) fn invalidate_changed_rule_sets(
             .record_hash
             .parse()
             .map_err(|_| format!("analysis {aid}: bad record hash"))?;
-        let e = inner
-            .audit
-            .append(lp_evidence::audit::EntryInput {
-                ts: at.clone(),
-                actor_id: crate::SERVER_ACTOR.to_owned(),
-                action: "invalidation".to_owned(),
-                object_type: "change-record".to_owned(),
-                object_id: aid.clone(),
-                object_hash: record_hash,
-                details: x,
-            })
-            .map_err(|e| e.to_string())?;
+        let e = inner.audit.append(lp_evidence::audit::EntryInput {
+            ts: at.clone(),
+            actor_id: crate::SERVER_ACTOR.to_owned(),
+            action: "invalidation".to_owned(),
+            object_type: "change-record".to_owned(),
+            object_id: aid.clone(),
+            object_hash: record_hash,
+            details: x,
+        })?;
         let name = |r: Option<&RuleSetRef>| {
             r.map_or_else(
                 || "no rule checks".to_owned(),
@@ -721,7 +718,7 @@ async fn audit_export(
             ),
         ));
     }
-    let bytes = std::fs::read(inner.audit.path()).map_err(|e| internal(e.to_string()))?;
+    let bytes = inner.audit.log_bytes().map_err(internal)?;
     let entries = lp_evidence::audit::verify_chain(&bytes).map_err(|e| {
         problem(
             StatusCode::CONFLICT,

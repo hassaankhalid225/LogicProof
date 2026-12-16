@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use lp_api_types::{AnalysisSandbox, DispositionKind, Role, Status};
 use serde::{Deserialize, Serialize};
@@ -605,29 +605,25 @@ pub fn rename_synced(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The content-addressed object store.
+/// The content-addressed object store: `lp-cas` rooted at the data folder (ADR-0040,
+/// ADR-0044), so `objects/ab/cdef…` written by earlier servers (stored as they are) are read
+/// unchanged, and new objects are Zstandard-compressed at rest where that saves space. The
+/// key is always the plain SHA-256 of the uncompressed bytes. Both stores keep their objects
+/// here; PostgreSQL holds only the keys (ADR-0007).
 #[derive(Debug, Clone)]
 pub struct Objects {
-    root: PathBuf,
+    cas: lp_cas::Store,
 }
 
 impl Objects {
-    /// The store under `dir/objects`.
+    /// The store under `dir/objects` (temporary files in `dir/tmp`).
     ///
     /// # Errors
-    /// The folder cannot be created.
+    /// The folders cannot be created, or are links.
     pub fn open(dir: &Path) -> Result<Self, String> {
-        let root = dir.join("objects");
-        create_private_dir(&root).map_err(|e| format!("{}: {e}", root.display()))?;
-        Ok(Self { root })
-    }
-
-    fn path(&self, hex: &str) -> Option<PathBuf> {
-        let ok = hex.len() == 64
-            && hex
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
-        ok.then(|| self.root.join(&hex[..2]).join(&hex[2..]))
+        Ok(Self {
+            cas: lp_cas::Store::open(dir).map_err(|e| e.to_string())?,
+        })
     }
 
     /// Stores `bytes`; returns the SHA-256 hex key. Storing the same bytes twice is a no-op.
@@ -635,18 +631,10 @@ impl Objects {
     /// # Errors
     /// I/O errors.
     pub fn put(&self, bytes: &[u8]) -> Result<String, String> {
-        let key = lp_canon::sha256(bytes).to_hex();
-        let p = self
-            .path(&key)
-            .ok_or_else(|| "internal: bad object key".to_owned())?;
-        if p.exists() {
-            return Ok(key);
-        }
-        if let Some(d) = p.parent() {
-            create_private_dir(d).map_err(|e| format!("{}: {e}", d.display()))?;
-        }
-        write_atomic(&p, bytes)?;
-        Ok(key)
+        self.cas
+            .put(bytes, lp_cas::Compression::Auto)
+            .map(|k| k.to_hex())
+            .map_err(|e| e.to_string())
     }
 
     /// Reads an object and checks its hash.
@@ -654,13 +642,15 @@ impl Objects {
     /// # Errors
     /// Missing object or hash mismatch (integrity error).
     pub fn get(&self, key: &str) -> Result<Vec<u8>, String> {
-        let p = self
-            .path(key)
-            .ok_or_else(|| format!("invalid object key {key:?}"))?;
-        let b = std::fs::read(&p).map_err(|e| format!("object {key}: {e}"))?;
-        if lp_canon::sha256(&b).to_hex() != key {
-            return Err(format!("object {key}: content does not match its hash"));
-        }
-        Ok(b)
+        self.cas.get_hex(key).map_err(|e| e.to_string())
+    }
+
+    /// Reads every object and reports corrupt, unreadable, linked or stray files
+    /// (`lp-server verify-store`).
+    ///
+    /// # Errors
+    /// The store cannot be listed.
+    pub fn fsck(&self) -> Result<lp_cas::FsckReport, String> {
+        self.cas.fsck().map_err(|e| e.to_string())
     }
 }

@@ -41,6 +41,10 @@ means ready for a supervised pilot under NDA, not general availability.
    reverse proxy (N-09).
 4. `pnpm audit` / npm VEX not run (offline container); real SSO, PostgreSQL and the TLS proxy
    setup untested.
+   *Update 2026-12-16:* the TLS proxy setup was tested in a container with nginx 1.24.0
+   (Ubuntu 24.04) and a self-signed certificate (`deploy/bundle/tls-proxy-test.sh`; results in
+   `deploy/README.md` "TLS reverse proxy: tested nginx example"). A VM, a proxy on another host
+   and a browser over this setup are still untested.
 5. Conditions carried over: manual accessibility pass and German review (ADR-0027); WEB-09
    vendor reconciliation on the page; GuardLogix standard-writes-safety flag and Rockwell
    manuals (ADR-0028, L-45); real TIA/Studio 5000 exports (ADR-0022/0023, L-42); holdout2

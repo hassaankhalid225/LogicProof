@@ -188,6 +188,7 @@ fn harness(name: &str) -> H {
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         sso: None,
+        store: lp_server::testing::store_for_test(&dir),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(bins().0.clone()),
             sandbox: sandbox_mode(),

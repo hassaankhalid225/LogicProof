@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicproof.invalid/schemas/evidence/logicproof.pack-element-1.EP-12.schema.json",
+  "title": "LogicProof release evidence pack, EP-12 Serial assignment (elements/EP-12-serials.json, logicproof.pack-element/1)",
+  "description": "The serial assignment events of this release (and later moves of its serials) and the serials currently assigned to it. Canonical JSON (RFC 8785, no floats) written by crates/lp-pack (src/elements.rs, DESIGN_NOTES.md PK-03); every element file carries the envelope fields schema, element, title, pack_id and release_id. Fields marked as embedded carry a document of another LogicProof component as it is; their own form is documented there. The test crates/lp-pack/src/tests.rs element_files_validate_against_published_schemas checks every element file of the golden and variant packs against these schemas. Decision support: the pack is evidence for the manufacturer's acceptance procedure, not an acceptance or a certification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "current_serials",
+    "element",
+    "events",
+    "note",
+    "pack_id",
+    "release_id",
+    "schema",
+    "title"
+  ],
+  "properties": {
+    "schema": {
+      "const": "logicproof.pack-element/1"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,120}$"
+    },
+    "release_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,120}$"
+    },
+    "element": {
+      "const": "EP-12"
+    },
+    "title": {
+      "const": "Serial assignment"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "by",
+          "date",
+          "reason",
+          "release_id",
+          "seq",
+          "serials",
+          "spec"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "serials": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._/-]{1,64}$"
+            }
+          },
+          "spec": {
+            "type": "string"
+          },
+          "release_id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/$defs/person"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "current_serials": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "change_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confirmation",
+        "confirmed_at",
+        "confirmed_by",
+        "name",
+        "source",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "confirmed_by": {
+          "type": "string"
+        },
+        "confirmed_at": {
+          "type": "string"
+        },
+        "confirmation": {
+          "const": "human-confirmed"
+        }
+      },
+      "description": "A vendor signature as typed from the safety printout and confirmed by a person; LogicProof does not compute it."
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entry_hash",
+        "seq"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entry_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "test_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acceptance_confirmed",
+        "notice",
+        "record_hash",
+        "recorded_at",
+        "recorded_by",
+        "schema",
+        "tests"
+      ],
+      "properties": {
+        "schema": {
+          "const": "logicproof.test-record/1"
+        },
+        "record_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recorded_at": {
+          "type": "string"
+        },
+        "recorded_by": {
+          "$ref": "#/$defs/person"
+        },
+        "acceptance_confirmed": {
+          "type": "boolean"
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "note",
+              "outcome",
+              "reference",
+              "test_id"
+            ],
+            "properties": {
+              "test_id": {
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not-run"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "notice": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -122,6 +122,11 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       input_root_label: "the E2E input folder",
       signing_key: join(tmp, "keys/server.key"),
       web_dist: join(ROOT, "apps/web/dist"),
+      // `just e2e-pg`: the same journeys with the server on a throwaway PostgreSQL
+      // cluster (ADR-0044); the server reads the connection string from the variable.
+      ...(process.env.LP_TEST_PG_URL
+        ? { store: { kind: "postgres", url_env: "LP_TEST_PG_URL" } }
+        : {}),
     }),
   );
   run(
