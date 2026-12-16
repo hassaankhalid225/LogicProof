@@ -1130,7 +1130,8 @@ pub(crate) fn function_trace(f: &FunctionInput<'_>) -> FunctionTrace {
     collapse(&mut acc);
     let mut nodes: Vec<TraceNode> = acc.nodes.into_values().collect();
     for n in &mut nodes {
-        if n.kind == ElementKind::StartValues {
+        // Collapsed chains list their members in chain order; every other list is sorted.
+        if n.kind != ElementKind::Collapsed {
             n.members.sort();
         }
     }

@@ -358,7 +358,7 @@ fn press(reverse: bool) -> ImpactReport {
 /// Hash of the press traceability JSON (`analysis` kind). Re-pin only together with an
 /// intended change of the graph form or of the analysis (`DESIGN_NOTES.md` IM-23), and
 /// re-bless `tests/golden/press-trace.json` with it.
-const PRESS_TRACE_HASH: &str = "d31c5ba65801fdbf779ce8cb823fa53b3de34b450d1a877ac2d50c52dd2ace5e";
+const PRESS_TRACE_HASH: &str = "a9e309f7a0a464653fb3affca227d88c2a03ab1e85a2a74c8cfc8f1bee41fe70";
 
 #[test]
 fn press_trace_matches_the_golden_file() {
