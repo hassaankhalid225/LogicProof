@@ -1848,7 +1848,7 @@ impl<'a> Builder<'a> {
         for (new, old) in order.iter().enumerate() {
             remap[*old as usize] = u32of(new);
         }
-        // Move the nodes into canonical order (no second copy at the peak, G-25); the
+        // Move the nodes into canonical order (no second copy at the peak, G-21); the
         // interning index is not needed any more.
         self.nodes.index = BTreeMap::new();
         let mut slots: Vec<Option<NodeInfo>> = std::mem::take(&mut self.nodes.info)

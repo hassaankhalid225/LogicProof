@@ -180,6 +180,14 @@ a frame with `external_unknown` (no call site, no task root; it exists only beca
 callee may call it) is widened with reason `unknown-caller`. lp-slice maps the reason to
 `UnknownCaller`, lp-impact to `V3 incomplete-project`.
 
+**G-21 No second index of node kinds (2026-12-16; ADR-0046).** `ScanDg` kept a
+`BTreeMap<NodeKind, u32>` of every node next to the nodes, which are already sorted by kind
+with each kind once. `ScanDg::find` is now a binary search over the nodes; the map is gone
+(S-03, 2,000 POUs: the `ci` graph 312 → 230 MiB live heap). `GraphBuilder::finish` moves
+nodes and edges into canonical order instead of cloning them, so the build peak holds one
+copy (debug assertion: kinds strictly increasing). Same nodes, edges, digests and dumps; test
+`find_returns_every_node_and_nothing_else`. `BitSet::from_fn` builds a set from a predicate.
+
 ## Deviations from ANALYSIS_SPEC (summary)
 
 | Spec | Here | Why |

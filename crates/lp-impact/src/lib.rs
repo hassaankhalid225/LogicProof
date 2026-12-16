@@ -1078,9 +1078,10 @@ pub fn impact(
         f.notes.sort();
         f.notes.dedup();
         functions.push(f);
-        // Keep only what the passes after this loop read (memory, NFR-003; ADR-0045): the
-        // ops and inputs of the slice are compared above, and the witness tree is read again
-        // only for a function that a change reaches (§g.4, unchanged but affected).
+        // Keep only what the passes after this loop read (memory, NFR-003; ADR-0045,
+        // ADR-0046): the inputs of the slice are compared above, and the witness tree is read
+        // again only for a function that a change reaches (§g.4, unchanged but affected;
+        // `explain` already keeps no tree otherwise, IM-25).
         for side in [Side::Old, Side::New] {
             if let Some(d) = done.get_mut(&(sf.id.clone(), side)) {
                 d.r.inputs = Vec::new();

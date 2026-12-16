@@ -209,7 +209,7 @@ fn ci_merges_instances_with_m_flags_and_is_separates_them() {
 }
 
 /// `ScanDg::find` searches the nodes, which are in canonical order with every kind once
-/// (G-25: no separate index): every node is found at its own index, a kind that is not in the
+/// (G-21: no separate index): every node is found at its own index, a kind that is not in the
 /// graph is not found.
 #[test]
 fn find_returns_every_node_and_nothing_else() {

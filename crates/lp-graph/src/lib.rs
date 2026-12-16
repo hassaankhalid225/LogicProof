@@ -337,7 +337,7 @@ impl ScanDg {
     }
 
     /// The node of a kind, if it exists. Nodes are in canonical order (sorted by kind,
-    /// each kind once), so this is a binary search (no separate index, G-25).
+    /// each kind once), so this is a binary search (no separate index, G-21).
     pub fn find(&self, kind: &NodeKind) -> Option<u32> {
         self.nodes
             .binary_search_by(|n| n.kind.cmp(kind))
