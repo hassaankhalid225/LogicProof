@@ -172,6 +172,22 @@ versions agree. Unresolved calls are only counted there, since IM-14 lists them 
 `analysis_version` (`lp_ir::ANALYSIS_VERSION`), so a stored report says which analysis
 semantics produced it; the text headers print it too. It is part of the hashed content.
 
+**IM-19 Unchanged status from SignatureID and encoded content (holdout2 F-1, §g.3).** An
+invisible-content unit is established as unchanged when it has the same SIK in both versions,
+both sides are invisible, `l5x.SignatureID` is non-empty and equal, `l5x.encoded-sha256` (SHA-256
+of the `EncodedData` text, lp-l5x) is equal, and `unit.sem` is equal. This is stricter than the
+spec's former "equal SignatureID", because what the signature covers is `UNVERIFIED`. The source
+text is "equal L5X SignatureID ... and equal encoded content (SHA-256)". Opaque-body call edges
+inside an established unit are not counted as unresolved calls (the project is complete for
+it). A changed or missing `SignatureID`, or changed bytes, stay V4 unknown.
+
+**IM-20 V3 sub-rules (holdout2 F-4, F-6, F-2).** A widened path through a node widened with
+reason `not-scheduled` (lp-graph G-19) gives rule `V3 not-scheduled`; a path through unknown
+code or through a node widened with `unknown-caller` (G-20) gives `V3 incomplete-project`. The
+V3 content-not-visible and V4 reasons name the opaque unit with kind, program and class
+(`unit_label`), so a reviewer sees e.g. that a safety function depends on a protected standard
+routine (F-2; verdicts unchanged, L-45).
+
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 
 **RV-01 The plan comes from the register.** `ValidationPlan::from_register` collects every

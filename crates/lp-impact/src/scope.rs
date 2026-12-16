@@ -258,7 +258,12 @@ fn path_text(f: &FunctionImpact) -> String {
 
 fn qualifier_note(q: Qualifier) -> &'static str {
     match q {
-        Qualifier::RestartOnly => "restart-only: observed after a restart",
+        Qualifier::RestartOnly => {
+            "restart-only: only start values, retain flags or startup code changed; the change \
+             takes effect when start values are loaded (at a restart, or by a download that \
+             loads them; vendor-specific, UNVERIFIED). A location no code writes then keeps the \
+             new value in every scan"
+        }
         Qualifier::Timing => "timing: only a timer preset or time setting changed",
         Qualifier::ContextMerged => {
             "context-merged: the path merges call contexts and may not exist for this instance"
@@ -406,8 +411,8 @@ pub fn suggest_from(
                 rule: Rule::S8,
                 subject: f.id.clone(),
                 text: format!(
-                    "restart behaviour test suggested for {} ({}): a start-value or retain \
-                     change is among the changes that reach it",
+                    "restart behaviour test suggested for {} ({}): a start-value, retain \
+                     or startup-code change is among the changes that reach it",
                     f.id,
                     f.verdict.as_str()
                 ),
