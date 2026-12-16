@@ -12,6 +12,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { TracePage } from "./pages/TracePage";
 import { href, type Route, useRoute } from "./router";
 
 export type Theme = "light" | "dark";
@@ -102,6 +103,7 @@ function Shell({
       account: t("account-heading"),
       project: t("project-heading-fallback"),
       analysis: t("analysis-title-suffix"),
+      trace: t("trace-link"),
       "not-found": t("not-found-heading"),
     };
     document.title =
@@ -229,7 +231,9 @@ function Shell({
 function MainNav({ route, user }: { route: Route; user: UserInfo }) {
   const t = useT();
   const section =
-    route.name === "project" || route.name === "analysis" ? "projects" : (route.name as string);
+    route.name === "project" || route.name === "analysis" || route.name === "trace"
+      ? "projects"
+      : (route.name as string);
   const items: { name: "dashboard" | "projects" | "users"; label: string }[] = [
     { name: "dashboard", label: t("nav-dashboard") },
     { name: "projects", label: t("nav-projects") },
@@ -336,6 +340,8 @@ function Page({
           username={user.username}
         />
       );
+    case "trace":
+      return <TracePage key={href(route)} pid={route.pid} aid={route.aid} sf={route.sf} />;
     default:
       return <NotFound />;
   }

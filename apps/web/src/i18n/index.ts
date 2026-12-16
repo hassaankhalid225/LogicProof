@@ -4,8 +4,10 @@ import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { negotiateLanguages } from "@fluent/langneg";
 import { ReactLocalization } from "@fluent/react";
 import deReview from "../../../../locales/de/review.ftl?raw";
+import deTrace from "../../../../locales/de/trace.ftl?raw";
 import de from "../../../../locales/de/web.ftl?raw";
 import enReview from "../../../../locales/en/review.ftl?raw";
+import enTrace from "../../../../locales/en/trace.ftl?raw";
 import en from "../../../../locales/en/web.ftl?raw";
 
 export const SUPPORTED_LOCALES = ["en", "de"] as const;
@@ -14,11 +16,12 @@ export const DEFAULT_LOCALE: Locale = "en";
 
 /**
  * Raw Fluent sources per locale (exported for coverage tests): `web.ftl`, then `review.ftl`
- * (finding dispositions, comments, notifications; ADR-0034).
+ * (finding dispositions, comments, notifications; ADR-0034), then `trace.ftl` (traceability
+ * graph; ADR-0039).
  */
 export const FTL_SOURCES: Readonly<Record<Locale, string>> = {
-  en: `${en}\n${enReview}`,
-  de: `${de}\n${deReview}`,
+  en: `${en}\n${enReview}\n${enTrace}`,
+  de: `${de}\n${deReview}\n${deTrace}`,
 };
 
 function isLocale(value: string): value is Locale {

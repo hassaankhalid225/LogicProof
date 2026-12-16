@@ -177,7 +177,15 @@ function IncompletenessView({ inc }: { inc: Record<string, Incompleteness> }) {
 }
 
 /** One safety function: verdict, qualifiers, rule and reason, evidence path, changes. */
-function FunctionCard({ f, changes }: { f: FunctionResult; changes: Map<string, DiffChange> }) {
+function FunctionCard({
+  f,
+  changes,
+  trace,
+}: {
+  f: FunctionResult;
+  changes: Map<string, DiffChange>;
+  trace: string;
+}) {
   const t = useT();
   const titleId = `sf-${f.id}`;
   const rule = f.rule.split(" ")[0] ?? f.rule;
@@ -205,6 +213,11 @@ function FunctionCard({ f, changes }: { f: FunctionResult; changes: Map<string, 
       {f.path !== undefined && (
         <EvidencePathView path={f.path} label={t("evidence-path-label", { sf: f.id })} />
       )}
+      <p>
+        <a href={trace} aria-label={t("trace-link-label", { sf: f.id })}>
+          {t("trace-link")}
+        </a>
+      </p>
       {f.changes.length > 0 && (
         <details>
           <summary>{t("sf-changes", { n: f.changes.length })}</summary>
@@ -498,7 +511,12 @@ export function AnalysisPage({
             </p>
             {functions.length === 0 && <p className="lp-prose">{t("sf-none")}</p>}
             {functions.map((f) => (
-              <FunctionCard key={f.id} f={f} changes={changes} />
+              <FunctionCard
+                key={f.id}
+                f={f}
+                changes={changes}
+                trace={href({ name: "trace", pid, aid, sf: f.id })}
+              />
             ))}
             {impact.not_analysed.length > 0 && (
               <p className="lp-note">
