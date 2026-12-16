@@ -15,8 +15,9 @@ import {
   reportUrl,
   svgDataUrl,
 } from "../api/reports";
-import { Banner } from "../components/Banner";
+import { LoadError, PageHeader, Skeleton } from "../components/PageHeader";
 import { TableWrap } from "../components/TableWrap";
+import { useProjectName } from "../components/useProjectName";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 
@@ -105,37 +106,27 @@ export function ChangesPage({ pid, aid }: { pid: string; aid: string }) {
     };
   }, [pid, aid, lang, errorText]);
 
-  const breadcrumb = (
-    <nav aria-label={t("breadcrumb-label")} className="lp-breadcrumb">
-      <ol>
-        <li>
-          <a href={href({ name: "projects" })}>{t("projects-heading")}</a>
-        </li>
-        <li>
-          <a href={href({ name: "project", pid })}>{pid}</a>
-        </li>
-        <li>
-          <a href={href({ name: "analysis", pid, aid })}>{aid}</a>
-        </li>
-        <li aria-current="page">{t("diff-page-heading")}</li>
-      </ol>
-    </nav>
-  );
+  const projectName = useProjectName(pid);
+  const crumbs = [
+    { label: t("projects-heading"), href: href({ name: "projects" }) },
+    { label: projectName, href: href({ name: "project", pid }) },
+    { label: aid, href: href({ name: "analysis", pid, aid }) },
+    { label: t("diff-page-heading") },
+  ];
 
   if (error !== null) {
     return (
       <main className="lp-main" id="main" tabIndex={-1}>
-        {breadcrumb}
-        <h2>{t("diff-page-heading")}</h2>
-        <Banner kind="danger" title={error} live />
+        <PageHeader crumbs={crumbs} title={t("diff-page-heading")} />
+        <LoadError message={error} />
       </main>
     );
   }
   if (views === null) {
     return (
       <main className="lp-main" id="main" tabIndex={-1} aria-busy="true">
-        {breadcrumb}
-        <h2>{t("loading")}</h2>
+        <PageHeader crumbs={crumbs} title={t("loading")} />
+        <Skeleton />
       </main>
     );
   }
@@ -143,9 +134,7 @@ export function ChangesPage({ pid, aid }: { pid: string; aid: string }) {
   const current = drawable[Math.min(selected, Math.max(drawable.length - 1, 0))];
   return (
     <main className="lp-main lp-main--wide" id="main" tabIndex={-1}>
-      {breadcrumb}
-      <h2>{t("diff-page-heading")}</h2>
-      <p className="lp-prose">{t("diff-page-intro")}</p>
+      <PageHeader crumbs={crumbs} title={t("diff-page-heading")} intro={t("diff-page-intro")} />
       <p className="lp-note">{t("render-presentation-note")}</p>
       <p className="lp-note">{t("diff-page-server-note")}</p>
 

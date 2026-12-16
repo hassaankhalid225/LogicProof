@@ -1,23 +1,29 @@
 // Serial timeline (PRD J6, FR-064; ADR-0040): every release a machine received, oldest
 // first, from the logged serial assignments, with who recorded each one, when, and the
 // reason of every move. The state is text ("In force" / "Earlier"), never colour alone.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { releasesApi, type SerialView } from "../api/releases";
-import { Banner } from "../components/Banner";
+import { LoadError, PageHeader, Skeleton } from "../components/PageHeader";
 import { TableWrap } from "../components/TableWrap";
+import { useFormatTime } from "../components/Time";
+import { useProjectName } from "../components/useProjectName";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 
 export function SerialTimelinePage({ pid, serial }: { pid: string; serial: string }) {
   const t = useT();
+  const fmt = useFormatTime();
   const errorText = useErrorText();
-  const errorId = useId();
+  const projectName = useProjectName(pid);
   const [view, setView] = useState<SerialView | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    void attempt;
+    setError(null);
     releasesApi
       .serial(pid, serial)
       .then((v) => {
@@ -29,44 +35,35 @@ export function SerialTimelinePage({ pid, serial }: { pid: string; serial: strin
     return () => {
       live = false;
     };
-  }, [pid, serial, errorText]);
+  }, [pid, serial, errorText, attempt]);
 
   useEffect(() => {
     document.title = `${t("serial-heading", { serial })} · LogicProof`;
   }, [serial, t]);
 
   const heading = t("serial-heading", { serial });
-  const breadcrumb = (
-    <nav aria-label={t("breadcrumb-label")} className="lp-breadcrumb">
-      <ol>
-        <li>
-          <a href={href({ name: "projects" })}>{t("projects-heading")}</a>
-        </li>
-        <li>
-          <a href={href({ name: "project", pid })}>{pid}</a>
-        </li>
-        <li>
-          <a href={href({ name: "releases", pid })}>{t("releases-heading")}</a>
-        </li>
-        <li aria-current="page">{serial}</li>
-      </ol>
-    </nav>
-  );
+  const crumbs = [
+    { label: t("projects-heading"), href: href({ name: "projects" }) },
+    { label: projectName, href: href({ name: "project", pid }) },
+    { label: t("releases-heading"), href: href({ name: "releases", pid }) },
+    { label: serial },
+  ];
 
   if (view === null) {
     return (
       <main className="lp-main" id="main" tabIndex={-1} aria-busy={error === null}>
-        {breadcrumb}
-        <h2>{error === null ? t("loading") : heading}</h2>
-        {error !== null && <Banner kind="danger" title={error} live id={errorId} />}
+        <PageHeader crumbs={crumbs} title={error === null ? t("loading") : heading} />
+        {error !== null ? (
+          <LoadError message={error} retry={() => setAttempt((n) => n + 1)} />
+        ) : (
+          <Skeleton />
+        )}
       </main>
     );
   }
   return (
     <main className="lp-main lp-main--wide" id="main" tabIndex={-1}>
-      {breadcrumb}
-      <h2>{heading}</h2>
-      <p className="lp-prose">{t("serial-intro")}</p>
+      <PageHeader crumbs={crumbs} title={heading} intro={t("serial-intro")} />
       <TableWrap label={t("serial-table")}>
         <table className="lp-table">
           <caption>{t("serial-table")}</caption>
@@ -94,7 +91,7 @@ export function SerialTimelinePage({ pid, serial }: { pid: string; serial: strin
                   )}
                 </th>
                 <td>{e.date}</td>
-                <td>{t("releases-by", { at: e.at, name: e.by.display_name })}</td>
+                <td title={e.at}>{t("releases-by", { at: fmt(e.at), name: e.by.display_name })}</td>
                 <td>{e.reason ?? "—"}</td>
                 <td>
                   {e.current ? (

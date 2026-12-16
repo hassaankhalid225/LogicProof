@@ -9,6 +9,7 @@ import {
 } from "../api/trace";
 import { Hash, VerdictBadge } from "../components/Badges";
 import { Banner } from "../components/Banner";
+import { LoadError, PageHeader, Skeleton } from "../components/PageHeader";
 import { layout as computeLayout, type Layout } from "../components/trace/layout";
 import { TraceGraph } from "../components/trace/TraceGraph";
 import { TraceTable } from "../components/trace/TraceTable";
@@ -24,9 +25,12 @@ import {
   pathSteps,
   versionsText,
 } from "../components/trace/text";
+import { useProjectName } from "../components/useProjectName";
 import type { Translate } from "../i18n";
 import { useErrorText, useT } from "../i18n/useT";
+import { usePrefs } from "../prefs";
 import { href } from "../router";
+import { isShortcutEvent } from "../shortcuts";
 import "../styles/trace.css";
 
 type View = "graph" | "table";
@@ -67,17 +71,6 @@ function TruncatedNote({ tr, t }: { tr: TraceTruncated; t: Translate }) {
   );
 }
 
-/** `x` toggles the view unless the user is typing (DESIGN_SYSTEM §7.3). */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target.tagName === "INPUT" ||
-    target.tagName === "TEXTAREA" ||
-    target.tagName === "SELECT"
-  );
-}
-
 /** Traceability graph of one safety function (FR-055, F-044; ADR-0039). */
 export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: string }) {
   const t = useT();
@@ -108,10 +101,14 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
   );
   const steps = useMemo(() => pathSteps(fn?.path?.steps), [fn]);
 
+  // `x` toggles the view unless the user is typing (DESIGN_SYSTEM §7.3) or has turned
+  // single-key shortcuts off (WCAG 2.1.4; ADR-0049).
+  const shortcutsOn = usePrefs().prefs.shortcuts;
   useEffect(() => {
+    if (!shortcutsOn) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "x" && e.key !== "X") return;
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (!isShortcutEvent(e)) return;
       e.preventDefault();
       setView((v) => {
         const next = v === "graph" ? "table" : "graph";
@@ -122,7 +119,14 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [shortcutsOn]);
+  const projectName = useProjectName(pid);
+  const crumbs = [
+    { label: t("projects-heading"), href: href({ name: "projects" }) },
+    { label: projectName, href: href({ name: "project", pid }) },
+    { label: aid, href: href({ name: "analysis", pid, aid }) },
+    { label: t("trace-title", { sf }) },
+  ];
 
   const back = (
     <p>
@@ -132,8 +136,8 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
   if (error !== null) {
     return (
       <main className="lp-main" id="main" tabIndex={-1}>
-        <h2>{t("trace-title", { sf })}</h2>
-        <Banner kind="danger" title={error} live />
+        <PageHeader crumbs={crumbs} title={t("trace-title", { sf })} />
+        <LoadError message={error} />
         {back}
       </main>
     );
@@ -141,7 +145,8 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
   if (data === null || fn === undefined || lay === null) {
     return (
       <main className="lp-main" id="main" tabIndex={-1} aria-busy="true">
-        <h2>{t("trace-loading")}</h2>
+        <PageHeader crumbs={crumbs} title={t("trace-loading")} />
+        <Skeleton />
       </main>
     );
   }
@@ -162,24 +167,11 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
 
   return (
     <main className="lp-main lp-main--wide lp-trace" id="main" tabIndex={-1}>
-      <nav aria-label={t("breadcrumb-label")} className="lp-breadcrumb">
-        <ol>
-          <li>
-            <a href={href({ name: "projects" })}>{t("projects-heading")}</a>
-          </li>
-          <li>
-            <a href={href({ name: "project", pid })}>{pid}</a>
-          </li>
-          <li>
-            <a href={href({ name: "analysis", pid, aid })}>{aid}</a>
-          </li>
-          <li aria-current="page">{t("trace-title", { sf })}</li>
-        </ol>
-      </nav>
-      <header className="lp-record-head">
-        <h2>{t("trace-heading", { sf: fn.id, name: fn.name })}</h2>
-        <VerdictBadge verdict={fn.verdict} />
-      </header>
+      <PageHeader
+        crumbs={crumbs}
+        title={t("trace-heading", { sf: fn.id, name: fn.name })}
+        status={<VerdictBadge verdict={fn.verdict} />}
+      />
       <p>
         <span className="lp-chip lp-chip--rule">{t("rule-label", { rule: fn.rule })}</span>{" "}
         <span className="lp-muted">{t("sf-engine-reason")} </span>

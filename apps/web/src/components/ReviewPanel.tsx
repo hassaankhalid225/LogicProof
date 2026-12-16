@@ -9,10 +9,18 @@ import {
 } from "react";
 import { ApiError, api, ssoStartUrl } from "../api/client";
 import type { Action, AnalysisDetail } from "../api/types";
+import { useDraft } from "../drafts";
 import { useErrorText, useT } from "../i18n/useT";
 import { useSso } from "../sso";
 import { Banner } from "./Banner";
-import { FindingsProgress, findingAnchor, focusFinding } from "./Findings";
+import { useConfirm } from "./ConfirmDialog";
+import {
+  DraftNote,
+  FindingsProgress,
+  findingAnchor,
+  focusFinding,
+  SentenceCount,
+} from "./Findings";
 
 type Field = "reason" | "statement" | "password" | "back";
 
@@ -66,10 +74,16 @@ export function ReviewPanel({
   const providerName = provider ?? t("sso-provider-fallback");
   const [fresh, setFresh] = useState(false);
   const [polling, setPolling] = useState(false);
-  const [reason, setReason] = useState("");
+  const confirm = useConfirm();
+  // Reasons are kept on this device until sent (ADR-0049); the password never is.
+  const reasonDraft = useDraft([pid, summary.id, "approve-reason"]);
+  const backDraft = useDraft([pid, summary.id, "sendback-reason"]);
+  const reason = reasonDraft.value;
+  const setReason = reasonDraft.set;
+  const backReason = backDraft.value;
+  const setBackReason = backDraft.set;
   const [password, setPassword] = useState("");
   const [statement, setStatement] = useState(false);
-  const [backReason, setBackReason] = useState("");
   const [errors, setErrors] = useState<ErrorItem[]>([]);
   const [busy, setBusy] = useState<Action | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -178,6 +192,8 @@ export function ReviewPanel({
       setPassword("");
       setReason("");
       setBackReason("");
+      reasonDraft.clear();
+      backDraft.clear();
       setStatement(false);
       setDone(t(`done-${action}`));
       onChange(d);
@@ -205,7 +221,7 @@ export function ReviewPanel({
     }
   }
 
-  function approve(e: FormEvent) {
+  async function approve(e: FormEvent) {
     e.preventDefault();
     setDone(null);
     const local: string[] = [];
@@ -216,6 +232,16 @@ export function ReviewPanel({
       showErrors(local, false);
       return;
     }
+    // Say what happens before it happens (ADR-0049); Escape or Cancel changes nothing.
+    const ok = await confirm({
+      title: t("confirm-approve-title", { id: summary.id }),
+      body: [
+        t("confirm-approve-body", { hash: detail.record_hash.slice(0, 12) }),
+        t("confirm-approve-after"),
+      ],
+      confirmLabel: t("confirm-approve-ok"),
+    });
+    if (!ok) return;
     // The disposition list the approver saw: the server refuses to sign another (ADR-0034).
     const seen = detail.findings_status?.dispositions_sha256;
     void act("approve", {
@@ -226,11 +252,18 @@ export function ReviewPanel({
     });
   }
 
-  function sendBack(action: "reject" | "needs-analysis") {
+  async function sendBack(action: "reject" | "needs-analysis") {
     if (backReason.trim().length < policy.min_reason_chars) {
       showErrors(["reason.too-short"], true);
       return;
     }
+    const ok = await confirm({
+      title: t(`confirm-${action}-title`, { id: summary.id }),
+      body: [t(`confirm-${action}-body`)],
+      confirmLabel: t(`confirm-${action}-ok`),
+      danger: action === "reject",
+    });
+    if (!ok) return;
     void act(action, { reason: backReason });
   }
 
@@ -252,8 +285,10 @@ export function ReviewPanel({
     !actions.needs_analysis.allowed;
 
   return (
-    <section className="lp-card lp-review" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`}>{t("review-heading")}</h3>
+    <section className="lp-card lp-review" aria-labelledby="review-title">
+      <h3 id="review-title" tabIndex={-1} data-shortcut="review">
+        {t("review-heading")}
+      </h3>
       <p className="lp-note">
         {t("review-policy", {
           policy: `${policy.id}@${policy.version}`,
@@ -348,7 +383,7 @@ export function ReviewPanel({
       )}
 
       {actions.approve.allowed && (
-        <form className="lp-form lp-review__block" onSubmit={approve} noValidate>
+        <form className="lp-form lp-review__block" onSubmit={(e) => void approve(e)} noValidate>
           <h4>{t("approve-heading", { id: summary.id })}</h4>
           {username !== undefined && !sso && (
             // For password managers: the account the password below belongs to (3.3.8).
@@ -371,13 +406,20 @@ export function ReviewPanel({
               className="lp-input lp-textarea"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              aria-describedby={`${id}-reason-help`}
+              aria-describedby={`${id}-reason-help ${id}-reason-count`}
               aria-invalid={invalid("reason")}
               rows={3}
             />
             <p id={`${id}-reason-help`} className="lp-note">
-              {t("approve-reason-help", { min: policy.min_reason_chars, n: reason.trim().length })}
+              {t("approve-reason-help", { min: policy.min_reason_chars })}
             </p>
+            <SentenceCount
+              id={`${id}-reason-count`}
+              text={reason}
+              min={policy.min_reason_chars}
+              words={0}
+            />
+            <DraftNote draft={reasonDraft} />
           </div>
           <div className="lp-check">
             <input
@@ -465,9 +507,20 @@ export function ReviewPanel({
               className="lp-input lp-textarea"
               value={backReason}
               onChange={(e) => setBackReason(e.target.value)}
+              aria-describedby={`${id}-back-help ${id}-back-count`}
               aria-invalid={invalid("back")}
               rows={2}
             />
+            <p id={`${id}-back-help`} className="lp-note">
+              {t("sendback-reason-help", { min: policy.min_reason_chars })}
+            </p>
+            <SentenceCount
+              id={`${id}-back-count`}
+              text={backReason}
+              min={policy.min_reason_chars}
+              words={0}
+            />
+            <DraftNote draft={backDraft} />
           </div>
           <div className="lp-button-row">
             {actions.needs_analysis.allowed && (
@@ -475,7 +528,7 @@ export function ReviewPanel({
                 type="button"
                 className="lp-button"
                 aria-busy={busy === "needs-analysis"}
-                onClick={() => sendBack("needs-analysis")}
+                onClick={() => void sendBack("needs-analysis")}
               >
                 {t("action-needs-analysis")}
               </button>
@@ -485,7 +538,7 @@ export function ReviewPanel({
                 type="button"
                 className="lp-button lp-button--danger"
                 aria-busy={busy === "reject"}
-                onClick={() => sendBack("reject")}
+                onClick={() => void sendBack("reject")}
               >
                 {t("action-reject")}
               </button>

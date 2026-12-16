@@ -1,5 +1,6 @@
 import type { AnalysisSandbox } from "../api/types";
 import { useT } from "../i18n/useT";
+import { useFormatTime } from "./Time";
 
 /**
  * The analyzer sandbox report stored with an analysis or its approval (Q-AZ-5), shown
@@ -9,6 +10,7 @@ import { useT } from "../i18n/useT";
  */
 export function SandboxView({ sandbox }: { sandbox: AnalysisSandbox }) {
   const t = useT();
+  const fmt = useFormatTime();
   const job = sandbox.job;
   return (
     <div className="lp-sandbox" data-testid="sandbox">
@@ -25,8 +27,8 @@ export function SandboxView({ sandbox }: { sandbox: AnalysisSandbox }) {
       <p className="lp-note lp-sandbox__line">{t("sbx-self-attested")}</p>
       <p className={`lp-sandbox__line ${sandbox.matches_probe ? "lp-note" : "lp-field-error"}`}>
         {sandbox.matches_probe
-          ? t("sbx-matches", { at: sandbox.server_probe_at })
-          : t("sbx-differs", { at: sandbox.server_probe_at })}
+          ? t("sbx-matches", { at: fmt(sandbox.server_probe_at) })
+          : t("sbx-differs", { at: fmt(sandbox.server_probe_at) })}
       </p>
       {job.layers.length > 0 && (
         <details>

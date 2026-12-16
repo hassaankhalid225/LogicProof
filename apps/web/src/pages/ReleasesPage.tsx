@@ -22,7 +22,12 @@ import {
   type TestOutcome,
 } from "../api/releases";
 import { Banner } from "../components/Banner";
+import { useConfirm } from "../components/ConfirmDialog";
+import { DataTable } from "../components/DataTable";
+import { PageHeader, Skeleton } from "../components/PageHeader";
 import { TableWrap } from "../components/TableWrap";
+import { useFormatTime } from "../components/Time";
+import { useProjectName } from "../components/useProjectName";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 
@@ -40,10 +45,25 @@ function useFailure(): (e: unknown) => Failure {
   );
 }
 
-function FailureBanner({ failure, id }: { failure: Failure; id: string }) {
+function FailureBanner({
+  failure,
+  id,
+  retry,
+}: {
+  failure: Failure;
+  id: string;
+  retry?: () => void;
+}) {
   const t = useT();
   return (
     <Banner kind="danger" title={failure.title} live id={id}>
+      {retry !== undefined && (
+        <p>
+          <button type="button" className="lp-button" onClick={retry}>
+            {t("retry")}
+          </button>
+        </p>
+      )}
       {failure.items.length > 0 && (
         <>
           <p>{t("releases-missing", { count: failure.items.length })}</p>
@@ -70,6 +90,7 @@ export function ReleasesPage({ pid }: { pid: string }) {
   // (the last waiting change was released).
   const [notice, setNotice] = useState("");
   const errorId = useId();
+  const projectName = useProjectName(pid);
 
   const load = useCallback(() => {
     Promise.all([releasesApi.list(pid), releasesApi.serials(pid)])
@@ -91,42 +112,57 @@ export function ReleasesPage({ pid }: { pid: string }) {
     [load],
   );
 
-  const breadcrumb = (
-    <nav aria-label={t("breadcrumb-label")} className="lp-breadcrumb">
-      <ol>
-        <li>
-          <a href={href({ name: "projects" })}>{t("projects-heading")}</a>
-        </li>
-        <li>
-          <a href={href({ name: "project", pid })}>{pid}</a>
-        </li>
-        <li aria-current="page">{t("releases-heading")}</li>
-      </ol>
-    </nav>
-  );
+  const crumbs = [
+    { label: t("projects-heading"), href: href({ name: "projects" }) },
+    { label: projectName, href: href({ name: "project", pid }) },
+    { label: t("releases-heading") },
+  ];
 
   if (view === null) {
     return (
       <main className="lp-main" id="main" tabIndex={-1} aria-busy={error === null}>
-        {breadcrumb}
-        <h2>{error === null ? t("loading") : t("releases-heading")}</h2>
-        {error !== null && <FailureBanner failure={error} id={errorId} />}
+        <PageHeader crumbs={crumbs} title={error === null ? t("loading") : t("releases-heading")} />
+        {error !== null ? (
+          <FailureBanner failure={error} id={errorId} retry={load} />
+        ) : (
+          <Skeleton />
+        )}
       </main>
     );
   }
   const open = view.candidates.filter((c) => c.approved && c.released_in === null);
+  const jump = (id: string) => () => {
+    const h = document.getElementById(id);
+    h?.scrollIntoView?.({ block: "start" });
+    h?.focus();
+  };
   return (
     <main className="lp-main lp-main--wide" id="main" tabIndex={-1}>
-      {breadcrumb}
-      <h2>{t("releases-heading")}</h2>
-      <p className="lp-prose">{t("releases-intro")}</p>
-      {error !== null && <FailureBanner failure={error} id={errorId} />}
+      <PageHeader
+        crumbs={crumbs}
+        title={t("releases-heading")}
+        intro={t("releases-intro")}
+        actions={
+          view.can_release && open.length > 0 ? (
+            <button
+              type="button"
+              className="lp-button lp-button--primary"
+              onClick={jump("release-create-title")}
+            >
+              {t("releases-go-create")}
+            </button>
+          ) : undefined
+        }
+      />
+      {error !== null && <FailureBanner failure={error} id={errorId} retry={load} />}
       <p className="lp-note" role="status">
         {notice}
       </p>
 
       <section className="lp-card" aria-labelledby="releases-list">
-        <h3 id="releases-list">{t("releases-heading")}</h3>
+        <h3 id="releases-list" tabIndex={-1}>
+          {t("releases-heading")}
+        </h3>
         {view.releases.length === 0 ? (
           <p className="lp-prose">{t("releases-none")}</p>
         ) : (
@@ -168,29 +204,39 @@ export function ReleasesPage({ pid }: { pid: string }) {
         {serials.length === 0 ? (
           <p className="lp-prose">{t("releases-current-none")}</p>
         ) : (
-          <TableWrap label={t("releases-current-table")}>
-            <table className="lp-table">
-              <caption>{t("releases-current-table")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("releases-col-serial")}</th>
-                  <th scope="col">{t("releases-col-release")}</th>
-                  <th scope="col">{t("releases-col-date")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {serials.map((s) => (
-                  <tr key={s.serial}>
-                    <th scope="row" className="lp-code">
-                      <a href={href({ name: "serial", pid, serial: s.serial })}>{s.serial}</a>
-                    </th>
-                    <td>{`${s.release_label} (${s.release_id})`}</td>
-                    <td>{s.date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
+          <DataTable
+            caption={t("releases-current-table")}
+            rows={serials}
+            rowKey={(s) => s.serial}
+            filterLabel={t("releases-serials-filter")}
+            empty={<p className="lp-prose">{t("releases-current-none")}</p>}
+            columns={[
+              {
+                key: "serial",
+                header: t("releases-col-serial"),
+                rowHeader: true,
+                sort: (s) => s.serial,
+                cell: (s) => (
+                  <a className="lp-code" href={href({ name: "serial", pid, serial: s.serial })}>
+                    {s.serial}
+                  </a>
+                ),
+              },
+              {
+                key: "release",
+                header: t("releases-col-release"),
+                sort: (s) => s.release_label,
+                text: (s) => `${s.release_label} ${s.release_id}`,
+                cell: (s) => `${s.release_label} (${s.release_id})`,
+              },
+              {
+                key: "date",
+                header: t("releases-col-date"),
+                sort: (s) => s.date,
+                cell: (s) => s.date,
+              },
+            ]}
+          />
         )}
       </section>
     </main>
@@ -199,59 +245,89 @@ export function ReleasesPage({ pid }: { pid: string }) {
 
 function ReleasesTable({ pid, releases }: { pid: string; releases: ReleaseInfo[] }) {
   const t = useT();
+  const fmt = useFormatTime();
   return (
-    <TableWrap label={t("releases-table")}>
-      <table className="lp-table">
-        <caption>{t("releases-table")}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("releases-col-label")}</th>
-            <th scope="col">{t("releases-col-released")}</th>
-            <th scope="col">{t("releases-col-changes")}</th>
-            <th scope="col">{t("releases-col-serials")}</th>
-            <th scope="col">{t("releases-col-retention")}</th>
-            <th scope="col">{t("releases-col-pack")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {releases.map((r) => (
-            <tr key={r.id}>
-              <th scope="row">
-                {r.label} <span className="lp-muted lp-code">({r.id})</span>
-              </th>
-              <td>{t("releases-by", { at: r.released_at, name: r.released_by.display_name })}</td>
-              <td>
-                <ul className="lp-list">
-                  {r.changes.map((c) => (
-                    <li key={c.analysis_id}>
-                      <a href={href({ name: "analysis", pid, aid: c.analysis_id })}>
-                        {c.analysis_id}
-                      </a>{" "}
-                      {c.title}
-                    </li>
-                  ))}
-                </ul>
-              </td>
-              <td className="lp-code">{r.serials.length === 0 ? "—" : r.serials.join(", ")}</td>
-              <td>{`${r.retention_until} (${r.retention_years})`}</td>
-              <td>
-                <a className="lp-code" href={packUrl(pid, r.id)} download>
-                  {t("releases-download", { pack: r.pack_id })}
-                </a>
-                {r.archived_at !== null && (
-                  <p className="lp-note">{t("releases-archived", { at: r.archived_at })}</p>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableWrap>
+    <DataTable
+      caption={t("releases-table")}
+      rows={releases}
+      rowKey={(r) => r.id}
+      filterLabel={releases.length > 5 ? t("releases-filter") : undefined}
+      empty={<p className="lp-prose">{t("releases-none")}</p>}
+      columns={[
+        {
+          key: "label",
+          header: t("releases-col-label"),
+          rowHeader: true,
+          sort: (r) => r.label,
+          text: (r) => `${r.label} ${r.id}`,
+          cell: (r) => (
+            <>
+              {r.label} <span className="lp-muted lp-code">({r.id})</span>
+            </>
+          ),
+        },
+        {
+          key: "released",
+          header: t("releases-col-released"),
+          sort: (r) => r.released_at,
+          text: (r) => r.released_by.display_name,
+          cell: (r) => (
+            <span title={r.released_at}>
+              {t("releases-by", { at: fmt(r.released_at), name: r.released_by.display_name })}
+            </span>
+          ),
+        },
+        {
+          key: "changes",
+          header: t("releases-col-changes"),
+          text: (r) => r.changes.map((c) => `${c.analysis_id} ${c.title}`).join(" "),
+          cell: (r) => (
+            <ul className="lp-list">
+              {r.changes.map((c) => (
+                <li key={c.analysis_id}>
+                  <a href={href({ name: "analysis", pid, aid: c.analysis_id })}>{c.analysis_id}</a>{" "}
+                  {c.title}
+                </li>
+              ))}
+            </ul>
+          ),
+        },
+        {
+          key: "serials",
+          header: t("releases-col-serials"),
+          text: (r) => r.serials.join(" "),
+          cell: (r) => (
+            <span className="lp-code">{r.serials.length === 0 ? "—" : r.serials.join(", ")}</span>
+          ),
+        },
+        {
+          key: "retention",
+          header: t("releases-col-retention"),
+          sort: (r) => r.retention_until,
+          cell: (r) => `${r.retention_until} (${r.retention_years})`,
+        },
+        {
+          key: "pack",
+          header: t("releases-col-pack"),
+          cell: (r) => (
+            <>
+              <a className="lp-code" href={packUrl(pid, r.id)} download>
+                {t("releases-download", { pack: r.pack_id })}
+              </a>
+              {r.archived_at !== null && (
+                <p className="lp-note">{t("releases-archived", { at: fmt(r.archived_at) })}</p>
+              )}
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }
 
 function CandidatesTable({ pid, candidates }: { pid: string; candidates: Candidate[] }) {
   const t = useT();
+  const fmt = useFormatTime();
   return (
     <TableWrap label={t("releases-candidates-table")}>
       <table className="lp-table">
@@ -282,7 +358,7 @@ function CandidatesTable({ pid, candidates }: { pid: string; candidates: Candida
                   <>
                     <p>
                       {t("releases-tests-recorded", {
-                        at: c.tests.recorded_at,
+                        at: fmt(c.tests.recorded_at),
                         name: c.tests.recorded_by.display_name,
                       })}
                     </p>
@@ -503,6 +579,7 @@ function CreateReleaseForm({
   onDone: (message: string) => void;
 }) {
   const t = useT();
+  const confirm = useConfirm();
   const failure = useFailure();
   const id = useId();
   const [form, setForm] = useState({
@@ -524,6 +601,20 @@ function CreateReleaseForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    // A release is permanent (DELETE is always refused): say so before it is made.
+    const chosen = candidates.filter((c) => picked.includes(c.analysis_id));
+    const ok = await confirm({
+      title: t("confirm-release-title", { label: form.label.trim() === "" ? "—" : form.label }),
+      body: [
+        t("confirm-release-body", {
+          n: chosen.length,
+          ids: chosen.map((c) => c.analysis_id).join(", ") || "—",
+        }),
+        t("confirm-release-permanent"),
+      ],
+      confirmLabel: t("confirm-release-ok"),
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     const years = Number.parseInt(retention, 10);
@@ -575,8 +666,10 @@ function CreateReleaseForm({
   );
 
   return (
-    <section className="lp-card" aria-labelledby={`${id}-h`}>
-      <h3 id={`${id}-h`}>{t("releases-create-heading")}</h3>
+    <section className="lp-card" aria-labelledby="release-create-title">
+      <h3 id="release-create-title" tabIndex={-1}>
+        {t("releases-create-heading")}
+      </h3>
       <p className="lp-prose">{t("releases-create-intro")}</p>
       {error !== null && <FailureBanner failure={error} id={`${id}-err`} />}
       <form className="lp-form" onSubmit={submit} noValidate>

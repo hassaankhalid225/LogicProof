@@ -1,11 +1,15 @@
 import { type FormEvent, useId, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { AnalysisDetail, DispositionKind, FindingInfo } from "../api/types";
+import { type Draft, textStats, useDraft } from "../drafts";
 import { useErrorText, useT } from "../i18n/useT";
 import { VerdictBadge } from "./Badges";
 import { Banner } from "./Banner";
+import { useConfirm } from "./ConfirmDialog";
 import { ReconBadge, type ReconStatus } from "./Reconciliation";
 import { RuleChecksStatus, RuleFindingDetails } from "./RuleChecks";
+import { Time } from "./Time";
+import { useToast } from "./Toasts";
 
 const RECON: Record<string, ReconStatus> = {
   R1: "only-vendor",
@@ -106,6 +110,65 @@ function dispField(code: string): DispField | null {
   return null;
 }
 
+/**
+ * Says that a field holds text restored from this device and offers to discard it (with
+ * undo). Nothing is shown when the field holds no restored draft.
+ */
+export function DraftNote({ draft, initial = "" }: { draft: Draft; initial?: string }) {
+  const t = useT();
+  const toast = useToast();
+  if (!draft.restored) return null;
+  return (
+    <p className="lp-note lp-draft-note">
+      <span aria-hidden="true">↺ </span>
+      {t("draft-restored")}{" "}
+      <button
+        type="button"
+        className="lp-linkbutton"
+        onClick={() => {
+          const before = draft.value;
+          draft.set(initial);
+          draft.clear();
+          toast({
+            kind: "info",
+            text: t("draft-discarded"),
+            action: { label: t("undo"), run: () => draft.set(before) },
+          });
+        }}
+      >
+        {t("draft-discard")}
+      </button>
+    </p>
+  );
+}
+
+/**
+ * A live count of what the text field holds against the server's rule: characters, and with
+ * `words` > 0 also words (lp-workflow `is_sentence`). Met or not is a mark plus words.
+ */
+export function SentenceCount({
+  id,
+  text,
+  min,
+  words = 3,
+}: {
+  id: string;
+  text: string;
+  min: number;
+  words?: number;
+}) {
+  const t = useT();
+  const st = textStats(text);
+  const ok = st.chars >= min && st.words >= words;
+  const key = words > 0 ? "counter-sentence" : "counter-chars";
+  return (
+    <p id={id} className={`lp-note lp-counter${ok ? " lp-counter--ok" : ""}`}>
+      <span aria-hidden="true">{ok ? "✓ " : "○ "}</span>
+      {t(ok ? `${key}-ok` : key, { chars: st.chars, words: st.words, min, minWords: words })}
+    </p>
+  );
+}
+
 /** The disposition form of one finding: kind (radio group) and justification. */
 function DispositionForm({
   f,
@@ -121,8 +184,15 @@ function DispositionForm({
   const t = useT();
   const errorText = useErrorText();
   const id = useId();
+  const confirm = useConfirm();
   const [kind, setKind] = useState<DispositionKind | null>(f.disposition?.kind ?? null);
-  const [justification, setJustification] = useState(f.disposition?.justification ?? "");
+  const draft = useDraft(
+    [pid, detail.summary.id, f.id, "justification"],
+    f.disposition?.justification ?? "",
+  );
+  const justification = draft.value;
+  const setJustification = (next: string | ((prev: string) => string)) =>
+    draft.set(typeof next === "function" ? next(draft.value) : next);
   const [errors, setErrors] = useState<{ code: string; field: DispField | null }[]>([]);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -154,6 +224,16 @@ function DispositionForm({
       show(["justification.missing"]);
       return;
     }
+    // FR-054: a change after approval withdraws the approval; say so before sending.
+    if (detail.summary.status === "approved") {
+      const ok = await confirm({
+        title: t("confirm-disp-title", { subject: f.subject }),
+        body: [t("confirm-disp-body", { id: detail.summary.id })],
+        confirmLabel: t("confirm-disp-ok"),
+        danger: true,
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       const trimmed = justification.trim();
@@ -163,6 +243,7 @@ function DispositionForm({
       });
       setErrors([]);
       setDone(true);
+      draft.clear();
       onChange(d);
     } catch (err) {
       show(errorCodes(err));
@@ -259,6 +340,7 @@ function DispositionForm({
           aria-describedby={[
             justErrors.length > 0 ? errId("justification") : "",
             `${id}-justification-help`,
+            `${id}-justification-count`,
           ]
             .filter((x) => x !== "")
             .join(" ")}
@@ -267,11 +349,14 @@ function DispositionForm({
           rows={3}
         />
         <p id={`${id}-justification-help`} className="lp-note">
-          {t("disp-justification-help", {
-            min: detail.policy.min_reason_chars,
-            n: justification.trim().length,
-          })}
+          {t("disp-justification-help", { min: detail.policy.min_reason_chars })}
         </p>
+        <SentenceCount
+          id={`${id}-justification-count`}
+          text={justification}
+          min={detail.policy.min_reason_chars}
+        />
+        <DraftNote draft={draft} initial={f.disposition?.justification ?? ""} />
       </div>
       {otherMsgs.length > 0 && (
         <p id={errId("form")} className="lp-field-error" tabIndex={-1} role="alert">
@@ -310,7 +395,9 @@ function Comments({
   const t = useT();
   const errorText = useErrorText();
   const id = useId();
-  const [text, setText] = useState("");
+  const draft = useDraft([pid, detail.summary.id, f.id, "comment"]);
+  const text = draft.value;
+  const setText = draft.set;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -329,6 +416,7 @@ function Comments({
     try {
       const d = await api.comment(pid, detail.summary.id, f.id, text);
       setText("");
+      draft.clear();
       setError(null);
       setDone(true);
       onChange(d);
@@ -350,7 +438,7 @@ function Comments({
           {f.comments.map((c) => (
             <li key={c.audit_seq} className="lp-comments__item">
               <p className="lp-note">
-                <strong>{c.by.display_name}</strong> · <time dateTime={c.at}>{c.at}</time> ·{" "}
+                <strong>{c.by.display_name}</strong> · <Time value={c.at} /> ·{" "}
                 {t("history-audit", { seq: c.audit_seq })}
               </p>
               {/* Plain text: React escapes it; line breaks are kept by CSS. */}
@@ -386,6 +474,7 @@ function Comments({
             <p id={`${id}-comment-help`} className="lp-note">
               {t("cmt-help")}
             </p>
+            <DraftNote draft={draft} />
           </div>
           <p className="lp-button-row">
             <button type="submit" className="lp-button" aria-busy={busy}>
@@ -430,6 +519,7 @@ function FindingCard({
       className={`lp-finding${open ? " lp-finding--open" : ""}`}
       aria-labelledby={titleId}
       tabIndex={-1}
+      data-nav-item
     >
       <header className="lp-sf__head">
         <h4 id={titleId}>
@@ -471,7 +561,7 @@ function FindingCard({
                     name: d.by.display_name,
                   })}
               {" · "}
-              <time dateTime={d.at}>{d.at}</time> · {t("history-audit", { seq: d.audit_seq })}
+              <Time value={d.at} /> · {t("history-audit", { seq: d.audit_seq })}
             </span>
           )}
         </p>
@@ -539,10 +629,13 @@ export function FindingsSection({
 }) {
   const t = useT();
   const errorText = useErrorText();
+  const [onlyOpen, setOnlyOpen] = useState(false);
   const findings = detail.findings;
   if (findings === undefined) return null;
   const may = detail.actions.disposition;
   const status = detail.summary.status;
+  const openOnes = findings.filter((f) => f.blocking && f.disposition === null);
+  const shown = onlyOpen ? openOnes : findings;
   return (
     <section aria-labelledby={headingId} className="lp-section lp-findings">
       <h3 id={headingId} tabIndex={-1}>
@@ -563,7 +656,29 @@ export function FindingsSection({
       {findings.length === 0 && detail.findings_status && (
         <p className="lp-prose">{t("findings-none")}</p>
       )}
-      {findings.map((f) => (
+      {findings.length > 1 && (
+        <fieldset className="lp-segmented lp-findings__filter">
+          <legend>{t("findings-show-legend")}</legend>
+          <button
+            type="button"
+            className="lp-button lp-button--seg"
+            aria-pressed={!onlyOpen}
+            onClick={() => setOnlyOpen(false)}
+          >
+            {t("findings-show-all", { n: findings.length })}
+          </button>
+          <button
+            type="button"
+            className="lp-button lp-button--seg"
+            aria-pressed={onlyOpen}
+            onClick={() => setOnlyOpen(true)}
+          >
+            {t("findings-show-open", { n: openOnes.length })}
+          </button>
+        </fieldset>
+      )}
+      {onlyOpen && openOnes.length === 0 && <p className="lp-prose">{t("findings-open-none")}</p>}
+      {shown.map((f) => (
         <FindingCard key={f.id} f={f} detail={detail} pid={pid} onChange={onChange} />
       ))}
     </section>

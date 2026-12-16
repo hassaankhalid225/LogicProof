@@ -4,6 +4,7 @@ import type { SsoRequestInfo } from "../api/types";
 import { useErrorText, useT } from "../i18n/useT";
 import { Banner } from "./Banner";
 import { TableWrap } from "./TableWrap";
+import { Time } from "./Time";
 
 type Notice = { kind: "success" | "danger"; text: string } | null;
 
@@ -123,7 +124,9 @@ export function SsoRequests({ provider, onCreated }: { provider: string; onCreat
                         .filter((x): x is string => typeof x === "string" && x !== "")
                         .join(" · ")}
                     </td>
-                    <td>{r.last_at}</td>
+                    <td>
+                      <Time value={r.last_at} />
+                    </td>
                     <td>{r.attempts}</td>
                     <td>
                       <form

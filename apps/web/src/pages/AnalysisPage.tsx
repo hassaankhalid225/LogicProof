@@ -8,14 +8,23 @@ import type {
   Incompleteness,
   Person,
 } from "../api/types";
-import { Hash, isVerdict, StatusBadge, VERDICT_ORDER, VerdictBadge } from "../components/Badges";
+import {
+  Hash,
+  isVerdict,
+  StatusBadge,
+  VERDICT_ORDER,
+  VerdictBadge,
+  VerdictCountsView,
+} from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { EvidencePathView } from "../components/EvidencePath";
 import { FindingsSection } from "../components/Findings";
+import { LoadError, PageHeader, Skeleton } from "../components/PageHeader";
 import { blockingCount, ReconciliationView } from "../components/Reconciliation";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { SandboxView } from "../components/Sandbox";
 import { TableWrap } from "../components/TableWrap";
+import { Time, useFormatTime } from "../components/Time";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
 
@@ -190,7 +199,12 @@ function FunctionCard({
   const titleId = `sf-${f.id}`;
   const rule = f.rule.split(" ")[0] ?? f.rule;
   return (
-    <article className={`lp-sf lp-sf--${f.verdict.replace(" ", "-")}`} aria-labelledby={titleId}>
+    <article
+      className={`lp-sf lp-sf--${f.verdict.replace(" ", "-")}`}
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      data-nav-item
+    >
       <header className="lp-sf__head">
         <h4 id={titleId}>
           <span className="lp-code">{f.id}</span> {f.name}
@@ -273,6 +287,70 @@ function FunctionCard({
   );
 }
 
+/** Moves focus to a section heading without changing the hash (the hash is the route). */
+function jumpTo(id: string) {
+  const h = document.getElementById(id);
+  h?.scrollIntoView?.({ block: "start" });
+  h?.focus();
+}
+
+/** In-page links to the sections of the analysis page (they never change the route). */
+function OnThisPage({ items }: { items: { id: string; label: string }[] }) {
+  const t = useT();
+  return (
+    <nav className="lp-toc lp-noprint" aria-label={t("toc-label")}>
+      <ul>
+        {items.map((i) => (
+          <li key={i.id}>
+            <a
+              href={`#${i.id}`}
+              onClick={(e) => {
+                e.preventDefault();
+                jumpTo(i.id);
+              }}
+            >
+              {i.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Plain-language meaning of the verdicts and rules, next to the results (ADR-0049). */
+function VerdictHelp() {
+  const t = useT();
+  return (
+    <details className="lp-help">
+      <summary>{t("verdict-help-summary")}</summary>
+      <dl className="lp-glossary lp-glossary--compact">
+        <div>
+          <dt>
+            <VerdictBadge verdict="unknown" />
+          </dt>
+          <dd>{t("help-verdict-unknown")}</dd>
+        </div>
+        <div>
+          <dt>
+            <VerdictBadge verdict="affected" />
+          </dt>
+          <dd>{t("help-verdict-affected")}</dd>
+        </div>
+        <div>
+          <dt>
+            <VerdictBadge verdict="not affected" />
+          </dt>
+          <dd>{t("help-verdict-not-affected")}</dd>
+        </div>
+      </dl>
+      <p className="lp-note">
+        <a href={href({ name: "help" })}>{t("verdict-help-more")}</a>
+      </p>
+    </details>
+  );
+}
+
 /** The change-analysis page (J3/J4): verdicts with evidence, findings, re-tests, review. */
 export function AnalysisPage({
   pid,
@@ -290,7 +368,9 @@ export function AnalysisPage({
   const [projectName, setProjectName] = useState<string>(pid);
   const [error, setError] = useState<string | null>(null);
 
+  const fmt = useFormatTime();
   const load = useCallback(() => {
+    setError(null);
     api
       .analysis(pid, aid)
       .then(setDetail)
@@ -310,18 +390,24 @@ export function AnalysisPage({
     }
   }, [detail, t]);
 
+  const crumbs = [
+    { label: t("projects-heading"), href: href({ name: "projects" }) },
+    { label: projectName, href: href({ name: "project", pid }) },
+    { label: aid },
+  ];
   if (error !== null) {
     return (
       <main className="lp-main" id="main" tabIndex={-1}>
-        <h2>{aid}</h2>
-        <Banner kind="danger" title={error} live />
+        <PageHeader crumbs={crumbs} title={aid} />
+        <LoadError message={error} retry={load} />
       </main>
     );
   }
   if (detail === null) {
     return (
-      <main className="lp-main" id="main" tabIndex={-1} aria-busy="true">
-        <h2>{t("loading")}</h2>
+      <main className="lp-main lp-main--wide" id="main" tabIndex={-1} aria-busy="true">
+        <PageHeader crumbs={crumbs} title={t("loading")} />
+        <Skeleton lines={10} />
       </main>
     );
   }
@@ -336,11 +422,7 @@ export function AnalysisPage({
   const stepIndex = summary.status === "draft" ? 0 : summary.status === "in-review" ? 1 : 2;
   const vendorPath = inputs.vendor_compare_path ?? null;
   const differences = blockingCount(result.vendor_compare);
-  const showRecon = () => {
-    const h = document.getElementById("recon-title");
-    h?.scrollIntoView({ block: "start" });
-    h?.focus();
-  };
+  const showRecon = () => jumpTo("recon-title");
   const verifyCmd = [
     "logicproof verify --pubkey logicproof-server.pub",
     `--old <${inputs.old_path}>`,
@@ -354,23 +436,35 @@ export function AnalysisPage({
 
   return (
     <main className="lp-main lp-main--wide" id="main" tabIndex={-1}>
-      <nav aria-label={t("breadcrumb-label")} className="lp-breadcrumb">
-        <ol>
-          <li>
-            <a href={href({ name: "projects" })}>{t("projects-heading")}</a>
-          </li>
-          <li>
-            <a href={href({ name: "project", pid })}>{projectName}</a>
-          </li>
-          <li aria-current="page">{summary.id}</li>
-        </ol>
-      </nav>
-      <header className="lp-record-head">
-        <h2>
-          <span className="lp-code">{summary.id}</span> {summary.title}
-        </h2>
-        <StatusBadge status={summary.status} />
-      </header>
+      <PageHeader
+        crumbs={crumbs}
+        title={
+          <>
+            <span className="lp-code">{summary.id}</span> {summary.title}
+          </>
+        }
+        status={<StatusBadge status={summary.status} />}
+        actions={
+          <>
+            <button
+              type="button"
+              className="lp-button lp-button--primary"
+              onClick={() => jumpTo("review-title")}
+            >
+              {t("analysis-go-review")}
+            </button>
+            <a className="lp-button" href={href({ name: "changes", pid, aid: summary.id })}>
+              {t("diff-page-open")}
+            </a>
+            <a className="lp-button" href={downloads.result(pid, summary.id)} download>
+              {t("download-result")}
+            </a>
+            <button type="button" className="lp-button lp-noprint" onClick={() => window.print()}>
+              {t("action-print")}
+            </button>
+          </>
+        }
+      />
       <ol className="lp-steps" aria-label={t("steps-label")}>
         {reviewedSteps.map((s, i) => (
           <li
@@ -384,6 +478,23 @@ export function AnalysisPage({
         ))}
       </ol>
 
+      <div className="lp-summary-strip">
+        <VerdictCountsView counts={summary.counts} />
+        <VerdictHelp />
+      </div>
+      <OnThisPage
+        items={[
+          { id: "sf-title", label: t("sf-heading") },
+          { id: "recon-title", label: t("recon-heading") },
+          ...(detail.findings !== undefined
+            ? [{ id: "findings-title", label: t("findings-heading") }]
+            : []),
+          { id: "rt-title", label: t("rt-heading") },
+          { id: "ch-title", label: t("ch-heading", { n: impact.diff.changes.length }) },
+          { id: "review-title", label: t("review-heading") },
+          { id: "history-title", label: t("history-heading") },
+        ]}
+      />
       <dl className="lp-meta">
         <div>
           <dt>{t("meta-author")}</dt>
@@ -392,7 +503,7 @@ export function AnalysisPage({
         <div>
           <dt>{t("meta-created")}</dt>
           <dd>
-            <time dateTime={summary.created_at}>{summary.created_at}</time>
+            <Time value={summary.created_at} />
           </dd>
         </div>
         <div>
@@ -500,7 +611,9 @@ export function AnalysisPage({
       <div className="lp-layout">
         <div className="lp-layout__main">
           <section aria-labelledby="sf-title" className="lp-section">
-            <h3 id="sf-title">{t("sf-heading")}</h3>
+            <h3 id="sf-title" tabIndex={-1}>
+              {t("sf-heading")}
+            </h3>
             <p className="lp-note">
               {t("sf-summary", {
                 affected: summary.counts.affected,
@@ -546,7 +659,9 @@ export function AnalysisPage({
           />
 
           <section aria-labelledby="ua-title" className="lp-section">
-            <h3 id="ua-title">{t("ua-heading")}</h3>
+            <h3 id="ua-title" tabIndex={-1}>
+              {t("ua-heading")}
+            </h3>
             <p className="lp-note">{t("ua-intro")}</p>
             {impact.unchanged_affected.length === 0 ? (
               <p className="lp-prose">{t("none-found")}</p>
@@ -573,7 +688,9 @@ export function AnalysisPage({
           </section>
 
           <section aria-labelledby="nc-title" className="lp-section">
-            <h3 id="nc-title">{t("nc-heading")}</h3>
+            <h3 id="nc-title" tabIndex={-1}>
+              {t("nc-heading")}
+            </h3>
             <p className="lp-note">{t("nc-intro")}</p>
             {impact.not_called.length === 0 ? (
               <p className="lp-prose">{t("none-found")}</p>
@@ -608,7 +725,9 @@ export function AnalysisPage({
           )}
 
           <section aria-labelledby="rt-title" className="lp-section">
-            <h3 id="rt-title">{t("rt-heading")}</h3>
+            <h3 id="rt-title" tabIndex={-1}>
+              {t("rt-heading")}
+            </h3>
             <p className="lp-note">{t("rt-intro")}</p>
             <TableWrap label={t("rt-suggested", { n: suggested.length })}>
               <table className="lp-table">
@@ -711,7 +830,9 @@ export function AnalysisPage({
           </section>
 
           <section aria-labelledby="ch-title" className="lp-section">
-            <h3 id="ch-title">{t("ch-heading", { n: impact.diff.changes.length })}</h3>
+            <h3 id="ch-title" tabIndex={-1}>
+              {t("ch-heading", { n: impact.diff.changes.length })}
+            </h3>
             {impact.diff.changes.length === 0 ? (
               <p className="lp-prose">{t("ch-none")}</p>
             ) : (
@@ -735,7 +856,7 @@ export function AnalysisPage({
                 <div>
                   <dt>{t("approval-at")}</dt>
                   <dd>
-                    <time dateTime={approval.at}>{approval.at}</time>
+                    <Time value={approval.at} />
                   </dd>
                 </div>
                 <div>
@@ -842,7 +963,7 @@ export function AnalysisPage({
               <ol className="lp-history">
                 {(detail.superseded_approvals ?? []).map((a) => (
                   <li key={`${a.at}-${a.approval_sha256 ?? a.record_sha256}`}>
-                    <p>{t("superseded-item", { name: a.approver.display_name, at: a.at })}</p>
+                    <p>{t("superseded-item", { name: a.approver.display_name, at: fmt(a.at) })}</p>
                     {a.invalidated && (
                       <p className="lp-note">
                         {t(
@@ -850,7 +971,7 @@ export function AnalysisPage({
                             ? "superseded-why-rule-set"
                             : "superseded-why",
                           {
-                            when: a.invalidated.at,
+                            when: fmt(a.invalidated.at),
                             by: a.invalidated.by.display_name,
                             seq: a.invalidated.audit_seq,
                           },
@@ -868,7 +989,9 @@ export function AnalysisPage({
             </section>
           )}
           <section className="lp-card" aria-labelledby="history-title">
-            <h3 id="history-title">{t("history-heading")}</h3>
+            <h3 id="history-title" tabIndex={-1}>
+              {t("history-heading")}
+            </h3>
             <ol className="lp-history">
               {detail.history.map((h) => (
                 <li key={h.audit_seq}>
@@ -878,21 +1001,13 @@ export function AnalysisPage({
                     {h.role !== null && ` (${t(`role-${h.role}`)})`}
                   </p>
                   <p className="lp-note">
-                    <time dateTime={h.at}>{h.at}</time> · {t("history-audit", { seq: h.audit_seq })}
+                    <Time value={h.at} /> · {t("history-audit", { seq: h.audit_seq })}
                   </p>
                   {h.reason !== null && <p className="lp-quote">{h.reason}</p>}
                 </li>
               ))}
             </ol>
           </section>
-          <p className="lp-note">
-            <a href={href({ name: "changes", pid, aid: summary.id })}>{t("diff-page-open")}</a>
-          </p>
-          <p className="lp-note">
-            <a href={downloads.result(pid, summary.id)} download>
-              {t("download-result")}
-            </a>
-          </p>
         </aside>
       </div>
     </main>

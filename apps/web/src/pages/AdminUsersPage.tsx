@@ -2,8 +2,10 @@ import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { ApiError, api, downloads } from "../api/client";
 import type { UserInfo } from "../api/types";
 import { Banner } from "../components/Banner";
+import { useConfirm } from "../components/ConfirmDialog";
+import { DataTable } from "../components/DataTable";
+import { LoadError, PageHeader, Skeleton } from "../components/PageHeader";
 import { SsoRequests } from "../components/SsoRequests";
-import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
 import { useSso } from "../sso";
 
@@ -35,6 +37,7 @@ export function AdminUsersPage({
 }) {
   const t = useT();
   const errorText = useErrorText();
+  const ask = useConfirm();
   const [users, setUsers] = useState<UserInfo[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
@@ -62,6 +65,7 @@ export function AdminUsersPage({
   const pending = (users ?? []).filter((u) => !u.admin && u.admin_requested_by);
 
   const load = useCallback(() => {
+    setLoadError(null);
     api
       .users()
       .then(setUsers)
@@ -73,6 +77,25 @@ export function AdminUsersPage({
   useEffect(load, [load]);
 
   async function update(u: UserInfo, body: { disabled?: boolean; admin?: boolean }) {
+    // Disabling an account or changing the administrator flag ends the account's sessions;
+    // say so first (ADR-0049). Enabling is not confirmed: it restores, and is undone by Disable.
+    const which =
+      body.disabled === true
+        ? "disable"
+        : body.admin === false
+          ? "revoke"
+          : body.admin
+            ? "grant"
+            : null;
+    if (which !== null) {
+      const ok = await ask({
+        title: t(`confirm-user-${which}-title`, { username: u.username }),
+        body: [t(`confirm-user-${which}-body`), t("confirm-user-sessions")],
+        confirmLabel: t(`confirm-user-${which}-ok`),
+        danger: which !== "grant",
+      });
+      if (!ok) return;
+    }
     setNotice(null);
     try {
       const after = await api.updateUser(u.username, body);
@@ -94,6 +117,13 @@ export function AdminUsersPage({
   }
 
   async function unlink(u: UserInfo) {
+    const ok = await ask({
+      title: t("confirm-user-unlink-title", { username: u.username }),
+      body: [t("confirm-user-unlink-body")],
+      confirmLabel: t("confirm-user-unlink-ok"),
+      danger: true,
+    });
+    if (!ok) return;
     setNotice(null);
     try {
       await api.unlinkSso(u.username);
@@ -201,107 +231,122 @@ export function AdminUsersPage({
 
   return (
     <main className="lp-main" id="main" tabIndex={-1}>
-      <h2>{t("users-heading")}</h2>
-      <p className="lp-prose">{t("users-intro")}</p>
-      <p className="lp-prose">
-        {twoAdminRule ? t("users-two-admin-on") : t("users-two-admin-off")}
-      </p>
-      {loadError !== null && <Banner kind="danger" title={loadError} live />}
-      {users === null && loadError === null && (
-        <p className="lp-note" aria-busy="true">
-          {t("loading")}
-        </p>
-      )}
+      <PageHeader
+        title={t("users-heading")}
+        intro={
+          <>
+            {t("users-intro")} {twoAdminRule ? t("users-two-admin-on") : t("users-two-admin-off")}
+          </>
+        }
+      />
+      {loadError !== null && <LoadError message={loadError} retry={load} />}
+      {users === null && loadError === null && <Skeleton />}
       {users !== null && (
-        <TableWrap label={t("users-caption")}>
-          <table className="lp-table">
-            <caption>{t("users-caption")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("col-username")}</th>
-                <th scope="col">{t("col-display-name")}</th>
-                <th scope="col">{t("col-admin")}</th>
-                <th scope="col">{t("col-account-status")}</th>
-                <th scope="col">{t("col-account-actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.actor_id}>
-                  <th scope="row">
-                    <span className="lp-code">{u.username}</span>
-                  </th>
-                  <td>{u.display_name}</td>
-                  <td>
-                    {u.admin
-                      ? t("yes")
-                      : u.admin_requested_by
-                        ? t("user-admin-pending", { name: nameOf(u.admin_requested_by) })
-                        : t("no")}
-                  </td>
-                  <td>
-                    {u.disabled ? t("user-status-disabled") : t("user-status-active")}
-                    {u.password_set_by_other && (
-                      <span className="lp-note"> · {t("user-password-by-other")}</span>
-                    )}
-                    {u.sso_linked && <span className="lp-note"> · {t("users-sso-linked")}</span>}
-                  </td>
-                  <td>
-                    {u.actor_id === me?.actor_id ? (
-                      <span className="lp-note">{t("user-is-you")}</span>
-                    ) : (
-                      <span className="lp-button-row">
+        <DataTable
+          caption={t("users-caption")}
+          rows={users}
+          rowKey={(u) => u.actor_id}
+          filterLabel={t("users-filter")}
+          empty={<p className="lp-prose">{t("users-none")}</p>}
+          columns={[
+            {
+              key: "username",
+              header: t("col-username"),
+              rowHeader: true,
+              sort: (u) => u.username,
+              cell: (u) => <span className="lp-code">{u.username}</span>,
+            },
+            {
+              key: "name",
+              header: t("col-display-name"),
+              sort: (u) => u.display_name,
+              cell: (u) => u.display_name,
+            },
+            {
+              key: "admin",
+              header: t("col-admin"),
+              sort: (u) => (u.admin ? 0 : u.admin_requested_by ? 1 : 2),
+              cell: (u) =>
+                u.admin
+                  ? t("yes")
+                  : u.admin_requested_by
+                    ? t("user-admin-pending", { name: nameOf(u.admin_requested_by) })
+                    : t("no"),
+            },
+            {
+              key: "status",
+              header: t("col-account-status"),
+              sort: (u) => (u.disabled ? 1 : 0),
+              text: (u) => (u.disabled ? t("user-status-disabled") : t("user-status-active")),
+              cell: (u) => (
+                <>
+                  {u.disabled ? t("user-status-disabled") : t("user-status-active")}
+                  {u.password_set_by_other && (
+                    <span className="lp-note"> · {t("user-password-by-other")}</span>
+                  )}
+                  {u.sso_linked && <span className="lp-note"> · {t("users-sso-linked")}</span>}
+                </>
+              ),
+            },
+            {
+              key: "actions",
+              header: t("col-account-actions"),
+              cell: (u) => (
+                <>
+                  {u.actor_id === me?.actor_id ? (
+                    <span className="lp-note">{t("user-is-you")}</span>
+                  ) : (
+                    <span className="lp-button-row">
+                      <button
+                        type="button"
+                        className="lp-button"
+                        aria-label={t(u.disabled ? "user-enable-for" : "user-disable-for", {
+                          username: u.username,
+                        })}
+                        onClick={() => void update(u, { disabled: !u.disabled })}
+                      >
+                        {u.disabled ? t("user-enable") : t("user-disable")}
+                      </button>
+                      {u.admin_requested_by && u.admin_requested_by === me?.actor_id ? (
+                        <span className="lp-note">{t("user-admin-requested-by-you")}</span>
+                      ) : (
                         <button
                           type="button"
                           className="lp-button"
-                          aria-label={t(u.disabled ? "user-enable-for" : "user-disable-for", {
-                            username: u.username,
-                          })}
-                          onClick={() => void update(u, { disabled: !u.disabled })}
-                        >
-                          {u.disabled ? t("user-enable") : t("user-disable")}
-                        </button>
-                        {u.admin_requested_by && u.admin_requested_by === me?.actor_id ? (
-                          <span className="lp-note">{t("user-admin-requested-by-you")}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="lp-button"
-                            aria-label={t(
-                              u.admin
-                                ? "user-revoke-admin-for"
-                                : u.admin_requested_by
-                                  ? "user-confirm-admin-for"
-                                  : "user-grant-admin-for",
-                              { username: u.username },
-                            )}
-                            onClick={() => void update(u, { admin: !u.admin })}
-                          >
-                            {u.admin
-                              ? t("user-revoke-admin")
+                          aria-label={t(
+                            u.admin
+                              ? "user-revoke-admin-for"
                               : u.admin_requested_by
-                                ? t("user-confirm-admin")
-                                : t("user-grant-admin")}
-                          </button>
-                        )}
-                        {u.sso_linked && (
-                          <button
-                            type="button"
-                            className="lp-button"
-                            aria-label={`${t("users-sso-unlink")}: ${u.username}`}
-                            onClick={() => void unlink(u)}
-                          >
-                            {t("users-sso-unlink")}
-                          </button>
-                        )}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
+                                ? "user-confirm-admin-for"
+                                : "user-grant-admin-for",
+                            { username: u.username },
+                          )}
+                          onClick={() => void update(u, { admin: !u.admin })}
+                        >
+                          {u.admin
+                            ? t("user-revoke-admin")
+                            : u.admin_requested_by
+                              ? t("user-confirm-admin")
+                              : t("user-grant-admin")}
+                        </button>
+                      )}
+                      {u.sso_linked && (
+                        <button
+                          type="button"
+                          className="lp-button"
+                          aria-label={`${t("users-sso-unlink")}: ${u.username}`}
+                          onClick={() => void unlink(u)}
+                        >
+                          {t("users-sso-unlink")}
+                        </button>
+                      )}
+                    </span>
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
       )}
       <div aria-live="polite">
         {notice !== null && <Banner kind={notice.kind} title={notice.text} />}
