@@ -1,0 +1,48 @@
+# F-runtime groups
+group dev:cpu0/rtg:SafetyMain id=SafetyMain main=dev:cpu0/unit:::SafetyMain source=inferred calling_task=dev:cpu0/task:Cyclic NOT CONFIRMED
+# F-units
+f-unit FC dev:cpu0/unit:::LockLogic reason=sd-pragma:S7_Safety=TRUE groups=dev:cpu0/rtg:SafetyMain
+f-unit FB dev:cpu0/unit:::SafetyMain reason=sd-pragma:S7_Safety=TRUE groups=dev:cpu0/rtg:SafetyMain
+# F-DBs
+f-db dev:cpu0/unit:::SafeData reason=ProgrammingLanguage F_DB
+  written by standard code: "SafeData".release at dev:cpu0/unit:::Line/n1/o2 (assign)
+f-db dev:cpu0/unit:::SafetyMain_DB reason=instance-of-f-block:SafetyMain (inferred)
+  read by standard code at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Enable)
+# F-I/O
+f-io "ack_btn" %I0.2 dir=in status=candidate
+  read at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Ack)
+f-io "door_closed" %I0.1 dir=in status=candidate
+  read at dev:cpu0/unit:::SafetyMain/n3/o0 (call)
+f-io "door_lock" %Q1.2 dir=out status=candidate
+  written at dev:cpu0/unit:::SafetyMain/n3/o0 (call)
+f-io "estop_ch" %I0.0 dir=in status=candidate
+  read at dev:cpu0/unit:::SafetyMain/n1/o0 (opaque)
+  written at dev:cpu0/unit:::SafetyMain/n1/o0 (opaque)
+f-io "valve_a" %Q1.0 dir=out status=candidate
+  written at dev:cpu0/unit:::SafetyMain/n2/o0 (assign)
+f-io "valve_b" %Q1.1 dir=out status=candidate
+  written at dev:cpu0/unit:::SafetyMain/n2/o1 (assign)
+# standard data read by the safety program (B, ANALYSIS_SPEC c.3): complete
+read tag "ack_btn" class=unknown maybe-f-io
+  at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Ack)
+read tag "door_closed" class=unknown maybe-f-io
+  at dev:cpu0/unit:::SafetyMain/n3/o0 (call)
+read tag "estop_ch" class=unknown maybe-f-io
+  at dev:cpu0/unit:::SafetyMain/n1/o0 (opaque)
+read tag "mode_auto" class=unknown
+  at dev:cpu0/unit:::SafetyMain/n3/o0 (call)
+read db-member "Cell".running class=unknown
+  at dev:cpu0/unit:::SafetyMain/n2/o0 (assign)
+  at dev:cpu0/unit:::SafetyMain/n2/o1 (assign)
+# standard data written by safety code
+write "lamp"
+  at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Enable)
+# diagnostics
+warning boundary.rtg-unconfirmed F-runtime group SafetyMain (main block dev:cpu0/unit:::SafetyMain) is inferred, not confirmed: results that depend on it are provisional; confirm it in the hints file (runtime_groups: {"id": "SafetyMain", "main_block": "SafetyMain"})
+info boundary.f-io-candidate tag "ack_btn" (%I0.2) is accessed by safety code and has an I/O address; F-I/O identification is not in the export (UNVERIFIED): confirm it in the hints file as f_io or standard_io
+info boundary.f-io-candidate tag "door_closed" (%I0.1) is accessed by safety code and has an I/O address; F-I/O identification is not in the export (UNVERIFIED): confirm it in the hints file as f_io or standard_io
+info boundary.f-io-candidate tag "door_lock" (%Q1.2) is accessed by safety code and has an I/O address; F-I/O identification is not in the export (UNVERIFIED): confirm it in the hints file as f_io or standard_io
+info boundary.f-io-candidate tag "estop_ch" (%I0.0) is accessed by safety code and has an I/O address; F-I/O identification is not in the export (UNVERIFIED): confirm it in the hints file as f_io or standard_io
+info boundary.f-io-candidate tag "valve_a" (%Q1.0) is accessed by safety code and has an I/O address; F-I/O identification is not in the export (UNVERIFIED): confirm it in the hints file as f_io or standard_io
+info boundary.f-io-candidate tag "valve_b" (%Q1.1) is accessed by safety code and has an I/O address; F-I/O identification is not in the export (UNVERIFIED): confirm it in the hints file as f_io or standard_io
+warning boundary.standard-writes-safety-data F-DB "SafeData" may be written by code not flagged as safety code (RC-03): dev:cpu0/unit:::Line/n1/o2

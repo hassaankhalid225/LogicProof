@@ -1,0 +1,35 @@
+# F-runtime groups
+group dev:cpu0/rtg:RTG1 id=RTG1 main=dev:cpu0/unit:::SafetyMain source=user calling_task=dev:cpu0/task:Cyclic confirmed
+# F-units
+f-unit FC dev:cpu0/unit:::LockLogic reason=sd-pragma:S7_Safety=TRUE groups=dev:cpu0/rtg:RTG1
+f-unit FB dev:cpu0/unit:::SafetyMain reason=sd-pragma:S7_Safety=TRUE groups=dev:cpu0/rtg:RTG1
+# F-DBs
+f-db dev:cpu0/unit:::SafeData reason=ProgrammingLanguage F_DB
+  written by standard code: "SafeData".release at dev:cpu0/unit:::Line/n1/o2 (assign)
+f-db dev:cpu0/unit:::SafetyMain_DB reason=instance-of-f-block:SafetyMain (inferred)
+  read by standard code at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Enable)
+# F-I/O
+f-io "door_closed" %I0.1 dir=in status=user module=F-DI 8x24VDC channel=1
+  read at dev:cpu0/unit:::SafetyMain/n3/o0 (call)
+f-io "door_lock" %Q1.2 dir=out status=user module=F-DQ 4x24VDC channel=2
+  written at dev:cpu0/unit:::SafetyMain/n3/o0 (call)
+f-io "estop_ch" %I0.0 dir=in status=user module=F-DI 8x24VDC channel=0
+  read at dev:cpu0/unit:::SafetyMain/n1/o0 (opaque)
+  written at dev:cpu0/unit:::SafetyMain/n1/o0 (opaque)
+f-io "valve_a" %Q1.0 dir=out status=user module=F-DQ 4x24VDC channel=0
+  written at dev:cpu0/unit:::SafetyMain/n2/o0 (assign)
+f-io "valve_b" %Q1.1 dir=out status=user module=F-DQ 4x24VDC channel=1
+  written at dev:cpu0/unit:::SafetyMain/n2/o1 (assign)
+# standard data read by the safety program (B, ANALYSIS_SPEC c.3): complete
+read tag "ack_btn" class=unknown
+  at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Ack)
+read tag "mode_auto" class=unknown
+  at dev:cpu0/unit:::SafetyMain/n3/o0 (call)
+read db-member "Cell".running class=unknown
+  at dev:cpu0/unit:::SafetyMain/n2/o0 (assign)
+  at dev:cpu0/unit:::SafetyMain/n2/o1 (assign)
+# standard data written by safety code
+write "lamp"
+  at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Enable)
+# diagnostics
+warning boundary.standard-writes-safety-data F-DB "SafeData" may be written by code not flagged as safety code (RC-03): dev:cpu0/unit:::Line/n1/o2

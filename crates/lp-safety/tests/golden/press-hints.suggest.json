@@ -1,0 +1,94 @@
+{
+  "schema": "logicproof.sf-register/1",
+  "safety_functions": [
+    {
+      "id": "SF-DRAFT-001",
+      "name": "Guard door",
+      "inputs": [
+        {
+          "ref": "\"door_closed\""
+        },
+        {
+          "ref": "\"mode_auto\"",
+          "note": "standard data read by the safety program (ANALYSIS_SPEC c.3)"
+        }
+      ],
+      "outputs": [
+        {
+          "ref": "\"door_lock\""
+        }
+      ],
+      "status": "draft",
+      "suggested_by": [
+        {
+          "rule": "SG-01",
+          "confidence": "high",
+          "rationale": "\"door_lock\" (%Q1.2) is a safety output: confirmed as F-I/O in the hints file (user); written by safety code in F-runtime group(s) RTG1"
+        },
+        {
+          "rule": "SG-03",
+          "confidence": "high",
+          "rationale": "inputs are the F-I/O inputs and standard data read by the safety program in the output's syntactic cone over safety code (flow-insensitive, not the slice)"
+        },
+        {
+          "rule": "SG-05",
+          "confidence": "low",
+          "rationale": "name from keyword \"door\" in tag name \"door_closed\" (heuristic keyword table)"
+        }
+      ]
+    },
+    {
+      "id": "SF-DRAFT-002",
+      "name": "Emergency stop",
+      "inputs": [
+        {
+          "ref": "\"estop_ch\""
+        },
+        {
+          "ref": "\"ack_btn\"",
+          "note": "standard data read by the safety program (ANALYSIS_SPEC c.3)"
+        },
+        {
+          "ref": "\"Cell\".running",
+          "note": "standard data read by the safety program (ANALYSIS_SPEC c.3)"
+        }
+      ],
+      "outputs": [
+        {
+          "ref": "\"valve_a\""
+        },
+        {
+          "ref": "\"valve_b\""
+        }
+      ],
+      "status": "draft",
+      "suggested_by": [
+        {
+          "rule": "SG-01",
+          "confidence": "medium",
+          "rationale": "\"valve_a\" (%Q1.0) is a safety output: confirmed as F-I/O in the hints file (user); written by safety code in F-runtime group(s) RTG1"
+        },
+        {
+          "rule": "SG-01",
+          "confidence": "medium",
+          "rationale": "\"valve_b\" (%Q1.1) is a safety output: confirmed as F-I/O in the hints file (user); written by safety code in F-runtime group(s) RTG1"
+        },
+        {
+          "rule": "SG-02",
+          "confidence": "medium",
+          "rationale": "outputs \"valve_a\", \"valve_b\" have the same input cone; suggested as one function (for example a two-channel actuator)"
+        },
+        {
+          "rule": "SG-03",
+          "confidence": "medium",
+          "rationale": "inputs are the F-I/O inputs and standard data read by the safety program in the output's syntactic cone over safety code (flow-insensitive, not the slice); the cone passes provisional SD graphical networks (IR-39)"
+        },
+        {
+          "rule": "SG-04",
+          "confidence": "low",
+          "rationale": "name from F-system instruction(s) in the cone: siemens.fsys.estop1 (heuristic table)"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+# F-runtime groups
+group dev:cpu0/rtg:SafetyMain id=SafetyMain main=dev:cpu0/unit:::SafetyMain source=inferred calling_task=dev:cpu0/task:Cyclic NOT CONFIRMED
+# F-units
+f-unit FB dev:cpu0/unit:::SafetyMain reason=sd-pragma:S7_Safety=TRUE groups=dev:cpu0/rtg:SafetyMain
+# F-DBs
+f-db dev:cpu0/unit:::SafeData reason=ProgrammingLanguage F_DB
+  written by standard code: "SafeData".release at dev:cpu0/unit:::Line/n1/o3 (assign)
+f-db dev:cpu0/unit:::SafetyMain_DB reason=instance-of-f-block:SafetyMain (inferred)
+  read by standard code at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Enable)
+# F-I/O
+f-io "estop_ch" %I0.0 dir=in status=candidate
+  read at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Ack)
+  read at dev:cpu0/unit:::SafetyMain/n1/o0 (opaque)
+  written at dev:cpu0/unit:::SafetyMain/n1/o0 (opaque)
+# standard data read by the safety program (B, ANALYSIS_SPEC c.3): complete
+read tag "estop_ch" class=unknown maybe-f-io
+  at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Ack)
+  at dev:cpu0/unit:::SafetyMain/n1/o0 (opaque)
+# standard data written by safety code
+write "lamp"
+  at dev:cpu0/unit:::Cyclic/n2/o0 (parameter Enable)
+# diagnostics
+warning boundary.rtg-unconfirmed F-runtime group SafetyMain (main block dev:cpu0/unit:::SafetyMain) is inferred, not confirmed: results that depend on it are provisional; confirm it in the hints file (runtime_groups: {"id": "SafetyMain", "main_block": "SafetyMain"})
+info boundary.f-io-candidate tag "estop_ch" (%I0.0) is accessed by safety code and has an I/O address; F-I/O identification is not in the export (UNVERIFIED): confirm it in the hints file as f_io or standard_io
+warning boundary.standard-writes-safety-data F-DB "SafeData" may be written by code not flagged as safety code (RC-03): dev:cpu0/unit:::Line/n1/o3

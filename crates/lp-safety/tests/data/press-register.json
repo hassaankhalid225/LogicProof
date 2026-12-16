@@ -1,0 +1,51 @@
+{
+  "schema": "logicproof.sf-register/1",
+  "project": "Synthetic press (lp-safety test fixture)",
+  "safety_functions": [
+    {
+      "id": "SF-01",
+      "name": "Emergency stop closes both press valves",
+      "plr": "PLd",
+      "inputs": [
+        { "ref": "\"estop_ch\"", "note": "E-stop button, channel 0" },
+        { "ref": "ack_btn" },
+        { "ref": "\"lamp\"" }
+      ],
+      "outputs": [
+        { "ref": "\"valve_a\"" },
+        { "ref": "\"valve_b\"" }
+      ],
+      "tests": [
+        { "id": "VT-01", "text": "Press the E-stop while the press runs; both valves close." }
+      ],
+      "owner": "Safety engineer A",
+      "status": "confirmed",
+      "confirmed_by": "Safety engineer A",
+      "confirmed_at": "2026-12-16"
+    },
+    {
+      "id": "SF-02",
+      "name": "Guard door locking",
+      "inputs": [ { "ref": "\"door_closed\"" } ],
+      "outputs": [ { "ref": "\"door_lock\"" } ],
+      "status": "draft"
+    },
+    {
+      "id": "SF-03",
+      "name": "Release from standard code",
+      "sil": "SIL 1",
+      "inputs": [ { "ref": "\"Cell\".speed" } ],
+      "outputs": [ { "ref": "\"SafeData\".out" } ],
+      "tests": [ { "id": "VT-03" } ],
+      "status": "confirmed",
+      "confirmed_by": "Safety engineer B",
+      "confirmed_at": "2026-12-16"
+    },
+    {
+      "id": "SF-04",
+      "name": "Rejected suggestion",
+      "outputs": [ { "ref": "\"lamp\"" } ],
+      "status": "rejected"
+    }
+  ]
+}

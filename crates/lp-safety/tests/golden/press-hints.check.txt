@@ -1,0 +1,12 @@
+register sf.register 2ded2ccc4b01061d80f840de10a2c7b77dd60cfa2bcd9219fb3c81f04c72a52e
+# findings
+blocking criteria.unresolved-ref SF-03: no criteria produced; references do not resolve: "Cell".speed (data block "Cell" has no member speed)
+warning register.orphan-safety-output "door_lock" safety output (%Q1.2, F-I/O user) is in no confirmed safety function (FR-023)
+warning register.input-not-read-by-safety [SF-01] "lamp" no op of the safety program reads it
+info register.not-confirmed [SF-02] draft: not used as a slicing criterion until a person confirms it (FR-022)
+warning register.sf-without-tests [SF-02] no validation test linked (FR-025)
+blocking register.ref-unknown-member [SF-03] "Cell".speed data block "Cell" has no member speed
+info register.sf-without-owner [SF-03] no owner entered
+# criteria (confirmed functions only)
+SF-01 safety-output {"root":{"k":"decl","sik":"dev:cpu0/tag:valve_a"},"sel":[]} {"root":{"k":"decl","sik":"dev:cpu0/tag:valve_b"},"sel":[]}
+SF-01 safety-input {"root":{"k":"decl","sik":"dev:cpu0/tag:ack_btn"},"sel":[]} {"root":{"k":"decl","sik":"dev:cpu0/tag:estop_ch"},"sel":[]} {"root":{"k":"decl","sik":"dev:cpu0/tag:lamp"},"sel":[]}
