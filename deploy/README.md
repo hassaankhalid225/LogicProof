@@ -1,0 +1,380 @@
+# LogicProof on-premises operation (Linux, single host)
+
+This guide is for the IT or OT administrator who installs and runs LogicProof at a machine
+builder's site. LogicProof is a decision-support tool. It flags which safety functions a PLC
+code change touches and produces signed evidence for a human review. It does not certify
+anything, and running it as described here does not by itself make a machine or a process
+conform to any regulation.
+
+Contents: [What is in the bundle](#what-is-in-the-bundle) · [Install](#install) ·
+[First administrator](#first-administrator) · [TLS reverse proxy](#tls-reverse-proxy) ·
+[Configuration](#configuration) · [Sandbox status](#sandbox-status) · [Logs](#logs) ·
+[Backup and restore](#backup-and-restore) · [Keys](#keys) · [Upgrade](#upgrade) ·
+[Uninstall](#uninstall) · [Retention](#retention) · [SBOM and VEX](#sbom-and-vex) ·
+[Building a bundle](#building-a-bundle) · [Windows](#windows-manual-steps)
+
+**No network by design.** `lp-server` and `lp-analyzer` make no outbound connections and
+send no telemetry. The installer makes no network connection. Customer PLC projects stay
+on this host.
+
+## What is in the bundle
+
+`logicproof-<version>-<target>.tar.gz` unpacks to one folder:
+
+| Path | Content |
+|---|---|
+| `bin/logicproof` | CLI: verify records and bundles, keygen, audit-log tools |
+| `bin/lp-server` | HTTP server (API + web app), loopback by default |
+| `bin/lp-analyzer` | Analysis worker; `lp-server` starts one sandboxed process per job |
+| `web/` | Built web app (served by `lp-server`) |
+| `locales/` | English and German message files |
+| `config/server.json` | Safe default configuration (see [Configuration](#configuration)) |
+| `systemd/logicproof.service` | Hardened systemd unit |
+| `install.sh`, `uninstall.sh` | Offline installer and uninstaller (POSIX `sh`) |
+| `sbom/*.cdx.json` | CycloneDX 1.5 SBOMs: one per binary, one for the web app |
+| `vex/logicproof.openvex.json` | OpenVEX document (see [SBOM and VEX](#sbom-and-vex)) |
+| `VERSION`, `LICENSE`, `README.md` | Version, source commit, build time; licence; this guide |
+| `SHA256SUMS` | SHA-256 of every other file |
+| `MANIFEST.dsse.json` | Ed25519-signed manifest (DSSE envelope, in-toto Statement v1) |
+
+Prerequisites on the host: Linux x86-64 with glibc, systemd (optional), coreutils
+(`sha256sum`), `useradd`. The analyzer sandbox needs Landlock (kernel 5.13 or later with
+Landlock enabled; full file-system coverage needs ABI 3, kernel 6.2 or later) and seccomp.
+See [Sandbox status](#sandbox-status).
+
+## Install
+
+1. **Copy** the `.tar.gz`, its `.sha256` file and the release public key to the host. Get the
+   public key through a different channel than the archive (for example from the supplier's
+   documentation or by phone-confirmed key id).
+2. **Check the signature** with a `logicproof` binary you already trust, for example the one
+   from the previous version or one you built from source:
+
+   ```sh
+   sha256sum -c logicproof-<version>-<target>.tar.gz.sha256
+   tar -xzf logicproof-<version>-<target>.tar.gz
+   /opt/logicproof/current/bin/logicproof verify-bundle --pubkey release.pub logicproof-<version>-<target>
+   ```
+
+   `verify-bundle` checks the signature, the hash and size of every file, the executable
+   bits, and that no file was added or removed. Exit 0 means every check passed; exit 1
+   means do not install. On a first install with no trusted binary, the bundled
+   `bin/logicproof` can only show that the bundle is internally consistent; it cannot
+   vouch for itself. Compare the key id it prints with the one you were given.
+3. **Install** as root:
+
+   ```sh
+   cd logicproof-<version>-<target>
+   sudo ./install.sh                     # or: --verify-with <trusted logicproof> --pubkey release.pub
+   ```
+
+   The installer:
+   - checks every file against `SHA256SUMS` and refuses extra files or symbolic links;
+   - creates the system user `logicproof` (no login shell, no home folder);
+   - copies the bundle to `/opt/logicproof/<version>/` and points `/opt/logicproof/current`
+     at it;
+   - writes `/etc/logicproof/server.json` and generates the server signing key
+     `/etc/logicproof/keys/server.key` (mode 0600), but only if they do not exist yet;
+   - installs `/etc/systemd/system/logicproof.service` (not started);
+   - prints whether the analyzer sandbox is enforced on this kernel.
+
+   Running it again with the same bundle changes nothing. It never overwrites a
+   configuration, key, data folder or input share.
+
+| Path | Owner, mode | Content |
+|---|---|---|
+| `/opt/logicproof/<version>/` | root, read-only | Program files of one version |
+| `/opt/logicproof/current` | link | Active version |
+| `/etc/logicproof/server.json` | root:logicproof 0640 | Configuration |
+| `/etc/logicproof/keys/` | logicproof 0750 | `server.key` (0600), `server.pub` |
+| `/var/lib/logicproof/data/` | logicproof 0700 | `state.json`, `objects/`, `audit.log`, `spool/` |
+| `/srv/logicproof/inputs/` | root:logicproof 0750 | Input share: exported PLC projects, registers |
+
+`./install.sh --prefix <dir> --no-systemd` installs below another folder, for a test install
+without root (the fresh-install test uses this).
+
+## First administrator
+
+Create accounts while the server is **stopped**, as the service user, so the data folder
+keeps its owner. The password is read from the first line of standard input. Do not put it
+on the command line or in the shell history.
+
+```sh
+sudo systemctl stop logicproof
+sudo -u logicproof sh -c 'IFS= read -rs PW && printf "%s\n" "$PW" | \
+  /opt/logicproof/current/bin/lp-server user-add --config /etc/logicproof/server.json \
+  --username admin --display-name "Site admin" --admin'
+sudo systemctl enable --now logicproof
+```
+
+Each creation is written to the audit log (action `user-create`). Further users, project
+membership and roles (author, safety approver, auditor) are then managed in the web app.
+
+## TLS reverse proxy
+
+`lp-server` speaks plain HTTP and binds to `127.0.0.1:8080`. Do not change `bind` to a
+non-loopback address without TLS in front. Put a TLS-terminating reverse proxy you already
+operate (nginx, Apache httpd, HAProxy, IIS ARR, ...) in front of it:
+
+- Terminate TLS with a certificate from your site PKI. Forward all paths (`/`, `/api/`,
+  `/healthz`) to `http://127.0.0.1:8080`. Keep request bodies small; uploads are not used
+  (analyses read from the input share).
+- Set `"behind_tls": true` in `server.json` so session cookies carry `Secure`.
+  `lp-server` refuses a non-loopback `bind` unless `behind_tls` is set.
+- If the proxy runs on **another host**, set `bind` to the internal address and extend the
+  unit's network allow-list with a drop-in. Otherwise `IPAddressAllow=localhost` blocks the
+  proxy:
+
+  ```ini
+  # systemctl edit logicproof
+  [Service]
+  IPAddressAllow=192.0.2.10        # the proxy's address
+  ```
+
+- Restrict who can reach the proxy (OT/IT network zoning) and log access there. LogicProof
+  logs sign-ins and decisions in its own audit log.
+
+## Configuration
+
+`/etc/logicproof/server.json` (all keys: `services/api/README.md` in the source tree):
+
+| Key | Default in the bundle | Note |
+|---|---|---|
+| `bind` | `127.0.0.1:8080` | Loopback only |
+| `behind_tls` | `false` | Set `true` behind the TLS proxy |
+| `data_dir` | `/var/lib/logicproof/data` | The only writable folder (unit `ReadWritePaths`) |
+| `input_root` | `/srv/logicproof/inputs` | The only folder analyses may read |
+| `signing_key` | `/etc/logicproof/keys/server.key` | Signs change records and audit checkpoints |
+| `web_dist` | `/opt/logicproof/current/web` | |
+| `analyzer.program` | `/opt/logicproof/current/bin/lp-analyzer` | Must match the server version |
+| `analyzer.sandbox` | `required` | See [Sandbox status](#sandbox-status) |
+| `analyzer.timeout_secs` | `1800` | Per analysis; the process is killed after it |
+| `analyzer.memory_mib` | `8192` | Resident memory per analysis |
+| `analyzer.max_parallel` | `2` | Further jobs are queued |
+| `analyzer.max_output_mib` | `512` | Per output file |
+
+Restart after changes: `sudo systemctl restart logicproof`. Engineers copy exported projects
+into the input share, for example `/srv/logicproof/inputs/<line>/<change>/old|new`. The
+service user needs read access (group `logicproof`).
+
+## Sandbox status
+
+Two layers confine the server and the analysis.
+
+1. **systemd unit** (whole server): read-only file system except the data folder, no
+   capabilities, `NoNewPrivileges`, private `/tmp` and `/dev`, only loopback addresses,
+   a system-call filter. Check it with
+   `systemd-analyze security logicproof.service`. The bundled unit scores 1.2 ("OK") in an
+   offline check with systemd 255.
+2. **lp-analyzer** (each analysis) confines itself before it reads any input:
+   - Landlock: it can read only the job folder and write only its output folder, with no
+     network (Landlock ABI 4, kernel 6.7 or later) and no signals or abstract sockets
+     outside itself (ABI 6, kernel 6.12 or later);
+   - seccomp: no sockets, no `exec`, no new processes, no `ptrace`, no mounts or namespaces;
+   - resource limits: address space, file size, 64 open files, no new processes, no core
+     dumps.
+
+Check what this kernel enforces:
+
+```sh
+/opt/logicproof/current/bin/lp-analyzer sandbox-status        # exit 0: all layers enforced; 3: not
+journalctl -u logicproof | grep 'analyzer sandbox'           # logged at every server start
+```
+
+With `"sandbox": "required"` (the default), `lp-server` refuses to start when a layer cannot
+be enforced. Each analysis is also refused (`sandbox.unavailable`) if its analyzer reports a
+gap. The analyzer's report of its sandbox state is checked for every job; it is not yet stored
+with the analysis result (open question Q-AZ-5).
+
+If the kernel lacks Landlock (for example, older enterprise kernels or Landlock not in the
+`lsm=` boot list), you can set `"sandbox": "best-effort"`. The server then starts, applies
+what it can and logs `analyzer sandbox DEGRADED` with the missing layers at start-up and for
+each job. Treat this as a documented, accepted risk of your site. Prefer enabling Landlock
+in the kernel.
+
+## Logs
+
+| What | Where |
+|---|---|
+| Server messages (start-up, sandbox status, job failures) | `journalctl -u logicproof` (stderr of `lp-server`) |
+| Per-analysis messages | the same journal (an excerpt of the analyzer's stderr on failure); job folders under `data/spool/` are temporary |
+| Audit log (sign-ins, projects, analyses, decisions, approvals, user changes) | `/var/lib/logicproof/data/audit.log`, hash-chained, append-only |
+
+The audit log is part of the evidence. Do not rotate or truncate it. Check it at any time:
+
+```sh
+sudo -u logicproof /opt/logicproof/current/bin/logicproof audit verify /var/lib/logicproof/data/audit.log
+```
+
+Journal retention follows your `journald.conf` (`SystemMaxUse=`, `MaxRetentionSec=`). The
+journal is operational logging, not the evidence record.
+
+## Backup and restore
+
+Back up these two folders together. They belong together because records are signed with
+the key in `/etc` and the audit log names that key:
+
+- `/var/lib/logicproof/data/`: `state.json` (users, projects, analyses, decisions),
+  `objects/` (content-addressed results and signed change records) and `audit.log`;
+- `/etc/logicproof/`: `server.json` and `keys/` (the private signing key; see [Keys](#keys)).
+
+Consistent backup:
+
+```sh
+sudo systemctl stop logicproof
+sudo -u logicproof /opt/logicproof/current/bin/logicproof audit verify /var/lib/logicproof/data/audit.log
+sudo tar -C / -czf /backup/logicproof-$(date -u +%Y%m%dT%H%M%SZ).tar.gz var/lib/logicproof/data etc/logicproof
+sudo systemctl start logicproof
+```
+
+The server writes `state.json` atomically and the audit log append-only, so a file-system
+snapshot of a running server is usually usable. A stopped server is the safe choice.
+Encrypt the backup (it contains the private key and customer-derived results) and keep
+copies off the host. To detect truncation later, an optional signed checkpoint of the
+audit-log head can be stored with each backup:
+`logicproof audit checkpoint <audit.log> --key <server.key> --at <RFC 3339 time> --out <file>`.
+
+Restore on the same or a new host:
+
+1. Install the same LogicProof version (`install.sh`). It keeps any existing configuration.
+2. Stop the service, then extract the backup over `/var/lib/logicproof/data` and
+   `/etc/logicproof`. Restore owners (`chown -R logicproof:logicproof
+   /var/lib/logicproof /etc/logicproof/keys`) and modes (`chmod 0600
+   /etc/logicproof/keys/server.key`).
+3. Run `logicproof audit verify` on the restored `audit.log` (with `--checkpoint` and
+   `--pubkey /etc/logicproof/keys/server.pub` if you stored one). Then start the service.
+4. Optionally spot-check a downloaded change record with `logicproof verify`.
+
+Test a restore at least once before relying on the backup.
+
+## Keys
+
+| Key | Where | Purpose | Handling |
+|---|---|---|---|
+| Server signing key | `/etc/logicproof/keys/server.key` (0600, service user) | Signs change records and audit checkpoints | Generated once by `install.sh`. Never copy it to clients. Back it up encrypted and offline. Losing it means new records get a new key id, while old records stay verifiable with the old `server.pub`. |
+| Server public key | `server.pub`, also `GET /api/v1/keys/server.pem` | Lets anyone verify records offline | Give it to auditors with the records. Archive every public key ever used. |
+| Release signing key | Not on the customer host | Signs the bundle manifest | Held by the supplier. Customers receive only the public key. How the release key is stored and who holds it is an open supplier decision (UNVERIFIED process). |
+
+`lp-server` refuses to start if `server.key` is readable by group or others. If the key may
+be compromised, stop the server, keep the old `server.pub` for verifying past records, move
+the old key away, generate a new one (`logicproof keygen --out
+/etc/logicproof/keys/server`, then fix the owner and mode as above), restart, and record the
+event in your change-management system.
+
+## Upgrade
+
+1. Back up (see above).
+2. Verify the new bundle's signature with the **currently installed, trusted**
+   `logicproof verify-bundle` and the release public key.
+3. Run `sudo ./install.sh` from the new bundle. It installs `/opt/logicproof/<new>/`, then
+   switches `current` atomically. It keeps the configuration, key and data, and refuses to
+   activate an older version unless you pass `--allow-downgrade`.
+4. `sudo systemctl restart logicproof`, then check `journalctl -u logicproof` for the sandbox
+   line and `curl -s http://127.0.0.1:8080/healthz`.
+
+Old version folders stay in `/opt/logicproof/` for rollback. To roll back: stop the service,
+run the older bundle's `install.sh --allow-downgrade` (or re-point `current` with `ln -sfn
+<old> /opt/logicproof/current.new && mv -T /opt/logicproof/current.new
+/opt/logicproof/current`), then start the service. Read the release notes first. A newer
+server may have changed the data format, and then rolling back needs the backup.
+Delete old version folders when you no longer need them.
+
+## Uninstall
+
+```sh
+sudo ./uninstall.sh                                          # program and unit only
+sudo ./uninstall.sh --purge --yes-delete-records-and-keys    # also config, keys, data, inputs, user
+```
+
+The default keeps `/etc/logicproof`, `/var/lib/logicproof` and `/srv/logicproof`. They hold
+signed records, the audit log and the signing key. Archive them (see [Retention](#retention))
+before you purge.
+
+## Retention
+
+Annex III, 1.2.1(f) of the Machinery Regulation (EU) 2023/1230 asks that the tracing log of
+interventions and of safety-software versions uploaded after placing on the market be
+"enabled for five years after such upload". The German version reads "bis zu fünf Jahre"
+(up to five years), and a Commission guide chapter speaks of "at least five years". Which of
+your records serve that purpose, and for how long you keep them, is your organisation's
+decision. LogicProof's change records and audit log can be part of that evidence. Keeping
+them does not by itself meet the requirement.
+
+Practical notes:
+
+- The installer never deletes the data folder, and `uninstall.sh` keeps it by default.
+  LogicProof has no automatic deletion.
+- Keep backups of `data/` and the public keys for at least as long as your retention policy
+  requires. Plan media and format migration for that period.
+- Records verify offline with `logicproof verify` and the archived `server.pub`, without a
+  running server.
+
+## SBOM and VEX
+
+- `sbom/logicproof.cdx.json`, `sbom/lp-server.cdx.json`, `sbom/lp-analyzer.cdx.json`: CycloneDX
+  1.5 from `cargo cyclonedx` (Rust dependencies of each binary, no build-only dependencies).
+- `sbom/web.cdx.json`: CycloneDX 1.5 of the web app's production npm packages, built from
+  `pnpm licenses list --prod` (name, version, licence, purl).
+- `vex/logicproof.openvex.json`: OpenVEX v0.2.0. It is built offline at bundle time from
+  `cargo deny check advisories` against the locally cached RustSec database, and it names
+  that database's commit and date. It lists every advisory that affects a shipped Rust
+  crate, plus every advisory the project chose to ignore in `deny.toml`, as
+  `under_investigation`. A maintainer must then set `not_affected` (with a justification),
+  `affected` (with an action) or `fixed` after analysis. An empty statement list means no
+  matching advisory in that database snapshot, not that no vulnerability exists.
+
+Process (supplier side): refresh the advisory database (`cargo deny fetch`) on a connected
+machine, rebuild the bundle, review new statements, and publish the reviewed VEX with the
+release. Not covered yet: npm advisories for the web app (no offline database in the
+build), and vulnerabilities in the operating system, which are the host owner's
+responsibility.
+
+## Building a bundle
+
+From a source checkout on Linux (no network needed once dependencies are cached):
+
+```sh
+just bundle key=/secure/path/release.key    # Ed25519 PKCS#8 PEM from `logicproof keygen`, mode 0600
+```
+
+Without `key=`, the manifest is signed with a throwaway **test** key generated in a temporary
+folder. Its public key lands in `dist/TEST-KEY.pub` and the build warns. Such bundles are
+for testing only. Keys are never written into the repository. `dist/` is git-ignored.
+
+Reproducibility: `SOURCE_DATE_EPOCH` defaults to the last commit time. File order, owners,
+modes and mtimes in the archive are normalised, gzip carries no timestamp, and build paths
+are remapped. Two builds of the same commit, toolchain and lockfile on the same machine
+produce the same archive. Builds on different machines have not been compared yet.
+`just fresh-install-test` installs a bundle into a clean temporary root without network
+and runs a full review journey (see `deploy/bundle/fresh-install-test.sh`).
+
+## Windows (manual steps)
+
+No Windows bundle or installer is produced yet. The analyzer's Windows sandbox (Job
+Objects) is **not implemented**. On Windows, `lp-analyzer sandbox-status` reports
+`job-object: not-implemented`, so the server only starts with
+`"analyzer": { "sandbox": "best-effort" }`. Only the server's own process limits (timeout,
+output size) then apply. If you still run it on Windows (pilot or evaluation only):
+
+1. Build from source on Windows (`cargo build --release -p lp-cli -p lp-server -p
+   lp-analyzer`, `pnpm --filter @logicproof/web build`). Copy the three `.exe` files,
+   `apps/web/dist` and `locales/` to `C:\Program Files\LogicProof\<version>\`.
+2. Create a local, non-administrator service account. Put data under
+   `C:\ProgramData\LogicProof\data` and the key under `C:\ProgramData\LogicProof\keys`. Grant
+   only that account and Administrators access with NTFS permissions (`icacls ...
+   /inheritance:r`).
+3. Generate the key (`logicproof.exe keygen --out C:\ProgramData\LogicProof\keys\server`).
+   Write `server.json` like the Linux one with Windows paths, `bind` 127.0.0.1, and
+   `sandbox` `best-effort`.
+4. Add the administrator with `lp-server.exe user-add` (server stopped). Run
+   `lp-server.exe serve --config ...` under the service account. `lp-server` is a console
+   program, not a native Windows service, so start it with a service wrapper or a
+   Task Scheduler "At startup" task of your choice (not tested by us).
+5. Keep the Windows firewall closed for the port, and put a TLS reverse proxy in front as on
+   Linux. Back up `C:\ProgramData\LogicProof` as described above.
+
+## Wording
+
+LogicProof output and this guide use "flags", "suggests" and "evidence". LogicProof does
+not certify, guarantee or declare conformity. The responsible person at the manufacturer
+decides and signs off.
