@@ -666,3 +666,99 @@ pilots. If you still run it on Windows (evaluation only):
 LogicProof output and this guide use "flags", "suggests" and "evidence". LogicProof does
 not certify, guarantee or declare conformity. The responsible person at the manufacturer
 decides and signs off.
+
+## TLS reverse proxy: tested nginx example
+
+[`proxy/nginx/logicproof.conf`](proxy/nginx/logicproof.conf) is a complete nginx server
+configuration for the setup described in [TLS reverse proxy](#tls-reverse-proxy), with nginx
+on the same host as `lp-server`. [`bundle/tls-proxy-test.sh`](bundle/tls-proxy-test.sh) runs
+it unchanged apart from the host name and the certificate paths (ADR-0030 open condition 4).
+
+**Why nginx.** The guide's examples already use nginx (`proxy_pass`, `limit_req`). nginx is a
+package of the tested distribution (Ubuntu 24.04, `nginx` from the archive), and many sites
+already run it. Caddy would also work, but its automatic certificate management is of no use on
+an offline plant network. Apache httpd, HAProxy and IIS ARR can do the same things, but we
+have not tested them. Distribution packages other than Ubuntu 24.04 (Debian 12; RHEL 9
+AppStream) have **not been tested**.
+
+**Settings the test used.**
+
+- `server.json`: `"behind_tls": true` and
+  `"allowed_hosts": ["<name users type>", "localhost", "127.0.0.1"]`. `bind` stays
+  `127.0.0.1:8080`.
+- The example passes on the name users type (`proxy_set_header Host $host`), so `lp-server`
+  checks it against `allowed_hosts` as well. Keep `localhost` and `127.0.0.1` in the list for
+  local health checks such as `curl http://127.0.0.1:8080/healthz`. Without that header line,
+  nginx sends `127.0.0.1:8080`, which the defaults accept. The proxy's `server_name` is then
+  the only name check.
+- **HSTS.** `lp-server` sends no `Strict-Transport-Security` header, because it does not
+  terminate TLS. The proxy adds `Strict-Transport-Security: max-age=31536000` on every
+  response (`always`). There is no `includeSubDomains` and no `preload`: whether HSTS covers
+  other names in your domain is a site decision.
+- The other security headers come from `lp-server` and pass through the proxy unchanged:
+  - `Content-Security-Policy`
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: no-referrer`
+  - `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`
+  - `Cache-Control: no-store` on `/api/`
+
+  `server_tokens off` hides the nginx version.
+- Port 80 answers only `301` to `https://` for the configured name. A catch-all server
+  answers `421` on port 80. On port 443, a catch-all server refuses the TLS handshake for any
+  other SNI name (`ssl_reject_handshake on`), and a request whose `Host` names another server
+  gets `421`.
+- The login rate limit allows 10 requests per minute per client address, with a burst of 10,
+  on `/api/v1/session`, and answers `429` beyond that. It keys on the address nginx sees. Behind
+  NAT or a second proxy, all clients share one bucket, so adjust the limit or the key.
+  `lp-server`'s own lockout per account (`429 auth.locked`) applies as well.
+- TLS 1.2 and 1.3 with nginx's defaults for ciphers, and no session tickets. Use a
+  certificate from your site PKI. The test uses a throwaway self-signed P-256 certificate.
+- Only IPv4 listeners (the test container has no IPv6) and HTTP/1.1. IPv6 and HTTP/2 were
+  not tested.
+
+**Running the test.** It needs Docker, the bundle, its public key and the clean-VM kit:
+
+```sh
+deploy/bundle/tls-proxy-test.sh dist/logicproof-<version>-<target>.tar.gz dist/TEST-KEY.pub \
+    dist/logicproof-clean-vm-kit.tar.gz
+```
+
+`LP_BASE_IMAGE` replaces `docker.io/library/ubuntu:24.04`. On 2026-12-16 Docker Hub answered
+`429 Too Many Requests`, so the run used `mirror.gcr.io/library/ubuntu:24.04`. The script
+removes its container and image; `LP_KEEP=1` keeps them. It needs a host-built bundle for
+glibc 2.39 or a `bundle-el9` bundle.
+
+**Results 2026-12-16.**
+
+- Environment: Ubuntu 24.04 container with systemd as PID 1; nginx/1.24.0 (Ubuntu); OpenSSL
+  3.0.13; Docker 29.9.3 with cgroup v1.
+- Bundle: `logicproof-0.1.0-x86_64-unknown-linux-gnu.tar.gz` (host build with the test key,
+  SHA-256 `4cb4c1aecff095c3e151379d4f72eaf277bec3567f227c24fa5862f51af361aa`).
+- Checks marked "from outside" were run from the Docker host. All others were run inside the
+  container.
+
+| Check | Result |
+|---|---|
+| listeners | PASS: `lp-server` on `127.0.0.1:8080` only; nginx on `:80` and `:443` |
+| plain HTTP | PASS: `http://<container>:8080` from outside: connection refused (curl exit 7). Port 80: only `301` to `https://`, with no `lp-server` headers and no cookie |
+| HTTPS | PASS: `/healthz` and the web app over HTTPS, verified against the test certificate (HTTP/1.1) |
+| headers | PASS: HSTS from the proxy; CSP, nosniff, `DENY`, `no-referrer`, COOP and CORP from `lp-server`; API `no-store`; no nginx version |
+| cookie | PASS: HTTPS login sets `__Host-lp_session=<token>; Path=/; HttpOnly; SameSite=Strict; Secure` |
+| host checks | PASS: `Host: evil.example` through the proxy → `421`. SNI `evil.example` → handshake refused (curl exit 35). `Host: evil.example` directly at `lp-server` → `421 host.not-allowed`. The configured name → `200` |
+| login limit | PASS: 25 rapid failed logins under distinct user names: 10 × `401`, then 15 × `429` from nginx (not `auth.locked`) |
+| journey | PASS: `smoke.py --base https://logicproof.test`: project, analysis job, 2 dispositions, submit, approval with re-authentication, record and key download. Verdict counts: affected 1, not affected 1, unknown 0 |
+| record | PASS: `logicproof verify` on the record downloaded through the proxy: all 25 checks that could be run passed (1 skipped) |
+
+**Not covered.**
+
+- This is a container, not a VM, and the proxy runs on the same host. A proxy on another host
+  needs the `IPAddressAllow` drop-in above, which was not tested.
+- No browser was used. The checks used curl and Python `urllib`, so a browser's handling of the
+  `__Host-` cookie and of HSTS over this setup was not observed.
+- Client certificates, OCSP and certificate rotation were not tested.
+
+The smoke journey (`bundle/smoke.py`) now records a disposition for every finding before it
+submits (ADR-0034). Before this change, it stopped at submit with `409 disposition.missing`.
+This also affects `fresh-install-test.sh`, `container-install-test.sh` and `clean-vm-check.sh`,
+which use the same script.
