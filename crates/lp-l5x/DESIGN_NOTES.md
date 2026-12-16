@@ -236,6 +236,27 @@ A tag whose data type is an AOI is that AOI's instance. `lp-graph` treats such t
 or program scope) as instance storage roots, so `TwoOfTwo_1.Out` read in a rung links to the
 AOI's `Out` write (CLI test `an_aoi_logic_change_reaches_the_output_through_the_instance_tag`).
 
+## L5-19 Tag data as start values (holdout2 F-3)
+
+The start value of a tag is: the decoded literal for a scalar `L5K` value; else the `Data`
+element with `Format="Decorated"` (preferred) as canonical text (element names, sorted
+attributes, children, trimmed text); else the trimmed `L5K` text. Both are raw literals
+`l5x-decorated:<text>` / `l5x-l5k:<text>`, or `<form>:sha256:<hex>` when the text exceeds 512
+bytes. No member is excluded: timer `PRE` and `ACC`, counter and UDT members all count, so a
+change of any member is a `restart-only` start-value change that reaches the readers of every
+member (`T1.DN`). If `ACC` differs between exports of an unchanged project (`UNVERIFIED`), that
+is reported (conservative noise; INSTRUCTION_SEMANTICS §3.4 L5X timers row).
+
+## L5-20 Handler programs and encoded-content digests (holdout2 F-4, F-1)
+
+Every `Controller` attribute whose name ends in `Program` with a non-empty value (e.g.
+`MajorFaultProgram`, `PowerLossProgram`; names `UNVERIFIED`) makes that program the root of a
+pseudo-task `$handler-<attribute>` (kind event, inferred; priority and period unknown), so it
+counts as executing (ANALYSIS_SPEC A-08b). For every `EncodedData` element (AOI, routine), the
+SHA-256 of its text with ASCII whitespace removed is recorded as presentation attribute
+`l5x.encoded-sha256` (never decoded, ground rule 6; not in `unit.sem`); lp-impact uses it with an
+equal `SignatureID` (IM-19).
+
 ## UNVERIFIED vendor facts relied on
 
 Instruction semantics (all `S-UNV`), rung and leg scan order, OSR/ONS/OSF storage behaviour,

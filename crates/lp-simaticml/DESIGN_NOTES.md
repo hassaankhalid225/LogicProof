@@ -173,3 +173,14 @@ complete in every other respect is read as an empty body (`Body::Networks([])`, 
 Any other shape (FB/FC, missing object list, interface, protection or language) stays opaque.
 UNVERIFIED: how TIA Portal exports an OB without networks (no export seen); the rule is
 narrow on purpose and is tested in `tests/empty_ob.rs`.
+
+## SM-16 Nested start values (holdout2 F-3)
+Start values below a member that its type does not carry (members of a PLC data type, FB or
+system instance under `Sections/Section/Member/StartValue`, e.g. `PT` of a `TON_TIME` instance,
+and array elements under `Subelement/StartValue`) are collected in document order as
+`path=value` and kept as one raw start value of the member (`simaticml-nested:<text>`, or
+`simaticml-nested:sha256:<hex>` above 512 bytes); when the member has its own `StartValue`
+too, the text goes to the semantic attribute `lp.nested-start-values`. Fields of an anonymous
+`Struct` carry their own start values and are not collected twice. Element names follow this
+repository's fixtures; the vendor schema of `Subelement` is UNVERIFIED. Test:
+`crates/lp-impact/tests/holdout2_findings.rs` (`f3_simaticml_...`).

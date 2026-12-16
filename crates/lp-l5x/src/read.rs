@@ -46,6 +46,42 @@ fn short(s: &str) -> String {
     out
 }
 
+/// Longest tag-data text kept verbatim in a raw start value; longer data is kept as its
+/// SHA-256 (deterministic; any change of the text still changes the value).
+const MAX_DATA_TEXT: usize = 512;
+
+/// A raw start value for tag data whose layout is not interpreted (L5-19): `form:text`, or
+/// `form:sha256:<hex>` when the text is longer than [`MAX_DATA_TEXT`].
+fn raw_data(form: &str, text: &str) -> Literal {
+    let value = if text.len() > MAX_DATA_TEXT {
+        format!("{form}:sha256:{}", sha256(text.as_bytes()).to_hex())
+    } else {
+        format!("{form}:{text}")
+    };
+    Literal::raw(value, None)
+}
+
+/// Records the SHA-256 of the encoded (source-protected) content of an `EncodedData`
+/// element as attribute `l5x.encoded-sha256`: the element's direct text with ASCII
+/// whitespace removed. The blob is never decoded (ground rule 6). The attribute is
+/// presentation (not in `unit.sem`, `ANALYSIS_SPEC.md` §f.2: encoded bodies may differ between
+/// exports); lp-impact uses it, together with an equal `SignatureID`, to establish the
+/// unchanged status of the unit (§g.3 V4, holdout2 F-1).
+fn encoded_digest(el: &El, u: &mut Unit) {
+    let blob: String = el
+        .text()
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    if !blob.is_empty() {
+        u.attributes.insert(
+            "l5x.encoded-sha256",
+            sha256(blob.as_bytes()).to_hex(),
+            AttrClass::Presentation,
+        );
+    }
+}
+
 /// Elementary Logix data types (general knowledge; their kinds come from the `lp-ir` table).
 const ELEMENTARY: &[&str] = &[
     "BOOL", "BIT", "SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT", "REAL",
@@ -402,7 +438,36 @@ impl Rd<'_, '_> {
                 _ => self.cur.skip()?,
             }
         }
+        self.handler_tasks(h);
         Ok(())
+    }
+
+    /// L5-20 (holdout2 F-4): programs the controller runs outside its tasks. A `Controller`
+    /// attribute whose name ends in `Program` and whose value is not empty (for example
+    /// `MajorFaultProgram`, `PowerLossProgram`: controller fault handler and power-up handler;
+    /// attribute names and behaviour UNVERIFIED, no Rockwell source read) names such a program.
+    /// It becomes the root of a pseudo-task `$handler-<attribute>` of unknown priority, so the
+    /// program counts as executing (conservative: it only adds code that runs).
+    fn handler_tasks(&mut self, h: &Head) {
+        for (k, v) in &h.attrs {
+            let v = v.trim();
+            if !k.ends_with("Program") || v.is_empty() {
+                continue;
+            }
+            let mut t = Task::new(format!("$handler-{k}"));
+            t.kind = Fact::known(TaskKind::Event, FactSource::Inferred);
+            t.priority = Fact::unknown("handler-program");
+            t.period_ns = Fact::unknown("handler-program");
+            t.class = Fact::not_recorded();
+            t.roots = Fact::known(
+                BTreeSet::from([Sik::l5x_program(&self.device, &fold_key(v))]),
+                FactSource::Inferred,
+            );
+            t.restart_only = false;
+            t.provenance = vec![self.src.at(h.start)];
+            let sik = Sik::task(&self.device, &fold_key(&format!("$handler-{k}")));
+            self.tasks.insert(sik, t);
+        }
     }
 
     // ------------------------------------------------------------------ types
@@ -708,16 +773,28 @@ impl Rd<'_, '_> {
         Some(d)
     }
 
-    /// The start value of a scalar tag with `L5K` data that is an integer or real literal.
+    /// The start value (exported tag data) of a tag (L5-19).
+    ///
+    /// - `L5K` data that is one integer or real literal (a scalar) → that literal, decoded.
+    /// - Any other data (structures such as `TIMER`, UDTs, arrays, strings; layout not
+    ///   interpreted, UNVERIFIED) → one raw literal for the **whole tag**: the canonical text of
+    ///   the `Decorated` form when present (member names), else the trimmed `L5K` text. A change
+    ///   of any member is therefore a start-value change of the whole tag (F-3, holdout2). No
+    ///   member is excluded, runtime members such as a timer's `ACC` included.
     fn start_value(el: &El) -> Option<Literal> {
-        let data = el
-            .children("Data")
-            .chain(el.children("DefaultData"))
-            .find(|d| attr(d, "Format") == Some("L5K"))?;
-        match crate::operand::parse(data.text().trim()) {
-            Operand::Literal(l) => Some(l),
-            _ => None,
+        let datas = || el.children("Data").chain(el.children("DefaultData"));
+        let l5k = datas().find(|d| attr(d, "Format") == Some("L5K"));
+        if let Some(d) = l5k
+            && let Operand::Literal(l) = crate::operand::parse(d.text().trim())
+        {
+            return Some(l);
         }
+        if let Some(d) = datas().find(|d| attr(d, "Format") == Some("Decorated")) {
+            return Some(raw_data("l5x-decorated", &d.canonical_text()));
+        }
+        let text = l5k?.text();
+        let text = text.trim();
+        (!text.is_empty()).then(|| raw_data("l5x-l5k", text))
     }
 
     fn controller_tag(&mut self, el: &El) {
@@ -948,6 +1025,7 @@ impl Rd<'_, '_> {
         let mut u = self.aoi_unit(el, &name);
         u.interface = iface;
         u.protection = Fact::exported(Protection::SourceProtected);
+        encoded_digest(el, &mut u);
         u.body = Some(Body::Opaque(OpaqueBody {
             reason: OpaqueReason::SourceProtected,
             operand_set: Fact::unknown("source-protected"),
@@ -1321,6 +1399,9 @@ impl Rd<'_, '_> {
                     _ => AttrClass::Unknown,
                 };
                 u.attributes.insert(format!("l5x.{k}"), v.clone(), class);
+            }
+            if r.name == "EncodedData" {
+                encoded_digest(r, &mut u);
             }
             u.attributes
                 .insert("l5x.program", pname.clone(), AttrClass::Semantic);
