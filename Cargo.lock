@@ -386,7 +386,9 @@ version = "0.1.0"
 dependencies = [
  "lp-canon",
  "lp-catalog",
+ "lp-diff",
  "lp-graph",
+ "lp-impact",
  "lp-intake",
  "lp-ir",
  "lp-lower",

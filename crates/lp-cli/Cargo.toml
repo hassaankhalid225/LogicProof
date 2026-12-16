@@ -15,7 +15,9 @@ path = "src/main.rs"
 [dependencies]
 lp-canon = { workspace = true }
 lp-catalog = { workspace = true }
+lp-diff = { workspace = true }
 lp-graph = { workspace = true }
+lp-impact = { workspace = true }
 lp-intake = { workspace = true }
 lp-ir = { workspace = true }
 lp-lower = { workspace = true }
