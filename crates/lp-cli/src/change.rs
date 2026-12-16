@@ -3,11 +3,9 @@
 //! safety function (`lp-impact`). Deterministic: no clock, no environment, no network.
 
 use lp_canon::{Object, Value, to_canonical_string};
-use lp_diff::{ChangeSet, DiffOptions};
-use lp_impact::ImpactOptions;
-use lp_impact::reconcile::{Reconciliation, VendorCompare};
-use lp_impact::scope::{RevalidationScope, ValidationPlan};
-use lp_intake::{IngestOptions, Ingested};
+use lp_impact::reconcile::VendorCompare;
+use lp_impact::scope::RevalidationScope;
+use lp_pipeline::{Analysis, Pair};
 use lp_safety::{Hints, Register};
 use lp_slice::SliceMode;
 
@@ -59,7 +57,9 @@ With --vendor-compare, LogicProof reconciles its changes with a list of changed 
 person typed from the vendor compare (format logicproof.vendor-compare/1; a LogicProof file,
 not a vendor format). Every difference is a blocking finding that needs a disposition. A
 know-how-protected block within the compare scope that the list does not name counts as
-unchanged for rule V4, and the report names this source.
+unchanged for rule V4, and the report names this source. This output is not bound as
+evidence: to bind the list (its SHA-256, its content hash and who typed it) into a signed
+record, use `logicproof record --vendor-compare <file> --vendor-compare-typed-by <id>`.
 
 OPTIONS:
     --register <file>         Safety-function register (JSON); only confirmed functions are used
@@ -78,6 +78,9 @@ EXIT CODES:
        check is suggested or a function flagged, or the reconciliation has a finding
     2  usage or I/O error, invalid hints, register or vendor-compare list, or an internal
        graph error";
+
+/// Said after the reconciliation in the text output (ADR-0026 RC-07 condition).
+const VENDOR_NOT_BOUND: &str = "\nThis reconciliation is not bound as evidence. To bind the vendor-compare list (its SHA-256, its content hash and who typed it) into a signed change record, use `logicproof record --vendor-compare <file> --vendor-compare-typed-by <id>`.\n";
 
 #[derive(Debug, Default)]
 struct Args {
@@ -131,32 +134,22 @@ fn read_text(io: &Io<'_>, cmd: &str, text: &str, path: &str) -> Result<String, O
     String::from_utf8(bytes).map_err(|_| usage(cmd, text, &format!("{path}: not UTF-8")))
 }
 
-/// Both versions, ingested with the same tool (so `ANALYSIS_SPEC.md` §f.1 holds by
-/// construction), and the change set.
-struct Pair {
-    old: Ingested,
-    new: Ingested,
-    changes: ChangeSet,
+fn internal(cmd: &str, e: impl std::fmt::Display) -> Outcome {
+    Outcome::Usage(format!("logicproof {cmd}: internal error: {e}"))
 }
 
+/// Reads the hints of `--hints` (or none).
+fn read_hints(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Hints, Outcome> {
+    match &a.hints {
+        Some(p) => Hints::parse(&read_text(io, cmd, text, p)?)
+            .map_err(|e| usage(cmd, text, &format!("{p} is not valid: {}", e.join("; ")))),
+        None => Ok(Hints::none()),
+    }
+}
+
+/// Both versions, ingested with the same tool and hints, and the change set (`lp-pipeline`).
 fn load(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Pair, Outcome> {
-    let hints = match &a.hints {
-        Some(p) => match Hints::parse(&read_text(io, cmd, text, p)?) {
-            Ok(h) => h,
-            Err(e) => {
-                return Err(usage(
-                    cmd,
-                    text,
-                    &format!("{p} is not valid: {}", e.join("; ")),
-                ));
-            }
-        },
-        None => Hints::none(),
-    };
-    let options = IngestOptions {
-        hints: hints.model_hints(),
-        ..IngestOptions::default()
-    };
+    let hints = read_hints(cmd, text, a, io)?;
     let mut out = Vec::new();
     for path in &a.folders {
         let source = match (io.folder)(path) {
@@ -164,25 +157,18 @@ fn load(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Pair, Outcome> {
             Some(Err(e)) => return Err(usage(cmd, text, &format!("{path}: {e}"))),
             None => return Err(usage(cmd, text, &format!("{path}: not a folder"))),
         };
-        out.push(lp_intake::ingest(source.as_ref(), &options));
+        out.push(lp_pipeline::ingest(source.as_ref(), &hints));
     }
     let (Some(new), Some(old)) = (out.pop(), out.pop()) else {
         return Err(usage(cmd, text, "expected an old and a new folder"));
     };
-    let catalog = lp_catalog::Catalogue::builtin()
-        .map_err(|e| Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")))?;
-    let changes = lp_diff::diff(&old.model, &new.model, catalog, &DiffOptions::default())
-        .map_err(|e| Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")))?;
-    Ok(Pair { old, new, changes })
+    Pair::new(old, new).map_err(|e| internal(cmd, e))
 }
 
 fn project_sems(p: &Pair, cmd: &str) -> Result<(String, String), Outcome> {
-    let sem = |i: &Ingested| {
-        i.project_sem()
-            .map(|h| h.to_hex())
-            .map_err(|e| Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")))
-    };
-    Ok((sem(&p.old)?, sem(&p.new)?))
+    p.project_sems()
+        .map(|(a, b)| (a.to_hex(), b.to_hex()))
+        .map_err(|e| internal(cmd, e))
 }
 
 /// `logicproof diff …`.
@@ -202,7 +188,7 @@ pub(crate) fn diff(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(x) => x,
         Err(o) => return o,
     };
-    let findings = p.old.has_blocking() || p.new.has_blocking();
+    let findings = p.has_blocking();
     let text = if a.json {
         let mut o = Object::new();
         o.insert("old_project_sem", sem_old.as_str());
@@ -260,50 +246,35 @@ fn read_inputs(a: &Args, io: &Io<'_>) -> Result<(Register, Option<VendorCompare>
 }
 
 /// The `impact` output: the report, then the reconciliation and the revalidation scope when
-/// asked for. Without them the output is the same as before the options existed.
+/// asked for. Without them the output is the same as before the options existed. The JSON is
+/// the pipeline's result document (the same bytes the server stores).
 fn render_impact(
     json: bool,
     (sem_old, sem_new): (&str, &str),
-    register: &Register,
-    report: &lp_impact::ImpactReport,
-    reconciliation: Option<&Reconciliation>,
+    run: &Analysis,
     scope: Option<&RevalidationScope>,
-) -> String {
+) -> Result<String, lp_pipeline::PipelineError> {
     if json {
-        let mut o = Object::new();
-        o.insert("old_project_sem", sem_old);
-        o.insert("new_project_sem", sem_new);
-        o.insert("register_hash", register.hash().to_hex());
-        o.insert("impact", report.to_value());
-        o.insert("impact_hash", report.hash());
-        // Present only with the options, so the JSON without them is unchanged.
-        if let Some(r) = reconciliation {
-            o.insert("vendor_compare", r.to_value());
-            o.insert("vendor_compare_hash", r.hash());
-        }
-        if let Some(sc) = scope {
-            o.insert("revalidation", sc.to_value());
-            o.insert("revalidation_hash", sc.hash());
-        }
-        to_canonical_string(&Value::Object(o))
-    } else {
-        let mut t = format!(
-            "old project.sem {sem_old}\nnew project.sem {sem_new}\nanalysis {}\nregister {}\nimpact hash {}\n\n{}",
-            lp_ir::ANALYSIS_VERSION,
-            register.hash().to_hex(),
-            report.hash(),
-            report.render_text()
-        );
-        if let Some(r) = reconciliation {
-            t.push('\n');
-            t.push_str(&r.render_text());
-        }
-        if let Some(sc) = scope {
-            t.push('\n');
-            t.push_str(&sc.render_text());
-        }
-        t
+        return Ok(to_canonical_string(&run.result_value(scope)?));
     }
+    let report = &run.report;
+    let mut t = format!(
+        "old project.sem {sem_old}\nnew project.sem {sem_new}\nanalysis {}\nregister {}\nimpact hash {}\n\n{}",
+        lp_ir::ANALYSIS_VERSION,
+        run.register.hash().to_hex(),
+        report.hash(),
+        report.render_text()
+    );
+    if let Some(r) = &run.reconciliation {
+        t.push('\n');
+        t.push_str(&r.render_text());
+        t.push_str(VENDOR_NOT_BOUND);
+    }
+    if let Some(sc) = scope {
+        t.push('\n');
+        t.push_str(&sc.render_text());
+    }
+    Ok(t)
 }
 
 /// `logicproof impact …`.
@@ -335,66 +306,20 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(x) => x,
         Err(o) => return o,
     };
-    // §i before §g: a protected block the vendor list does not name, within the compare
-    // scope, has an established unchanged status (§g.3 V4, lp-impact RC-07).
-    let reconciliation: Option<Reconciliation> = vendor.as_ref().map(|v| {
-        lp_impact::reconcile::reconcile(
-            &p.old.model,
-            &p.new.model,
-            &p.changes,
-            v,
-            &std::collections::BTreeSet::new(),
-        )
-    });
-    let catalog = match lp_catalog::Catalogue::builtin() {
-        Ok(c) => c,
-        Err(e) => return Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")),
-    };
-    let opts = ImpactOptions {
+    let options = lp_pipeline::Options {
         mode,
-        graph: lp_graph::GraphOptions {
-            kills: !a.no_kills,
-            ..lp_graph::GraphOptions::default()
-        },
-        unchanged_evidence: reconciliation
-            .as_ref()
-            .map(Reconciliation::established_unchanged)
-            .unwrap_or_default(),
-        ..ImpactOptions::default()
+        kills: !a.no_kills,
     };
-    let report = match lp_impact::impact(
-        &p.old.model,
-        &p.new.model,
-        &p.changes,
-        &register,
-        catalog,
-        &opts,
-    ) {
+    let run = match lp_pipeline::analyse(p, register, vendor, options) {
         Ok(r) => r,
-        Err(e) => return Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")),
+        Err(e) => return internal(cmd, e),
     };
-    let scope: Option<RevalidationScope> = a
-        .revalidation
-        .then(|| lp_impact::scope::suggest(&report, &ValidationPlan::from_register(&register)));
-    let findings = p.old.has_blocking()
-        || p.new.has_blocking()
-        || report.unresolved_calls() > 0
-        || report
-            .functions
-            .iter()
-            .any(|f| f.verdict != lp_impact::Verdict::NotAffected)
-        || reconciliation
-            .as_ref()
-            .is_some_and(Reconciliation::blocking)
-        || scope.as_ref().is_some_and(RevalidationScope::has_findings);
-    let out = render_impact(
-        a.json,
-        (&sem_old, &sem_new),
-        &register,
-        &report,
-        reconciliation.as_ref(),
-        scope.as_ref(),
-    );
+    let scope: Option<RevalidationScope> = a.revalidation.then(|| run.revalidation());
+    let findings = run.has_findings(scope.as_ref());
+    let out = match render_impact(a.json, (&sem_old, &sem_new), &run, scope.as_ref()) {
+        Ok(o) => o,
+        Err(e) => return internal(cmd, e),
+    };
     if findings {
         Outcome::Findings(out)
     } else {
@@ -571,6 +496,8 @@ mod tests {
         assert!(text(&v).starts_with(text(&plain)), "{}", text(&v));
         assert!(text(&v).contains("No differences found."), "{}", text(&v));
         assert!(text(&v).contains("not a vendor file"));
+        assert!(text(&v).contains("not bound as evidence"), "{}", text(&v));
+        assert!(!text(&plain).contains("not bound as evidence"));
         let v = with(&["--vendor-compare", "vc-empty.json"], false);
         assert!(text(&v).contains("[R2] Main:"), "{}", text(&v));
         // JSON: without the options no new member; with them, the impact is the same.

@@ -90,6 +90,7 @@ fn harness(name: &str, behind_tls: bool) -> H {
     )
     .unwrap();
     std::fs::copy(data.join("press-hints.json"), root.join("press/hints.json")).unwrap();
+    std::fs::write(root.join("press/vc.json"), VENDOR_LIST).unwrap();
     // Throwaway key, mode 0600.
     let signer = FileSigner::from_seed(&[42; 32]);
     let key_path = dir.join("server.key");
@@ -256,6 +257,12 @@ impl H {
         .await
     }
 
+    async fn dashboard(&self, who: &Who) -> Value {
+        let r = self.get("/api/v1/dashboard", who).await;
+        assert_eq!(r.status, StatusCode::OK);
+        r.json()
+    }
+
     async fn decide(&self, pid: &str, aid: &str, who: &Who, body: Value) -> Res {
         self.post(
             &format!("/api/v1/projects/{pid}/analyses/{aid}/decisions"),
@@ -267,6 +274,9 @@ impl H {
 }
 
 const PRESS: [&str; 3] = ["press/old", "press/new", "press/register.json"];
+
+/// A typed vendor-compare list (SYNTHETIC; `logicproof.vendor-compare/1`, not a vendor file).
+const VENDOR_LIST: &str = r#"{"schema":"logicproof.vendor-compare/1","filter":"f-blocks","source":"typed from the compare editor (test)","changed":[{"name":"SafetyMain"}]}"#;
 
 fn approve_body(reason: &str, password: &str, statement: bool) -> Value {
     json!({"action": "approve", "reason": reason, "password": password, "statement_confirmed": statement})
@@ -726,6 +736,7 @@ async fn four_eyes_and_signed_record() {
         actions,
         [
             "genesis",
+            "project-create",
             "role-change",
             "role-change",
             "role-change",
@@ -736,7 +747,7 @@ async fn four_eyes_and_signed_record() {
             "export"
         ]
     );
-    let approval = &entries[7];
+    let approval = &entries[8];
     assert_eq!(approval.input.actor_id, bob_id);
     assert_eq!(approval.input.object_hash, rec.binding.record_hash());
     let text = String::from_utf8(log).unwrap();
@@ -747,7 +758,60 @@ async fn four_eyes_and_signed_record() {
     assert!(text.contains("lp.four-eyes.default@1"));
     let hist = d["history"].as_array().unwrap();
     assert_eq!(hist.len(), 3);
-    assert_eq!(hist[2]["audit_seq"], 7);
+    assert_eq!(hist[2]["audit_seq"], 8);
+    assert_eq!(
+        approval.input.details.get("approval_sha256"),
+        Some(&lp_canon::Value::from(
+            ap["approval_sha256"].as_str().unwrap()
+        ))
+    );
+
+    // approval/v1: signed by the server key, bound to the record file and record hash, naming
+    // the authenticated approver, role, policy, reason and time.
+    let rec_file = r.body.clone();
+    let r = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/approval"),
+            &vera,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(
+        r.headers[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .contains(&format!("{aid}.approval.json"))
+    );
+    assert_eq!(
+        lp_canon::sha256(&r.body).to_hex(),
+        ap["approval_sha256"].as_str().unwrap()
+    );
+    let (checks, statement) = lp_evidence::verify_approval(&r.body, &h.key, &rec_file, Some(&rec));
+    assert!(checks.passed(), "{}", checks.render_text());
+    let st = statement.unwrap();
+    assert_eq!(st.reviewer.id, bob_id);
+    assert_eq!(st.reviewer.display_name, "bob Example");
+    assert_eq!(st.reviewer.role, "safety-approver");
+    assert_eq!(st.policy_id, "lp.four-eyes.default");
+    assert_eq!(st.policy_version, 1);
+    assert_eq!(st.reauthentication, "password");
+    assert_eq!(st.reason, REASON);
+    assert_eq!(st.record_hash, rec.binding.record_hash());
+    // Not approved: no approval statement.
+    let other = h.create(&pid, &alice, PRESS).await.json()["summary"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{other}/approval"),
+            &vera,
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::NOT_FOUND, "approval.not-found")
+    );
 }
 
 #[tokio::test]
@@ -851,11 +915,370 @@ async fn stored_results_are_deterministic() {
         new: &root.join("press/new"),
         register: &reg,
         hints: Some(&hints),
+        vendor_compare: None,
     })
     .unwrap();
     assert_eq!(out.result, r.body);
     assert_eq!(
         out.binding.record_hash().to_hex(),
         a["record_hash"].as_str().unwrap()
+    );
+}
+
+#[tokio::test]
+async fn admin_adds_users_and_creation_is_audited() {
+    let h = harness("users", false);
+    let pid = h.setup_project().await;
+    let (admin, alice) = (h.login("admin").await, h.login("alice").await);
+    let body = |u: &str, pw: &str| json!({"username": u, "display_name": format!("{u} New"), "password": pw, "admin": false});
+    // Only administrators list and add accounts; CSRF is needed.
+    assert_eq!(
+        h.get("/api/v1/users", &alice).await.code(),
+        "rbac.admin-only"
+    );
+    let r = h.post("/api/v1/users", &alice, body("nina", PW)).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "rbac.admin-only")
+    );
+    let r = h
+        .call(
+            Method::POST,
+            "/api/v1/users",
+            Some(&admin),
+            false,
+            Some(body("nina", PW)),
+        )
+        .await;
+    assert_eq!(r.code(), "csrf.invalid");
+    // Rules: user name, display name, password, duplicates (case-insensitive).
+    for (b, code) in [
+        (body("no spaces", PW), "input.username"),
+        (body("nina", "short"), "input.password"),
+        (body("ninaninanina", "NinaNinaNina"), "input.password"),
+        (
+            json!({"username": "nina", "display_name": " ", "password": PW}),
+            "input.display-name",
+        ),
+        (body("ALICE", PW), "user.exists"),
+    ] {
+        let r = h.post("/api/v1/users", &admin, b).await;
+        assert_eq!(r.code(), code, "{}", String::from_utf8_lossy(&r.body));
+    }
+    let r = h
+        .post(
+            "/api/v1/users",
+            &admin,
+            json!({"username": "x", "display_name": "x", "password": PW, "role": "admin"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Created: the password is never returned; the new user can sign in and get a role.
+    let r = h.post("/api/v1/users", &admin, body("nina", PW)).await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let text = String::from_utf8_lossy(&r.body).into_owned();
+    assert!(!text.contains(PW) && !text.contains("argon2"), "{text}");
+    let nina_id = r.json()["actor_id"].as_str().unwrap().to_owned();
+    let list = h.get("/api/v1/users", &admin).await;
+    let lj = list.json();
+    let names: Vec<&str> = lj
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["username"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        ["admin", "alice", "bob", "nina", "olga", "rita", "vera"]
+    );
+    assert!(!String::from_utf8_lossy(&list.body).contains("argon2"));
+    let nina = h.login("nina").await;
+    let r = h
+        .call(
+            Method::PUT,
+            &format!("/api/v1/projects/{pid}/members/nina"),
+            Some(&admin),
+            true,
+            Some(json!({"roles": ["viewer"]})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        h.get(&format!("/api/v1/projects/{pid}"), &nina)
+            .await
+            .status,
+        StatusCode::OK
+    );
+    // The audit log has project-create, role-change and user-create; no names or passwords.
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let actions: Vec<&str> = entries.iter().map(|e| e.input.action.as_str()).collect();
+    assert_eq!(actions[1], "project-create");
+    assert_eq!(entries[1].input.object_id, pid);
+    let created = entries
+        .iter()
+        .find(|e| e.input.action == "user-create")
+        .unwrap();
+    assert_eq!(created.input.object_id, nina_id);
+    assert_eq!(actions.last(), Some(&"role-change"));
+    let text = String::from_utf8(log).unwrap();
+    assert!(!text.contains("nina") && !text.contains("New") && !text.contains(PW));
+    assert!(
+        !text.contains("Press line"),
+        "project names stay out of the chain"
+    );
+}
+
+#[tokio::test]
+async fn dashboard_counts_waiting_reviews_and_flags() {
+    let h = harness("dashboard", false);
+    let pid = h.setup_project().await;
+    let (admin, alice, bob, rita, vera, olga) = (
+        h.login("admin").await,
+        h.login("alice").await,
+        h.login("bob").await,
+        h.login("rita").await,
+        h.login("vera").await,
+        h.login("olga").await,
+    );
+    let a1 = h.create(&pid, &alice, PRESS).await.json()["summary"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _a2 = h.create(&pid, &alice, PRESS).await;
+    h.decide(&pid, &a1, &alice, json!({"action": "submit"}))
+        .await;
+    let dash = h.dashboard(&bob).await;
+    let p = &dash["projects"][0];
+    assert_eq!(p["id"], pid.as_str());
+    assert_eq!(
+        p["status_counts"],
+        json!({"draft": 1, "in_review": 1, "approved": 0, "rejected": 0, "needs_analysis": 0})
+    );
+    assert_eq!(p["waiting_for_me"].as_array().unwrap().len(), 1);
+    assert_eq!(p["waiting_for_me"][0]["id"], a1.as_str());
+    let flags = p["recent_flags"].as_array().unwrap();
+    assert_eq!(flags.len(), 2, "{flags:?}");
+    assert_eq!(flags[0]["function_id"], "SF-03");
+    assert_eq!(flags[0]["verdict"], "affected");
+    assert_eq!(
+        flags[1]["analysis"]["id"],
+        a1.as_str(),
+        "newest analysis first"
+    );
+    // The author may not decide (four-eyes); a reviewer may send back; a viewer may not.
+    assert!(
+        h.dashboard(&alice).await["projects"][0]["waiting_for_me"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        h.dashboard(&rita).await["projects"][0]["waiting_for_me"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let viewer = h.dashboard(&vera).await;
+    assert!(
+        viewer["projects"][0]["waiting_for_me"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        viewer["projects"][0]["recent_flags"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    // Admins see counts only (no project role, so no analysis content); others see nothing.
+    let adm = h.dashboard(&admin).await;
+    assert_eq!(adm["projects"][0]["can_read"], false);
+    assert_eq!(adm["projects"][0]["status_counts"]["in_review"], 1);
+    assert!(
+        adm["projects"][0]["recent_flags"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        h.dashboard(&olga).await["projects"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    // After approval it is no longer waiting.
+    let r = h
+        .decide(&pid, &a1, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let d = h.dashboard(&bob).await;
+    assert!(
+        d["projects"][0]["waiting_for_me"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(d["projects"][0]["status_counts"]["approved"], 1);
+}
+
+#[tokio::test]
+async fn vendor_compare_list_is_bound_into_the_record() {
+    let h = harness("vendor", false);
+    let pid = h.setup_project().await;
+    let (alice, bob) = (h.login("alice").await, h.login("bob").await);
+    let body = |extra: Value| {
+        let mut b = json!({
+            "title": "Release logic edit with vendor list",
+            "old_path": "press/old",
+            "new_path": "press/new",
+            "register_path": "press/register.json",
+            "hints_path": "press/hints.json"
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        b
+    };
+    let url = format!("/api/v1/projects/{pid}/analyses");
+    let r = h
+        .post(
+            &url,
+            &alice,
+            body(json!({"vendor_compare_path": "press/vc.json"})),
+        )
+        .await;
+    assert_eq!(r.code(), "input.vendor-compare-typed-by");
+    let r = h
+        .post(
+            &url,
+            &alice,
+            body(json!({"vendor_compare_typed_by": "p-typist"})),
+        )
+        .await;
+    assert_eq!(r.code(), "input.vendor-compare-path");
+    let r = h
+        .post(
+            &url,
+            &alice,
+            body(
+                json!({"vendor_compare_path": "../vc.json", "vendor_compare_typed_by": "p-typist"}),
+            ),
+        )
+        .await;
+    assert_eq!(r.code(), "path.invalid");
+    std::fs::write(h.dir.join("inputs/press/bad-vc.json"), "{\"schema\":\"x\"}").unwrap();
+    let r = h
+        .post(&url, &alice, body(json!({"vendor_compare_path": "press/bad-vc.json", "vendor_compare_typed_by": "p-typist"})))
+        .await;
+    assert_eq!(r.code(), "input.vendor-compare-invalid");
+    let r = h
+        .post(&url, &alice, body(json!({"vendor_compare_path": "press/vc.json", "vendor_compare_typed_by": "p-typist"})))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let d = r.json();
+    let aid = d["summary"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(d["inputs"]["vendor_compare_path"], "press/vc.json");
+    assert_eq!(d["inputs"]["vendor_compare_typed_by"], "p-typist");
+    assert!(d["result"]["vendor_compare"].is_object());
+    assert!(d["result"]["vendor_compare_hash"].is_string());
+    // The same result as the library run with the list (and so as `logicproof impact --json
+    // --revalidation --vendor-compare`).
+    let root = h.dir.join("inputs");
+    let reg = std::fs::read(root.join("press/register.json")).unwrap();
+    let hints = std::fs::read(root.join("press/hints.json")).unwrap();
+    let out = lp_server::analysis::run(&lp_server::analysis::Inputs {
+        old: &root.join("press/old"),
+        new: &root.join("press/new"),
+        register: &reg,
+        hints: Some(&hints),
+        vendor_compare: Some((VENDOR_LIST.as_bytes(), "p-typist")),
+    })
+    .unwrap();
+    assert_eq!(
+        lp_canon::sha256(&out.result).to_hex(),
+        d["result_sha256"].as_str().unwrap()
+    );
+    // A different typist gives a different record hash: who typed it is bound.
+    let other = lp_server::analysis::run(&lp_server::analysis::Inputs {
+        vendor_compare: Some((VENDOR_LIST.as_bytes(), "p-someone-else")),
+        ..lp_server::analysis::Inputs {
+            old: &root.join("press/old"),
+            new: &root.join("press/new"),
+            register: &reg,
+            hints: Some(&hints),
+            vendor_compare: None,
+        }
+    })
+    .unwrap();
+    assert_ne!(other.binding.record_hash(), out.binding.record_hash());
+    assert_eq!(
+        out.binding.record_hash().to_hex(),
+        d["record_hash"].as_str().unwrap()
+    );
+    // Approve: the signed record is binding schema 2 with the list's hashes and typist.
+    h.decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let r = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/record"),
+            &bob,
+        )
+        .await;
+    let (checks, rec) = lp_evidence::verify_record(&r.body, &h.key);
+    assert!(checks.passed(), "{}", checks.render_text());
+    let rec = rec.unwrap();
+    assert_eq!(rec.binding.schema(), lp_evidence::BINDING_SCHEMA_V2);
+    let vc = rec.binding.vendor_compare.unwrap();
+    assert_eq!(vc.sha256, lp_canon::sha256(VENDOR_LIST.as_bytes()));
+    assert_eq!(vc.typed_by, "p-typist");
+    // Changing the list after the analysis makes approval refuse (inputs changed).
+    let a2 = h
+        .post(&url, &alice, body(json!({"vendor_compare_path": "press/vc.json", "vendor_compare_typed_by": "p-typist"})))
+        .await
+        .json()["summary"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    h.decide(&pid, &a2, &alice, json!({"action": "submit"}))
+        .await;
+    std::fs::write(
+        root.join("press/vc.json"),
+        VENDOR_LIST.replace("f-blocks", "all"),
+    )
+    .unwrap();
+    let r = h
+        .decide(&pid, &a2, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "inputs.changed")
     );
 }

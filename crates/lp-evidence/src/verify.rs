@@ -217,6 +217,15 @@ pub fn verify_record(bytes: &[u8], trusted: &PublicKey) -> (Verification, Option
             ),
         );
     }
+    if let Some(vc) = &record.binding.vendor_compare {
+        v.ok(
+            "vendor-compare",
+            format!(
+                "the analysis used a typed vendor-compare list (SHA-256 {}, content hash {}), typed by {:?} (stated, not authenticated)",
+                vc.sha256, vc.content_hash, vc.typed_by
+            ),
+        );
+    }
     (v, Some(record))
 }
 

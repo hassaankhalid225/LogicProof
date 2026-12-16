@@ -81,6 +81,21 @@ pub struct Approval {
     pub key_id: String,
     /// Policy label.
     pub policy: String,
+    /// SHA-256 of the signed approval statement (object key); absent for approvals of the
+    /// first slice.
+    #[serde(default)]
+    pub approval_sha256: Option<String>,
+}
+
+/// A function an analysis flags as affected or unknown (for the dashboard).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Flagged {
+    /// Function id.
+    pub id: String,
+    /// Function name.
+    pub name: String,
+    /// `affected` or `unknown`.
+    pub verdict: String,
 }
 
 /// A change analysis.
@@ -106,6 +121,12 @@ pub struct Analysis {
     pub register_path: String,
     /// Hints file.
     pub hints_path: Option<String>,
+    /// Vendor-compare list file.
+    #[serde(default)]
+    pub vendor_compare_path: Option<String>,
+    /// Who typed the vendor-compare list, as stated.
+    #[serde(default)]
+    pub vendor_compare_typed_by: Option<String>,
     /// Snapshot ids.
     pub old_snapshot: String,
     /// Snapshot id of the new version.
@@ -132,6 +153,9 @@ pub struct Analysis {
     pub history: Vec<Step>,
     /// Approval, once approved.
     pub approval: Option<Approval>,
+    /// Functions flagged affected or unknown (absent in state files of the first slice).
+    #[serde(default)]
+    pub flagged: Vec<Flagged>,
 }
 
 /// The whole persisted state.

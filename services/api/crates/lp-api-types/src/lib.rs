@@ -276,6 +276,15 @@ pub struct CreateAnalysis {
     /// Optional model hints file, relative to the input root.
     #[serde(default)]
     pub hints_path: Option<String>,
+    /// Optional typed vendor-compare list (`logicproof.vendor-compare/1`, a LogicProof file a
+    /// person types from the vendor compare; not a vendor format), relative to the input root.
+    /// When given, it is reconciled with the changes and bound into the signed record.
+    #[serde(default)]
+    pub vendor_compare_path: Option<String>,
+    /// Who typed the vendor-compare list (required with `vendor_compare_path`; stated, not
+    /// authenticated; 1 to 200 characters).
+    #[serde(default)]
+    pub vendor_compare_typed_by: Option<String>,
 }
 
 /// The inputs of an analysis, as analysed.
@@ -301,6 +310,12 @@ pub struct AnalysisInputs {
     pub old_blocking: bool,
     /// The new version had blocking diagnostics.
     pub new_blocking: bool,
+    /// Vendor-compare list (relative), if any.
+    #[serde(default)]
+    pub vendor_compare_path: Option<String>,
+    /// Who typed the vendor-compare list, as stated.
+    #[serde(default)]
+    pub vendor_compare_typed_by: Option<String>,
 }
 
 /// Whether the caller may perform an action, and if not, why (stable code).
@@ -382,6 +397,10 @@ pub struct ApprovalInfo {
     pub key_id: String,
     /// Policy id and version in force.
     pub policy: String,
+    /// Plain SHA-256 of the signed approval statement (`approval/v1`); `None` for approvals
+    /// made before the server issued approval statements.
+    #[serde(default)]
+    pub approval_sha256: Option<String>,
 }
 
 /// `GET /api/v1/projects/{pid}/analyses/{id}`.
@@ -446,6 +465,77 @@ pub struct AuditStatus {
     pub head_hash: Option<String>,
     /// First broken entry, if any.
     pub detail: Option<String>,
+}
+
+/// `POST /api/v1/users` (admin): a new local account. The password is only ever sent in this
+/// request; it is stored as an Argon2id hash and never returned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateUser {
+    /// Login name: 1 to 64 characters `a-z A-Z 0-9 . _ -`, unique (case-insensitive).
+    pub username: String,
+    /// Display name, 1 to 120 characters.
+    pub display_name: String,
+    /// Initial password (at least 12 characters, not the user name).
+    pub password: String,
+    /// Global administrator.
+    #[serde(default)]
+    pub admin: bool,
+}
+
+/// Number of change analyses per workflow status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct StatusCounts {
+    /// Draft.
+    pub draft: u32,
+    /// In review.
+    pub in_review: u32,
+    /// Approved.
+    pub approved: u32,
+    /// Rejected.
+    pub rejected: u32,
+    /// Needs analysis.
+    pub needs_analysis: u32,
+}
+
+/// A safety function an analysis flags as affected or unknown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlaggedVerdict {
+    /// The analysis.
+    pub analysis: AnalysisSummary,
+    /// Function id from the register.
+    pub function_id: String,
+    /// Function name.
+    pub function_name: String,
+    /// `affected` or `unknown`.
+    pub verdict: String,
+}
+
+/// One project on the dashboard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectDashboard {
+    /// Project id.
+    pub id: String,
+    /// Name.
+    pub name: String,
+    /// Roles the caller holds.
+    pub my_roles: Vec<Role>,
+    /// The caller may read the project's analyses (false for admins without a role).
+    pub can_read: bool,
+    /// Analyses per status.
+    pub status_counts: StatusCounts,
+    /// Analyses in review on which the caller may decide now (approve, reject or send back),
+    /// oldest first.
+    pub waiting_for_me: Vec<AnalysisSummary>,
+    /// The most recent affected and unknown verdicts, newest analysis first (at most 10).
+    pub recent_flags: Vec<FlaggedVerdict>,
+}
+
+/// `GET /api/v1/dashboard`: the caller's projects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dashboard {
+    /// Projects the caller is a member of (all projects for admins), by id.
+    pub projects: Vec<ProjectDashboard>,
 }
 
 /// RFC 9457 problem document (`application/problem+json`).

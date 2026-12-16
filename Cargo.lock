@@ -508,6 +508,7 @@ dependencies = [
  "lp-ir",
  "lp-lower",
  "lp-model",
+ "lp-pipeline",
  "lp-safety",
  "lp-sd",
  "lp-simaticml",
@@ -640,6 +641,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lp-pipeline"
+version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-diff",
+ "lp-evidence",
+ "lp-graph",
+ "lp-impact",
+ "lp-intake",
+ "lp-safety",
+ "lp-slice",
+]
+
+[[package]]
 name = "lp-render"
 version = "0.1.0"
 
@@ -689,15 +705,11 @@ dependencies = [
  "lp-audit",
  "lp-auth",
  "lp-canon",
- "lp-catalog",
- "lp-diff",
  "lp-evidence",
- "lp-graph",
  "lp-impact",
  "lp-intake",
- "lp-ir",
+ "lp-pipeline",
  "lp-safety",
- "lp-slice",
  "lp-workflow",
  "serde",
  "serde_json",

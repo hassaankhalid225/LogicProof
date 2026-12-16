@@ -22,15 +22,11 @@ lp-api-types = { workspace = true }
 lp-audit = { workspace = true }
 lp-auth = { workspace = true }
 lp-canon = { workspace = true }
-lp-catalog = { workspace = true }
-lp-diff = { workspace = true }
 lp-evidence = { workspace = true }
-lp-graph = { workspace = true }
 lp-impact = { workspace = true }
 lp-intake = { workspace = true }
-lp-ir = { workspace = true }
+lp-pipeline = { workspace = true }
 lp-safety = { workspace = true }
-lp-slice = { workspace = true }
 lp-workflow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

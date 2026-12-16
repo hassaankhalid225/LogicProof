@@ -13,6 +13,9 @@
 //! - [`Envelope`] / [`Statement`]: DSSE envelope over an in-toto Statement v1 (ADR-0009).
 //! - [`Signer`] / [`FileSigner`] / [`PublicKey`]: Ed25519 with RFC 8410 PEM key files; a
 //!   PKCS#11 or server signer can implement [`Signer`] later (ADR-0021 D-01, D-04).
+//! - [`Approval`]: the server's `approval/v1` statement (ADR-0009 decision 2, FR-053): an
+//!   authenticated approver's decision on a change record, bound to the record file and its
+//!   `record` hash; [`verify_approval`] checks it against the record.
 //! - [`verify_record`] and [`check_files`]: the offline checks, each named ok/FAILED/skipped.
 //! - [`audit`]: the hash-chained log file and signed checkpoints (ADR-0010).
 //!
@@ -20,6 +23,7 @@
 //! analysis ([`NOTICE`]). Decisions are in `DESIGN_NOTES.md` (EV-xx).
 #![forbid(unsafe_code)]
 
+mod approval;
 pub mod audit;
 mod base64;
 mod dsse;
@@ -30,12 +34,17 @@ mod statement;
 mod time;
 mod verify;
 
+pub use approval::{
+    APPROVAL_NOTICE, APPROVAL_SCHEMA, Approval, MAX_DISPLAY_NAME_CHARS, Reviewer,
+    SUBJECT_CHANGE_RECORD, approval_type, verify_approval,
+};
 pub use dsse::{Envelope, EnvelopeSignature, PAYLOAD_TYPE_IN_TOTO, pae};
 pub use keys::{FileSigner, PublicKey, Signer};
 pub use record::{
-    BINDING_SCHEMA, Binding, ChangeRecord, Decision, DecisionKind, FunctionVerdict, InputVersion,
-    MAX_REASON_CHARS, MAX_REVIEWER_CHARS, NOTICE, RECORD_SCHEMA, SUBJECT_HINTS, SUBJECT_REGISTER,
-    SUBJECT_REPORT, change_record_type, snapshot_of,
+    BINDING_SCHEMA, BINDING_SCHEMA_V2, Binding, ChangeRecord, Decision, DecisionKind,
+    FunctionVerdict, InputVersion, MAX_REASON_CHARS, MAX_REVIEWER_CHARS, MAX_TYPED_BY_CHARS,
+    NOTICE, RECORD_SCHEMA, SUBJECT_HINTS, SUBJECT_REGISTER, SUBJECT_REPORT, SUBJECT_VENDOR_COMPARE,
+    VENDOR_COMPARE_SCHEMA, VendorCompareBinding, change_record_type, snapshot_of,
 };
 pub use statement::{PREDICATE_BASE, STATEMENT_TYPE, Statement, Subject};
 pub use time::check_rfc3339;

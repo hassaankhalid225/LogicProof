@@ -12,14 +12,13 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 use lp_canon::{HashKind, Object, Sha256Digest, Value, is_canonical, semantic_hash, sha256};
-use lp_diff::{ChangeSet, DiffOptions};
 use lp_evidence::audit::{self, AuditEntry, EntryInput};
 use lp_evidence::{
-    Binding, ChangeRecord, Decision, DecisionKind, FileSigner, FunctionVerdict, InputVersion,
-    PublicKey, Signer as _, Verification, check_files, verify_record,
+    ChangeRecord, Decision, DecisionKind, FileSigner, PublicKey, Signer as _, Verification,
+    check_files, verify_approval, verify_record,
 };
-use lp_impact::{ImpactOptions, ImpactReport};
-use lp_intake::{IngestOptions, Ingested};
+use lp_impact::reconcile::VendorCompare;
+use lp_pipeline::Analysis;
 use lp_safety::{Hints, Register};
 use lp_slice::SliceMode;
 
@@ -65,6 +64,13 @@ OPTIONS:
     --key <file>         Private key from `logicproof keygen`
     --out <file>         Record file to write (must not exist)
     --report-out <file>  Also write the impact report (canonical JSON) that the record binds
+    --vendor-compare <file>
+                         Also reconcile with a typed vendor-compare list (as `logicproof
+                         impact --vendor-compare`) and bind the list into the record: its
+                         SHA-256, its content hash and who typed it (binding schema 2)
+    --vendor-compare-typed-by <id>
+                         Who typed the vendor-compare list (required with --vendor-compare;
+                         a pseudonymous person id is recommended; stated, not authenticated)
 
 EXIT CODES:
     0  record written
@@ -80,8 +86,11 @@ skipped (with why it could not be run): the envelope form, the Ed25519 signature
 trusted public key, the record hash, and every hash that can be recomputed from the files
 given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
 analysis with the recorded options and compares project.sem, the change-set hash and the
-impact-report hash. A valid signature shows that the record is unchanged since signing and
-who signed it; it does not show that the analysis is correct.
+impact-report hash (with --vendor-compare too if the record used a vendor-compare list).
+With --approval it also checks an approval statement (approval/v1, from lp-server) against
+the record: signature, the record file it names, the record hash and the decision.
+A valid signature shows that the record is unchanged since signing and who signed it;
+it does not show that the analysis is correct.
 
 OPTIONS:
     --pubkey <file>      Trusted public key (PEM)
@@ -90,6 +99,9 @@ OPTIONS:
     --register <file>    Register file to compare
     --hints <file>       Hints file to compare
     --report <file>      Impact report file (from `record --report-out`) to compare
+    --vendor-compare <file>
+                         Vendor-compare list to compare (records that bound one)
+    --approval <file>    Approval statement to check against the record (signed by the same key)
 
 EXIT CODES:
     0  every check that could be run passed
@@ -114,7 +126,8 @@ broken entry and, with a signed checkpoint, also detects entries cut off the end
 RFC 3339 and supplied by the caller.
 
 Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
-release, export, reconciliation, role-change, checkpoint, restore.
+release, export, reconciliation, role-change, checkpoint, restore, project-create,
+user-create.
 
 EXIT CODES:
     0  done; for verify: every check that could be run passed
@@ -280,47 +293,44 @@ pub(crate) fn keygen(args: &[String]) -> Outcome {
 
 // ---------------------------------------------------------------- analysis
 
-/// One run of the analysis, as `logicproof impact` does it.
-struct Run {
-    old: Ingested,
-    new: Ingested,
-    changes: ChangeSet,
-    register: Register,
-    report: ImpactReport,
-    catalogue_version: String,
-    catalogue_hash: Sha256Digest,
+/// The analysis inputs as files: register, hints and vendor-compare list text.
+struct AnalysisFiles<'a> {
+    register: &'a str,
+    hints: Option<&'a str>,
+    vendor_compare: Option<&'a str>,
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the analysis inputs, as `impact` takes them"
-)]
+/// One run of the analysis through `lp-pipeline`, as `logicproof impact` runs it.
 fn analyse(
     cmd: &str,
     text: &str,
     io: &Io<'_>,
     folders: [&str; 2],
-    register_text: &str,
-    hints_text: Option<&str>,
-    mode: SliceMode,
-    kills: bool,
-) -> Result<Run, Outcome> {
+    files: &AnalysisFiles<'_>,
+    options: lp_pipeline::Options,
+) -> Result<Analysis, Outcome> {
     let internal = |e: String| Outcome::Usage(format!("logicproof {cmd}: internal error: {e}"));
-    let register = Register::parse(register_text).map_err(|e| {
+    let register = Register::parse(files.register).map_err(|e| {
         usage(
             cmd,
             text,
             &format!("register is not valid: {}", e.join("; ")),
         )
     })?;
-    let hints = match hints_text {
+    let hints = match files.hints {
         Some(t) => Hints::parse(t)
             .map_err(|e| usage(cmd, text, &format!("hints are not valid: {}", e.join("; "))))?,
         None => Hints::none(),
     };
-    let options = IngestOptions {
-        hints: hints.model_hints(),
-        ..IngestOptions::default()
+    let vendor = match files.vendor_compare {
+        Some(t) => Some(VendorCompare::parse(t).map_err(|e| {
+            usage(
+                cmd,
+                text,
+                &format!("vendor-compare list is not valid: {}", e.join("; ")),
+            )
+        })?),
+        None => None,
     };
     let mut out = Vec::new();
     for path in folders {
@@ -329,63 +339,18 @@ fn analyse(
             Some(Err(e)) => return Err(usage(cmd, text, &format!("{path}: {e}"))),
             None => return Err(usage(cmd, text, &format!("{path}: not a folder"))),
         };
-        out.push(lp_intake::ingest(source.as_ref(), &options));
+        out.push(lp_pipeline::ingest(source.as_ref(), &hints));
     }
     let (Some(new), Some(old)) = (out.pop(), out.pop()) else {
         return Err(usage(cmd, text, "expected an old and a new folder"));
     };
-    let catalog = lp_catalog::Catalogue::builtin().map_err(|e| internal(e.to_string()))?;
-    let changes = lp_diff::diff(&old.model, &new.model, catalog, &DiffOptions::default())
-        .map_err(|e| internal(e.to_string()))?;
-    let opts = ImpactOptions {
-        mode,
-        graph: lp_graph::GraphOptions {
-            kills,
-            ..lp_graph::GraphOptions::default()
-        },
-        ..ImpactOptions::default()
-    };
-    let report = lp_impact::impact(&old.model, &new.model, &changes, &register, catalog, &opts)
-        .map_err(|e| internal(e.to_string()))?;
-    Ok(Run {
-        old,
-        new,
-        changes,
-        register,
-        report,
-        catalogue_version: catalog.version().to_owned(),
-        catalogue_hash: catalog.content_hash(),
-    })
-}
-
-fn files_of(i: &Ingested) -> Vec<(String, Sha256Digest)> {
-    i.inventory
-        .entries
-        .iter()
-        .filter_map(|e| e.sha256.map(|h| (e.path.clone(), h)))
-        .collect()
-}
-
-fn input_version(i: &Ingested, cmd: &str) -> Result<InputVersion, Outcome> {
-    let internal = |e: String| Outcome::Usage(format!("logicproof {cmd}: {e}"));
-    let snapshot_id = i.inventory.snapshot_id.ok_or_else(|| {
-        internal("a folder has no snapshot id (see `logicproof inventory`)".to_owned())
-    })?;
-    Ok(InputVersion {
-        files: files_of(i),
-        snapshot_id,
-        project_sem: i.project_sem().map_err(internal)?,
-        blocking: i.has_blocking(),
-    })
+    let pair = lp_pipeline::Pair::new(old, new).map_err(|e| internal(e.0))?;
+    lp_pipeline::analyse(pair, register, vendor, options).map_err(|e| internal(e.0))
 }
 
 fn hex(s: &str) -> Result<Sha256Digest, String> {
     s.parse()
         .map_err(|_| format!("not a SHA-256 hex digest: {s:?}"))
-}
-
-fn report_bytes(r: &ImpactReport) -> Vec<u8> {
-    lp_canon::to_canonical_bytes(&r.to_value())
 }
 
 // ---------------------------------------------------------------- record
@@ -415,6 +380,8 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
             "--key",
             "--out",
             "--report-out",
+            "--vendor-compare",
+            "--vendor-compare-typed-by",
         ],
         &["--no-kills"],
     ) {
@@ -501,63 +468,55 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
         Some(Err(_)) => return usage(cmd, text, "hints file: not UTF-8"),
         None => None,
     };
+    // ADR-0026 condition 1: a vendor-compare list used for the analysis is bound into the
+    // record with who typed it.
+    let vendor = match (
+        o.get("--vendor-compare"),
+        o.get("--vendor-compare-typed-by"),
+    ) {
+        (None, None) => None,
+        (Some(p), Some(by)) => match read(io, cmd, text, p) {
+            Ok(b) => Some((b, by)),
+            Err(e) => return e,
+        },
+        _ => {
+            return usage(
+                cmd,
+                text,
+                "--vendor-compare and --vendor-compare-typed-by go together",
+            );
+        }
+    };
+    let vendor_text = match vendor.as_ref().map(|(b, _)| std::str::from_utf8(b)) {
+        Some(Ok(t)) => Some(t),
+        Some(Err(_)) => return usage(cmd, text, "vendor-compare file: not UTF-8"),
+        None => None,
+    };
     let run = match analyse(
         cmd,
         text,
         io,
         [old_dir, new_dir],
-        reg_text,
-        hints_text,
-        mode,
-        kills,
+        &AnalysisFiles {
+            register: reg_text,
+            hints: hints_text,
+            vendor_compare: vendor_text,
+        },
+        lp_pipeline::Options { mode, kills },
     ) {
         Ok(r) => r,
         Err(e) => return e,
     };
-    if run.old.tool_versions != run.new.tool_versions {
-        return Outcome::Usage(format!(
-            "logicproof {cmd}: internal error: the two versions were read with different tool versions"
-        ));
-    }
-    let (old, new) = match (input_version(&run.old, cmd), input_version(&run.new, cmd)) {
-        (Ok(a), Ok(b)) => (a, b),
-        (Err(e), _) | (_, Err(e)) => return e,
+    let binding = match run.binding(&lp_pipeline::BoundFiles {
+        register: &reg_bytes,
+        hints: hints.as_deref(),
+        vendor_compare: vendor.as_ref().map(|(b, by)| (b.as_slice(), *by)),
+    }) {
+        Ok(b) => b,
+        Err(e) => return Outcome::Usage(format!("logicproof {cmd}: {e}")),
     };
-    let rbytes = report_bytes(&run.report);
-    let diff_hash = match hex(&run.changes.hash()) {
-        Ok(h) => h,
-        Err(e) => return Outcome::Usage(format!("logicproof {cmd}: internal error: {e}")),
-    };
-    let rec = ChangeRecord {
-        binding: Binding {
-            tool_version: env!("CARGO_PKG_VERSION").to_owned(),
-            tool_versions: run.old.tool_versions.clone(),
-            catalogue_version: run.catalogue_version.clone(),
-            catalogue_hash: run.catalogue_hash,
-            mode: mode.as_str().to_owned(),
-            kills,
-            old,
-            new,
-            register_sha256: sha256(&reg_bytes),
-            register_hash: run.register.hash(),
-            hints_sha256: hints.as_deref().map(sha256),
-            diff_hash,
-            impact_schema: lp_impact::SCHEMA.to_owned(),
-            impact_sha256: sha256(&rbytes),
-            impact_hash: semantic_hash(HashKind::Analysis, &rbytes),
-            functions: run
-                .report
-                .functions
-                .iter()
-                .map(|f| FunctionVerdict {
-                    id: f.id.clone(),
-                    verdict: f.verdict.as_str().to_owned(),
-                })
-                .collect(),
-            unresolved_calls: u64::try_from(run.report.unresolved_calls()).unwrap_or(u64::MAX),
-        },
-        decision,
-    };
+    let rbytes = run.report_bytes();
+    let rec = ChangeRecord { binding, decision };
     let envelope = match rec.sign(&signer) {
         Ok(b) => b,
         Err(e) => return usage(cmd, text, &e.to_string()),
@@ -582,6 +541,15 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
     );
     for f in &rec.binding.functions {
         let _ = writeln!(s, "  {}: {}", f.id, f.verdict);
+    }
+    if let Some(vc) = &rec.binding.vendor_compare {
+        let _ = writeln!(
+            s,
+            "vendor list {} (typed by {:?}; bound into the record, schema {})",
+            vc.sha256,
+            vc.typed_by,
+            rec.binding.schema()
+        );
     }
     if rec.binding.old.blocking || rec.binding.new.blocking || rec.binding.unresolved_calls > 0 {
         s.push_str("note: the analysis reported blocking diagnostics or calls of unknown code; see `logicproof impact`\n");
@@ -625,6 +593,8 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
             "--register",
             "--hints",
             "--report",
+            "--vendor-compare",
+            "--approval",
         ],
         &[],
     ) {
@@ -645,8 +615,19 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(b) => b,
         Err(e) => return e,
     };
+    let approval = match opts.get("--approval") {
+        Some(p) => match read(io, cmd, text, p) {
+            Ok(b) => Some(b),
+            Err(e) => return e,
+        },
+        None => None,
+    };
     let (mut checks, rec) = verify_record(&bytes, &key);
     let Some(rec) = rec else {
+        if let Some(ab) = &approval {
+            let (av, _) = verify_approval(ab, &key, &bytes, None);
+            checks.checks.extend(av.checks);
+        }
         return Outcome::Findings(checks.render_text());
     };
     let bind = &rec.binding;
@@ -715,15 +696,55 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
             }
         },
     }
+    // Vendor-compare list (binding schema 2). No line at all for a record without one and no
+    // file given, so the output for such records is as before.
+    let mut vendor_text = None;
+    match (opts.get("--vendor-compare"), &bind.vendor_compare) {
+        (None, None) => {}
+        (None, Some(_)) => checks.skipped(
+            "vendor-compare.file",
+            "the record used a vendor-compare list; no --vendor-compare file given",
+        ),
+        (Some(p), None) => checks.failed(
+            "vendor-compare.file",
+            format!("the record was made without a vendor-compare list, but {p} was given"),
+        ),
+        (Some(p), Some(vc)) => match (io.read)(p) {
+            Err(e) => checks.failed("vendor-compare.file", format!("{p}: {e}")),
+            Ok(vb) => {
+                checks.compare("vendor-compare.file", &vc.sha256, &sha256(&vb));
+                match std::str::from_utf8(&vb).map(VendorCompare::parse) {
+                    Ok(Ok(list)) => match hex(&list.hash()) {
+                        Ok(h) => checks.compare("vendor-compare.content", &vc.content_hash, &h),
+                        Err(e) => checks.failed("vendor-compare.content", e),
+                    },
+                    _ => checks.failed(
+                        "vendor-compare.content",
+                        "not a valid logicproof.vendor-compare/1 list",
+                    ),
+                }
+                vendor_text = String::from_utf8(vb).ok();
+            }
+        },
+    }
     // Re-run.
     rerun(
         &mut checks,
         io,
         &opts,
         &rec,
-        reg_text.as_deref(),
-        hints_text.as_deref(),
+        &AnalysisFiles {
+            register: reg_text.as_deref().unwrap_or_default(),
+            hints: hints_text.as_deref(),
+            vendor_compare: vendor_text.as_deref(),
+        },
+        reg_text.is_some(),
     );
+    // Approval statement (approval/v1), if given.
+    if let Some(ab) = &approval {
+        let (av, _) = verify_approval(ab, &key, &bytes, Some(&rec));
+        checks.checks.extend(av.checks);
+    }
     let text_out = checks.render_text();
     if checks.passed() {
         Outcome::Stdout(text_out)
@@ -737,17 +758,24 @@ fn rerun(
     io: &Io<'_>,
     o: &Opts,
     rec: &ChangeRecord,
-    reg_text: Option<&str>,
-    hints_text: Option<&str>,
+    files: &AnalysisFiles<'_>,
+    have_register: bool,
 ) {
     let b = &rec.binding;
     let name = "analysis.rerun";
-    let (Some(old), Some(new), Some(reg)) = (o.get("--old"), o.get("--new"), reg_text) else {
+    let (Some(old), Some(new), true) = (o.get("--old"), o.get("--new"), have_register) else {
         v.skipped(name, "needs --old, --new and --register");
         return;
     };
-    if b.hints_sha256.is_some() && hints_text.is_none() {
+    if b.hints_sha256.is_some() && files.hints.is_none() {
         v.skipped(name, "the record used hints; needs --hints");
+        return;
+    }
+    if b.vendor_compare.is_some() && files.vendor_compare.is_none() {
+        v.skipped(
+            name,
+            "the record used a vendor-compare list; needs --vendor-compare",
+        );
         return;
     }
     let catalogue = lp_catalog::Catalogue::builtin().ok();
@@ -776,10 +804,11 @@ fn rerun(
         VERIFY_USAGE,
         io,
         [old, new],
-        reg,
-        hints_text,
-        mode,
-        b.kills,
+        files,
+        lp_pipeline::Options {
+            mode,
+            kills: b.kills,
+        },
     ) {
         Ok(r) => r,
         Err(Outcome::Usage(e) | Outcome::Stdout(e) | Outcome::Findings(e)) => {
@@ -788,7 +817,9 @@ fn rerun(
         }
         Err(Outcome::Written { .. }) => return,
     };
-    if run.old.tool_versions != b.tool_versions || run.new.tool_versions != b.tool_versions {
+    if run.pair.old.tool_versions != b.tool_versions
+        || run.pair.new.tool_versions != b.tool_versions
+    {
         v.skipped(
             name,
             "tool versions differ from the record; results are not comparable",
@@ -802,7 +833,10 @@ fn rerun(
             b.mode, b.kills
         ),
     );
-    for (side, i, recorded) in [("old", &run.old, &b.old), ("new", &run.new, &b.new)] {
+    for (side, i, recorded) in [
+        ("old", &run.pair.old, &b.old),
+        ("new", &run.pair.new, &b.new),
+    ] {
         match i.project_sem() {
             Ok(h) => v.compare(
                 &format!("analysis.{side}.project-sem"),
@@ -813,11 +847,11 @@ fn rerun(
         }
     }
     v.compare("analysis.catalogue", &b.catalogue_hash, &run.catalogue_hash);
-    match hex(&run.changes.hash()) {
+    match hex(&run.pair.changes.hash()) {
         Ok(h) => v.compare("analysis.diff-hash", &b.diff_hash, &h),
         Err(e) => v.failed("analysis.diff-hash", e),
     }
-    let rb = report_bytes(&run.report);
+    let rb = run.report_bytes();
     v.compare(
         "analysis.impact-hash",
         &b.impact_hash,

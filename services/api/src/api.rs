@@ -19,20 +19,21 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use lp_api_types::{
     API_BASE, Action, Allowed, AnalysisActions, AnalysisDetail, AnalysisInputs, AnalysisSummary,
-    ApprovalInfo, AuditStatus, CSRF_HEADER, CreateAnalysis, CreateProject, DecisionRequest,
-    HistoryEntry, KeyInfo, LoginRequest, Member, Person, Problem, ProjectDetail, ProjectSummary,
-    Role, SESSION_COOKIE, SessionInfo, SetMemberRoles, Status, UserInfo, VerdictCounts,
+    ApprovalInfo, AuditStatus, CSRF_HEADER, CreateAnalysis, CreateProject, CreateUser, Dashboard,
+    DecisionRequest, FlaggedVerdict, HistoryEntry, KeyInfo, LoginRequest, Member, Person, Problem,
+    ProjectDashboard, ProjectDetail, ProjectSummary, Role, SESSION_COOKIE, SessionInfo,
+    SetMemberRoles, Status, StatusCounts, UserInfo, VerdictCounts,
 };
 use lp_auth::Permission;
 use lp_canon::{Object, Sha256Digest, Value};
 use lp_evidence::audit::EntryInput;
-use lp_evidence::{ChangeRecord, Decision, DecisionKind};
+use lp_evidence::{ChangeRecord, Decision, DecisionKind, MAX_TYPED_BY_CHARS, Reviewer};
 use lp_workflow::{Actor, Attempt, Subject, Violation};
 
 use crate::analysis::{self, AnalysisError};
 use crate::clock::rfc3339;
 use crate::paths::{self, Kind, PathError};
-use crate::store::{Analysis, Approval, Project, Step};
+use crate::store::{Analysis, Approval, Flagged, Project, Step, User};
 use crate::{AppState, Inner};
 
 /// Maximum size of a register or hints file.
@@ -128,6 +129,8 @@ pub(crate) fn router(state: Shared) -> Router {
             get(list_projects).post(create_project),
         )
         .route(&format!("{b}/projects/{{pid}}"), get(get_project))
+        .route(&format!("{b}/users"), get(list_users).post(create_user))
+        .route(&format!("{b}/dashboard"), get(dashboard))
         .route(
             &format!("{b}/projects/{{pid}}/members/{{username}}"),
             put(set_member),
@@ -147,6 +150,10 @@ pub(crate) fn router(state: Shared) -> Router {
         .route(
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}/record"),
             get(download_record),
+        )
+        .route(
+            &format!("{b}/projects/{{pid}}/analyses/{{aid}}/approval"),
+            get(download_approval),
         )
         .route(
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}/result"),
@@ -421,13 +428,26 @@ async fn create_project(
             "name: 1 to 120 characters without control characters",
         ));
     }
-    inner.state.next_project += 1;
-    let id = format!("P-{:04}", inner.state.next_project);
+    let id = format!("P-{:04}", inner.state.next_project + 1);
     let p = Project {
         id: id.clone(),
         name: req.name.trim().to_owned(),
         members: std::collections::BTreeMap::new(),
     };
+    // Logged before the state changes (API-09). The project name stays out of the chain like
+    // every other free text that may name people; the hash covers the id only.
+    let mut d = Object::new();
+    d.insert("project", id.as_str());
+    let hash = lp_canon::hash_value(lp_canon::HashKind::AuditEntry, &Value::Object(d.clone()));
+    audit(
+        &s,
+        &mut inner,
+        &c.actor_id,
+        "project-create",
+        ("project", &id, hash),
+        d,
+    )?;
+    inner.state.next_project += 1;
     inner.state.projects.insert(id, p.clone());
     save(&s, &inner)?;
     let body = project_summary(&inner, &p, &c.actor_id);
@@ -557,6 +577,202 @@ async fn set_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ---------------------------------------------------------------- users
+
+fn admin_only(c: &Caller, what: &str) -> ApiResult<()> {
+    if c.admin {
+        Ok(())
+    } else {
+        Err(problem(
+            StatusCode::FORBIDDEN,
+            "rbac.admin-only",
+            format!("only an administrator {what}"),
+        ))
+    }
+}
+
+fn user_info_of(u: &User) -> UserInfo {
+    UserInfo {
+        actor_id: u.actor_id.clone(),
+        username: u.username.clone(),
+        display_name: u.display_name.clone(),
+        admin: u.admin,
+    }
+}
+
+async fn list_users(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Vec<UserInfo>>> {
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, false)?;
+    admin_only(&c, "lists accounts")?;
+    let mut out: Vec<UserInfo> = inner.state.users.values().map(user_info_of).collect();
+    out.sort_by(|a, b| {
+        a.username
+            .to_ascii_lowercase()
+            .cmp(&b.username.to_ascii_lowercase())
+    });
+    Ok(Json(out))
+}
+
+fn new_user_error(e: &crate::NewUserError) -> ApiError {
+    let status = if matches!(e, crate::NewUserError::Exists) {
+        StatusCode::CONFLICT
+    } else {
+        StatusCode::UNPROCESSABLE_ENTITY
+    };
+    problem(status, e.code(), e.detail())
+}
+
+/// `POST /api/v1/users` (admin): adds a local account. The password is hashed (Argon2id) off
+/// the async runtime and never stored, logged or returned; the audit entry names only the new
+/// pseudonymous id and the admin flag.
+async fn create_user(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<CreateUser>,
+) -> ApiResult<Response> {
+    let CreateUser {
+        username,
+        display_name,
+        password,
+        admin,
+    } = req;
+    let password = zeroize::Zeroizing::new(password);
+    {
+        let mut inner = s.lock();
+        let c = caller(&s, &mut inner, &headers, true)?;
+        admin_only(&c, "adds accounts")?;
+        crate::check_new_user(&inner.state, &username, &display_name, &password)
+            .map_err(|e| new_user_error(&e))?;
+    }
+    let hasher = Arc::clone(&s.hasher);
+    let pw = password.clone();
+    let password_hash = tokio::task::spawn_blocking(move || hasher.hash(&pw))
+        .await
+        .map_err(|e| internal(e.to_string()))?
+        .map_err(|e| internal(e.to_string()))?;
+    drop(password);
+    let actor_id = lp_auth::new_actor_id().map_err(|e| internal(e.to_string()))?;
+    let mut inner = s.lock();
+    // Checked again under the lock: the caller's session, and a name taken meanwhile.
+    let c = caller(&s, &mut inner, &headers, true)?;
+    admin_only(&c, "adds accounts")?;
+    if inner.state.user_by_name(&username).is_some() {
+        return Err(new_user_error(&crate::NewUserError::Exists));
+    }
+    let dn = display_name.trim().to_owned();
+    let mut d = Object::new();
+    d.insert("person", actor_id.as_str());
+    d.insert("admin", admin);
+    let hash = lp_canon::hash_value(lp_canon::HashKind::AuditEntry, &Value::Object(d.clone()));
+    audit(
+        &s,
+        &mut inner,
+        &c.actor_id,
+        "user-create",
+        ("person", &actor_id, hash),
+        d,
+    )?;
+    let user = User {
+        username,
+        actor_id: actor_id.clone(),
+        display_name: dn,
+        password_hash,
+        admin,
+    };
+    let body = user_info_of(&user);
+    inner.state.users.insert(actor_id, user);
+    save(&s, &inner)?;
+    Ok((StatusCode::CREATED, Json(body)).into_response())
+}
+
+// ---------------------------------------------------------------- dashboard
+
+/// Most recent flagged verdicts shown per project.
+const RECENT_FLAGS: usize = 10;
+
+fn may_decide(s: &AppState, c: &Caller, roles: &[Role], a: &Analysis) -> bool {
+    let actor = Actor {
+        actor_id: &c.actor_id,
+        admin: c.admin,
+        roles,
+    };
+    let subject = Subject {
+        status: a.status,
+        author_id: &a.author_id,
+        reviewer_ids: &a.reviewer_ids,
+    };
+    [Action::Approve, Action::Reject, Action::NeedsAnalysis]
+        .into_iter()
+        .any(|x| lp_workflow::availability(&s.policy, actor, subject, x).is_empty())
+}
+
+fn project_dashboard(s: &AppState, inner: &Inner, c: &Caller, p: &Project) -> ProjectDashboard {
+    let roles = inner.state.roles(&p.id, &c.actor_id);
+    let can_read = lp_auth::permits(&roles, Permission::Read);
+    let analyses: Vec<&Analysis> = inner
+        .state
+        .analyses
+        .values()
+        .filter(|a| a.project_id == p.id)
+        .collect();
+    let mut counts = StatusCounts::default();
+    for a in &analyses {
+        let n = match a.status {
+            Status::Draft => &mut counts.draft,
+            Status::InReview => &mut counts.in_review,
+            Status::Approved => &mut counts.approved,
+            Status::Rejected => &mut counts.rejected,
+            Status::NeedsAnalysis => &mut counts.needs_analysis,
+        };
+        *n = n.saturating_add(1);
+    }
+    let (waiting_for_me, recent_flags) = if can_read {
+        let waiting = analyses
+            .iter()
+            .filter(|a| a.status == Status::InReview && may_decide(s, c, &roles, a))
+            .map(|a| summary(inner, a))
+            .collect();
+        let flags = analyses
+            .iter()
+            .rev()
+            .flat_map(|a| {
+                a.flagged.iter().map(|f| FlaggedVerdict {
+                    analysis: summary(inner, a),
+                    function_id: f.id.clone(),
+                    function_name: f.name.clone(),
+                    verdict: f.verdict.clone(),
+                })
+            })
+            .take(RECENT_FLAGS)
+            .collect();
+        (waiting, flags)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    ProjectDashboard {
+        id: p.id.clone(),
+        name: p.name.clone(),
+        my_roles: roles,
+        can_read,
+        status_counts: counts,
+        waiting_for_me,
+        recent_flags,
+    }
+}
+
+async fn dashboard(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Dashboard>> {
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, false)?;
+    let projects = inner
+        .state
+        .projects
+        .values()
+        .filter(|p| c.admin || p.members.contains_key(&c.actor_id))
+        .map(|p| project_dashboard(&s, &inner, &c, p))
+        .collect();
+    Ok(Json(Dashboard { projects }))
+}
+
 // ---------------------------------------------------------------- analyses
 
 fn person(inner: &Inner, actor_id: &str) -> Person {
@@ -628,6 +844,8 @@ fn detail(
             new_files: a.new_files,
             old_blocking: a.old_blocking,
             new_blocking: a.new_blocking,
+            vendor_compare_path: a.vendor_compare_path.clone(),
+            vendor_compare_typed_by: a.vendor_compare_typed_by.clone(),
         },
         result,
         result_sha256: a.result_sha256.clone(),
@@ -661,8 +879,34 @@ fn detail(
             record_sha256: p.record_sha256.clone(),
             key_id: p.key_id.clone(),
             policy: p.policy.clone(),
+            approval_sha256: p.approval_sha256.clone(),
         }),
     })
+}
+
+/// The input paths of an analysis (relative to the input root) and who typed the vendor list.
+#[derive(Debug, Clone)]
+struct InputPaths {
+    old: String,
+    new: String,
+    register: String,
+    hints: Option<String>,
+    vendor_compare: Option<(String, String)>,
+}
+
+impl InputPaths {
+    fn of(a: &Analysis) -> Self {
+        Self {
+            old: a.old_path.clone(),
+            new: a.new_path.clone(),
+            register: a.register_path.clone(),
+            hints: a.hints_path.clone(),
+            vendor_compare: a
+                .vendor_compare_path
+                .clone()
+                .zip(a.vendor_compare_typed_by.clone()),
+        }
+    }
 }
 
 /// Resolved inputs of an analysis request.
@@ -671,25 +915,28 @@ struct Resolved {
     new: std::path::PathBuf,
     register: Vec<u8>,
     hints: Option<Vec<u8>>,
+    vendor_compare: Option<(Vec<u8>, String)>,
 }
 
-fn resolve_inputs(
-    s: &AppState,
-    old: &str,
-    new: &str,
-    register: &str,
-    hints: Option<&str>,
-) -> ApiResult<Resolved> {
+fn resolve_inputs(s: &AppState, p: &InputPaths) -> ApiResult<Resolved> {
     let root = &s.input_root;
     Ok(Resolved {
-        old: paths::resolve(root, old, Kind::Dir).map_err(|e| path_error(&e, "old folder"))?,
-        new: paths::resolve(root, new, Kind::Dir).map_err(|e| path_error(&e, "new folder"))?,
-        register: paths::read_file(root, register, MAX_INPUT_FILE)
+        old: paths::resolve(root, &p.old, Kind::Dir).map_err(|e| path_error(&e, "old folder"))?,
+        new: paths::resolve(root, &p.new, Kind::Dir).map_err(|e| path_error(&e, "new folder"))?,
+        register: paths::read_file(root, &p.register, MAX_INPUT_FILE)
             .map_err(|e| path_error(&e, "register file"))?,
-        hints: hints
+        hints: p
+            .hints
+            .as_deref()
             .map(|h| paths::read_file(root, h, MAX_INPUT_FILE))
             .transpose()
             .map_err(|e| path_error(&e, "hints file"))?,
+        vendor_compare: p
+            .vendor_compare
+            .as_ref()
+            .map(|(v, by)| paths::read_file(root, v, MAX_INPUT_FILE).map(|b| (b, by.clone())))
+            .transpose()
+            .map_err(|e| path_error(&e, "vendor-compare list"))?,
     })
 }
 
@@ -700,6 +947,10 @@ async fn run_analysis(r: Resolved) -> ApiResult<analysis::Output> {
             new: &r.new,
             register: &r.register,
             hints: r.hints.as_deref(),
+            vendor_compare: r
+                .vendor_compare
+                .as_ref()
+                .map(|(b, by)| (b.as_slice(), by.as_str())),
         })
     })
     .await
@@ -751,8 +1002,51 @@ async fn create_analysis(
             "title: 1 to 200 characters without control characters",
         ));
     }
-    let hints = req.hints_path.as_deref().filter(|h| !h.trim().is_empty());
-    let r = resolve_inputs(&s, &req.old_path, &req.new_path, &req.register_path, hints)?;
+    let blank = |x: &Option<String>| x.clone().filter(|h| !h.trim().is_empty());
+    let hints = blank(&req.hints_path);
+    let vendor_compare = match (
+        blank(&req.vendor_compare_path),
+        blank(&req.vendor_compare_typed_by),
+    ) {
+        (None, None) => None,
+        (Some(p), Some(by)) => {
+            let by = by.trim().to_owned();
+            if !text_ok(&by, MAX_TYPED_BY_CHARS) {
+                return Err(problem(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "input.vendor-compare-typed-by",
+                    "who typed the vendor-compare list: 1 to 200 characters without control characters",
+                ));
+            }
+            Some((p, by))
+        }
+        (Some(_), None) => {
+            return Err(problem(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "input.vendor-compare-typed-by",
+                "a vendor-compare list needs the name or id of the person who typed it",
+            ));
+        }
+        (None, Some(_)) => {
+            return Err(problem(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "input.vendor-compare-path",
+                "who typed the list was given, but no vendor-compare list",
+            ));
+        }
+    };
+    let paths_in = InputPaths {
+        old: req.old_path.clone(),
+        new: req.new_path.clone(),
+        register: req.register_path.clone(),
+        hints: hints.clone(),
+        vendor_compare: vendor_compare.clone(),
+    };
+    let r = resolve_inputs(&s, &paths_in)?;
+    let vendor_sha256 = r
+        .vendor_compare
+        .as_ref()
+        .map(|(b, _)| lp_canon::sha256(b).to_hex());
     let out = run_analysis(r).await?;
     let result_sha256 = s.objects.put(&out.result).map_err(internal)?;
     let mut inner = s.lock();
@@ -774,6 +1068,9 @@ async fn create_analysis(
     d.insert("result_sha256", result_sha256.as_str());
     d.insert("old_snapshot", out.binding.old.snapshot_id.to_hex());
     d.insert("new_snapshot", out.binding.new.snapshot_id.to_hex());
+    if let Some(v) = &vendor_sha256 {
+        d.insert("vendor_compare_sha256", v.as_str());
+    }
     let hash: Sha256Digest = result_sha256
         .parse()
         .map_err(|_| internal("bad result hash"))?;
@@ -798,7 +1095,9 @@ async fn create_analysis(
         old_path: req.old_path.clone(),
         new_path: req.new_path.clone(),
         register_path: req.register_path.clone(),
-        hints_path: hints.map(str::to_owned),
+        hints_path: hints,
+        vendor_compare_path: vendor_compare.as_ref().map(|(p, _)| p.clone()),
+        vendor_compare_typed_by: vendor_compare.map(|(_, by)| by),
         old_snapshot: b.old.snapshot_id.to_hex(),
         new_snapshot: b.new.snapshot_id.to_hex(),
         old_files: files(b.old.files.len()),
@@ -820,6 +1119,15 @@ async fn create_analysis(
             audit_seq: seq,
         }],
         approval: None,
+        flagged: out
+            .flagged
+            .iter()
+            .map(|f| Flagged {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                verdict: f.verdict.clone(),
+            })
+            .collect(),
     };
     inner.state.analyses.insert(id, a.clone());
     save(&s, &inner)?;
@@ -931,15 +1239,9 @@ async fn decide(
     // 3. For approval: re-run the analysis; the inputs must still give the record hash the
     //    reviewer saw (FR-054). The record is built from this run.
     let rerun = if req.action == Action::Approve {
-        let (old, new, reg, hints) = {
+        let inputs = {
             let inner = s.lock();
-            let a = analysis_of(&inner, &pid, &aid)?;
-            (
-                a.old_path.clone(),
-                a.new_path.clone(),
-                a.register_path.clone(),
-                a.hints_path.clone(),
-            )
+            InputPaths::of(analysis_of(&inner, &pid, &aid)?)
         };
         let attempt = Attempt {
             reason: req.reason.as_deref(),
@@ -970,7 +1272,7 @@ async fn decide(
                 return Err(violations_error(&v));
             }
         }
-        let r = resolve_inputs(&s, &old, &new, &reg, hints.as_deref())
+        let r = resolve_inputs(&s, &inputs)
             .map_err(|e| problem(StatusCode::CONFLICT, "inputs.changed", e.detail))?;
         Some(run_analysis(r).await?)
     } else {
@@ -1036,19 +1338,41 @@ async fn decide(
             },
         };
         let envelope = rec.sign(&s.signer).map_err(|e| internal(e.to_string()))?;
+        let approver_role = role.unwrap_or(s.policy.approver_role);
+        // approval/v1 (ADR-0009, FR-053; EV-18): the server attests the authenticated
+        // approver, role, policy, reason and time, bound to the record file and record hash.
+        let statement = lp_evidence::Approval {
+            record_sha256: lp_canon::sha256(&envelope),
+            record_hash,
+            reviewer: Reviewer {
+                id: c.actor_id.clone(),
+                display_name: inner.state.display_name(&c.actor_id),
+                role: approver_role.as_str().to_owned(),
+            },
+            reauthentication: "password".to_owned(),
+            policy_id: s.policy.id.clone(),
+            policy_version: u64::from(s.policy.version),
+            reason: reason.clone().unwrap_or_default(),
+            at: at.clone(),
+        }
+        .sign(&s.signer)
+        .map_err(|e| internal(e.to_string()))?;
         let record_sha256 = s.objects.put(&envelope).map_err(internal)?;
+        let approval_sha256 = s.objects.put(&statement).map_err(internal)?;
         details.insert("record_sha256", record_sha256.as_str());
+        details.insert("approval_sha256", approval_sha256.as_str());
         details.insert("key_id", s.key_id());
         details.insert("reauthenticated", true);
         approval = Some(Approval {
             approver_id: c.actor_id.clone(),
-            role: role.unwrap_or(s.policy.approver_role),
+            role: approver_role,
             at: at.clone(),
             reason: reason.clone().unwrap_or_default(),
             record_hash: record_hash.to_hex(),
             record_sha256,
             key_id: s.key_id(),
             policy: s.policy.label(),
+            approval_sha256: Some(approval_sha256),
         });
         ("approval", ("change-record", aid.as_str(), record_hash))
     } else {
@@ -1127,6 +1451,38 @@ async fn download_record(
         d,
     )?;
     Ok(download(bytes, &format!("{aid}.record.json")))
+}
+
+async fn download_approval(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    UrlPath((pid, aid)): UrlPath<(String, String)>,
+) -> ApiResult<Response> {
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, false)?;
+    read_roles(&inner, &c, &pid)?;
+    let a = analysis_of(&inner, &pid, &aid)?;
+    let Some(key) = a.approval.as_ref().and_then(|p| p.approval_sha256.clone()) else {
+        return Err(problem(
+            StatusCode::NOT_FOUND,
+            "approval.not-found",
+            "no approval statement: the analysis is not approved, or it was approved before the server issued approval statements",
+        ));
+    };
+    let bytes = s.objects.get(&key).map_err(internal)?;
+    let mut d = Object::new();
+    d.insert("project", pid.as_str());
+    d.insert("what", "signed approval statement");
+    let h = lp_canon::sha256(&bytes);
+    audit(
+        &s,
+        &mut inner,
+        &c.actor_id,
+        "export",
+        ("approval", &aid, h),
+        d,
+    )?;
+    Ok(download(bytes, &format!("{aid}.approval.json")))
 }
 
 async fn download_result(
