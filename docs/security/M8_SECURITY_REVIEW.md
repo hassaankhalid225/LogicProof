@@ -490,6 +490,15 @@ says so, and the lead must accept the departure.
 
 ### 10.3 Verification
 
-Container Linux 6.18 (Landlock ABI 7), x86-64: `just ci`, `just e2e`
-(`LP_E2E_CHROMIUM=/usr/bin/google-chrome`), and the Windows `cargo check` and `clippy` above;
-results in the hand-back of this work. Windows runtime behaviour is **untested**.
+Container Linux 6.18 (Landlock ABI 7), x86-64, 2026-12-16:
+
+- `just ci`: passed (fmt, clippy `-D warnings`, all Rust tests, determinism vectors,
+  `cargo deny` with advisories, bans, licences and sources ok, web lint, typecheck and tests,
+  licence checks).
+- `just e2e` (`LP_E2E_CHROMIUM=/usr/bin/google-chrome`): 9 of 9 journeys passed, axe included.
+- `cargo check -p lp-analyzer -p lp-server --target x86_64-pc-windows-msvc --locked` and
+  `cargo clippy -p lp-analyzer -p lp-server -p lp-spool -p lp-intake --all-targets --target
+  x86_64-pc-windows-msvc -- -D warnings`: passed.
+- Not run: anything on Windows (the Job Object, privilege and integrity code is compiled, never
+  executed), aarch64, `just bundle` / `just fresh-install-test` (unchanged scripts; owned by the
+  deploy workstream).
