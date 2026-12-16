@@ -16,7 +16,7 @@ pub enum EdgeKind {
     C,
     /// `P`: parameter passing / call linkage.
     P,
-    /// `NS`: `Post(l) → Pre(l)`.
+    /// `NS`: `Post(l) → Pre(l)` (same context).
     Ns,
     /// `X`: cross-task.
     X,
@@ -450,10 +450,20 @@ pub enum NodeKind {
         /// Location.
         loc: u32,
     },
-    /// `Pre(l)`.
-    Pre(u32),
-    /// `Post(l)`.
-    Post(u32),
+    /// `Pre(l)`: value of `l` at the start of an activation of context `ctx`.
+    Pre {
+        /// Location.
+        loc: u32,
+        /// Context.
+        ctx: u32,
+    },
+    /// `Post(l)`: value of `l` at the end of an activation of context `ctx`.
+    Post {
+        /// Location.
+        loc: u32,
+        /// Context.
+        ctx: u32,
+    },
     /// `In(l)`: process-image input source.
     In(u32),
     /// `Out(l)`: process-image output sink.
@@ -502,8 +512,8 @@ impl NodeKind {
             | Self::Fi { loc, .. }
             | Self::Fo { loc, .. }
             | Self::Hub { loc, .. }
-            | Self::Pre(loc)
-            | Self::Post(loc)
+            | Self::Pre { loc, .. }
+            | Self::Post { loc, .. }
             | Self::In(loc)
             | Self::Out(loc)
             | Self::Ext(loc)
@@ -521,8 +531,8 @@ impl NodeKind {
             Self::Param { input: false, .. } | Self::Link { input: false, .. } => "Ao",
             Self::Fi { .. } => "Fi",
             Self::Fo { .. } => "Fo",
-            Self::Pre(_) => "Pre",
-            Self::Post(_) => "Post",
+            Self::Pre { .. } => "Pre",
+            Self::Post { .. } => "Post",
             Self::In(_) => "In",
             Self::Out(_) => "Out",
             Self::Ext(_) => "Ext",

@@ -346,6 +346,20 @@ impl ScanDg {
         self.uses_by_loc.get(l as usize).map_or(&[], Vec::as_slice)
     }
 
+    /// Nodes of location `l` of one kind over every context (`Pre`/`Post`), sorted.
+    pub fn per_context(&self, l: u32, post: bool) -> Vec<u32> {
+        let n = u32::try_from(self.contexts.len().max(1)).unwrap_or(u32::MAX);
+        (0..n)
+            .filter_map(|ctx| {
+                self.find(&if post {
+                    NodeKind::Post { loc: l, ctx }
+                } else {
+                    NodeKind::Pre { loc: l, ctx }
+                })
+            })
+            .collect()
+    }
+
     /// The id of a global location, if interned.
     pub fn global_loc(&self, loc: &Location) -> Option<u32> {
         self.locs.get(&StoreKey {
@@ -448,8 +462,12 @@ impl ScanDg {
                     self.locs.display(*loc)
                 )
             }
-            NodeKind::Pre(l) => format!("Pre [{}]", self.locs.display(*l)),
-            NodeKind::Post(l) => format!("Post [{}]", self.locs.display(*l)),
+            NodeKind::Pre { loc, ctx: c } => {
+                format!("Pre [{}] {}", self.locs.display(*loc), ctx(*c))
+            }
+            NodeKind::Post { loc, ctx: c } => {
+                format!("Post [{}] {}", self.locs.display(*loc), ctx(*c))
+            }
             NodeKind::In(l) => format!("In [{}]", self.locs.display(*l)),
             NodeKind::Out(l) => format!("Out [{}]", self.locs.display(*l)),
             NodeKind::Ext(l) => {

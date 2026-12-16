@@ -62,6 +62,8 @@ pub(crate) struct Builder<'a> {
     pub formal_writes: BTreeMap<Sik, BTreeSet<String>>,
     /// Per frame: formal name → global actual locations bound at its call sites (IR-19).
     pub actuals: Vec<BTreeMap<String, BTreeSet<Location>>>,
+    /// Per call site `(frame, net, op)`: the global actuals bound at that site (IR-19).
+    pub site_actuals: BTreeMap<(u32, u32, u32), BTreeSet<Location>>,
     /// Flags of each node's outgoing data edges.
     pub node_flags: Vec<u32>,
     pub opts: GraphOptions,
@@ -236,6 +238,7 @@ impl<'a> Builder<'a> {
             edges: Vec::new(),
             formal_writes: BTreeMap::new(),
             actuals: vec![BTreeMap::new(); n],
+            site_actuals: BTreeMap::new(),
             node_flags: Vec::new(),
             opts: opts.clone(),
             violations: Vec::new(),
@@ -310,7 +313,7 @@ impl<'a> Builder<'a> {
             let Some(lp_ir::Body::Networks(nets)) = &unit.body else {
                 continue;
             };
-            let mut binds: Vec<(u32, String, Location)> = Vec::new();
+            let mut binds: Vec<(u32, String, Location, u32, u32)> = Vec::new();
             for net in nets {
                 for (oi, op) in (0_u32..).zip(&net.ops.ops) {
                     let Some(&t) = self.frames.frames[f as usize]
@@ -333,31 +336,35 @@ impl<'a> Builder<'a> {
                         .is_some_and(|u| !matches!(u.kind, UnitKind::Fb | UnitKind::Aoi));
                     for (p, b) in inout_bind {
                         if let PinOut::Loc(l) = b {
-                            binds.push((t, p.clone(), l.clone()));
+                            binds.push((t, p.clone(), l.clone(), net.ordinal, oi));
                         }
                     }
                     if callee_fc {
                         for (p, b) in out_bind {
                             if let PinOut::Loc(l) = b {
-                                binds.push((t, p.clone(), l.clone()));
+                                binds.push((t, p.clone(), l.clone(), net.ordinal, oi));
                             }
                         }
                         for (p, b) in in_bind {
                             if let PinIn::Expr(e) = b
                                 && let Some(lp_ir::Expr::Read(l)) = net.ops.exprs.get(*e)
                             {
-                                binds.push((t, p.clone(), l.clone()));
+                                binds.push((t, p.clone(), l.clone(), net.ordinal, oi));
                             }
                         }
                     }
                 }
             }
-            for (t, p, l) in binds {
+            for (t, p, l, net, op) in binds {
                 if let Res::Loc(id, _) = self.resolve(f, &l)
                     && let Some(k) = self.locs.key(id)
                     && k.frame.is_none()
                 {
                     let k = k.loc.clone();
+                    self.site_actuals
+                        .entry((f, net, op))
+                        .or_default()
+                        .insert(k.clone());
                     if let Some(m) = self.actuals.get_mut(t as usize) {
                         m.entry(p).or_default().insert(k);
                     }
@@ -395,6 +402,18 @@ impl<'a> Builder<'a> {
     fn is_root_like(&self, f: u32) -> bool {
         let fr = &self.frames.frames[f as usize];
         !fr.root_of.is_empty() || fr.external_unknown
+    }
+
+    /// Contexts whose activation boundary (`Pre`/`Post`) a frame's entry/exit values are:
+    /// the contexts it is the root of, else every context that may run it.
+    fn activation_contexts(&self, f: u32) -> Vec<u32> {
+        let fr = &self.frames.frames[f as usize];
+        let v: Vec<u32> = if fr.root_of.is_empty() {
+            fr.contexts.iter().copied().collect()
+        } else {
+            fr.root_of.iter().copied().collect()
+        };
+        if v.is_empty() { vec![0] } else { v }
     }
 
     fn is_startup(&self, f: u32) -> bool {
@@ -437,8 +456,10 @@ impl<'a> Builder<'a> {
             } else {
                 0
             };
-            let n = self.nodes.node(NodeKind::Pre(l));
-            out.push((n, fl, Rule::EntryValue));
+            for ctx in self.activation_contexts(f) {
+                let n = self.nodes.node(NodeKind::Pre { loc: l, ctx });
+                out.push((n, fl, Rule::EntryValue));
+            }
         }
         if !frame_local && !fr.sites.is_empty() {
             let n = self.nodes.node(NodeKind::Fi { frame: f, loc: l });
@@ -467,17 +488,22 @@ impl<'a> Builder<'a> {
         let mut out = Vec::new();
         if info.persistent && (frame_local || self.is_root_like(f)) {
             if self.is_startup(f) {
-                out.push((
-                    self.nodes.node(NodeKind::Pre(l)),
-                    EdgeKind::R,
-                    Rule::StartupExit,
-                ));
+                // A startup task's results are seen by every context afterwards (§b.8).
+                for ctx in 0..u32of(self.frames.contexts.len().max(1)) {
+                    out.push((
+                        self.nodes.node(NodeKind::Pre { loc: l, ctx }),
+                        EdgeKind::R,
+                        Rule::StartupExit,
+                    ));
+                }
             } else {
-                out.push((
-                    self.nodes.node(NodeKind::Post(l)),
-                    EdgeKind::D,
-                    Rule::ExitValue,
-                ));
+                for ctx in self.activation_contexts(f) {
+                    out.push((
+                        self.nodes.node(NodeKind::Post { loc: l, ctx }),
+                        EdgeKind::D,
+                        Rule::ExitValue,
+                    ));
+                }
             }
         }
         if has_sites && ((info.persistent && !frame_local) || info.formal.is_some()) {
@@ -519,6 +545,10 @@ impl<'a> Builder<'a> {
         // Step 2: REF/MOD over frames (globals only), SCCs callees first.
         let mut direct_ref: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut direct_mod: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        // Globals a frame accesses only through IR-19 aliasing with several call sites
+        // (`alias_merged`), versus by name.
+        let mut direct_alias: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        let mut direct_plain: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut succ: Vec<Vec<u32>> = vec![Vec::new(); nf];
         for (f, b) in bodies.iter().enumerate() {
             for op in &b.ops {
@@ -529,11 +559,21 @@ impl<'a> Builder<'a> {
                     for u in &s.uses {
                         if self.locs.key(u.loc).is_some_and(|k| k.frame.is_none()) {
                             direct_ref[f].insert(u.loc);
+                            if u.alias_merged {
+                                direct_alias[f].insert(u.loc);
+                            } else {
+                                direct_plain[f].insert(u.loc);
+                            }
                         }
                     }
                     for d in &s.defs {
                         if self.locs.key(d.loc).is_some_and(|k| k.frame.is_none()) {
                             direct_mod[f].insert(d.loc);
+                            if d.alias_merged {
+                                direct_alias[f].insert(d.loc);
+                            } else {
+                                direct_plain[f].insert(d.loc);
+                            }
                         }
                     }
                 }
@@ -543,24 +583,41 @@ impl<'a> Builder<'a> {
         }
         let mut refs: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut mods: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        let mut alias_cl: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        let mut plain_cl: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         for comp in sccs(nf, &succ) {
             let mut r = BTreeSet::new();
             let mut m = BTreeSet::new();
+            let mut a = BTreeSet::new();
+            let mut pl = BTreeSet::new();
             for &f in &comp {
                 r.extend(direct_ref[f as usize].iter().copied());
                 m.extend(direct_mod[f as usize].iter().copied());
+                a.extend(direct_alias[f as usize].iter().copied());
+                pl.extend(direct_plain[f as usize].iter().copied());
                 for &c in &succ[f as usize] {
                     if !comp.contains(&c) {
                         r.extend(refs[c as usize].iter().copied());
                         m.extend(mods[c as usize].iter().copied());
+                        a.extend(alias_cl[c as usize].iter().copied());
+                        pl.extend(plain_cl[c as usize].iter().copied());
                     }
                 }
             }
             for &f in &comp {
                 refs[f as usize].clone_from(&r);
                 mods[f as usize].clone_from(&m);
+                alias_cl[f as usize].clone_from(&a);
+                plain_cl[f as usize].clone_from(&pl);
             }
         }
+        // `alias_only[f]`: in REF ∪ MOD of `f` only because some call site binds it to a
+        // shared formal; at a call site that does not bind it, the linkage is merged.
+        let alias_only: Vec<BTreeSet<u32>> = alias_cl
+            .iter()
+            .zip(&plain_cl)
+            .map(|(a, p)| a.difference(p).copied().collect())
+            .collect();
         // Step 5a: linkage steps (Ai(c, g) for REF ∪ MOD, Ao(c, g) for MOD).
         for f in 0..nf {
             let fu = u32of(f);
@@ -574,6 +631,20 @@ impl<'a> Builder<'a> {
                 let callee = call.callee as usize;
                 let mut ins: BTreeSet<u32> = refs[callee].clone();
                 ins.extend(mods[callee].iter().copied());
+                let site = self.site_actuals.get(&(fu, net, op));
+                let foreign: BTreeSet<u32> = alias_only[callee]
+                    .iter()
+                    .copied()
+                    .filter(|&g| {
+                        let Some(k) = self.locs.key(g) else {
+                            return true;
+                        };
+                        !site.is_some_and(|acts| {
+                            acts.iter()
+                                .any(|a| a.root == k.loc.root && k.loc.path.starts_with(&a.path))
+                        })
+                    })
+                    .collect();
                 let mut link_steps = Vec::new();
                 for g in ins {
                     let node = self.nodes.node(NodeKind::Link {
@@ -592,7 +663,7 @@ impl<'a> Builder<'a> {
                     s.uses.push(crate::steps::Use {
                         loc: g,
                         ctrl: false,
-                        alias_merged: false,
+                        alias_merged: foreign.contains(&g),
                     });
                     s.in_edges.push(crate::steps::InEdge {
                         src: call_node,
@@ -625,8 +696,8 @@ impl<'a> Builder<'a> {
                     };
                     s.defs.push(crate::steps::Def {
                         loc: g,
-                        must: call.sure && precise,
-                        alias_merged: false,
+                        must: call.sure && precise && !foreign.contains(&g),
+                        alias_merged: foreign.contains(&g),
                     });
                     s.in_edges.push(crate::steps::InEdge {
                         src: call_node,
@@ -792,31 +863,40 @@ impl<'a> Builder<'a> {
         }
         // Step 5b: P edges.
         self.param_edges(&bodies);
-        // Step 6: NS, IO, R.
-        let n_locs = u32of(self.locs.len());
-        for l in 0..n_locs {
-            let Some(info) = self.locs.info(l).cloned() else {
-                continue;
-            };
-            if let Some(post) = self.nodes.find(&NodeKind::Post(l)) {
-                for &(l2, ov) in overlaps.of(l) {
-                    if let Some(pre) = self.nodes.find(&NodeKind::Pre(l2)) {
-                        let mut fl = ov;
-                        if merged_inst.get(l as usize).copied().unwrap_or(false)
-                            || merged_inst.get(l2 as usize).copied().unwrap_or(false)
-                        {
-                            fl = self.flags.union(fl, merged_inst_flag);
-                        }
-                        self.edge(post, pre, EdgeKind::Ns, fl, Rule::NextScan, l);
+        // Step 6: NS (same context), IO, R.
+        let mut pre_of: BTreeMap<u32, Vec<(u32, u32)>> = BTreeMap::new();
+        let mut post_of: Vec<(u32, u32, u32)> = Vec::new();
+        for (k, &n) in &self.nodes.index {
+            match k {
+                NodeKind::Pre { loc, ctx } => pre_of.entry(*loc).or_default().push((*ctx, n)),
+                NodeKind::Post { loc, ctx } => post_of.push((*loc, *ctx, n)),
+                _ => {}
+            }
+        }
+        for (l, c, post) in post_of {
+            for &(l2, ov) in overlaps.of(l) {
+                for &(c2, pre) in pre_of.get(&l2).map_or(&[][..], Vec::as_slice) {
+                    if c2 != c {
+                        continue;
                     }
-                }
-                if info.io == IoClass::Output {
-                    let out = self.nodes.node(NodeKind::Out(l));
-                    self.edge(post, out, EdgeKind::Io, 0, Rule::ProcessImage, l);
+                    let mut fl = ov;
+                    if merged_inst.get(l as usize).copied().unwrap_or(false)
+                        || merged_inst.get(l2 as usize).copied().unwrap_or(false)
+                    {
+                        fl = self.flags.union(fl, merged_inst_flag);
+                    }
+                    self.edge(post, pre, EdgeKind::Ns, fl, Rule::NextScan, l);
                 }
             }
-            if let Some(pre) = self.nodes.find(&NodeKind::Pre(l)) {
-                if info.io == IoClass::Input {
+            if self.locs.info(l).is_some_and(|i| i.io == IoClass::Output) {
+                let out = self.nodes.node(NodeKind::Out(l));
+                self.edge(post, out, EdgeKind::Io, 0, Rule::ProcessImage, l);
+            }
+        }
+        for (l, pres) in pre_of {
+            let input = self.locs.info(l).is_some_and(|i| i.io == IoClass::Input);
+            for (_, pre) in pres {
+                if input {
                     let i = self.nodes.node(NodeKind::In(l));
                     self.edge(i, pre, EdgeKind::Io, 0, Rule::ProcessImage, l);
                 }
@@ -901,7 +981,7 @@ impl<'a> Builder<'a> {
                 .filter(|n| {
                     matches!(
                         self.nodes.info[*n as usize].kind,
-                        NodeKind::Pre(_) | NodeKind::In(_) | NodeKind::Ext(_)
+                        NodeKind::Pre { .. } | NodeKind::In(_) | NodeKind::Ext(_)
                     )
                 })
                 .collect();

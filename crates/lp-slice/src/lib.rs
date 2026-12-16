@@ -76,7 +76,10 @@ pub struct Seeds {
 /// - `SafetyInput`: the value sources of an overlapping location (`In`, `Pre`, `Ext`) and its
 ///   reads; the slice goes forward.
 /// - `StandardTagReadBySafety` (K4): the read ops of an overlapping location inside F-units.
-#[allow(clippy::many_single_char_names, reason = "names follow the spec notation")]
+#[allow(
+    clippy::many_single_char_names,
+    reason = "names follow the spec notation"
+)]
 pub fn seeds(g: &ScanDg, c: &Criterion) -> Seeds {
     let mut out: BTreeMap<u32, Tier> = BTreeMap::new();
     let mut unmatched = Vec::new();
@@ -108,14 +111,19 @@ pub fn seeds(g: &ScanDg, c: &Criterion) -> Seeds {
                     for &d in g.defs_of(l2) {
                         add(Some(d), t, &mut out);
                     }
-                    add(g.find(&NodeKind::Post(l2)), t, &mut out);
+                    for p in g.per_context(l2, true) {
+                        add(Some(p), t, &mut out);
+                    }
                     if g.locs().info(l2).is_some_and(|i| i.io == IoClass::Output) {
                         add(g.find(&NodeKind::Out(l2)), t, &mut out);
                     }
                 }
                 CriterionKind::SafetyInput => {
-                    for k in [NodeKind::In(l2), NodeKind::Pre(l2), NodeKind::Ext(l2)] {
+                    for k in [NodeKind::In(l2), NodeKind::Ext(l2)] {
                         add(g.find(&k), t, &mut out);
+                    }
+                    for p in g.per_context(l2, false) {
+                        add(Some(p), t, &mut out);
                     }
                     for &u in g.uses_of(l2) {
                         add(Some(u), t, &mut out);

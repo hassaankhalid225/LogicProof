@@ -43,7 +43,10 @@ EXIT CODES:
        fell back to ci, an incomplete boundary (AN-02) or blocking project diagnostics
     2  usage or I/O error, invalid hints or register, or an internal graph error";
 
-#[allow(clippy::struct_excessive_bools, reason = "independent command-line flags")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent command-line flags"
+)]
 #[derive(Debug, Default)]
 struct Args {
     criteria: Vec<String>,
