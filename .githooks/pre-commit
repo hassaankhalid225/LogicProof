@@ -1,14 +1,10 @@
 #!/bin/sh
 # LogicProof pre-commit hook. Enable with `just setup` (git config core.hooksPath .githooks).
-# Runs fast checks only; CI runs the full pipeline (`just ci`).
+# Runs fast checks only, including the secret scan of the staged changes with the pinned
+# gitleaks (`just secrets-install` once; `just setup` does it); CI runs the full pipeline.
 set -e
 if ! command -v just >/dev/null 2>&1; then
   echo "pre-commit: 'just' not found; install with 'cargo install just --locked'" >&2
   exit 1
 fi
 just precommit
-if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks git --staged --redact
-else
-  echo "pre-commit: gitleaks not installed; secret scan skipped (CI runs it)" >&2
-fi

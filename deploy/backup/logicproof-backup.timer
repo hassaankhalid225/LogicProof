@@ -1,0 +1,13 @@
+# Daily backup at about 02:17 local time (deploy/backup/README.md). RPO <= 24 h (NFR-042)
+# needs one successful run per day: watch `journalctl -u logicproof-backup` for failures.
+# Persistent=true runs a missed backup after the host was off at that time.
+[Unit]
+Description=Daily LogicProof backup
+
+[Timer]
+OnCalendar=*-*-* 02:17:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

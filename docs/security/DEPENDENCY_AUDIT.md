@@ -24,6 +24,44 @@ How the results reach the release bundle:
   statement, and refuses `affected` without an action statement. An advisory without an
   assessment stays `under_investigation`.
 
+## CI gate and waivers (ADR-0037)
+
+- Every push and pull request: `cargo deny check` (advisories, licences, bans, sources) and
+  `just npm-audit` (`tools/supply-chain/npm-audit-gate.py`): `pnpm audit --prod` fails at
+  severity moderate or higher, the full `pnpm audit` at high or higher. CI keeps the audit
+  record (`target/npm-audit-record.json`, same schema as `npm-audit.json`) as an artifact.
+- Daily (`.github/workflows/scheduled.yml`): the same checks with a fresh RustSec database, so
+  a new advisory against unchanged lockfiles fails a scheduled run without a push.
+- **Waivers** live in `docs/security/vex-assessments.json`, the same file `make-vex.py` turns
+  into the bundle's OpenVEX statements. An advisory at or above the threshold passes the gate
+  only with an assessment that passes `make-vex.py`'s validation, has status `not_affected` or
+  `affected`, and has an `expires` date (`YYYY-MM-DD`, UTC) that has not passed. Example:
+
+  ```json
+  {"assessments": [{"vulnerability": "GHSA-xxxx-xxxx-xxxx", "status": "not_affected",
+    "justification": "vulnerable_code_not_in_execute_path",
+    "impact_statement": "Only the CLI of the package is affected; the web app imports its parser.",
+    "assessed_by": "<person id>", "date": "2026-12-16", "expires": "2027-01-31"}]}
+  ```
+
+  A `fixed` or `under_investigation` assessment, a waiver without `expires`, or an expired one
+  does not waive anything. Rust advisories are waived only through `deny.toml` `ignore`
+  entries with a reason (cargo-deny's own mechanism, reviewed in the pull request); add a
+  matching assessment so the VEX carries the justification.
+
+## 2026-12-16 (ADR-0037, 13:27 UTC)
+
+Repository state: branch `claude/admiring-allen-rf1fdz` at `6bd878f` plus the ADR-0037 work. No
+dependency versions changed. `pnpm-lock.yaml` sha256 unchanged
+(`16f50ea1f99672514617df4d13d027a8f41e0d8f45f1a0b56859b23200536582`), so
+`docs/security/npm-audit.json` stays current.
+
+| Check | Tool | Database / source | Result |
+|---|---|---|---|
+| `just npm-audit` (gate: `pnpm audit --prod` at >= moderate, `pnpm audit` at >= high) | pnpm 10.28.0 via `npm-audit-gate.py` | npm registry audit endpoint, run 2026-12-16 ~12:50 UTC | **passed**: 0 advisories over 11 runtime packages and over 159 packages |
+| `cargo deny check advisories` | cargo-deny 0.22.3 | RustSec advisory-db fetched 2026-12-16 13:27 UTC; commit `6ec1da012ca7d3ca50dbd106194d42cbf6d84f3b` (unchanged since the entry below) | **advisories ok** |
+| `just secrets` (history + uncommitted) | gitleaks 8.30.1 (pinned SHA-256) with `.gitleaks.toml` | 300 commits | **no leaks** after the two narrow allowlist entries; before them 3 findings, all false positives (PEM label strings in `crates/lp-evidence/src/keys.rs` and `crates/lp-cli/tests/evidence_cli.rs`, `pointer/ANY/VARIANT` in `docs/architecture/IR_SPEC.md`) |
+
 ## 2026-12-16
 
 Repository state: branch `claude/admiring-allen-rf1fdz` at `7fcdb2f` plus this hardening work. No
@@ -40,8 +78,8 @@ Windows-only dependency of `lp-analyzer`. Lockfiles `Cargo.lock` and `pnpm-lock.
 
 SECURE_DEVELOPMENT §10 marks the pnpm audit command as `UNVERIFIED`. It is now verified: pnpm
 10.28.0 has `pnpm audit [--prod] [--json]`, and it exits with 0 and prints "No known
-vulnerabilities found" when it finds nothing. CI does not run it yet. Adding it to the CI gate
-(SECURE_DEVELOPMENT §14, `--audit-level high`) is left to whoever owns `.github/`.
+vulnerabilities found" when it finds nothing. CI did not run it yet at that time; since ADR-0037 it is a CI gate (section "CI gate and
+waivers" above).
 
 Machine-readable npm record: `docs/security/npm-audit.json`. VEX consequence: the bundle's
 OpenVEX file has no statements from these sources until a new advisory appears. Its tooling note

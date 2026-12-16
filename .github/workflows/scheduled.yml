@@ -1,0 +1,121 @@
+# Scheduled security checks (ADR-0037; SECURE_DEVELOPMENT §14 "nightly"; ADR-0014 "Nightly").
+#
+# Daily: RustSec advisories (fresh database), npm advisories (pnpm audit gate), secret scan of
+# the full history. A new advisory against unchanged lockfiles shows up here first, without a
+# push. Weekly (and on demand): long fuzzing, 30 minutes per cargo-fuzz target in parallel jobs.
+# ADR-0014 asks for nightly fuzzing >= 0.5 h per parser; ADR-0037 runs it weekly to keep the
+# runner minutes of a private repository bounded (8 targets x 30 min = 4 h per run). Crash
+# inputs come from fuzzing SYNTHETIC data only and are kept as artifacts.
+#
+# Actions are pinned to full commit SHAs (resolved with `git ls-remote` on 2026-12-15/16).
+name: Scheduled security checks
+
+on:
+  schedule:
+    - cron: "23 2 * * *"   # daily advisories + secrets
+    - cron: "41 3 * * 0"   # weekly long fuzzing (Sunday)
+  workflow_dispatch:
+    inputs:
+      fuzz:
+        description: "Also run the long fuzzing jobs"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  rustsec:
+    name: RustSec advisories (cargo-deny, fresh database)
+    if: github.event.schedule != '41 3 * * 0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          command-arguments: advisories
+          arguments: --all-features
+          rust-version: "1.97.0"
+
+  npm-audit:
+    name: npm advisories (pnpm audit gate)
+    if: github.event.schedule != '41 3 * * 0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: just
+      - run: just npm-audit
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-audit-record
+          path: target/npm-audit-record.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  secrets:
+    name: Secret scan (gitleaks, full history)
+    if: github.event.schedule != '41 3 * * 0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: just
+      - run: just secrets-install
+      - run: just secrets
+
+  fuzz-long:
+    name: Fuzz ${{ matrix.target }} (30 min)
+    if: github.event.schedule == '41 3 * * 0' || (github.event_name == 'workflow_dispatch' && inputs.fuzz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [xml_reader, canon_json, st_parser, st_lower, sd_reader, simaticml_reader, intake_link, l5x_reader,
+                 oidc_http_response, oidc_jws, oidc_jwks, oidc_discovery]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install nightly
+        run: rustup toolchain install nightly --profile minimal
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: just,cargo-fuzz
+      - name: fuzz ${{ matrix.target }} for 1800 s
+        run: just fuzz-campaign 1800 ${{ matrix.target }}
+      - name: keep the log and any crash inputs (SYNTHETIC fuzz data)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: |
+            fuzz/campaign-log.tsv
+            fuzz/target/campaign-${{ matrix.target }}.log
+            fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
