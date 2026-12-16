@@ -269,7 +269,7 @@ impl Lowerer<'_, '_, '_, '_> {
         }
         match self.u.scopes.members(ty) {
             Some(m) => {
-                let hit = m.iter().find(|(n, _)| n == name).or_else(|| {
+                let hit = m.iter().find(|(n, _)| *n == name).or_else(|| {
                     let mut it = m.iter().filter(|(n, _)| fold_key(n) == fold_key(name));
                     match (it.next(), it.next()) {
                         (Some(x), None) => Some(x),
@@ -277,7 +277,7 @@ impl Lowerer<'_, '_, '_, '_> {
                     }
                 });
                 match hit {
-                    Some((n, t)) => (n.clone(), Some(t.clone())),
+                    Some((n, t)) => ((*n).to_owned(), Some((*t).clone())),
                     None => (name.to_owned(), None),
                 }
             }

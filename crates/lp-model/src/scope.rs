@@ -53,6 +53,11 @@ impl<'a, T> Lookup<'a, T> {
 pub trait Named {
     /// The name as declared.
     fn name(&self) -> &str;
+
+    /// The stable identity key, for entries that have one (indexed by [`NameTable::by_sik`]).
+    fn sik(&self) -> Option<&Sik> {
+        None
+    }
 }
 
 /// A name table with the exact-then-folded rule. Insertion order is kept; the first of two
@@ -62,6 +67,8 @@ pub struct NameTable<T> {
     entries: Vec<T>,
     exact: BTreeMap<String, usize>,
     folded: BTreeMap<String, Vec<usize>>,
+    /// First entry with each SIK (a function of `entries`, so equality is unaffected).
+    siks: BTreeMap<Sik, usize>,
 }
 
 impl<T> Default for NameTable<T> {
@@ -70,6 +77,7 @@ impl<T> Default for NameTable<T> {
             entries: Vec::new(),
             exact: BTreeMap::new(),
             folded: BTreeMap::new(),
+            siks: BTreeMap::new(),
         }
     }
 }
@@ -94,11 +102,14 @@ impl<T: Named> NameTable<T> {
     /// Adds an entry.
     pub fn insert(&mut self, entry: T) -> InsertOutcome {
         let name = entry.name().to_owned();
+        let index = self.entries.len();
+        if let Some(sik) = entry.sik() {
+            self.siks.entry(sik.clone()).or_insert(index);
+        }
         if self.exact.contains_key(&name) {
             self.entries.push(entry);
             return InsertOutcome::Duplicate;
         }
-        let index = self.entries.len();
         self.entries.push(entry);
         self.exact.insert(name.clone(), index);
         let slot = self.folded.entry(fold_key(&name)).or_default();
@@ -120,6 +131,12 @@ impl<T: Named> NameTable<T> {
             Some([_, _, ..]) => Lookup::Ambiguous,
             _ => Lookup::Missing,
         }
+    }
+
+    /// The first entry (in insertion order, duplicates included) with this SIK: the same
+    /// entry as `iter().find(|e| e.sik() == Some(sik))`, without the linear scan.
+    pub fn by_sik(&self, sik: &Sik) -> Option<&T> {
+        self.siks.get(sik).and_then(|&i| self.entries.get(i))
     }
 
     /// Entries in insertion order (duplicates included).
@@ -205,6 +222,10 @@ pub struct GlobalSymbol {
 impl Named for GlobalSymbol {
     fn name(&self) -> &str {
         &self.name
+    }
+
+    fn sik(&self) -> Option<&Sik> {
+        Some(&self.sik)
     }
 }
 
@@ -416,6 +437,37 @@ mod tests {
         assert_eq!(t.lookup("START"), Lookup::Ambiguous);
         assert_eq!(t.insert(local("Start")), InsertOutcome::Duplicate);
         assert_eq!(t.len(), 3);
+    }
+
+    fn sik(n: &str) -> Sik {
+        Sik::siemens_unit(&Sik::device("d"), "", n)
+    }
+
+    fn global(name: &str, s: &str) -> GlobalSymbol {
+        GlobalSymbol {
+            name: name.to_owned(),
+            sik: sik(s),
+            kind: GlobalKind::Tag {
+                ty: Type::elementary("Bool"),
+                constant: false,
+                int_value: None,
+            },
+        }
+    }
+
+    #[test]
+    fn by_sik_is_the_first_entry_with_that_sik() {
+        let mut t = NameTable::new();
+        t.insert(global("A", "a"));
+        t.insert(global("A", "dup"));
+        t.insert(global("B", "dup"));
+        t.insert(global("C", "c"));
+        for s in ["a", "dup", "c", "none"] {
+            let k = sik(s);
+            let scan = t.iter().find(|e| e.sik == k);
+            assert_eq!(t.by_sik(&k), scan, "{s}");
+        }
+        assert_eq!(t.by_sik(&sik("dup")).map(|e| e.name.as_str()), Some("A"));
     }
 
     #[test]
