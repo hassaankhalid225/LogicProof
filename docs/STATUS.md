@@ -80,7 +80,6 @@
 
 ## In progress (parallel agents)
 - M5 part C: independent seeded mutation suite (EVALUATION_PLAN MO-01..MO-21) for the M5 gate; written without reading lp-diff/lp-impact internals
-- M5 part B: performance (SPIKE_S03 §5), incomplete-project reporting for the Top flood, FC return values in lp-lower, streaming slice output
 
 ## Next steps
 1. M5: after parts A/B merge, revalidation scope (§h), vendor-compare reconciliation (§i), and an **independent** mutation suite (EVALUATION_PLAN MO-01..MO-21) written by an agent that does not write the analysis; then the M5 gate.
