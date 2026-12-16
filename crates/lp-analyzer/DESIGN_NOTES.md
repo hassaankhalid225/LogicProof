@@ -103,7 +103,14 @@ difference to the CLI; it only affects inputs the CLI would also report as block
   error, never silently used. A symlink node is answered as a symlink (intake skips it and
   marks the version blocking, as on disk); its target is never recorded or followed.
 - The server-side input checks (allowlisted root, no `..`, no symlinks in the request path)
-  are unchanged (API-06); `capture` uses `symlink_metadata` and never follows a link.
+  are unchanged (API-06). Since the M8 security review (F-06) they are made on open file
+  descriptors, not on paths: the server opens the input root once (`lp_spool::InputRoot`),
+  walks each request path from it segment by segment with `openat(…, O_NOFOLLOW |
+  O_DIRECTORY)`, and `capture_dir` reads every sub-folder and file relative to its parent's
+  descriptor (`O_NOFOLLOW`, then `fstat` compared with the listed entry). A folder swapped
+  for a link after a check is refused (`path.symlink`) or recorded as a link, never followed
+  (`crates/lp-spool/tests/capture_race.rs`, 600 attempts against a `RENAME_EXCHANGE`
+  swapper). `lp_intake::FsSource` (the CLI path) still opens by path (not in the server).
 
 ## AZ-06 The server does not trust the output
 
@@ -136,8 +143,15 @@ needs `unsafe` code or a new dependency (and so a decision by the lead):
 - **Windows Job Objects** (memory and process limits, kill-on-close) and an AppContainer or
   firewall rule for no network: still deferred (AZ-09). On Windows the server enforces the
   timeout, the output cap and the process boundary only.
-- Killing a whole process group (a forking launcher, or a child of the analyzer): needs
-  `kill(-pgid)`; the analyzer starts no children and the documented launchers exec in place.
+- Killing a whole process group: **done after the M8 review (F-13).** The server starts
+  the analyzer (or its launcher) as the leader of a new process group and kills the group
+  at the timeout, at the memory limit and after the job (`rustix::process::kill_process_group`),
+  so a forking launcher cannot leave the analyzer running.
+- **A separate uid for the analyzer** (M8 review F-01): deferred. `lp-server` runs without
+  capabilities (`CapabilityBoundingSet=` in the unit), so it cannot switch uid itself; this
+  needs the container worker mode or a privileged launcher (`systemd-run --uid`, a setuid
+  helper), which v1 brings with the container mode (ADR-0031). Until then the seccomp
+  denylist covers the same-uid calls the review found (AZ-09).
 
 ## AZ-08 Determinism
 
@@ -177,7 +191,7 @@ New transitive crates: `enumflags2`/`enumflags2_derive` 0.7.12 (MIT OR Apache-2.
 | `landlock-fs` | handles every filesystem right of ABI 6; allows only `ReadFile`, `ReadDir`, `MakeDir`, `RemoveDir` below the job folder (the rename `out.tmp` → `out`) and in addition `WriteFile`, `MakeReg` below `out.tmp/`. No execute anywhere. Checked after `restrict_self` by listing `/` (must be refused). ABI 1–2: `partial` (truncate(2) not covered by Landlock; seccomp refuses it). | yes |
 | `landlock-net` | ABI ≥ 4 (Linux 6.7): no TCP bind/connect | no (seccomp covers sockets) |
 | `landlock-scope` | ABI ≥ 6 (Linux 6.12): no abstract UNIX sockets, no signals outside the sandbox | no (seccomp covers signals) |
-| `seccomp` | denylist, `EPERM`: all socket calls (`socket`, `socketpair`, `connect`, `bind`, `listen`, `accept*`, `send*`, `recv*`, `*sockopt`, `getsockname`, `getpeername`, `shutdown`), `execve(at)`, `fork`, `vfork`, `clone`, `clone3`, `ptrace`, `process_vm_*`, `pidfd_*`, `kcmp`, namespaces and mounts (`unshare`, `setns`, `mount`, new mount API, `pivot_root`, `chroot`), file handles, `mknod(at)`, `truncate`, `bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, keyrings, modules, `kexec_*`, `personality`, clock/host setters, `syslog`, `quotactl`, `acct`, `swap*`, `reboot`, x86 `iopl`/`ioperm`/`modify_ldt`/`uselib`; `kill`, `tkill`, `tgkill`, `rt_(tg)sigqueueinfo` unless the target is the analyzer itself (`abort()` still works). On x86-64 the x32 numbers of all of these are refused too. | yes |
+| `seccomp` | denylist, `EPERM`: all socket calls (`socket`, `socketpair`, `connect`, `bind`, `listen`, `accept*`, `send*`, `recv*`, `*sockopt`, `getsockname`, `getpeername`, `shutdown`), `execve(at)`, `fork`, `vfork`, `clone`, `clone3`, `ptrace`, `process_vm_*`, `pidfd_*`, `kcmp`, namespaces and mounts (`unshare`, `setns`, `mount`, new mount API, `pivot_root`, `chroot`), file handles, `mknod(at)`, `truncate`, `bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, keyrings, modules, `kexec_*`, `personality`, clock/host setters, `syslog`, `quotactl`, `acct`, `swap*`, `reboot`, x86 `iopl`/`ioperm`/`modify_ldt`/`uselib`; `kill`, `tkill`, `tgkill`, `rt_(tg)sigqueueinfo` unless the target is the analyzer itself (`abort()` still works). **Since the M8 review (F-01, ADR-0031):** file attributes outside Landlock's reach (`chmod`, `fchmod(at)`, `fchmodat2`, `chown`, `fchown(at)`, `lchown`, all `*xattr` calls, `utime(s)`, `utimensat`, `futimesat`), `readlink(at)`, other processes' resources and scheduling (`prlimit64` unless on itself, `setpriority`, `getpriority`, `sched_set*`, `ioprio_*`, `migrate_pages`, `move_pages`, `get_robust_list`, `process_madvise`, `process_mrelease`), identity changes (`set*id`, `setgroups`, `capset`), System V IPC and POSIX message queues, inotify and fanotify, `statmount`/`listmount`/`open_tree_attr`, `lookup_dcookie`, `vhangup`, legacy `ustat`/`sysfs`/`_sysctl`; `fcntl` `F_SETOWN(_EX)` and the `ioctl`s `SIOCSPGRP`, `FIOSETOWN`, `TIOCSTI`. On x86-64 the x32 numbers of all of these are refused too. | yes |
 
 `enforced` = every core layer `enforced` or `partial`. **Modes:** `required` (default of the
 binary and of `analyzer.sandbox`) refuses the job with `sandbox.unavailable` (new refusal
@@ -192,9 +206,11 @@ Why a denylist, not an allowlist: the analysis code is ours and single-threaded,
 versions differ in the system calls they use for ordinary file I/O and memory; an allowlist
 that breaks on a customer's distribution would push operators to `best-effort`. Landlock
 confines the filesystem independently of the system call used. Residual risks: system
-calls not on the list (e.g. `memfd_create`, `ioctl` on already open descriptors) remain
-available; Landlock below ABI 4 does not cover TCP (seccomp does); kernels without Landlock
-can only run `best-effort`.
+calls not on the list (e.g. `memfd_create`, other `ioctl`s on already open descriptors)
+remain available; `stat`/`statx` of paths outside the job folder still answer (Landlock does
+not restrict metadata reads; names and sizes, never contents); Landlock below ABI 4 does not
+cover TCP (seccomp does); kernels without Landlock can only run `best-effort`. The analyzer
+runs as the server's uid (see AZ-07).
 
 **Evidence** (`tests/spool.rs`, Linux 6.18, Landlock ABI 7, as root in the development
 container):
@@ -209,6 +225,12 @@ container):
   `/etc/hostname`, list the parent folder, create a file in the job folder, open `job.json`
   for writing, write next to the job folder, create a UDP socket, connect to a TCP listener
   of the parent (which sees no connection), create a UNIX socket, start `/bin/true`;
+- `tests/sandbox_escape.rs` (M8 review F-01, the reviewer's PoC as a regression test): the
+  confined child tries `chmod`/`chown`/`lchown` on a file and a folder outside the job,
+  `readlink` outside, `prlimit64` on its parent (`RLIMIT_FSIZE`, `RLIMIT_NOFILE`); all are
+  refused (`EPERM`, or `EACCES` by Landlock for reads and writes), the victim's mode and the
+  parent's limits are unchanged, and `prlimit64` on itself still works. Run as root and, in
+  the review container, also as uid 65534;
 - `without_landlock_required_refuses_and_best_effort_reports_the_gap`: with the `landlock_*`
   calls answering `ENOSYS` (seccomp in the test thread, inherited), `required` gives exit 3
   with `sandbox.unavailable`; `best-effort` gives the same bytes and reports `landlock-fs`
