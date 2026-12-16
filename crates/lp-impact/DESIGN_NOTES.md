@@ -34,7 +34,7 @@ pub fn reconcile(old, new, &ChangeSet, &VendorCompare, attested: &BTreeSet<Strin
 pub struct Reconciliation { input_hash, input, matched, invisible_named, established, findings: Vec<Finding>, notes }
 
 // traceability graph (module trace, IM-23; ImpactReport::trace, ImpactReport::trace_value())
-pub struct TraceSet { functions: BTreeMap<String, FunctionTrace> }   // to_value(impact_hash), hash(impact_hash), function(id)
+pub struct TraceSet { functions: Vec<FunctionTrace> /* report order */ }   // to_value(impact_hash), hash(impact_hash), function(id)
 pub struct FunctionTrace { id, name, verdict, rule, reason, modes, nodes, edges, path, unchanged_paths, notes }
 pub struct TraceNode { id, kind: ElementKind, label, detail, versions, changes, impact: Impact, basis, on_path, unchanged_affected, declared, widened, members }
 pub struct TraceEdge { from, to, kinds, via, call, versions, impact, basis, on_path }

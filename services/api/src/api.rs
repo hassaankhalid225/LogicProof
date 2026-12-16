@@ -204,6 +204,7 @@ pub(crate) fn router(state: Shared) -> Router {
             get(download_result),
         )
         .merge(crate::review::routes())
+        .merge(crate::trace::routes())
         .route(&format!("{b}/keys/server"), get(key_info))
         .route(&format!("{b}/keys/server.pem"), get(key_pem))
         .route(&format!("{b}/audit/status"), get(audit_status))
