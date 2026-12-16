@@ -707,6 +707,13 @@ test("every page passes the scripted checks in light, dark, zoom, spacing and fo
   });
   await audit(page, "analysis (in review, reviewer)");
   await variants(page, "analysis (in review, reviewer)");
+  // Rendered changes (ADR-0035): each drawing is an image with a table of the same content.
+  await page.getByRole("link", { name: "Show rendered changes" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Rendered changes" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Table view" }).first()).toBeVisible();
+  await audit(page, "rendered changes");
+  await variants(page, "rendered changes");
+  await openAnalysis(page);
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   await audit(page, "analysis (dark)");
   await shot(page, "analysis-dark", false);

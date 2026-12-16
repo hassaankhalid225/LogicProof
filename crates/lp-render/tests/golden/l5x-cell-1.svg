@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="rll-title rll-desc" viewBox="0 0 730 140" width="730" height="140" font-family="DejaVu Sans Mono, Consolas, monospace"><title id="rll-title">TwoOfTwo, network 1 (RLL)</title>
+<desc id="rll-desc">Elements in the diagram: 3.</desc>
+<rect x="0" y="0" width="730" height="140" fill="#ffffff"/><g transform="translate(0 0)"><path d="M16 30V132" stroke="#111827" stroke-width="3"/><polyline points="200,78 252,78 252,78 270,78" fill="none" stroke="#4b5563" stroke-width="1"/><polyline points="430,78 482,78 482,78 500,78" fill="none" stroke="#4b5563" stroke-width="1"/><path d="M16 78H40" stroke="#4b5563" stroke-width="1"/><g data-element="E1"><title>E1 Contact (normally open) XIC #In1</title>
+<path d="M40 78H112M128 78H200" stroke="#111827" stroke-width="1"/><path fill="none" stroke="#1f2937" d="M112 67V89M128 67V89" stroke-width="2"/><text x="120" y="58" font-size="12" text-anchor="middle" fill="#111827">#In1</text>
+</g>
+<g data-element="E2"><title>E2 Contact (normally open) XIC #In2</title>
+<path d="M270 78H342M358 78H430" stroke="#111827" stroke-width="1"/><path fill="none" stroke="#1f2937" d="M342 67V89M358 67V89" stroke-width="2"/><text x="350" y="58" font-size="12" text-anchor="middle" fill="#111827">#In2</text>
+</g>
+<g data-element="E3"><title>E3 Coil OTE #Both</title>
+<path d="M500 78H571M589 78H660" stroke="#111827" stroke-width="1"/><path fill="none" stroke="#1f2937" d="M575 67A12 12 0 0 0 575 89M585 67A12 12 0 0 1 585 89" stroke-width="2"/><text x="580" y="58" font-size="12" text-anchor="middle" fill="#111827">#Both</text>
+</g>
+</g>
+</svg>

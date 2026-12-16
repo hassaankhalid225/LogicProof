@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:logicproof:schema:report:1",
+  "title": "LogicProof change impact record (logicproof.report/1)",
+  "description": "Language-independent report document written by `logicproof report --format json` and the server report endpoint (lp-report, ADR-0035). Canonical JSON (RFC 8785). The analysis result is embedded verbatim under `result`; its own schemas are logicproof.impact/1, logicproof.revalidation/1 and logicproof.reconciliation/1. Optional members (record, workflow, rule_checks, dispositions) are absent when not present; readers must ignore members they do not know (additions in /1 are optional members only). LogicProof flags and suggests; this document is evidence for a human decision.",
+  "type": "object",
+  "required": ["schema", "generator", "notice", "source", "result", "approvals", "diagrams", "regulation", "limitations"],
+  "properties": {
+    "schema": { "const": "logicproof.report/1" },
+    "generator": {
+      "type": "object",
+      "required": ["tool", "template", "render"],
+      "properties": {
+        "tool": { "type": "string", "description": "Version of LogicProof that produced the report." },
+        "template": { "type": "string", "description": "Report template version, e.g. lp-report/1." },
+        "render": { "type": "string", "description": "Diagram renderer version, e.g. lp-render/1." }
+      }
+    },
+    "notice": { "type": "string", "description": "PRD §8.3 H disclaimer, verbatim." },
+    "source": {
+      "type": "object",
+      "required": ["kind", "file_sha256", "impact_sha256", "impact_hash", "analysis_version"],
+      "properties": {
+        "kind": { "enum": ["result", "impact"] },
+        "file_sha256": { "$ref": "#/$defs/hex" },
+        "impact_sha256": { "$ref": "#/$defs/hex" },
+        "impact_hash": { "$ref": "#/$defs/hex" },
+        "analysis_version": { "type": "string" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": ["impact", "impact_hash"],
+      "description": "The analysis result document, verbatim (a bare impact report is wrapped as {impact, impact_hash})."
+    },
+    "record": {
+      "type": "object",
+      "description": "The signed change record the report was built with (lp-evidence change-record/1).",
+      "required": ["file_sha256", "record_hash", "signature", "tool_version", "analysis", "catalogue_version", "catalogue_hash", "mode", "kills", "old", "new", "register_sha256", "decision"],
+      "properties": {
+        "file_sha256": { "$ref": "#/$defs/hex" },
+        "record_hash": { "$ref": "#/$defs/hex" },
+        "signature": { "$ref": "#/$defs/signature" },
+        "tool_version": { "type": "string" },
+        "analysis": { "type": "string" },
+        "catalogue_version": { "type": "string" },
+        "catalogue_hash": { "$ref": "#/$defs/hex" },
+        "mode": { "type": "string" },
+        "kills": { "type": "boolean" },
+        "old": { "$ref": "#/$defs/input" },
+        "new": { "$ref": "#/$defs/input" },
+        "register_sha256": { "$ref": "#/$defs/hex" },
+        "hints_sha256": { "$ref": "#/$defs/hex" },
+        "vendor_compare": {
+          "type": "object",
+          "required": ["sha256", "content_hash", "typed_by"],
+          "properties": {
+            "sha256": { "$ref": "#/$defs/hex" },
+            "content_hash": { "$ref": "#/$defs/hex" },
+            "typed_by": { "type": "string" }
+          }
+        },
+        "decision": {
+          "type": "object",
+          "required": ["reviewer", "decision", "reason", "at"],
+          "properties": {
+            "reviewer": { "type": "string" },
+            "decision": { "enum": ["approved", "rejected", "needs-analysis"] },
+            "reason": { "type": "string" },
+            "at": { "type": "string" }
+          }
+        }
+      }
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file_sha256", "signature", "version", "record_hash", "record_sha256", "reviewer", "reauthentication", "policy_id", "policy_version", "reason", "at"],
+        "properties": {
+          "file_sha256": { "$ref": "#/$defs/hex" },
+          "signature": { "$ref": "#/$defs/signature" },
+          "version": { "enum": [1, 2] },
+          "record_hash": { "$ref": "#/$defs/hex" },
+          "record_sha256": { "$ref": "#/$defs/hex" },
+          "reviewer": {
+            "type": "object",
+            "required": ["id", "role"],
+            "properties": {
+              "id": { "type": "string" },
+              "display_name": { "type": "string" },
+              "role": { "type": "string" }
+            }
+          },
+          "reauthentication": { "type": "string" },
+          "policy_id": { "type": "string" },
+          "policy_version": { "type": "integer" },
+          "reason": { "type": "string" },
+          "at": { "type": "string" },
+          "audit_anchor": {
+            "type": "object",
+            "required": ["seq", "entry_hash"],
+            "properties": { "seq": { "type": "integer" }, "entry_hash": { "$ref": "#/$defs/hex" } }
+          }
+        }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "description": "Review workflow on the LogicProof server (server reports only).",
+      "required": ["title", "status", "author", "created_at", "history"],
+      "properties": {
+        "title": { "type": "string" },
+        "status": { "type": "string" },
+        "author": { "type": "string" },
+        "created_at": { "type": "string" },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "actor", "action", "status"],
+            "properties": {
+              "at": { "type": "string" },
+              "actor": { "type": "string" },
+              "action": { "type": "string" },
+              "role": { "type": "string" },
+              "status": { "type": "string" },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "approval": {
+          "type": "object",
+          "required": ["approver", "role", "at", "reason", "record_hash", "key_id", "policy"],
+          "properties": {
+            "approver": { "type": "string" },
+            "role": { "type": "string" },
+            "at": { "type": "string" },
+            "reason": { "type": "string" },
+            "record_hash": { "type": "string" },
+            "key_id": { "type": "string" },
+            "policy": { "type": "string" },
+            "approval_sha256": { "type": "string" }
+          }
+        }
+      }
+    },
+    "diagrams": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["unit", "network", "old", "new"],
+        "properties": {
+          "unit": { "type": "string" },
+          "network": { "type": "integer", "minimum": 0 },
+          "old": { "type": "boolean" },
+          "new": { "type": "boolean" }
+        }
+      }
+    },
+    "regulation": { "type": "array", "items": { "type": "string" }, "description": "Ids of the verbatim quotes in the regulation annex (lp-report regulation.rs)." },
+    "limitations": { "type": "array", "items": { "type": "string" }, "description": "Known limitations listed (PRD §9.2)." },
+    "rule_checks": {
+      "type": "array",
+      "description": "FR-041 rule-check results; absent until a rule set ran.",
+      "items": {
+        "type": "object",
+        "required": ["rule", "result", "subject", "text"],
+        "properties": {
+          "rule": { "type": "string" },
+          "result": { "type": "string" },
+          "subject": { "type": "string" },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "dispositions": {
+      "type": "array",
+      "description": "Per-finding dispositions by people; absent until recorded.",
+      "items": {
+        "type": "object",
+        "required": ["finding", "disposition", "by", "at", "reason"],
+        "properties": {
+          "finding": { "type": "string" },
+          "disposition": { "type": "string" },
+          "by": { "type": "string" },
+          "at": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "signature": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["verified", "not-checked"] },
+        "key_id": { "$ref": "#/$defs/hex" }
+      }
+    },
+    "input": {
+      "type": "object",
+      "required": ["snapshot_id", "project_sem", "files", "blocking"],
+      "properties": {
+        "snapshot_id": { "$ref": "#/$defs/hex" },
+        "project_sem": { "$ref": "#/$defs/hex" },
+        "files": { "type": "integer", "minimum": 0 },
+        "blocking": { "type": "boolean" }
+      }
+    }
+  }
+}
