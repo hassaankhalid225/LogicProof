@@ -22,6 +22,10 @@ pub struct Path {
     pub top: bool,
     /// Units whose code nodes are on the path.
     pub units: BTreeSet<Sik>,
+    /// The path passes through code that no declared task reaches (lp-graph G-19).
+    pub not_scheduled: bool,
+    /// The path passes through code entered only from unknown code (lp-graph G-20).
+    pub unknown_caller: bool,
 }
 
 /// The result for one safety function in one graph.
@@ -103,12 +107,22 @@ fn path_of(g: &ScanDg, tree: &WitnessTree, cands: &BTreeSet<u32>) -> Option<Path
         .iter()
         .filter_map(|n| g.frame_of(*n).map(|f| f.unit.clone()))
         .collect();
+    let not_scheduled = on_path.iter().any(|n| {
+        g.node(*n)
+            .is_some_and(|x| x.widen_reasons.iter().any(|r| r == "not-scheduled"))
+    });
+    let unknown_caller = on_path.iter().any(|n| {
+        g.node(*n)
+            .is_some_and(|x| x.widen_reasons.iter().any(|r| r == "unknown-caller"))
+    });
     Some(Path {
         cost: best.0,
         start: best.1,
         lines: render(g, best.1, &hops),
         top,
         units,
+        not_scheduled,
+        unknown_caller,
     })
 }
 

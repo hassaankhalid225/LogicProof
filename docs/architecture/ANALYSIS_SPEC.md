@@ -47,6 +47,9 @@ A **task activation** reads its inputs, executes its root body (with calls), and
 ### a.4 Retentive state and restart
 - **A-04.** On a restart, every persistent location takes either its retained value (retentive) or its start value (non-retentive). Both are modelled: a restart edge `Init(l) → Pre(l)` for every persistent `l`, and the next-scan edge for retained values. Startup tasks (IR §4.5 `restart_only`) write through restart edges only.
 - Changes to start values or retain flags therefore reach slices through `Init(l)` and are labelled **restart-only** (PRD L12).
+- **A-04a (holdout2 F-7, lp-diff DF-23).** A change in code that, in every version where it exists, only startup tasks (`restart_only`) execute is tagged `restart-only` as well, so a startup-OB change and the equivalent start-value change get the same qualifier.
+- **A-04b (holdout2 O-1).** `restart-only` means "takes effect when start values are loaded", not "only after a power cycle": whether a download loads start values (and so changes the value of a location no code writes, which then holds in every scan) is vendor-specific and `UNVERIFIED` (L5X tag `Data` may be the downloaded current value). The qualifier text says this; a separate `parameter` qualifier is future work.
+- **Start values of structured data (holdout2 F-3).** Start values of every data type are part of the model: L5X tag `Data` (Format `Decorated` preferred, else the `L5K` text) is kept as one raw start value of the whole tag (no member is excluded, `ACC` included; lp-l5x L5-19); SimaticML start values below a member of a PLC data type, FB or system instance type and of array elements (`Subelement`) are one raw start value of the member (lp-simaticml); a changed SCL/SD `DATA_BLOCK` `BEGIN` assignment seeds the start value of the member it names, or of every member when it names none (lp-diff DF-25). A change therefore reaches the readers of any member (e.g. `T1.DN`). Member-precise decoding is future work.
 
 ### a.5 I/O process image
 - **A-05.** Inputs in the process image are read at activation start; outputs are written at activation end (PRD L2). Each input location `l` has a source node `In(l)` with edge `In(l) → Pre(l)`; each output location has a sink `Out(l)` with edge `Post(l) → Out(l)`.
@@ -67,6 +70,8 @@ A **task activation** reads its inputs, executes its root body (with calls), and
 - Inside one graph network, order follows wire paths only (IR-23). Unordered ops never kill each other, and a read/write pair of the same location gets an "same or next scan" edge.
 
 - **A-08a (M5 fixes, ADR-0025).** A call to an F-runtime group's main block is the group's activation: OB task reach stops at group main blocks, so the group's code runs in the group's context only (lp-model LM-17; `UNVERIFIED` that TIA inserts that call into the calling OB). When the task model is confirmed (every OB has a task hint and every hinted OB and group main block exists, LM-18), code reached by no OB or group is **not called**: it gets no frames in the ScanDG, and a change in it is reported under "changed but not called"; a change that adds or removes a call to it seeds it normally (lp-diff DF-19). Without a confirmed task model, or with any unresolved or indirect call, such code stays analysed in `$unscheduled`.
+- **A-08b (holdout2 F-4).** An L5X export declares its tasks (lp-model LM-19), so code that no declared task reaches (a routine no static `JSR` calls, a program scheduled in no task) is in `$unscheduled` **and** marked *not scheduled* (lp-model LM-20). Whether such code runs is `UNVERIFIED` (no Rockwell manual could be read; 2026-12-16, HTTP 403), so it is neither dropped nor trusted: every graph node in it is widened (lp-graph G-19, reason `not-scheduled`), and a path through it gives **unknown** (rule `V3 not-scheduled`), never *affected* on an unwidened path. Code that may run without a `JSR` counts as reached: a program's main routine, its fault routine, AOI logic and its `Prescan`/`Postscan`/`EnableInFalse` routines, and programs a `Controller` attribute names as handler (any attribute ending in `Program`, e.g. `MajorFaultProgram`, `PowerLossProgram`; attribute names `UNVERIFIED`), which become pseudo-tasks `$handler-<attribute>` (lp-l5x L5-20). A `JSR` with a non-static target makes the program's routines reachable (`may_call_unknown`).
+- **A-08c (holdout2 F-6).** Code entered only from unknown code (a frame with no call site and no task root, `external_unknown`) runs only if that unknown code calls it: its nodes are widened (lp-graph G-20, reason `unknown-caller`), so a path through it gives `V3 incomplete-project`, never V2.
 
 ### a.9 Out of the model
 Not modelled (see §l): timing (cycle time, watchdogs, F-monitoring time, process safety time), online edits, forcing, memory corruption, firmware faults, multi-CPU and drive-internal safety, HMI/OPC UA project contents, hardware configuration not present in exports (PRD L4, L8–L11).
@@ -340,7 +345,7 @@ For each `b ∈ B` (§c.3):
 Both snapshots are built with the same tool, `canon` and catalogue versions (IR-35). If not, both are rebuilt from their raw artefacts with the current tool.
 
 ### f.2 Noise suppression (FR-032)
-The following never produce a change, because they are outside the semantic form (IR-32) or normalised (IR-29, IR-30): layout and coordinates; comments, titles and texts; `UId`/`ID` renumbering; wire UIds and wire order; `Parts` document order when no order-sensitive pair exists (§f.5); operand order of commutative inputs (`A`/`O` inputs, `Nary`); literal spelling and radix; whitespace and `Blank`/`NewLine`; `DocumentInfo`, `ExportDate`, `ExportOptions`; L5X `Use="Context"` objects; encoded AOI bodies, which mutate on every export (research/02 §2.2; `SignatureID` is compared instead).
+The following never produce a change, because they are outside the semantic form (IR-32) or normalised (IR-29, IR-30): layout and coordinates; comments, titles and texts; `UId`/`ID` renumbering; wire UIds and wire order; `Parts` document order when no order-sensitive pair exists (§f.5); operand order of commutative inputs (`A`/`O` inputs, `Nary`); literal spelling and radix; whitespace and `Blank`/`NewLine`; `DocumentInfo`, `ExportDate`, `ExportOptions`; L5X `Use="Context"` objects; encoded AOI bodies, which mutate on every export (research/02 §2.2; `SignatureID` is compared instead). The SHA-256 of the encoded text (whitespace removed) is recorded as a presentation attribute `l5x.encoded-sha256`; it is never part of `unit.sem` and is used only to establish the unchanged status of a protected unit (§g.3).
 
 ### f.3 Two-level matching (plus element level)
 
@@ -383,7 +388,10 @@ The following never produce a change, because they are outside the semantic form
 A change can carry several categories.
 
 ### f.6 Restart-only and timing tags
-Start-value and retain-flag changes are tagged `restart-only`. Timer-preset changes are tagged `timing` (PRD L4, L12).
+Start-value and retain-flag changes, and changes in code that only startup tasks execute (A-04a), are tagged `restart-only`. Timer-preset changes are tagged `timing` (PRD L4, L12).
+
+- **Task moves (holdout2 F-5, lp-diff DF-22).** When only the program list of a declared task changes, only the moved programs are seeded (their execution context changed). The programs that stay in the task get one informational (non-semantic) record tagged `timing`: their task now runs more or less work, which can change its timing, but timing is not modelled (§a.9).
+- **Moved statements (holdout2 F-8, lp-diff DF-24).** In a straight-line text network (all statements assignments, set/reset, edge or stateful instructions; pairs unique by content), a statement that only moved is one `moved` record. It seeds only statements whose input changed through the move (a reader that now reads the previous scan's value, or the reverse) and both writers of a location written twice; a move with no such conflict is informational. Other networks keep the conservative removal plus addition.
 
 ### f.7 From changes to seeds
 - **AN-06.** Every change produces seeds in both graphs:
@@ -431,7 +439,8 @@ Applied in order; the first that matches decides.
 | V4 | `Back_v(SF)` (either version) contains a node of an invisible-content opaque unit whose unchanged status is not established | **unknown** (content not visible) |
 | V5 | otherwise | **not affected** |
 
-- **Unchanged status of an invisible unit** (V4) is established only by one of: equal L5X `SignatureID`; the vendor compare list not naming the unit **and** the unit being within the scope of that compare; or a recorded user attestation. Each source is shown in the evidence.
+- **Unchanged status of an invisible unit** (V4) is established only by one of: equal L5X `SignatureID` **and** equal encoded content (SHA-256 of the `EncodedData` text, `l5x.encoded-sha256`) **and** equal `unit.sem` of the same SIK (holdout2 F-1, lp-impact IM-19; stricter than a `SignatureID` alone, because what the signature covers is `UNVERIFIED`); the vendor compare list not naming the unit **and** the unit being within the scope of that compare; or a recorded user attestation. Each source is shown in the evidence. A changed or missing `SignatureID`, or changed encoded bytes, keep **unknown**. An established unit's opaque-body call edges are not counted as unresolved calls.
+- **V3 sub-rules** (shown as the rule name): `V3 content-not-visible` (the path passes an invisible-content unit; the reason names the unit, its kind, program and class, holdout2 F-2), `V3 not-scheduled` (A-08b), `V3 incomplete-project` (the path passes unknown code or code only unknown code may call, A-08c), `V3 widened` (any other widening).
 - **AN-08. Unknown is never shown as not affected** (FR-035). A parse failure makes the unit opaque with invisible content (IR-40), so V4 covers NFR-040.
 - **Qualifiers** on *affected*: `restart-only` if every non-widened path starts at an `Init` seed; `timing` if every non-widened path starts at a timer-preset seed; `context-merged` if every non-widened path is merged (CI mode; `is` or `ci+refine` resolves it); `coarse` if every non-widened path contains a `K` edge (the dependence goes through a recognised instruction whose pin-level semantics is `UNVERIFIED`). The semantic class (§f.8) is attached when computed.
 - **Monotonicity:** adding seeds can only move a verdict from *not affected* to *unknown* or *affected*.
@@ -573,11 +582,15 @@ Let `S` = input size, `n` = number of ops, `L` = persistent leaf locations, `T` 
 | AL-2 | Network order assumed (A-08) | kills may be wrong if false | `analysis.kills = off` |
 | AL-3 | `ci` merges FB instances and call sites | false positives, labelled `context-merged` | `is` or `ci+refine` |
 | AL-4 | Variable indices, pointers, `Top` | widened → unknown verdicts | coverage report; code review |
-| AL-5 | Invisible-content units | unknown unless unchanged status is established | vendor compare, `SignatureID`, attestation |
+| AL-5 | Invisible-content units | unknown unless unchanged status is established | vendor compare, `SignatureID` with equal encoded content, attestation |
 | AL-6 | Equivalence is advisory and Boolean only | no verdict reduction | AN-07 |
 | AL-7 | Unknown HMI writability | feeder traces list many "unknown" paths | user writability list |
 | AL-8 | Undefined temp model `UNVERIFIED` | extra widened edges | catalogue flag after verification |
 | AL-9 | No timing, no cross-CPU | §l.1 items 4 and 6 | stated in every record |
+| AL-10 | Explanation path of an order change (holdout2 F-9) | the path of a reordered pair starts at the reader whose input changed and may be drawn in the old version (same-scan `D` hop); the next-scan dependence is named only in the `moved`/order record's edit text | read the change record next to the path; drawing the new-version `NS` hop would require seeding the unchanged writer (F-8 noise) |
+| AL-11 | GuardLogix standard code and safety tags (holdout2 F-2) | a safety function whose backward slice reaches opaque or protected **standard** code stays unknown, although the controller may prevent standard code from writing safety-class tags (`UNVERIFIED`, ADR-0028, L-45) | the V3/V4 reason names the opaque unit (kind, program, class); see future work below |
+
+**Future work (design note, holdout2 F-2).** A register or hints option `class_write_barrier: confirmed` per controller could let the user attest that standard-class code cannot write safety-class tags (with the source the user relies on). With it, edges from a standard-class opaque unit into safety-class locations would be dropped instead of widened, and the attestation would be listed in the evidence like any other user attestation. Not implemented: no vendor source has been read (L-45), and the option must never be on by default.
 
 ---
 

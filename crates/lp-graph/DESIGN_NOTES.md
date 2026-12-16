@@ -170,6 +170,16 @@ intersected with the callee's `pou_contexts`; when the intersection is empty (th
 F-runtime group's main block from its OB, LM-17) the callee's own contexts are used, so the
 group code runs in the group's context only and the OB's call op links to it there.
 
+**G-19 Code no declared task reaches (holdout2 F-4, ANALYSIS_SPEC A-08b).** Every node of a frame
+whose unit is in `TaskModel::not_scheduled` (lp-model LM-20) is widened with reason
+`not-scheduled`: the code is analysed (in `$unscheduled`), but whether it runs is `UNVERIFIED`,
+so no path through it is unwidened.
+
+**G-20 Code entered only from unknown code (holdout2 F-6, ANALYSIS_SPEC A-08c).** Every node of
+a frame with `external_unknown` (no call site, no task root; it exists only because some unknown
+callee may call it) is widened with reason `unknown-caller`. lp-slice maps the reason to
+`UnknownCaller`, lp-impact to `V3 incomplete-project`.
+
 ## Deviations from ANALYSIS_SPEC (summary)
 
 | Spec | Here | Why |

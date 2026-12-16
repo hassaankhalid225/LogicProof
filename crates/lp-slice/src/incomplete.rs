@@ -105,6 +105,12 @@ impl ContributorKind {
             None
         } else if r == "opaque:pointer-target" {
             Some(Self::UnknownTarget)
+        } else if r == "unknown-caller" {
+            Some(Self::UnknownCaller)
+        } else if r == "not-scheduled" {
+            // Code no declared task reaches (lp-graph G-19): visible, but whether it runs is
+            // UNVERIFIED.
+            Some(Self::Other)
         } else {
             Some(Self::Opaque)
         }

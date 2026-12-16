@@ -239,6 +239,15 @@ input is L5X. Siemens inputs keep LM-08..LM-18 unchanged. Not modelled: Logix ev
 triggers and the GuardLogix rule that standard code cannot write safety tags (open question in
 `lp-l5x` DESIGN_NOTES).
 
+## LM-20 Code no declared task reaches (L5X, holdout2 F-4)
+When the input declares its tasks (LM-19), no task is missing from the export, so the code units
+left in `$unscheduled` (a routine no static `JSR` calls, a program in no task) are recorded in
+`TaskModel::not_scheduled` with Warning `model.not-scheduled`. They stay in `$unscheduled`
+(never dropped; whether Logix runs them is `UNVERIFIED`, Rockwell manuals unreadable on
+2026-12-16), and lp-graph widens them (G-19). Handler programs named by `Controller` attributes
+are tasks (lp-l5x L5-20), so they are reached. The model JSON lists `not_scheduled` when it is
+non-empty; the dump prints `pou X : not scheduled (widened)`.
+
 ## UNVERIFIED vendor facts used
 - `SecondaryType` values beyond `ProgramCycle`/`CyclicInterrupt`/`Startup` and their mapping.
 - `PriorityNumber` as the exported priority attribute.

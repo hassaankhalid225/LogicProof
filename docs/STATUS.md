@@ -103,9 +103,10 @@
 
 - 2026-12-16: M8 independent security review merged (`docs/security/M8_SECURITY_REVIEW.md`): **0 Critical, 1 High, 6 Medium, 7 Low, 5 Info**. Lead reproduced the High (F-01): with every sandbox layer enforced, analyzer code could still chmod a 0600 file outside the sandbox to 0644 and lower the server's resource limits (parent then crashed). Mediums: login lockout race (F-02), unbounded parallel Argon2 (F-03), unbounded lockout table (F-04), one admin can produce a four-eyes approval with two accounts (F-05, SR-044 missing), input-root symlink TOCTOU (F-06), audit-log truncation undetected (F-07, SR-040 missing). M8 gate waits for the fixes and a re-check.
 
+- 2026-12-16: holdout2 findings fixed and merged (`lp-analysis/2`, catalogue 2026.12.3): F-1 equal protected L5X content established by `SignatureID` + encoded SHA-256 + equal `unit.sem` (IM-19); F-3 L5X tag data and nested Siemens start values in the model, DB `BEGIN` start values now seeded (DF-25, was lost); F-4 L5X code no declared task runs widened (`V3 not-scheduled`), handler programs executing; F-5 task moves seed only the moved program (+ `timing` record); F-6 IEC timer instance family (E-UNV, widened) and paths only through unknown callers → V3; F-7 startup-code changes `restart-only`; F-8 moved statements in straight-line text networks (partly: DUO-119 still affected); F-9, F-2 documented (ANALYSIS_SPEC AL-10, AL-11 + design note); O-1 qualifier wording. Re-run (release): open and holdout unchanged (Q-06 100 %, Q-07 0 %); holdout2 Q-06 99.8 % → 100 %, Q-07 9.7 % → 0.0 % (Rockwell 26.9 % → 0 %), noise 8 → 1 (GLX-167 = evaluator error E-1), unexpected unknown 6.5 % → 6.1 %. Hold-out labels untouched.
+
 ## In progress (parallel agents)
 - M8: fixes for security review findings (F-01 High and F-02..F-07 Medium first), then re-check by the reviewer before the M8 gate
-- Fixes for holdout2 findings F-1..F-9 (F-3 TIMER preset miss first; F-2 verdicts unchanged because the GuardLogix claim is UNVERIFIED)
 
 ## Next steps
 1. M8: after part A, part B (installer/packaging, offline bundle, SBOM, hardening docs) and an independent security review; fresh install < 30 min. Before v0.5: ADR-0027 condition 1 (manual a11y), fresh `lp-eval` hold-out by a new evaluator (incl. L5X cases), GuardLogix flag (ADR-0028).

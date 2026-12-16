@@ -79,6 +79,51 @@ impl El {
         s
     }
 
+    /// A canonical one-line text of the element: name, sorted attributes, children in
+    /// document order and non-blank text (trimmed). Used for tag data whose structure is not
+    /// interpreted (`Data Format="Decorated"`, `DESIGN_NOTES.md` L5-19).
+    pub fn canonical_text(&self) -> String {
+        let mut s = String::new();
+        self.canonical_into(&mut s);
+        s
+    }
+
+    fn canonical_into(&self, s: &mut String) {
+        s.push_str(&self.name);
+        let mut attrs: Vec<&(String, String)> = self.attrs.iter().collect();
+        attrs.sort();
+        if !attrs.is_empty() {
+            s.push('(');
+            for (i, (k, v)) in attrs.into_iter().enumerate() {
+                if i > 0 {
+                    s.push(',');
+                }
+                let _ = write!(s, "{k}={v:?}");
+            }
+            s.push(')');
+        }
+        let kids: Vec<&Kid> = self
+            .kids
+            .iter()
+            .filter(|k| !matches!(k, Kid::Text(t) if t.trim().is_empty()))
+            .collect();
+        if !kids.is_empty() {
+            s.push('[');
+            for (i, k) in kids.into_iter().enumerate() {
+                if i > 0 {
+                    s.push(';');
+                }
+                match k {
+                    Kid::El(e) => e.canonical_into(s),
+                    Kid::Text(t) => {
+                        let _ = write!(s, "{:?}", t.trim());
+                    }
+                }
+            }
+            s.push(']');
+        }
+    }
+
     /// Digest of the element without noise: `UId`/`ID` attributes, namespace declarations
     /// and whitespace-only text are left out, attributes are sorted (IR-32).
     pub fn digest(&self) -> Sha256Digest {

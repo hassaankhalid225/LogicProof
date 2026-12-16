@@ -1,7 +1,8 @@
 //! Block interfaces (`Interface/Sections`) → declarations, and `Datatype` strings → types.
 
+use lp_canon::sha256;
 use lp_ir::{
-    ArrayDim, AttrClass, Declaration, Fact, MultilingualText, PinDir, Scope, StructField,
+    ArrayDim, AttrClass, Declaration, Fact, Literal, MultilingualText, PinDir, Scope, StructField,
     SysMember, Type, UnitKind,
 };
 use lp_lower::builtins;
@@ -92,7 +93,7 @@ impl TypeCx<'_> {
         }
         if nested.is_some() {
             // An instance type with an exported member list that the catalogue does not know
-            // (e.g. `TP_TIME`, `CTUD_INT`): `unknown` (IR-36). Name and version stay in the
+            // (e.g. `TONR_TIME`, `CTUD_INT`): `unknown` (IR-36). Name and version stay in the
             // type; calls through it are unresolved, with unknown effects.
             let v = version.map_or_else(String::new, |v| format!("@{v}"));
             return Type::Opaque {
@@ -203,6 +204,32 @@ impl TypeCx<'_> {
                     .insert("StartValue.Informative", "true", AttrClass::Presentation);
             }
         }
+        // Start values below the member that the type does not carry: members of a
+        // PLC-data-type or FB / system instance (`Sections/Section/Member/StartValue`, e.g.
+        // `PT` of an IEC timer instance) and array elements (`Subelement/StartValue`).
+        // Element names follow this repository's fixtures; the vendor schema is UNVERIFIED.
+        // Kept conservatively as one raw start value of the whole member (holdout2 F-3, SM-16), so a
+        // change of any nested start value seeds the member's initial value.
+        let mut nested = Vec::new();
+        nested_start_values(m, "", true, depth, &mut nested);
+        if !nested.is_empty() {
+            let text = nested.join(";");
+            let lit = if text.len() > MAX_NESTED_TEXT {
+                format!(
+                    "simaticml-nested:sha256:{}",
+                    sha256(text.as_bytes()).to_hex()
+                )
+            } else {
+                format!("simaticml-nested:{text}")
+            };
+            match &d.start_value {
+                None => d.start_value = Some(Fact::exported(Literal::raw(lit, None))),
+                Some(_) => {
+                    d.attributes
+                        .insert("lp.nested-start-values", lit, AttrClass::Semantic);
+                }
+            }
+        }
         d
     }
 
@@ -229,6 +256,40 @@ impl TypeCx<'_> {
             }
         }
         out
+    }
+}
+
+/// Longest nested start-value text kept verbatim; longer texts are kept as SHA-256.
+const MAX_NESTED_TEXT: usize = 512;
+
+/// Collects `path=value` for every `StartValue` below `el` reached through `Sections`,
+/// `Section`, `Member` and `Subelement`. At the top level, direct `Member` children (fields of
+/// an anonymous `Struct`, which carry their own start values) and the member's own
+/// `StartValue` are skipped. Document order, so the result is deterministic.
+fn nested_start_values(el: &El, path: &str, top: bool, depth: u32, out: &mut Vec<String>) {
+    if depth > MAX_TYPE_DEPTH {
+        out.push(format!("{path}=<too-deep>"));
+        return;
+    }
+    for c in el.elems() {
+        match c.name.as_str() {
+            "Sections" | "Section" => nested_start_values(c, path, false, depth + 1, out),
+            "Member" if !top => {
+                let p = format!("{path}.{}", c.attr("Name").unwrap_or_default());
+                if let Some(sv) = c.child("StartValue") {
+                    out.push(format!("{p}={}", sv.text().trim()));
+                }
+                nested_start_values(c, &p, false, depth + 1, out);
+            }
+            "Subelement" => {
+                let p = format!("{path}[{}]", c.attr("Path").unwrap_or_default());
+                if let Some(sv) = c.child("StartValue") {
+                    out.push(format!("{p}={}", sv.text().trim()));
+                }
+                nested_start_values(c, &p, false, depth + 1, out);
+            }
+            _ => {}
+        }
     }
 }
 

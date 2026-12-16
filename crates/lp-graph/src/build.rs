@@ -1038,7 +1038,47 @@ impl<'a> Builder<'a> {
                 self.edge(hub, r, EdgeKind::D, pt, Rule::Top, u32::MAX);
             }
         }
+        self.mark_not_scheduled();
         self.finish(overlaps, defs_by_loc, uses_by_loc)
+    }
+
+    /// G-19 (holdout2 F-4): every node of a frame whose unit no declared task reaches
+    /// (`TaskModel::not_scheduled`, lp-model LM-20) is widened with reason `not-scheduled`.
+    /// The code stays in the graph (it may execute; UNVERIFIED), but a path through it is
+    /// widened, so it never makes a function `affected` on its own (V3 at most).
+    ///
+    /// G-20 (holdout2 F-6): likewise, every node of a frame entered only from unknown code
+    /// (no resolved call site and not a context root, `Frame::external_unknown`) is widened
+    /// with reason `unknown-caller`: the code runs only if some unknown callee calls it, so a
+    /// path through it is not a path the export shows.
+    fn mark_not_scheduled(&mut self) {
+        let ns = &self.model.tasks.not_scheduled;
+        let frames: Vec<Option<&'static str>> = self
+            .frames
+            .frames
+            .iter()
+            .map(|f| {
+                if ns.contains(&f.unit) {
+                    Some("not-scheduled")
+                } else if f.external_unknown {
+                    Some("unknown-caller")
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if frames.iter().all(Option::is_none) {
+            return;
+        }
+        for n in 0..u32of(self.nodes.info.len()) {
+            let hit = self.nodes.info[n as usize]
+                .kind
+                .frame()
+                .and_then(|f| frames.get(f as usize).copied().flatten());
+            if let Some(reason) = hit {
+                self.mark_node_widened(n, reason);
+            }
+        }
     }
 
     /// Reaching definitions of frame `f` and emission of `D`/`DO`/`C` data edges, entry and

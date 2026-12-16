@@ -690,9 +690,89 @@
       ],
       "notes": [
         "Pins `IN`, `PT`, `Q`, `ET` in V18+; `pt`, `q` in V15.1 (both spellings observed).",
-        "System type name `TON_TIME` is the spec's example; other `*_TIME` instance types are not listed (UNVERIFIED) and resolve to `unknown`.",
+        "System type name `TON_TIME` is the spec's example. `TON_LTIME`, `TOF_TIME`, `TOF_LTIME`, `TP_TIME`, `TP_LTIME` are in the `*.iec-instance` entries (catalogue 2026.12.3, name status `unverified`, E-UNV, widened); `TONR_*` and counter instance types stay unresolved (`unknown`).",
         "Pin directions follow the spec's dataflow statement.",
         "A change of the preset `PT` is category `timer-preset` (ANALYSIS_SPEC §f.5)."
+      ]
+    },
+    {
+      "id": "siemens.ton.iec-instance",
+      "title": "On-delay timer (IEC instance type family, UNVERIFIED names)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [
+        {
+          "dialect": "system-type",
+          "name": "TON_LTIME",
+          "status": "unverified"
+        }
+      ],
+      "pins": [
+        {
+          "name": "IN",
+          "dir": "in",
+          "status": "observed"
+        },
+        {
+          "name": "PT",
+          "dir": "in",
+          "status": "observed",
+          "aliases": [
+            "pt"
+          ]
+        },
+        {
+          "name": "Q",
+          "dir": "out",
+          "status": "observed",
+          "aliases": [
+            "q"
+          ]
+        },
+        {
+          "name": "ET",
+          "dir": "out",
+          "status": "observed"
+        }
+      ],
+      "state": [
+        {
+          "name": "instance",
+          "kind": "internal",
+          "status": "observed"
+        }
+      ],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-on-delay",
+          "description": "Q becomes true when IN has been true for at least PT; ET = elapsed time; Q, ET, state+ = f(IN, PT, state-, Clock). Siemens specifics (PT change while running, ET when IN false, `TemplateValue time_type`) UNVERIFIED (VB-4)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-UNV",
+      "semantics_status": "S-RES",
+      "treatment": "widened",
+      "sources": [
+        {
+          "doc": "docs/research/08-format-samples.md",
+          "section": "§1.2"
+        },
+        {
+          "doc": "docs/research/08-format-samples.md",
+          "section": "Parser edge cases (11)"
+        },
+        {
+          "doc": "docs/research/03-analysis-techniques.md",
+          "section": "§1.6"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.3 (holdout2 F-6): IEC timer instance type names `TON_LTIME`, by analogy with the observed `TON_TIME` (`siemens.ton`). No vendor source read: name status `unverified`, encoding E-UNV, so the entry is widened (CR-6): the type resolves (no unknown callee), but dependence through it is widened. Pins, dependence and semantics copied from `siemens.ton`."
       ]
     },
     {
@@ -733,6 +813,87 @@
       "notes": ["Pins as `TON` (spec)."]
     },
     {
+      "id": "siemens.tof.iec-instance",
+      "title": "Off-delay timer (IEC instance type family, UNVERIFIED names)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [
+        {
+          "dialect": "system-type",
+          "name": "TOF_TIME",
+          "status": "unverified"
+        },
+        {
+          "dialect": "system-type",
+          "name": "TOF_LTIME",
+          "status": "unverified"
+        }
+      ],
+      "pins": [
+        {
+          "name": "IN",
+          "dir": "in",
+          "status": "observed"
+        },
+        {
+          "name": "PT",
+          "dir": "in",
+          "status": "observed",
+          "aliases": [
+            "pt"
+          ]
+        },
+        {
+          "name": "Q",
+          "dir": "out",
+          "status": "observed",
+          "aliases": [
+            "q"
+          ]
+        },
+        {
+          "name": "ET",
+          "dir": "out",
+          "status": "observed"
+        }
+      ],
+      "state": [
+        {
+          "name": "instance",
+          "kind": "internal",
+          "status": "observed"
+        }
+      ],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-off-delay",
+          "description": "Q true while IN true and for PT after IN falls. Siemens specifics UNVERIFIED (VB-4)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-UNV",
+      "semantics_status": "S-RES",
+      "treatment": "widened",
+      "sources": [
+        {
+          "doc": "docs/research/08-format-samples.md",
+          "section": "§1.2"
+        },
+        {
+          "doc": "docs/research/03-analysis-techniques.md",
+          "section": "§1.6"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.3 (holdout2 F-6): IEC timer instance type names `TOF_TIME`, `TOF_LTIME`, by analogy with the observed `TON_TIME` (`siemens.ton`). No vendor source read: name status `unverified`, encoding E-UNV, so the entry is widened (CR-6): the type resolves (no unknown callee), but dependence through it is widened. Pins, dependence and semantics copied from `siemens.tof`."
+      ]
+    },
+    {
       "id": "siemens.tp",
       "title": "Pulse timer",
       "vendor": "siemens",
@@ -769,6 +930,87 @@
         {"doc": "docs/research/08-format-samples.md", "section": "§2"}
       ],
       "notes": ["SD form `#inst.TP(pt := ..., et => )`."]
+    },
+    {
+      "id": "siemens.tp.iec-instance",
+      "title": "Pulse timer (IEC instance type family, UNVERIFIED names)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [
+        {
+          "dialect": "system-type",
+          "name": "TP_TIME",
+          "status": "unverified"
+        },
+        {
+          "dialect": "system-type",
+          "name": "TP_LTIME",
+          "status": "unverified"
+        }
+      ],
+      "pins": [
+        {
+          "name": "IN",
+          "dir": "in",
+          "status": "unverified"
+        },
+        {
+          "name": "PT",
+          "dir": "in",
+          "status": "observed",
+          "aliases": [
+            "pt"
+          ]
+        },
+        {
+          "name": "Q",
+          "dir": "out",
+          "status": "unverified"
+        },
+        {
+          "name": "ET",
+          "dir": "out",
+          "status": "observed",
+          "aliases": [
+            "et"
+          ]
+        }
+      ],
+      "state": [
+        {
+          "name": "instance",
+          "kind": "internal",
+          "status": "observed"
+        }
+      ],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-pulse",
+          "description": "Pulse of length PT on a rising IN. Siemens specifics UNVERIFIED (VB-4)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-UNV",
+      "semantics_status": "S-RES",
+      "treatment": "widened",
+      "sources": [
+        {
+          "doc": "docs/research/08-format-samples.md",
+          "section": "§1.2"
+        },
+        {
+          "doc": "docs/research/08-format-samples.md",
+          "section": "§2"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.3 (holdout2 F-6): IEC timer instance type names `TP_TIME`, `TP_LTIME`, by analogy with the observed `TON_TIME` (`siemens.ton`). No vendor source read: name status `unverified`, encoding E-UNV, so the entry is widened (CR-6): the type resolves (no unknown callee), but dependence through it is widened. Pins, dependence and semantics copied from `siemens.tp`."
+      ]
     },
     {
       "id": "siemens.sd.ton-coil",

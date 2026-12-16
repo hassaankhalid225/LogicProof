@@ -133,6 +133,12 @@ pub struct TaskModel {
     /// as "not called in this version". Empty when the task model is not confirmed (such
     /// code then runs in `$unscheduled`).
     pub not_called: BTreeSet<Sik>,
+    /// Code units in `$unscheduled` of an export that declares its tasks (L5X, LM-20): no
+    /// declared task, program main or fault routine, or JSR reaches them. Rockwell is
+    /// understood not to execute such code, but that is UNVERIFIED (manuals not read, L-45),
+    /// so it stays analysed as possibly executing and lp-graph widens its nodes
+    /// (`not-scheduled`): a change in it gives at most `unknown`, never `affected`.
+    pub not_scheduled: BTreeSet<Sik>,
     /// Diagnostics.
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -147,6 +153,7 @@ impl Default for TaskModel {
             unknown_contexts: BTreeSet::new(),
             confirmed: Err("not built".to_owned()),
             not_called: BTreeSet::new(),
+            not_scheduled: BTreeSet::new(),
             diagnostics: Vec::new(),
         }
     }
@@ -306,7 +313,7 @@ impl TaskModel {
 
         m.confirmed = m.confirmation(device, units, hints);
 
-        m.unscheduled(device, &all_code, calls);
+        m.unscheduled(device, &all_code, calls, !declared.is_empty());
 
         for (ctx, c) in &m.contexts {
             if c.may_call_unknown {
@@ -530,7 +537,13 @@ impl TaskModel {
     }
 
     /// Code no context reaches goes into the pseudo-task `$unscheduled`.
-    fn unscheduled(&mut self, device: &Sik, all_code: &BTreeSet<Sik>, calls: &CallGraph) {
+    fn unscheduled(
+        &mut self,
+        device: &Sik,
+        all_code: &BTreeSet<Sik>,
+        calls: &CallGraph,
+        declared_tasks: bool,
+    ) {
         // Code no context reaches.
         let reached: BTreeSet<Sik> = self
             .contexts
@@ -566,6 +579,28 @@ impl TaskModel {
                  $unscheduled"
                     .to_owned(),
             ));
+        }
+        if !unreached.is_empty() && declared_tasks {
+            // LM-20: the export declares its tasks, so no task is missing from it; the code
+            // runs only if the vendor executes unreached code. Conservatively analysed as
+            // executing, but widened (holdout2 F-4).
+            self.diagnostics.push(diag(
+                "model.not-scheduled",
+                Severity::Warning,
+                format!(
+                    "{} code unit(s) are not reached from any task declared in the export \
+                     (no scheduled program, main or fault routine, or JSR reaches them); \
+                     whether they execute is UNVERIFIED, so they are analysed in \
+                     {UNSCHEDULED} and a change in them gives at most unknown: {}",
+                    unreached.len(),
+                    unreached
+                        .iter()
+                        .map(Sik::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            ));
+            self.not_scheduled.clone_from(&unreached);
         }
         if !unreached.is_empty() {
             let tsik = Sik::task(device, UNSCHEDULED);

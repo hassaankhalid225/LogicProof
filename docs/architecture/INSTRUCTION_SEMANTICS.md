@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft for GATE 2. Catalogue version `2026.12.2` (M3; the `spec` pointer inside `catalogue.json` still names `2026.12.1-draft` and is updated at the next catalogue bump) |
+| **Status** | Draft for GATE 2. Catalogue version `2026.12.3` (holdout2 F-6: IEC timer instance family, §3.4; the `spec` pointer inside `catalogue.json` now names `2026.12.3`) |
 | **Date** | 2026-12-15 (§3.2 `F_TRIG` row and §4.1 note revised 2026-12-16) |
 | **Owner** | Program-analysis lead (agent B) |
 | **Inputs** | `docs/research/08-format-samples.md` (observed names and pins), `docs/research/03-analysis-techniques.md` §1 (IEC semantics pitfalls), `docs/research/02-plc-formats.md`, PRD F-014, FR-014, FR-015 |
@@ -126,8 +126,9 @@ All edge memories are persistent and produce next-scan self-dependence (ANALYSIS
 | Timer coils (SD) | `TP_Coil`, `TON_Coil` | rung power, instance, preset (argument names `UNVERIFIED`) | start the named timer type on the instance with rung power as `IN` | instance | yes | all | E-OBS / S-UNV | no | names [08 §2]; meaning inferred from names; SimaticML names for timer coils not observed (→ `unknown` until seen) |
 | Reset timer coil (SD) | `RT_Coil` | rung power, instance | resets the instance when powered (inferred) | instance | no | all | E-OBS / S-UNV | no | [08 §2]; meaning `UNVERIFIED` |
 | Preset timer coil (SD) | `PT_Coil` | rung power, instance, value | loads a preset into the instance when powered (inferred) | instance | no | all | E-OBS / S-UNV | no | [08 §2]; meaning `UNVERIFIED` |
+| IEC timer instance family (catalogue 2026.12.3) | system types `TON_LTIME` (→ `siemens.ton.iec-instance`), `TOF_TIME`, `TOF_LTIME` (→ `siemens.tof.iec-instance`), `TP_TIME`, `TP_LTIME` (→ `siemens.tp.iec-instance`) | as `TON` / `TOF` / `TP` | as the base instruction | instance | yes | all | E-UNV / S-RES | no | Names by analogy with the observed `TON_TIME` (holdout2 F-6); no vendor source read, name status `unverified`; E-UNV entries are **widened** (CR-6): the type resolves (no unknown callee, no `Top`), but every dependence through the instance is widened (V3 at most). `TONR_*` and counter instance types (`CTU_INT` …) are not listed and stay `unknown` |
 | Retentive on-delay (Siemens) | not observed | — | — | — | — | all | E-UNV / S-UNV | no | `UNVERIFIED`; check STEP 7 help |
-| L5X timers | `TON(tag, preset, accum)`, `TOF(…)`, `RTO(…)` | rung-in, timer tag, preset, accum (`?` placeholders possible, e.g. `TON(?,?)`) | timer tag members (`.DN`, `.ACC` referenced in research; `.EN`, `.TT` `UNVERIFIED`) ← rung-in, preset, accum, tag⁻, Clock | timer tag | yes | all | E-OBS / S-RES (IEC-like) / Logix specifics S-UNV | no | mnemonics [08 §3]; argument form [08] IR sketch. `RTO` retentive accumulation `UNVERIFIED` |
+| L5X timers | `TON(tag, preset, accum)`, `TOF(…)`, `RTO(…)` | rung-in, timer tag, preset, accum (`?` placeholders possible, e.g. `TON(?,?)`) | timer tag members (`.DN`, `.ACC` referenced in research; `.EN`, `.TT` `UNVERIFIED`) ← rung-in, preset, accum, tag⁻, Clock | timer tag | yes | all | E-OBS / S-RES (IEC-like) / Logix specifics S-UNV | no | mnemonics [08 §3]; argument form [08] IR sketch. `RTO` retentive accumulation `UNVERIFIED`. Timer tag data (`<Data Format="L5K">` `[ctrl,PRE,ACC]`, layout `UNVERIFIED`, or `Format="Decorated"`) is kept as one raw start value of the whole tag (holdout2 F-3, lp-l5x L5-19): **no member is excluded**, `PRE` and `ACC` included. Whether `ACC` (an online value) differs between two exports of an unchanged project is `UNVERIFIED`; if it does, such a difference is reported as a `restart-only` start-value change (noise, but conservative) |
 | L5X reset | `RES(tag)` | rung-in, tag | resets the timer/counter tag when rung-in is true | tag | no | all | E-OBS / S-UNV | no | [08 §3] |
 
 A change of the preset value (`PT`, L5X preset argument) is category `timer-preset` (ANALYSIS_SPEC §f.5).
@@ -255,7 +256,7 @@ The `lp-catalog` transcription (`crates/lp-catalog/README.md`, CQ-1..CQ-8) recor
 - F-system template values have no row; E-OBS / S-UNV taken from the §3.9 introduction.
 - Rows without pin directions: directions inferred from the row's formula or dependence and noted per entry; placeholder pin names are unverified.
 - `R_TRIG`/`F_TRIG`: IR_SPEC §6.5 says *Edge* op; the interim `lp-lower` table emits *Stateful*. The catalogue says `edge`; `lp-lower` follows when it is wired to `lp-catalog`.
-- The interim `lp-lower` table knows names this spec does not list (e.g. `TOF_TIME`, `TP_TIME`, `*_LTIME`, `TONR`, `CTD`, `CTUD`, `IEC_TIMER`, `SR`/`RS` system types, pure functions such as `ABS`, `SQRT`, `MIN`, `MAX`). Through the catalogue they resolve to `unknown` and widen until entries with sources are added here.
+- The interim `lp-lower` table knows names this spec does not list (e.g. `TONR`, `CTD`, `CTUD`, `IEC_TIMER`, `SR`/`RS` system types, pure functions such as `ABS`, `SQRT`, `MIN`, `MAX`). Through the catalogue they resolve to `unknown` and widen until entries with sources are added here. Since catalogue `2026.12.3` (holdout2 F-6), `TOF_TIME`, `TP_TIME` and `TON_LTIME`/`TOF_LTIME`/`TP_LTIME` have the §3.4 "IEC timer instance family" row (E-UNV names, widened).
 
 Each closed item updates the catalogue version (FR-015), changes the entry's status to vendor-verified (a new level `S-VEN` will be added then), and adds a regression test.
 

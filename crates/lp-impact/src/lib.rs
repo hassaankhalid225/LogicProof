@@ -323,6 +323,7 @@ impl<'a> Version<'a> {
         catalog: &Catalogue,
         changes: &ChangeSet,
         opts: &ImpactOptions,
+        signature: &BTreeMap<Sik, String>,
     ) -> Result<Self, ImpactError> {
         let g = GraphOptions {
             mode: Mode::Ci,
@@ -338,7 +339,10 @@ impl<'a> Version<'a> {
                 if let Some(Body::Opaque(o)) = &u.body
                     && o.content_status == ContentStatus::Invisible
                 {
-                    let sources = unchanged_sources(opts, sik, &u.name);
+                    let mut sources = unchanged_sources(opts, sik, &u.name);
+                    if let Some(src) = signature.get(sik) {
+                        sources.insert(src.clone());
+                    }
                     if sources.is_empty() {
                         invisible.insert(sik.clone());
                     } else {
@@ -397,6 +401,83 @@ fn unchanged_sources(opts: &ImpactOptions, sik: &Sik, name: &str) -> BTreeSet<St
     for key in [sik.as_str(), name] {
         if let Some(src) = opts.unchanged_evidence.get(key) {
             out.insert(src.clone());
+        }
+    }
+    out
+}
+
+/// A unit named for an explanation (holdout2 F-2): its name, kind, program (L5X routines) and
+/// safety class, from the new version if it exists there, else the old one. Example:
+/// `secret (ROUTINE of program STD, class standard)`. The class is stated, not used: whether
+/// standard code can write safety-class data (GuardLogix) is UNVERIFIED (ADR-0028, L-45), so
+/// the opaque body still widens to every location.
+fn unit_label(old: &ProjectModel, new: &ProjectModel, sik: &Sik) -> String {
+    let name = lp_diff::sik_name(sik.as_str());
+    let unit = [new, old].into_iter().find_map(|m| {
+        m.project
+            .devices
+            .get(&m.device)
+            .and_then(|d| d.units.get(sik))
+    });
+    let Some(u) = unit else {
+        return name;
+    };
+    let program = u
+        .attributes
+        .get("l5x.program")
+        .map(|a| format!(" of program {}", a.value))
+        .unwrap_or_default();
+    format!(
+        "{name} ({}{program}, class {})",
+        u.kind.as_str(),
+        u.safety.class.as_str()
+    )
+}
+
+/// Invisible-content units whose unchanged status the exports themselves establish (§g.3 V4,
+/// `DESIGN_NOTES.md` IM-19): the unit has the same SIK in both versions, invisible content in
+/// both, an equal non-empty L5X `SignatureID`, an equal SHA-256 of the encoded content
+/// (`l5x.encoded-sha256`, recorded by lp-l5x without decoding) and an equal `unit.sem`
+/// (interface and semantic attributes). Stricter than an equal `SignatureID` alone: a blob
+/// that changed under an equal `SignatureID` stays unknown. SIK → source text.
+fn signature_unchanged(old: &ProjectModel, new: &ProjectModel) -> BTreeMap<Sik, String> {
+    let mut out = BTreeMap::new();
+    let (Some(dold), Some(dnew)) = (
+        old.project.devices.get(&old.device),
+        new.project.devices.get(&new.device),
+    ) else {
+        return out;
+    };
+    let invisible = |u: &lp_ir::Unit| matches!(&u.body, Some(Body::Opaque(o)) if o.content_status == ContentStatus::Invisible);
+    for (sik, uo) in &dold.units {
+        let Some(un) = dnew.units.get(sik) else {
+            continue;
+        };
+        if !invisible(uo) || !invisible(un) {
+            continue;
+        }
+        let attr = |u: &lp_ir::Unit, k: &str| {
+            u.attributes
+                .get(k)
+                .map(|a| a.value.clone())
+                .filter(|v| !v.is_empty())
+        };
+        let (Some(so), Some(sn)) = (attr(uo, "l5x.SignatureID"), attr(un, "l5x.SignatureID"))
+        else {
+            continue;
+        };
+        let (Some(eo), Some(en)) = (
+            attr(uo, "l5x.encoded-sha256"),
+            attr(un, "l5x.encoded-sha256"),
+        ) else {
+            continue;
+        };
+        let same_sem = matches!((uo.sem_hash(), un.sem_hash()), (Ok(a), Ok(b)) if a == b);
+        if so == sn && eo == en && same_sem {
+            out.insert(
+                sik.clone(),
+                format!("equal L5X SignatureID {so} and equal encoded content (SHA-256)"),
+            );
         }
     }
     out
@@ -538,6 +619,7 @@ pub fn impact(
         e.extend(map::seed_locations(changes, side));
         e.into_iter().collect::<Vec<_>>()
     };
+    let signature = signature_unchanged(old, new);
     let mut vo = Version::new(
         Side::Old,
         old,
@@ -545,6 +627,7 @@ pub fn impact(
         catalog,
         changes,
         opts,
+        &signature,
     )?;
     let mut vn = Version::new(
         Side::New,
@@ -553,6 +636,7 @@ pub fn impact(
         catalog,
         changes,
         opts,
+        &signature,
     )?;
 
     let mut functions = Vec::new();
@@ -709,7 +793,7 @@ pub fn impact(
                 recs.extend(record_ids(seeds_of(s, d), &d.r.widened));
             }
             let p = best_path(&|r: &SideResult| !r.widened.is_empty());
-            let top = p.as_ref().is_some_and(|(_, p)| p.top);
+            let top = p.as_ref().is_some_and(|(_, p)| p.top || p.unknown_caller);
             let hidden: BTreeSet<&Sik> = p
                 .as_ref()
                 .map(|(s, p)| {
@@ -732,15 +816,24 @@ pub fn impact(
                      visible, so their operands are unknown: {}",
                     hidden
                         .iter()
-                        .map(|u| lp_diff::sik_name(u.as_str()))
+                        .map(|u| unit_label(old, new, u))
                         .collect::<Vec<_>>()
                         .join(", ")
+                );
+            } else if p.as_ref().is_some_and(|(_, p)| p.not_scheduled) {
+                f.rule = String::from("V3 not-scheduled");
+                f.reason = String::from(
+                    "a change reaches the function only through code that no task declared in \
+                     the export reaches (no scheduled program, main or fault routine, or JSR); \
+                     whether such code executes is UNVERIFIED, so it is analysed as possibly \
+                     executing and the result is unknown",
                 );
             } else if top {
                 f.rule = String::from("V3 incomplete-project");
                 f.reason = String::from(
-                    "a change reaches the function only through unknown code (calls listed \
-                     under \"incomplete project\")",
+                    "a change reaches the function only through unknown code, or through \
+                     code that only unknown code may call (calls listed under \"incomplete \
+                     project\")",
                 );
             } else {
                 f.rule = String::from("V3 widened");
@@ -785,7 +878,7 @@ pub fn impact(
                      unchanged status is not established: {}",
                     invisible
                         .iter()
-                        .map(|s| lp_diff::sik_name(s.as_str()))
+                        .map(|s| unit_label(old, new, s))
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
@@ -933,6 +1026,13 @@ pub fn impact(
     let mut incomplete: BTreeMap<String, BTreeSet<Side>> = BTreeMap::new();
     for (side, m) in [(Side::Old, old), (Side::New, new)] {
         for e in &m.calls.edges {
+            // The body of an invisible unit whose unchanged status the exports establish
+            // (equal SignatureID and encoded content, IM-19) is listed under that heading,
+            // not as unknown code: a person has nothing more to review for it.
+            if e.via == lp_model::calls::CallVia::OpaqueBody && signature.contains_key(&e.site.unit)
+            {
+                continue;
+            }
             if let Target::Unknown(reason) = &e.target {
                 let site = if e.site.network == 0 {
                     format!("{} (body)", lp_diff::sik_name(e.site.unit.as_str()))
