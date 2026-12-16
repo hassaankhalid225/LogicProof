@@ -17,6 +17,7 @@ impl Slicer<'_> {
     pub fn slice(&mut self, &Criterion) -> Result<SliceReport, GraphError>;
 }
 pub fn seeds(&ScanDg, &Criterion) -> Seeds;  pub fn direction(CriterionKind) -> Direction;
+pub fn op_tiers(&ScanDg, &Criterion) -> BTreeMap<OpRef, Tier>;
 pub mod feeder { pub fn trace(&ScanDg) -> FeederTrace; }
 ```
 
@@ -58,7 +59,8 @@ terms (§g.3): an element reached on `unwidened` or better is "affected"; reache
 `ci+refine` (default) slices `ci`; if any op is reached only at the `unwidened` tier (its
 membership depends on an `M` edge), it slices `is`, checks AN-03 (`π(ops_is) ⊆ ops_ci`) and
 returns the `is` report; if AN-03 fails (an internal error) it keeps the larger `ci` report and
-says so (`refine.projection_ok = false`). Graphs are built once per `Slicer` and reused for all
+says so (`refine.projection_ok = false`). The decision uses op tiers only (`op_tiers`); the
+full report (witness tree, sources) is built once, for the graph whose slice is returned. Graphs are built once per `Slicer` and reused for all
 criteria. Refinement is per criterion, as §d.3 says ("for each function whose ci verdict
 depends on an M edge").
 
@@ -66,8 +68,11 @@ depends on an M edge").
 `(w, x, ns, m, k, ext, hops)` per §g.5 (`ns` also for `DO`, `ext` for `E`/`R`), priority
 `(cost, node index)`, ties to the smaller node index, so paths are unique. One run per
 criterion gives a path to every reached node. Hub-to-hub hops cost nothing extra so a hub path
-counts and renders as one `X` hop. Targets in the report: backward → inputs, external writers,
-widened nodes; forward → outputs, widened nodes. *Deviation:* node index instead of NID for
+counts and renders as one `X` hop. Targets in the report: backward → inputs, *writable*
+external writers, widened nodes; forward → outputs, widened nodes. Writability-unknown
+external writers are listed without a path: without HMI facts every global is one, and a
+rendered path per source cost gigabytes at scale (SPIKE_S03.md); `WitnessTree::path` gives a
+path to any node on demand. *Deviation:* node index instead of NID for
 ties (lp-graph G-02); only one graph version (the two-version search of §g.5 is M5).
 
 **S-06 Feeder trace seeds at the value, not the op (§e).** §e defines
