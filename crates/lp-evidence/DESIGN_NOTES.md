@@ -380,9 +380,9 @@ verifier built before this change refuses an `oidc` statement with
 lead). Audit `ACTIONS` gain `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`,
 `sso.refused`, `sso.request`, `sso.request-dismiss` (22 + 7 = 29 codes).
 
-**Audit action count.** `lp_evidence::audit::ACTIONS` currently has 29 codes: 19 after the
+**Audit action count.** `lp_evidence::audit::ACTIONS` currently has 31 codes: 19 after the
 review workflow (ADR-0034, EV-23), 22 after the release pack (ADR-0040), 29 after single
-sign-on (ADR-0041). Counts stated elsewhere are as of their step; this sentence is checked
+sign-on (ADR-0041), 31 after `store-import` and `store-migration` (ADR-0047, ADR-0044 F-6). Counts stated elsewhere are as of their step; this sentence is checked
 by `audit::tests::design_notes_state_the_action_count`.
 
 ## Verification checks

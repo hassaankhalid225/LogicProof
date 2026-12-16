@@ -381,6 +381,74 @@ fn check_and_apply(
     Ok(done)
 }
 
+/// Audit entries for the migrations the database holds that the audit log does not name yet
+/// (ADR-0047, ADR-0044 follow-up F-6): one `store-migration` entry per version, oldest
+/// first. Read inside the critical section, so two processes starting together do not both
+/// record a migration.
+fn migration_entries(pg: &Pg, log: &[u8], now: &str) -> Result<Vec<EntryInput>, String> {
+    let audited = audited_migrations(log)?;
+    let rows: Vec<(i32, String)> = pg_run!(pg, |c| {
+        sqlx::query_as(
+            "SELECT version, to_char(applied_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
+             FROM lp_schema_migrations ORDER BY version",
+        )
+        .fetch_all(&mut *c)
+        .await
+    })?;
+    rows.into_iter()
+        .filter(|(v, _)| !audited.contains(v))
+        .map(|(v, at)| migration_entry(v, &at, now))
+        .collect()
+}
+
+/// The versions named by `store-migration` entries of the PostgreSQL store in `log`.
+fn audited_migrations(log: &[u8]) -> Result<std::collections::BTreeSet<i32>, String> {
+    let mut done = std::collections::BTreeSet::new();
+    for line in log.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+        let e = AuditEntry::from_line(line).map_err(|e| format!("audit log: {e}"))?;
+        if e.input.action != MIGRATION_ACTION
+            || e.input.details.get("store") != Some(&lp_canon::Value::from("postgres"))
+        {
+            continue;
+        }
+        if let Some(lp_canon::Value::Int(v)) = e.input.details.get("version")
+            && let Ok(v) = i32::try_from(v.get())
+        {
+            done.insert(v);
+        }
+    }
+    Ok(done)
+}
+
+/// Audit action of a schema migration (ADR-0047).
+pub(crate) const MIGRATION_ACTION: &str = "store-migration";
+
+/// The `store-migration` entry of one embedded migration: actor `lp-server` (the binary that
+/// applied it), object `postgres/<version>`, object hash the SHA-256 of its SQL (the value
+/// `lp_schema_migrations` records and every start checks), the time the database recorded.
+fn migration_entry(version: i32, applied_at: &str, now: &str) -> Result<EntryInput, String> {
+    let (_, name, sql) = MIGRATIONS
+        .iter()
+        .find(|m| m.0 == version)
+        .ok_or_else(|| format!("migration {version} is not known to this lp-server"))?;
+    let digest = lp_canon::sha256(sql.as_bytes());
+    let mut d = lp_canon::Object::new();
+    d.insert("store", "postgres");
+    d.insert("version", version);
+    d.insert("name", *name);
+    d.insert("sha256", digest.to_hex());
+    d.insert("applied_at", applied_at);
+    Ok(EntryInput {
+        ts: now.to_owned(),
+        actor_id: SERVER_ACTOR.to_owned(),
+        action: MIGRATION_ACTION.to_owned(),
+        object_type: "store-schema".to_owned(),
+        object_id: format!("postgres/{version}"),
+        object_hash: digest,
+        details: d,
+    })
+}
+
 /// Grants the server's role what it needs: read and write the state tables, read and append
 /// (never change) the audit log (ADR-0010 decision 3). Idempotent.
 fn grant(pg: &Pg, role: &str) -> Result<(), String> {
@@ -971,6 +1039,10 @@ impl StoreBackend for PgBackend {
         "postgres"
     }
 
+    fn store_events(&self, inner: &Inner, now: &str) -> Result<Vec<EntryInput>, String> {
+        migration_entries(&self.pg, &inner.audit.log_bytes()?, now)
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "the start-up rules in one place, in the order they are checked (as the file store)"
@@ -1215,6 +1287,9 @@ impl StoreBackend for PgBackend {
 pub struct ImportReport {
     /// Audit entries copied.
     pub audit_entries: u64,
+    /// Audit entries appended after the copied ones: `store-import` and one
+    /// `store-migration` per migration of the database (ADR-0047).
+    pub audit_added: u64,
     /// SHA-256 of the state (the bytes of `state.json`).
     pub state_sha256: String,
     /// Objects copied into the target data folder (0 when it is the same folder).
@@ -1266,13 +1341,27 @@ pub(crate) fn import_file_store(
     }
     let bytes = src.state.to_bytes()?;
     let digest = lp_canon::sha256(&bytes);
-    let seal = integrity::seal(&bytes, None, &head, now, signer)?;
+    let n = u64::try_from(entries.len()).unwrap_or(u64::MAX);
+    // ADR-0047 (ADR-0044 F-6): after the verbatim lines, the import itself and the
+    // migrations this database received, so the chain names how the store came to be. Up to
+    // the source head the log is byte-identical to the file store's `audit.log`.
+    let mut added = vec![AuditEntry::new(
+        Some(&head),
+        import_entry(&head, &log, n, &digest, now),
+    )
+    .map_err(|e| e.to_string())?];
+    for input in migration_entries(&target.pg, &log, now)? {
+        let prev = added.last().unwrap_or(&head);
+        added.push(AuditEntry::new(Some(prev), input).map_err(|e| e.to_string())?);
+    }
+    let last = added.last().unwrap_or(&head);
+    let seal = integrity::seal(&bytes, None, last, now, signer)?;
     let meta = meta_of(&src.state, digest, seal)?;
     let writes = diff(&State::default(), &src.state)?;
-    let n = u64::try_from(entries.len()).unwrap_or(u64::MAX);
+    let audit_added = u64::try_from(added.len()).unwrap_or(u64::MAX);
     pg_run!(target.pg, |c| {
         let mut t = c.begin().await?;
-        for e in &entries {
+        for e in entries.iter().chain(&added) {
             insert_entry(&mut t, e).await?;
         }
         apply(&mut t, writes).await?;
@@ -1298,9 +1387,48 @@ pub(crate) fn import_file_store(
     }
     Ok(ImportReport {
         audit_entries: n,
+        audit_added,
         state_sha256: digest.to_hex(),
         objects_copied: copied,
     })
+}
+
+/// Audit action of a file store imported into the PostgreSQL store (ADR-0047).
+pub(crate) const IMPORT_ACTION: &str = "store-import";
+
+/// The `store-import` entry (actor: the operator at the host, as for the other offline
+/// commands): object hash the SHA-256 of the imported `audit.log` bytes; details the number
+/// of entries copied, the source head and the SHA-256 of the state. No path of the host.
+fn import_entry(
+    head: &AuditEntry,
+    log: &[u8],
+    entries: u64,
+    state: &Sha256Digest,
+    now: &str,
+) -> EntryInput {
+    let mut d = lp_canon::Object::new();
+    d.insert("from", "file");
+    d.insert("to", "postgres");
+    d.insert(
+        "entries",
+        lp_canon::Int::try_from(entries).map_or(lp_canon::Value::Null, lp_canon::Value::Int),
+    );
+    d.insert(
+        "source_head_seq",
+        lp_canon::Int::try_from(head.seq).map_or(lp_canon::Value::Null, lp_canon::Value::Int),
+    );
+    d.insert("source_head_hash", head.entry_hash.to_hex());
+    d.insert("state_sha256", state.to_hex());
+    d.insert("channel", "offline");
+    EntryInput {
+        ts: now.to_owned(),
+        actor_id: crate::LOCAL_OPERATOR.to_owned(),
+        action: IMPORT_ACTION.to_owned(),
+        object_type: "store".to_owned(),
+        object_id: "postgres".to_owned(),
+        object_hash: lp_canon::sha256(log),
+        details: d,
+    }
 }
 
 /// Test support: a fresh database per test on the cluster named by `LP_TEST_PG_URL` (a

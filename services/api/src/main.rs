@@ -30,8 +30,9 @@ verify-store
 store-import
            Copies a file-store data folder (checked as at start-up) into the empty PostgreSQL
            database of the configuration (store.kind = postgres), verbatim: the same audit
-           log and state, so checkpoints and approvals still verify. Run it with every server
-           stopped; see docs/user-guide/postgresql-store.md.
+           log and state, so checkpoints and approvals still verify, then appends the audit
+           entries store-import and store-migration (one per database migration). Run it
+           with every server stopped; see docs/user-guide/postgresql-store.md.
 
 The configuration is a JSON file: bind, data_dir, input_root, input_root_label, signing_key,
 web_dist, behind_tls, analyzer, audit_checkpoint_copy, store. The server makes no outbound network connection and sends no telemetry.";
@@ -197,8 +198,8 @@ fn store_import(a: &Args, config: &lp_server::Config) -> Result<(), String> {
         .ok_or("--from <data folder> is required")?;
     let r = lp_server::import_file_store(config, from, &lp_server::SystemClock)?;
     out(&format!(
-        "imported {} audit entries and the state (sha256 {}); {} object(s) copied. Run `lp-server verify-store --config <file>` next.",
-        r.audit_entries, r.state_sha256, r.objects_copied
+        "imported {} audit entries and the state (sha256 {}); {} object(s) copied; {} audit entries added (store-import, store-migration). Run `lp-server verify-store --config <file>` next.",
+        r.audit_entries, r.state_sha256, r.objects_copied, r.audit_added
     ));
     Ok(())
 }

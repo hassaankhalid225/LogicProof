@@ -599,9 +599,17 @@ Decisions taken here:
   connection (critical sections are serialised anyway); `pg_run!` sends a job and waits;
 - state rows are JSON documents of the same structs plus indexed columns, so the state
   bytes and the seal match the file store;
-- migrations and `store-import` are not audit entries (byte identity across stores); they
-  are in `lp_schema_migrations`, `lp_meta` and the server log (deviation from ADR-0010,
-  flagged for the founder);
+- migrations and `store-import` are audit entries since ADR-0047 (ADR-0044 F-6, lead
+  decision 1): the import appends `store-import` (actor `lp-server.local-operator`, object
+  hash = SHA-256 of the copied `audit.log`, details: entries, source head, state SHA-256)
+  and one `store-migration` per migration (actor `lp-server`, object `postgres/<version>`,
+  object hash = SHA-256 of the migration SQL, details: name, `applied_at` from
+  `lp_schema_migrations`) **after** the verbatim lines, so both stores are byte-identical up
+  to the source head. Migrations applied later are recorded at the next start (server or
+  offline command), inside the critical section (`StoreBackend::store_events`, so two
+  processes do not record one twice); a database of the previous version gets its entry at
+  its first start. The file store owes none. The equivalence test replays the two entries
+  onto the file store (`testing::replay_audit_lines`) and then compares byte for byte;
 - on PostgreSQL an unsaved change is rolled back from memory at guard drop; the file store
   keeps it in memory as before;
 - offline commands (`user-add`, `reseal`, `verify-store`, `store-import`) use `Offline`,
