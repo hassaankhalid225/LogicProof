@@ -1,0 +1,961 @@
+/* ui.css — professional shell and user-control patterns (ADR-0049).
+ * Built only from tokens.css (colour pairs already contrast-checked there). No inline styles,
+ * no web fonts, no images: strict CSP (style-src 'self'). Loaded after base.css. */
+
+/* ---------------------------------------------------------------- preferences */
+
+/* Density (Settings): the row height of tables, lists and buttons. Targets stay >= 24 px. */
+:root {
+  --lp-row: var(--lp-row-comfortable);
+  --lp-cell-y: var(--lp-space-4);
+  --lp-cell-x: var(--lp-space-5);
+  --lp-gap: var(--lp-space-8);
+}
+:root[data-density="compact"] {
+  --lp-row: var(--lp-row-compact);
+  --lp-cell-y: var(--lp-space-2);
+  --lp-cell-x: var(--lp-space-4);
+  --lp-gap: var(--lp-space-6);
+}
+
+/* Motion (Settings): "always reduce" behaves like the operating-system setting. */
+:root[data-motion="reduce"] {
+  --lp-dur-fast: 0ms;
+  --lp-dur-base: 0ms;
+  --lp-dur-slow: 0ms;
+  scroll-behavior: auto;
+}
+
+/* German compounds stay whole in short labels, pills and table cells (audit: "Be-trof-fen"). */
+.lp-verdict,
+.lp-status,
+.lp-chip,
+.lp-count,
+.lp-button,
+.lp-table th,
+.lp-table td,
+.lp-nav a,
+.lp-page-head h2 {
+  hyphens: manual;
+}
+.lp-verdict,
+.lp-status {
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- buttons and links */
+
+.lp-button {
+  min-height: var(--lp-row);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lp-space-3);
+  padding: 0 var(--lp-space-5);
+  font-weight: 500;
+  text-decoration: none;
+}
+.lp-button:hover {
+  background: var(--lp-bg-subtle);
+}
+.lp-button--primary:hover {
+  background: var(--lp-accent);
+  text-decoration: underline;
+}
+.lp-button[aria-pressed="true"]:hover {
+  background: var(--lp-accent);
+}
+.lp-button--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--lp-text);
+}
+.lp-button--ghost:hover {
+  border-color: var(--lp-border-strong);
+}
+.lp-button--ghost[aria-current="page"] {
+  border-color: var(--lp-border-strong);
+  font-weight: 600;
+}
+.lp-button--danger-solid {
+  background: var(--lp-danger-fg);
+  border-color: var(--lp-danger-fg);
+  color: var(--lp-bg-surface);
+}
+.lp-button--danger-solid:hover {
+  background: var(--lp-danger-fg);
+  text-decoration: underline;
+}
+.lp-button--small {
+  min-height: var(--lp-target-min);
+  padding: 0 var(--lp-space-4);
+}
+
+/* A button that looks like a link (in running text and the footer). */
+.lp-linkbutton {
+  min-height: var(--lp-target-min);
+  padding: 0;
+  font: inherit;
+  color: var(--lp-accent);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.lp-kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 var(--lp-space-3);
+  font-family: var(--lp-font-mono);
+  font-size: var(--lp-text-xs);
+  line-height: 1.6;
+  text-align: center;
+  color: var(--lp-text);
+  background: var(--lp-bg-subtle);
+  border: 1px solid var(--lp-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--lp-radius-sm);
+}
+
+/* ---------------------------------------------------------------- page header */
+
+.lp-page-head {
+  margin-bottom: var(--lp-space-8);
+  padding-bottom: var(--lp-space-6);
+  border-bottom: 1px solid var(--lp-border);
+}
+.lp-page-head .lp-breadcrumb ol {
+  margin-bottom: var(--lp-space-4);
+}
+.lp-breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lp-target-min);
+}
+.lp-breadcrumb li {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lp-page-head__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lp-space-5) var(--lp-space-8);
+}
+.lp-page-head__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-4) var(--lp-space-5);
+  min-width: 0;
+}
+.lp-main .lp-page-head h2 {
+  margin: 0;
+  font-size: var(--lp-text-2xl);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.lp-page-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lp-space-4);
+}
+.lp-page-head__intro {
+  margin: var(--lp-space-4) 0 0;
+}
+
+/* ---------------------------------------------------------------- cards and sections */
+
+.lp-card {
+  border-radius: var(--lp-radius-lg);
+  box-shadow: var(--lp-shadow-1);
+}
+.lp-card:first-child,
+.lp-page-head + .lp-card,
+.lp-page-head + * > .lp-card:first-child {
+  margin-top: 0;
+}
+.lp-card--tight {
+  margin-top: 0;
+  padding: var(--lp-space-6);
+}
+.lp-card h3 {
+  font-size: var(--lp-text-lg);
+  font-weight: 600;
+}
+.lp-main h3[tabindex="-1"]:focus {
+  outline: none;
+}
+.lp-main h3[tabindex="-1"]:focus-visible {
+  box-shadow: var(--lp-focus-ring);
+}
+
+.lp-empty,
+.lp-empty-state {
+  padding: var(--lp-space-8);
+  text-align: center;
+  color: var(--lp-text-muted);
+  background: var(--lp-bg-subtle);
+  border: 1px dashed var(--lp-border-strong);
+  border-radius: var(--lp-radius-md);
+}
+.lp-empty .lp-prose,
+.lp-empty-state .lp-prose {
+  margin-left: auto;
+  margin-right: auto;
+}
+.lp-empty-state {
+  margin-top: 0;
+  box-shadow: none;
+}
+
+/* Loading placeholders: shape only; the words "Loading…" are for assistive technology. */
+.lp-skeleton {
+  display: grid;
+  gap: var(--lp-space-5);
+  padding: var(--lp-space-6) 0;
+}
+.lp-skeleton__line {
+  height: 0.9rem;
+  border-radius: var(--lp-radius-sm);
+  background: var(--lp-bg-muted);
+}
+.lp-skeleton__line:nth-child(3n + 2) {
+  width: 85%;
+}
+.lp-skeleton__line:nth-child(3n + 3) {
+  width: 60%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .lp-skeleton__line {
+    animation: lp-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes lp-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---------------------------------------------------------------- data tables */
+
+.lp-datatable {
+  margin-top: var(--lp-space-5);
+}
+.lp-datatable__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--lp-space-5);
+}
+.lp-field--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-3) var(--lp-space-5);
+}
+.lp-input--search {
+  width: min(22rem, 100%);
+}
+.lp-input--short {
+  width: 8rem;
+}
+.lp-datatable__count {
+  margin: var(--lp-space-4) 0 0;
+}
+.lp-datatable .lp-table-wrap {
+  margin-top: var(--lp-space-3);
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius-md);
+}
+.lp-datatable .lp-table caption:not(.lp-visually-hidden) {
+  padding: var(--lp-space-4) var(--lp-cell-x);
+}
+.lp-table th,
+.lp-table td {
+  padding: var(--lp-cell-y) var(--lp-cell-x);
+}
+.lp-table thead th {
+  background: var(--lp-bg-subtle);
+  text-transform: none;
+}
+.lp-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.lp-table tbody tr:hover > * {
+  background: var(--lp-bg-subtle);
+}
+
+.lp-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lp-space-3);
+  min-height: var(--lp-target-min);
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.lp-sort:hover {
+  color: var(--lp-text);
+  text-decoration: underline;
+}
+.lp-sort__mark {
+  font-size: var(--lp-text-2xs);
+  color: var(--lp-text-subtle);
+}
+th[aria-sort="ascending"] .lp-sort__mark,
+th[aria-sort="descending"] .lp-sort__mark {
+  color: var(--lp-accent);
+}
+
+.lp-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-5);
+  margin-top: var(--lp-space-5);
+}
+
+/* Narrow screens: every row becomes a card that repeats the column names; the header row
+   stays visible as a row of sort buttons. No sideways scrolling (1.4.10). */
+@media (max-width: 40rem) {
+  .lp-table--cards,
+  .lp-table--cards tbody,
+  .lp-table--cards tr {
+    display: block;
+    width: 100%;
+  }
+  .lp-table--cards thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lp-space-2) var(--lp-space-5);
+    padding: var(--lp-space-3) var(--lp-cell-x);
+    background: var(--lp-bg-subtle);
+    border-bottom: 1px solid var(--lp-border-strong);
+  }
+  .lp-table--cards thead th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .lp-table--cards tbody tr {
+    padding: var(--lp-space-4) var(--lp-cell-x);
+    border-bottom: 1px solid var(--lp-border);
+  }
+  .lp-table--cards tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .lp-table--cards tbody th,
+  .lp-table--cards tbody td {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 38%) minmax(0, 1fr);
+    gap: var(--lp-space-4);
+    padding: var(--lp-space-2) 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .lp-table--cards tbody th::before,
+  .lp-table--cards tbody td::before {
+    content: attr(data-label);
+    font-size: var(--lp-text-xs);
+    font-weight: 600;
+    color: var(--lp-text-muted);
+  }
+  .lp-table--cards tbody tr:hover > * {
+    background: none;
+  }
+  .lp-table--cards thead th:not([aria-sort]) {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- dashboard */
+
+.lp-queue-card {
+  margin-top: 0;
+}
+.lp-queue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--lp-space-5);
+  margin: var(--lp-space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-queue__tile {
+  display: flex;
+  align-items: center;
+  gap: var(--lp-space-5);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--lp-space-5) var(--lp-space-6);
+  font: inherit;
+  text-align: left;
+  color: var(--lp-text);
+  background: var(--lp-bg-subtle);
+  border: 1px solid var(--lp-border-strong);
+  border-radius: var(--lp-radius-md);
+  cursor: pointer;
+}
+.lp-queue__tile:hover {
+  border-color: var(--lp-accent);
+  text-decoration: underline;
+}
+.lp-queue__n {
+  min-width: 2ch;
+  font-size: var(--lp-text-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lp-accent);
+}
+.lp-queue-card h4[tabindex="-1"]:focus {
+  outline: none;
+}
+.lp-project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+  gap: var(--lp-space-6);
+  margin-top: var(--lp-space-5);
+}
+.lp-project-grid h4 {
+  margin-top: 0;
+  font-size: var(--lp-text-md);
+}
+.lp-project-grid h5 {
+  margin: var(--lp-space-5) 0 0;
+  font-size: var(--lp-text-sm);
+  color: var(--lp-text-muted);
+}
+
+/* ---------------------------------------------------------------- analysis page */
+
+.lp-toc {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 0 var(--lp-space-6);
+  padding: var(--lp-space-3) 0;
+  background: var(--lp-bg-canvas);
+  border-bottom: 1px solid var(--lp-border);
+}
+.lp-toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lp-space-2) var(--lp-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-toc a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lp-target-min);
+  padding: 0 var(--lp-space-4);
+  border-radius: var(--lp-radius-full);
+  text-decoration: none;
+  font-size: var(--lp-text-sm);
+  font-weight: 500;
+}
+.lp-toc a:hover {
+  background: var(--lp-accent-bg);
+  text-decoration: underline;
+}
+/* The sticky bar must not cover the heading a jump moves to (2.4.11). */
+html:has(.lp-toc) {
+  scroll-padding-top: 4rem;
+}
+
+.lp-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-5) var(--lp-space-8);
+  padding: var(--lp-space-5) var(--lp-space-6);
+  margin-bottom: var(--lp-space-6);
+  background: var(--lp-bg-surface);
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius-lg);
+}
+.lp-summary-strip .lp-steps {
+  margin: 0;
+}
+
+.lp-help {
+  margin: var(--lp-space-5) 0;
+  padding: var(--lp-space-4) var(--lp-space-6);
+  background: var(--lp-bg-subtle);
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius-md);
+}
+.lp-help summary {
+  min-height: var(--lp-target-min);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.lp-findings__filter {
+  margin: var(--lp-space-5) 0;
+}
+.lp-findings__filter legend {
+  float: none;
+  display: block;
+  margin-bottom: var(--lp-space-3);
+}
+
+.lp-counter {
+  margin: 0;
+}
+.lp-counter--ok {
+  color: var(--lp-success-fg);
+}
+.lp-draft-note {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- help and settings */
+
+.lp-glossary {
+  display: grid;
+  grid-template-columns: minmax(10rem, max-content) minmax(0, 1fr);
+  gap: var(--lp-space-5) var(--lp-space-8);
+  margin: var(--lp-space-5) 0 0;
+}
+.lp-glossary dt {
+  font-weight: 600;
+}
+.lp-glossary dd {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--lp-text-muted);
+}
+.lp-glossary--compact {
+  gap: var(--lp-space-3) var(--lp-space-6);
+}
+@media (max-width: 40rem) {
+  .lp-glossary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--lp-space-2);
+  }
+  .lp-glossary dd {
+    margin-bottom: var(--lp-space-5);
+  }
+}
+
+.lp-settings__group {
+  margin-top: var(--lp-space-6);
+}
+.lp-settings__group legend {
+  font-weight: 600;
+}
+.lp-settings__group .lp-check {
+  margin-bottom: var(--lp-space-4);
+}
+.lp-settings__group .lp-check .lp-note {
+  display: block;
+}
+
+.lp-kbd-table td:first-child {
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- dialogs */
+
+.lp-dialog {
+  width: min(34rem, calc(100vw - 2 * var(--lp-space-6)));
+  max-height: calc(100vh - 2 * var(--lp-space-8));
+  overflow: auto;
+  padding: var(--lp-space-8);
+  color: var(--lp-text);
+  background: var(--lp-bg-overlay);
+  border: 1px solid var(--lp-border-strong);
+  border-radius: var(--lp-radius-lg);
+  box-shadow: var(--lp-shadow-3);
+}
+.lp-dialog--wide {
+  width: min(44rem, calc(100vw - 2 * var(--lp-space-6)));
+}
+.lp-dialog::backdrop {
+  background: var(--lp-scrim);
+}
+/* Without showModal (old engines, tests) the open dialog still sits above the page. */
+.lp-dialog[open]:not(:modal) {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  z-index: 20;
+}
+.lp-dialog__title {
+  margin: 0 0 var(--lp-space-5);
+  font-size: var(--lp-text-xl);
+  font-weight: 600;
+}
+.lp-dialog__body p {
+  margin: 0 0 var(--lp-space-4);
+  max-width: 60ch;
+}
+.lp-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--lp-space-4);
+  margin-top: var(--lp-space-6);
+}
+
+/* ---------------------------------------------------------------- messages (toasts) */
+
+.lp-toasts {
+  position: fixed;
+  right: var(--lp-space-6);
+  bottom: var(--lp-space-6);
+  z-index: 30;
+  width: min(26rem, calc(100vw - 2 * var(--lp-space-6)));
+  pointer-events: none;
+}
+.lp-toasts__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lp-space-4);
+}
+.lp-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--lp-space-4);
+  margin-top: var(--lp-space-4);
+  padding: var(--lp-space-5) var(--lp-space-6);
+  color: var(--lp-text);
+  background: var(--lp-bg-overlay);
+  border: 1px solid var(--lp-border-strong);
+  border-left: 4px solid var(--lp-success-fg);
+  border-radius: var(--lp-radius-md);
+  box-shadow: var(--lp-shadow-2);
+  pointer-events: auto;
+}
+.lp-toast--info {
+  border-left-color: var(--lp-accent);
+}
+.lp-toast--danger {
+  border-left-color: var(--lp-danger-fg);
+}
+.lp-toast__glyph {
+  font-weight: 700;
+  min-width: 1em;
+}
+.lp-toast--success .lp-toast__glyph {
+  color: var(--lp-success-fg);
+}
+.lp-toast--danger .lp-toast__glyph {
+  color: var(--lp-danger-fg);
+}
+.lp-toast__text {
+  flex: 1;
+  margin: 0;
+}
+/* A message never covers the control that has focus (2.4.11): keep room at the bottom. */
+html:has(.lp-toast) {
+  scroll-padding-bottom: 8rem;
+}
+@media (max-width: 40rem) {
+  .lp-toasts {
+    left: var(--lp-space-4);
+    right: var(--lp-space-4);
+    bottom: var(--lp-space-4);
+    width: auto;
+  }
+}
+
+/* ---------------------------------------------------------------- footer */
+
+.lp-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lp-space-4) var(--lp-space-8);
+  background: var(--lp-bg-surface);
+}
+.lp-footer p {
+  margin: 0;
+  max-width: 80ch;
+}
+.lp-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lp-space-2) var(--lp-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-footer .lp-footer__links a,
+.lp-footer .lp-footer__links .lp-linkbutton {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lp-target-min);
+  font-size: var(--lp-text-xs);
+}
+
+/* ---------------------------------------------------------------- top bar
+   (after the page patterns: its selectors are the most specific) */
+
+.lp-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "brand controls"
+    "nav nav";
+  align-items: center;
+  gap: var(--lp-space-4) var(--lp-space-6);
+  padding: var(--lp-space-4) var(--lp-space-8) 0;
+}
+.lp-topbar:not([data-signed-in="true"]) {
+  grid-template-areas: "brand controls";
+  padding-bottom: var(--lp-space-4);
+}
+
+.lp-topbar__brand {
+  grid-area: brand;
+  display: flex;
+  align-items: center;
+  gap: var(--lp-space-5);
+  min-width: 0;
+}
+
+.lp-logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.lp-logo__frame {
+  fill: var(--lp-accent);
+}
+.lp-logo__mark,
+.lp-logo__tick {
+  fill: none;
+  stroke: var(--lp-accent-fg);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* On wide screens the menu container takes no box: nav and controls are grid items. */
+.lp-topbar__menu {
+  display: contents;
+}
+.lp-topbar .lp-nav {
+  grid-area: nav;
+  align-self: end;
+}
+.lp-topbar .lp-controls {
+  grid-area: controls;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--lp-space-5);
+}
+
+.lp-menu-button {
+  display: none;
+  grid-area: controls;
+  justify-self: end;
+  gap: var(--lp-space-3);
+}
+
+/* The main navigation as tabs along the bottom edge of the bar. */
+.lp-topbar .lp-nav ul {
+  gap: 0 var(--lp-space-2);
+}
+.lp-topbar .lp-nav a {
+  min-height: 40px;
+  padding: 0 var(--lp-space-5);
+  border-bottom-width: 3px;
+  font-weight: 500;
+  color: var(--lp-text-muted);
+}
+.lp-topbar .lp-nav a:hover {
+  color: var(--lp-text);
+  text-decoration: none;
+  background: var(--lp-bg-subtle);
+}
+.lp-topbar .lp-nav a[aria-current="page"] {
+  color: var(--lp-text);
+  font-weight: 600;
+}
+
+.lp-user {
+  gap: var(--lp-space-3);
+}
+.lp-user__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lp-space-3);
+  font-weight: 500;
+  padding-right: var(--lp-space-3);
+  margin-right: var(--lp-space-2);
+  border-right: 1px solid var(--lp-border);
+}
+
+/* Segmented toggles (language, theme): one joined group. */
+.lp-segmented .lp-button--seg {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.lp-segmented .lp-button--seg:first-of-type {
+  border-radius: var(--lp-radius-sm) 0 0 var(--lp-radius-sm);
+  margin-left: 0;
+}
+.lp-segmented .lp-button--seg:last-of-type {
+  border-radius: 0 var(--lp-radius-sm) var(--lp-radius-sm) 0;
+}
+.lp-segmented .lp-button--seg:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+.lp-segmented {
+  gap: 0;
+}
+
+/* Narrow screens (and 200 % zoom): one menu button opens nav, settings and account. */
+@media (max-width: 64rem) {
+  .lp-topbar[data-signed-in="true"] {
+    grid-template-areas: "brand controls";
+    padding-bottom: var(--lp-space-4);
+  }
+  .lp-topbar[data-signed-in="true"] .lp-menu-button {
+    display: inline-flex;
+    align-items: center;
+  }
+  .lp-topbar[data-signed-in="true"] .lp-topbar__menu {
+    display: none;
+    grid-column: 1 / -1;
+    flex-direction: column;
+    gap: var(--lp-space-6);
+    padding: var(--lp-space-5) 0 var(--lp-space-4);
+    border-top: 1px solid var(--lp-border);
+  }
+  .lp-topbar[data-signed-in="true"] .lp-topbar__menu[data-open="true"] {
+    display: flex;
+  }
+  .lp-topbar[data-signed-in="true"] .lp-nav ul {
+    flex-direction: column;
+    gap: var(--lp-space-1);
+  }
+  .lp-topbar[data-signed-in="true"] .lp-nav a {
+    display: flex;
+    border-bottom: 0;
+    border-left: 3px solid transparent;
+  }
+  .lp-topbar[data-signed-in="true"] .lp-nav a[aria-current="page"] {
+    border-left-color: var(--lp-accent);
+  }
+  .lp-topbar[data-signed-in="true"] .lp-controls {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+  .lp-user__name {
+    flex-basis: 100%;
+    border-right: 0;
+  }
+}
+
+@media (max-width: 40rem) {
+  .lp-topbar {
+    padding-left: var(--lp-space-6);
+    padding-right: var(--lp-space-6);
+  }
+  .lp-tagline {
+    display: none;
+  }
+  .lp-topbar:not([data-signed-in="true"]) {
+    grid-template-areas:
+      "brand"
+      "controls";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-topbar:not([data-signed-in="true"]) .lp-controls {
+    justify-content: flex-start;
+  }
+  .lp-main {
+    padding: var(--lp-space-7) var(--lp-space-6);
+  }
+  .lp-card {
+    padding: var(--lp-space-5) var(--lp-space-6);
+  }
+}
+
+/* ---------------------------------------------------------------- forced colours */
+
+@media (forced-colors: active) {
+  .lp-logo__frame {
+    fill: CanvasText;
+  }
+  .lp-logo__mark,
+  .lp-logo__tick {
+    stroke: Canvas;
+  }
+  .lp-toast,
+  .lp-dialog,
+  .lp-queue__tile,
+  .lp-empty {
+    border: 1px solid CanvasText;
+  }
+  th[aria-sort="ascending"],
+  th[aria-sort="descending"] {
+    text-decoration: underline;
+  }
+  .lp-skeleton__line {
+    background: GrayText;
+  }
+}
+
+/* ---------------------------------------------------------------- print (analysis page) */
+
+@media print {
+  :root {
+    --lp-bg-canvas: #ffffff;
+    --lp-bg-surface: #ffffff;
+    --lp-shadow-1: none;
+  }
+  .lp-topbar,
+  .lp-footer,
+  .lp-skip,
+  .lp-toasts,
+  .lp-noprint,
+  .lp-page-head__actions,
+  .lp-findings__filter,
+  .lp-finding__form,
+  .lp-review form,
+  .lp-review .lp-review__block,
+  .lp-comments form,
+  .lp-session-warning {
+    display: none;
+  }
+  .lp-main,
+  .lp-main--wide {
+    max-width: none;
+    padding: 0;
+  }
+  .lp-card,
+  .lp-sf,
+  .lp-finding {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  .lp-layout {
+    display: block;
+  }
+  a[href^="#"] {
+    color: inherit;
+    text-decoration: none;
+  }
+  .lp-table-wrap {
+    overflow: visible;
+  }
+}

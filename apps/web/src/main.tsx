@@ -4,6 +4,7 @@ import { App, type Theme } from "./App";
 import { negotiateLocale } from "./i18n";
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./styles/ui.css";
 
 const root = document.getElementById("root");
 if (root === null) {
