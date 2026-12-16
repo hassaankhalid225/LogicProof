@@ -342,6 +342,19 @@ pub struct State {
     /// Last notification id handed out.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub next_notification: u64,
+    /// Releases by id (PRD J5; ADR-0040). Absent in older state files; written only when not
+    /// empty, so an older state re-serialises to the same bytes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub releases: BTreeMap<String, crate::release::Release>,
+    /// Last release number handed out.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub next_release: u64,
+    /// Serial assignment events per project id, in order (FR-064).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub serials: BTreeMap<String, Vec<lp_pack::SerialEvent>>,
+    /// Recorded tests per analysis id (PRD J5 step 4).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tests: BTreeMap<String, crate::release::StoredTests>,
 }
 
 /// Notifications kept per person (the oldest are dropped).
@@ -366,6 +379,10 @@ impl Default for State {
             next_analysis: 0,
             notifications: BTreeMap::new(),
             next_notification: 0,
+            releases: BTreeMap::new(),
+            next_release: 0,
+            serials: BTreeMap::new(),
+            tests: BTreeMap::new(),
         }
     }
 }

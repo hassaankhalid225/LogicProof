@@ -257,7 +257,7 @@ fn key_for(bytes: &[u8], keys: &[PublicKey]) -> Option<PublicKey> {
 }
 
 /// The tests suggested by the change's revalidation scope (test ids).
-pub(crate) fn suggested_tests(result: &Value) -> Vec<String> {
+pub fn suggested_tests(result: &Value) -> Vec<String> {
     let Some(r) = field(result, "revalidation") else {
         return Vec::new();
     };

@@ -905,6 +905,7 @@ dependencies = [
  "lp-canon",
  "lp-evidence",
  "lp-i18n",
+ "lp-pack",
  "lp-report",
  "lp-spool",
  "lp-workflow",
