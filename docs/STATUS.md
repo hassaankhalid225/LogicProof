@@ -70,6 +70,8 @@
 - 2026-12-16: M4 prep merged: `lp-intake` (safe folder walk: no symlinks, hostile-name and collision checks, tighten-only limits, SHA-256 per file, content-based format detection; ZIP not supported) and `lp-model` project linking (multi-pass scope merge, SIK-based duplicate/conflict detection fail-closed, cross-file UDT layouts, call graph with Top for unknown callees, instance tree, IR-19 alias model, OB tasks, inferred F-runtime groups with confirmation warning, per-POU task sets FR-018); `logicproof ir|inventory <folder>`. Public samples: 6 folders link deterministically in 2–3 passes; mixed-variant folders block as intended. Fuzz `intake_link` 17,743 runs / 331 s clean (added to CI smoke). Lead re-ran: 362 tests, all gates.
 
 ## In progress (parallel agents)
+- M4 core: `lp-graph` ScanDG + `lp-slice` (backward/forward slices, fixpoint, ci+refine, feeder trace, witness paths; spike S-03; synthetic seeded recall/FP)
+- M4 part B: `lp-safety` (safety boundary, §11.9 standard tags, SF register format, rule-based suggestions, ModelHints file, criteria)
 
 ## Next steps
 1. M4 prep done (project linking).
