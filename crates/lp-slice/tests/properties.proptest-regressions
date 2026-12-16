@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 5556f02526f7a9c83190c7a3f549c808dd919810f5e50a43ce0192f5160708b4 # shrinks to main = [], cyc = [Assign { dst: 0, a: 0, b: 0, or: false }]
+cc ab840f06b063fd6e82d2e2928c6d5db72b428cadcccc955522704b685cef358c # shrinks to main = [Call { a: 2, b: 2, dst: 0 }, Call { a: 0, b: 0, dst: 3 }], cyc = []

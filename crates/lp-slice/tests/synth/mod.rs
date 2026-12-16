@@ -28,12 +28,16 @@
     reason = "each test file uses a subset; the template indexes modules by number"
 )]
 
+use std::fmt::Write as _;
+
 /// Generator parameters.
 #[derive(Debug, Clone, Copy)]
 pub struct Params {
     pub modules: usize,
     pub fb_types: usize,
     pub sfs: usize,
+    /// Decoy blocks per module (each about seven statements).
+    pub reps: usize,
     /// Every `opaque_every`-th module calls a missing block (0 = never).
     pub opaque_every: usize,
     /// Every `varidx_every`-th module writes `"ARR".a[<variable>]` (0 = never).
@@ -148,37 +152,39 @@ pub fn generate(p: Params) -> Project {
         } else {
             m
         };
-        let l = w.push(&format!(
-            "  \"GM_{m}\".d0 := \"din_{din}\" AND NOT \"GM_{m}\".d3;"
-        ));
-        el(l, Class::Neutral, vec![], "decoy assign");
-        let l = w.push(&format!(
-            "  IF \"GM_{m}\".d0 THEN \"GM_{m}\".d1 := \"GM_{next}\".d2; END_IF;"
-        ));
-        el(l, Class::Neutral, vec![], "decoy guarded cross-module read");
-        let l = w.push(&format!(
-            "  \"Inst_{m}\"(a := \"GM_{m}\".d1, b := \"GM_{m}\".d0, en := TRUE);"
-        ));
-        el(l, Class::Neutral, vec![], "decoy FB instance call");
-        let l = w.push(&format!("  \"GM_{m}\".d2 := \"Inst_{m}\".q;"));
-        el(l, Class::Neutral, vec![], "decoy FB output read");
-        let l = w.push(&format!(
-            "  \"FC_Util\"(x := \"GM_{m}\".d2, y := \"GM_{m}\".d1, r => \"GM_{m}\".d3);"
-        ));
-        el(l, Class::Neutral, vec![], "decoy shared FC call");
-        let l = w.push(&format!(
-            "  \"GM_{m}\".d4 := \"GM_{m}\".d3 OR \"GM_{m}\".d4;"
-        ));
-        el(l, Class::Neutral, vec![], "decoy latch");
-        let l = w.push(&format!("  \"lamp_{din}\" := \"GM_{m}\".d4;"));
-        el(l, Class::Neutral, vec![], "decoy output");
+        for r in 0..p.reps {
+            let l = w.push(&format!(
+                "  \"GM_{m}\".r{r}_d0 := \"din_{din}\" AND NOT \"GM_{m}\".r{r}_d3;"
+            ));
+            el(l, Class::Neutral, vec![], "decoy assign");
+            let l = w.push(&format!(
+                "  IF \"GM_{m}\".r{r}_d0 THEN \"GM_{m}\".r{r}_d1 := \"GM_{next}\".r{r}_d2; END_IF;"
+            ));
+            el(l, Class::Neutral, vec![], "decoy guarded cross-module read");
+            let l = w.push(&format!(
+                "  \"Inst_{m}_{r}\"(a := \"GM_{m}\".r{r}_d1, b := \"GM_{m}\".r{r}_d0, en := TRUE);"
+            ));
+            el(l, Class::Neutral, vec![], "decoy FB instance call");
+            let l = w.push(&format!("  \"GM_{m}\".r{r}_d2 := \"Inst_{m}_{r}\".q;"));
+            el(l, Class::Neutral, vec![], "decoy FB output read");
+            let l = w.push(&format!(
+                "  \"FC_Util\"(x := \"GM_{m}\".r{r}_d2, y := \"GM_{m}\".r{r}_d1, r => \"GM_{m}\".r{r}_d3);"
+            ));
+            el(l, Class::Neutral, vec![], "decoy shared FC call");
+            let l = w.push(&format!(
+                "  \"GM_{m}\".r{r}_d4 := \"GM_{m}\".r{r}_d3 OR \"GM_{m}\".r{r}_d4;"
+            ));
+            el(l, Class::Neutral, vec![], "decoy latch");
+            let l = w.push(&format!("  \"lamp_{din}\" := \"GM_{m}\".r{r}_d4;"));
+            el(l, Class::Neutral, vec![], "decoy output");
+        }
         if p.varidx_every > 0 && m % p.varidx_every == p.varidx_every - 1 {
-            let l = w.push(&format!("  \"ARR\".a[\"GM_{m}\".idx] := \"GM_{m}\".d4;"));
+            let l = w.push(&format!("  \"ARR\".a[\"GM_{m}\".idx] := \"GM_{m}\".r0_d4;"));
             el(l, Class::WideningInduced, vec![], "variable-index write");
         }
         if p.opaque_every > 0 && m % p.opaque_every == p.opaque_every - 1 {
             let l = w.push(&format!(
-                "  \"Vendor_DB\"(inp := \"GM_{m}\".d0, outp => \"GM_{m}\".d5);"
+                "  \"Vendor_DB\"(inp := \"GM_{m}\".r0_d0, outp => \"GM_{m}\".r0_d5);"
             ));
             el(l, Class::WideningInduced, vec![], "missing-block call");
         }
@@ -221,13 +227,20 @@ pub fn generate(p: Params) -> Project {
             }
         }
         w.push("END_FUNCTION");
-        w.push(&format!(
-            "DATA_BLOCK \"GM_{m}\"\nVAR d0 : Bool; d1 : Bool; d2 : Bool; d3 : Bool; d4 : Bool; d5 : Bool; idx : Int := 100; END_VAR\nBEGIN\nEND_DATA_BLOCK"
-        ));
-        w.push(&format!(
-            "DATA_BLOCK \"Inst_{m}\"\n\"FB_T{}\"\nBEGIN\nEND_DATA_BLOCK",
-            m % p.fb_types
-        ));
+        let mut db = format!("DATA_BLOCK \"GM_{m}\"\nVAR idx : Int := 100;");
+        for r in 0..p.reps {
+            for k in 0..6 {
+                let _ = write!(db, " r{r}_d{k} : Bool;");
+            }
+        }
+        db.push_str(" END_VAR\nBEGIN\nEND_DATA_BLOCK");
+        w.push(&db);
+        for r in 0..p.reps {
+            w.push(&format!(
+                "DATA_BLOCK \"Inst_{m}_{r}\"\n\"FB_T{}\"\nBEGIN\nEND_DATA_BLOCK",
+                (m + r) % p.fb_types
+            ));
+        }
         files.push((file, w.text));
     }
     // FB types and the shared FC.

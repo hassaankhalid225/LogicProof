@@ -115,8 +115,8 @@ pub struct SliceReport {
     pub widened: Vec<(String, Vec<String>)>,
     /// Value sources.
     pub sources: Sources,
-    /// Witness paths: backward to inputs, external writers and widened nodes; forward to
-    /// outputs and widened nodes.
+    /// Witness paths: backward to inputs, writable external writers and widened nodes;
+    /// forward to outputs and widened nodes.
     pub witnesses: Vec<WitnessLine>,
     /// `ci+refine` outcome.
     pub refine: Option<Refine>,
@@ -216,13 +216,17 @@ impl SliceReport {
                 }
                 NodeKind::Ext(l) => {
                     let w = g.locs().info(*l).map_or(ExtClass::Unknown, |i| i.ext);
+                    // Witnesses only for writable external writers: without HMI facts every
+                    // global is "writability unknown", and a path per such source made
+                    // reports of large slices cost gigabytes (S-03 scale run). Unknown ones
+                    // are listed; a path to any node is available from `WitnessTree`.
                     if w == ExtClass::Writable {
                         sources.ext_writable.push(g.node_label(n32));
+                        if dir == Direction::Backward {
+                            wit_targets.insert(n32);
+                        }
                     } else {
                         sources.ext_unknown.push(g.node_label(n32));
-                    }
-                    if dir == Direction::Backward {
-                        wit_targets.insert(n32);
                     }
                 }
                 NodeKind::Undef(_) => sources.undefined.push(g.node_label(n32)),

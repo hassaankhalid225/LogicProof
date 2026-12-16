@@ -39,6 +39,11 @@ enum Stmt {
         b: usize,
         dst: usize,
     },
+    FbCall {
+        inst: usize,
+        a: usize,
+        dst: usize,
+    },
 }
 
 fn operand(i: usize) -> String {
@@ -60,6 +65,7 @@ fn stmt() -> impl Strategy<Value = Stmt> {
         }),
         (0..n, 0..VARS, 0..n).prop_map(|(cond, dst, a)| Stmt::Guarded { cond, dst, a }),
         (0..n, 0..n, 0..VARS).prop_map(|(a, b, dst)| Stmt::Call { a, b, dst }),
+        (0..3_usize, 0..n, 0..VARS).prop_map(|(inst, a, dst)| Stmt::FbCall { inst, a, dst }),
     ]
 }
 
@@ -79,6 +85,13 @@ fn render_stmt(s: &Stmt, out: &mut String) {
                 out,
                 "  IF {} THEN \"D\".v{dst} := {}; END_IF;",
                 operand(*cond),
+                operand(*a)
+            );
+        }
+        Stmt::FbCall { inst, a, dst } => {
+            let _ = writeln!(
+                out,
+                "  \"FbI{inst}\"(x := {}); \"D\".v{dst} := \"FbI{inst}\".q;",
                 operand(*a)
             );
         }
@@ -108,6 +121,10 @@ fn program(main: &[Stmt], cyc: &[Stmt], extra: bool) -> String {
     }
     s.push_str("  ;\nEND_ORGANIZATION_BLOCK\n");
     s.push_str("FUNCTION \"Fc\" : Void\nVAR_INPUT x : Bool; y : Bool; END_VAR\nVAR_OUTPUT r : Bool; END_VAR\nBEGIN\n  #r := #x AND NOT #y;\nEND_FUNCTION\n");
+    s.push_str("FUNCTION_BLOCK \"Fb\"\nVAR_INPUT x : Bool; END_VAR\nVAR_OUTPUT q : Bool; END_VAR\nVAR st : Bool; END_VAR\nBEGIN\n  #q := #st;\n  #st := #x OR #st;\nEND_FUNCTION_BLOCK\n");
+    for i in 0..3 {
+        let _ = writeln!(s, "DATA_BLOCK \"FbI{i}\"\n\"Fb\"\nBEGIN\nEND_DATA_BLOCK");
+    }
     s.push_str("DATA_BLOCK \"D\"\nVAR ");
     for i in 0..VARS {
         let _ = write!(s, "v{i} : Bool; ");
@@ -147,7 +164,7 @@ fn run(src: &str, mode: SliceMode) -> SliceReport {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
 
     #[test]
     fn unrelated_statement_never_shrinks(main in prop::collection::vec(stmt(), 0..8), cyc in prop::collection::vec(stmt(), 0..4)) {
@@ -169,6 +186,8 @@ proptest! {
         prop_assert!(srcs(&on, Tier::All).is_subset(&srcs(&off, Tier::All)));
         let is = slice(&ing, &c, SliceMode::Is);
         prop_assert!(is.ops_at(Tier::All).is_subset(&on.ops_at(Tier::All)), "AN-03");
+        // Every merge is flagged: what ci reaches without flags, is reaches too.
+        prop_assert!(on.ops_at(Tier::Fine).is_subset(&is.ops_at(Tier::All)), "unflagged merge in ci");
         // Tiers are nested.
         let mut prev = on.ops_at(Tier::All);
         for t in [Tier::Unwidened, Tier::Unmerged, Tier::Fine] {

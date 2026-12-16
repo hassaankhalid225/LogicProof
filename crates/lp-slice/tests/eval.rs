@@ -172,6 +172,7 @@ fn small(opaque_every: usize, varidx_every: usize) -> Params {
         modules: 60,
         fb_types: 4,
         sfs: 12,
+        reps: 1,
         opaque_every,
         varidx_every,
     }
@@ -189,6 +190,14 @@ fn seeded_paths_recall_and_false_positives_small() {
         let p = generate(params);
         let ing = ingest(&p);
         let cs = criteria(&ing, p.params.sfs);
+        let ci_reports = run_mode(&ing, &cs, SliceMode::Ci);
+        let is_reports = run_mode(&ing, &cs, SliceMode::Is);
+        for (c, i) in ci_reports.iter().zip(&is_reports) {
+            assert!(
+                c.ops_at(Tier::Fine).is_subset(&i.ops_at(Tier::All)),
+                "unflagged merge in ci ({variant})"
+            );
+        }
         let mut results = Vec::new();
         for (label, mode) in [
             ("ci", SliceMode::Ci),
@@ -221,6 +230,10 @@ fn seeded_paths_recall_and_false_positives_small() {
     }
 }
 
+/// Decoy blocks per module in the scale runs: about 150,000 ops at 2,000 POUs, the reference
+/// size of `ANALYSIS_SPEC.md` §k.
+const REPS: usize = 4;
+
 fn vm_hwm_kib() -> Option<u64> {
     let s = std::fs::read_to_string("/proc/self/status").ok()?;
     let l = s.lines().find(|l| l.starts_with("VmHWM:"))?;
@@ -245,13 +258,16 @@ fn scale(params: Params) {
         &cs,
     );
     let t2 = Instant::now();
-    let (n_ci, e_ci) = {
+    let (n_ci, e_ci, ops) = {
         let g = s.graph(Mode::Ci).expect("ci graph");
-        (g.node_count(), g.edge_count())
+        let ops: BTreeSet<lp_graph::OpRef> = (0..g.node_count())
+            .filter_map(|n| g.op_ref(u32::try_from(n).unwrap()))
+            .collect();
+        (g.node_count(), g.edge_count(), ops.len())
     };
     let t_ci = t2.elapsed();
     eprintln!(
-        "scale: ingest {:.2}s, ci graph {:.2}s ({n_ci} nodes, {e_ci} edges), VmHWM {:?} KiB",
+        "scale: ingest {:.2}s, ci graph {:.2}s ({ops} ops, {n_ci} nodes, {e_ci} edges), VmHWM {:?} KiB",
         t_ingest.as_secs_f64(),
         t_ci.as_secs_f64(),
         vm_hwm_kib()
@@ -267,16 +283,21 @@ fn scale(params: Params) {
     // cost of any single finding's shortest evidence path.
     let g = s.graph(Mode::Ci).expect("ci graph");
     let mut worst = 0.0_f64;
+    let mut worst_tree = 0.0_f64;
+    let mut worst_path = 0.0_f64;
     let mut paths = 0_usize;
     let t4 = Instant::now();
     for c in &cs {
         let t = Instant::now();
         let seeds = lp_slice::seeds(g, c);
         let tree = WitnessTree::new(g, &seeds.seeds, lp_slice::direction(c.kind));
+        worst_tree = worst_tree.max(t.elapsed().as_secs_f64());
         for n in 0..g.node_count() {
             let n = u32::try_from(n).unwrap();
             if g.op_ref(n).is_some() && tree.cost(n).is_some() {
+                let tp = Instant::now();
                 let _ = tree.path(g, n);
+                worst_path = worst_path.max(tp.elapsed().as_secs_f64());
                 paths += 1;
             }
         }
@@ -307,11 +328,13 @@ fn scale(params: Params) {
         total.as_secs_f64()
     );
     eprintln!(
-        "scale: witness trees for {} SFs + {} op paths {:.2}s; worst single SF (tree + all its paths) {:.3}s",
+        "scale: witness trees for {} SFs + {} op paths {:.2}s; worst single SF (tree + all its paths) {:.3}s; worst tree {:.3}s; worst single path {:.6}s",
         cs.len(),
         paths,
         t_wit.as_secs_f64(),
-        worst
+        worst,
+        worst_tree,
+        worst_path
     );
     eprintln!("scale: peak RSS (VmHWM) {:?} KiB", vm_hwm_kib());
     report(&format!("scale {} POUs ci+refine", params.pous()), &m);
@@ -325,6 +348,20 @@ fn scale_2000_pous_50_sfs() {
         modules: 1_954,
         fb_types: 40,
         sfs: 50,
+        reps: REPS,
+        opaque_every: 97,
+        varidx_every: 50,
+    });
+}
+
+#[test]
+#[ignore = "S-03 scale run at about 150,000 ops (ANALYSIS_SPEC §k reference size)"]
+fn scale_2000_pous_50_sfs_150k_ops() {
+    scale(Params {
+        modules: 1_954,
+        fb_types: 40,
+        sfs: 50,
+        reps: 10,
         opaque_every: 97,
         varidx_every: 50,
     });
@@ -337,6 +374,7 @@ fn scale_2000_pous_50_sfs_without_missing_blocks() {
         modules: 1_954,
         fb_types: 40,
         sfs: 50,
+        reps: REPS,
         opaque_every: 0,
         varidx_every: 50,
     });
@@ -349,6 +387,7 @@ fn scale_0200_pous_50_sfs() {
         modules: 180,
         fb_types: 14,
         sfs: 50,
+        reps: REPS,
         opaque_every: 97,
         varidx_every: 50,
     });
