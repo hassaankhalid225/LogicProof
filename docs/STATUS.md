@@ -95,8 +95,11 @@
 - 2026-12-16: M3 Rockwell merged: `lp-l5x` (L5X → LPIR: tags/aliases/UDTs/AOIs/tasks, RLL rungs folded like LAD, ST via lp-st adapter, FBD/SFC and protected content opaque), declared L5X tasks in lp-model (LM-19), AOI instance storage in lp-graph, catalogue 2026.12.2 (NEQ/ADD/SUB/MUL/DIV, sources = public MIT samples; Rockwell manuals blocked HTTP 403), fuzz `l5x_reader`. Public coverage 98.9 % (562/568, 42 repositories; lead re-ran). Lead hand-checked 7 public rungs. `just ci`: 647 Rust tests (+8 ignored).
 - 2026-12-16: **M3 gate passed with open conditions** (delegated; `docs/decisions/ADR-0028-m3-gate.md`): Rockwell manuals need manual download (L-45), GuardLogix standard-writes-safety flag and alias use in lp-safety before Rockwell pilots; licence questions L-43..L-45.
 
+- 2026-12-16: M8 part A merged: `lp-analyzer` worker process per analysis job + `lp-spool` job protocol (inputs copied, empty env, timeout and Linux memory kill, output caps, strict import; lp-server links no parser), 202 jobs polled by the web app, `approval/2` without display name, offline `user-add` audited, server binds the authenticated author as vendor-list typist. Lead re-ran: `just ci` 671 Rust tests (+8 ignored), `just e2e` 8/8. ADR-0029 accepts the child-process boundary for v0.5 (amends ADR-0006) and closes ADR-0027 conditions 3 and 4.
+
 ## In progress (parallel agents)
-- M8 part A: analysis behind the `lp-analyzer` process boundary (async jobs), `approval/v2` without display name, audit offline user creation, server-side vendor-list typist
+- M8 part B: in-analyzer OS sandboxing (Landlock/seccomp, Windows Job Objects), installer/packaging, offline bundle, SBOM, operator docs, fresh-install test
+- Fresh `lp-eval` hold-out by a new independent evaluator (incl. L5X cases)
 
 ## Next steps
 1. M8: after part A, part B (installer/packaging, offline bundle, SBOM, hardening docs) and an independent security review; fresh install < 30 min. Before v0.5: ADR-0027 condition 1 (manual a11y), fresh `lp-eval` hold-out by a new evaluator (incl. L5X cases), GuardLogix flag (ADR-0028).

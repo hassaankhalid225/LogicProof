@@ -204,6 +204,8 @@ flowchart TB
 
 ### 4.2 Why the analyzer is a separate process with no network
 
+> **As built (M8, ADR-0029):** v0.5 runs `lp-analyzer` as a child process per job with a job-folder protocol in `<data_dir>/spool/<job>/`; container worker mode as described below is the v1 target and uses the same protocol.
+
 NFR-022 asks that parsers run in a separate worker process with no network access and read-only access to the input. A parser bug triggered by a malicious export (research/08 "Parser edge cases" 25; THREAT_MODEL.md) should, at worst, crash or take over a process that **has nothing to steal and nowhere to send it**:
 
 - no network namespace interface (`network_mode: none` in Compose; deny-all NetworkPolicy in Kubernetes);
