@@ -5,10 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use lp_canon::Sha256Digest;
 use lp_ir::{
     ArtefactFormat, AttrClass, Body, ContentStatus, Diagnostic, ExprId, ExprPool, Fact, FactSource,
-    Language, Location, MultilingualText, Network, NetworkContent, NetworkOps, Op, OpKind, OpOrder,
-    OpaqueBody, OpaqueReason, Protection, PseudoKind, Safety, SafetyClass, Severity, Sik,
+    Language, Location, MultilingualText, Network, NetworkContent, NetworkOps, NodeKey, Op, OpKind,
+    OpOrder, OpaqueBody, OpaqueReason, Protection, PseudoKind, Safety, SafetyClass, Severity, Sik,
     SourceRef, Span, Unit, UnitKind, VendorKey, Widening,
 };
+use lp_lower::graph::{FoldInput, FoldLimits, LpCatalog, fold_graph};
 use lp_lower::lines::LineIndex;
 use lp_lower::{LoweredFile, StOptions, TextOrigin, UnparsedRegion};
 use lp_model::scope::GlobalScope;
@@ -17,6 +18,7 @@ use lp_st::{Dialect, SyntaxKind};
 use crate::error::SdError;
 use crate::graph;
 use crate::pragma::Pragma;
+use crate::precise;
 use crate::resolve::{GlobalRef, Resolver};
 use crate::structure::{self, Block, BlockNs, NetSlice, Part};
 use crate::tokens::{Toks, unquote};
@@ -269,6 +271,7 @@ pub(crate) fn read(
             infos: Vec::new(),
             languages: BTreeSet::new(),
             graphical: 0,
+            provisional_why: Vec::new(),
         };
         let header = HeaderInfo::apply(&mut cx, unit, block.header.as_ref());
         if block.kw.is_code() {
@@ -299,8 +302,14 @@ pub(crate) fn read(
                 severity: Severity::Info,
                 message: format!(
                     "{} LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the \
-                     effects are one opaque op over the named variables",
-                    cx.graphical
+                     effects are one opaque op over the named variables; outside the documented \
+                     SD subset (SD-19): {}",
+                    cx.graphical,
+                    cx.provisional_why
+                        .iter()
+                        .map(|(n, why)| format!("network {n}: {why}"))
+                        .collect::<Vec<_>>()
+                        .join("; ")
                 ),
                 source: Some(src.sref(
                     toks.start(block.kw_tok),
@@ -519,6 +528,20 @@ struct UnitBuild<'a, 't> {
     infos: Vec<SdNetwork>,
     languages: BTreeSet<Language>,
     graphical: usize,
+    /// Why each provisional graphical network is not read precisely (SD-19).
+    provisional_why: Vec<(u32, String)>,
+}
+
+/// What a graphical network needs besides its text.
+struct GraphicalCx<'g, 'a> {
+    r: &'g Resolver<'a>,
+    /// The unit before its body was assembled (interface for the fold).
+    snapshot: &'g Unit,
+    sik: &'g Sik,
+    ordinal: u32,
+    sref: &'g SourceRef,
+    /// The network language is an exported `S7_Language` of `LAD` or `FBD`.
+    lang_exported: bool,
 }
 
 fn short(hex: &str) -> &str {
@@ -641,6 +664,7 @@ impl UnitBuild<'_, '_> {
                             kind: NetworkKind::Text,
                             language: String::new(),
                             digest: None,
+                            provisional: None,
                         });
                         nets.push(n);
                     }
@@ -692,6 +716,7 @@ impl UnitBuild<'_, '_> {
                     kind: NetworkKind::Opaque,
                     language: String::new(),
                     digest: None,
+                    provisional: None,
                 });
                 nets.push(n);
             }
@@ -764,6 +789,7 @@ impl UnitBuild<'_, '_> {
             kind: NetworkKind::Opaque,
             language: String::new(),
             digest: Some(digest),
+            provisional: None,
         });
         n
     }
@@ -820,6 +846,7 @@ impl UnitBuild<'_, '_> {
                 .map(|(l, _)| l.clone())
                 .unwrap_or_default(),
             digest: None,
+            provisional: None,
         };
         let starts_with_rung = from >= to || t.is_word(from, "RUNG");
         let (language, graphical, f_lang) = match &lang_text {
@@ -906,12 +933,17 @@ impl UnitBuild<'_, '_> {
             self.infos.push(info);
             return n;
         } else if graphical {
+            let lang_exported = matches!(&lang_text, Some((_, true)));
             self.graphical_content(
-                r,
-                &sik,
-                ordinal,
+                &GraphicalCx {
+                    r,
+                    snapshot,
+                    sik: &sik,
+                    ordinal,
+                    sref: &sref,
+                    lang_exported: lang_exported && !f_lang,
+                },
                 ns,
-                &sref,
                 &digest_pragmas_with_lang,
                 &language,
                 &mut info,
@@ -949,19 +981,70 @@ impl UnitBuild<'_, '_> {
         n
     }
 
+    /// Reads a parsed graphical network precisely when it stays inside the documented SD
+    /// subset (`precise`, SD-19): the network is translated into SimaticML conventions and
+    /// folded by `lp_lower::graph::fold_graph`, as a SimaticML LAD/FBD network is. `Err` gives
+    /// the reason it stays provisional.
+    fn fold_precise(
+        &mut self,
+        g: &GraphicalCx<'_, '_>,
+        ast: &crate::rung::NetAst,
+        language: &Language,
+    ) -> Result<(NetworkOps, BTreeSet<String>), String> {
+        if !g.lang_exported {
+            return Err(
+                "the network language is not an exported S7_Language LAD or FBD".to_owned(),
+            );
+        }
+        let lang = match language {
+            Language::Lad => precise::Lang::Lad,
+            Language::Fbd => precise::Lang::Fbd,
+            _ => return Err("the network language is not LAD or FBD".to_owned()),
+        };
+        let fg = precise::translate(ast, lang, g.r).map_err(|p| p.0)?;
+        let node_refs: BTreeMap<NodeKey, SourceRef> = fg
+            .spans
+            .iter()
+            .map(|(k, (s, e))| (*k, self.src.sref(*s, *e, Some(g.sik), Some(g.ordinal))))
+            .collect();
+        let catalog = LpCatalog::builtin();
+        let folded = fold_graph(&FoldInput {
+            graph: &fg.graph,
+            unit: g.snapshot,
+            globals: self.globals,
+            catalog: &catalog,
+            node_refs: &node_refs,
+            network_ref: g.sref,
+            limits: FoldLimits::default(),
+        });
+        if folded.opaque {
+            let msg = folded
+                .diagnostics
+                .iter()
+                .find(|d| d.severity == Severity::Blocking)
+                .map_or_else(|| "the fold failed".to_owned(), |d| d.message.clone());
+            return Err(format!("not folded ({msg})"));
+        }
+        for mut d in folded.diagnostics {
+            if let Some(s) = &mut d.source {
+                s.unit = Some(g.sik.clone());
+                s.network_ordinal = Some(g.ordinal);
+            }
+            self.diags.push(d);
+        }
+        Ok((folded.ops, folded.labels))
+    }
+
     /// A graphical network; `None` if it does not parse (diagnostics are already reported).
-    #[allow(clippy::too_many_arguments)]
     fn graphical_content(
         &mut self,
-        r: &Resolver<'_>,
-        sik: &Sik,
-        ordinal: u32,
+        g: &GraphicalCx<'_, '_>,
         ns: &NetSlice,
-        sref: &SourceRef,
         pragmas: &BTreeMap<String, String>,
         language: &Language,
         info: &mut SdNetwork,
     ) -> Option<(NetworkContent, NetworkOps, BTreeSet<String>)> {
+        let (r, sik, ordinal, sref) = (g.r, g.sik, g.ordinal, g.sref);
         let (from, to) = ns.body;
         let ast = match crate::rung::parse_network(self.toks, from, to, self.options.limits) {
             Ok(a) => a,
@@ -1028,8 +1111,17 @@ impl UnitBuild<'_, '_> {
                 built.labels,
             ));
         }
+        let why = match self.fold_precise(g, &ast, language) {
+            Ok((ops, labels)) => {
+                info.kind = NetworkKind::Folded;
+                return Some((NetworkContent::Graph(built.graph), ops, labels));
+            }
+            Err(why) => why,
+        };
         info.kind = NetworkKind::Graphical;
+        info.provisional = Some(why.clone());
         self.graphical += 1;
+        self.provisional_why.push((ordinal, why));
         let mut widening = BTreeSet::new();
         widening.insert(Widening::Other(WIDEN_PROVISIONAL.to_owned()));
         if built.calls_block {

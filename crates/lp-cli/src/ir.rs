@@ -26,8 +26,9 @@ USAGE:
 Lowers an ST/SCL source file, a SimaticML (TIA Portal Openness XML) export or a SIMATIC SD
 file (.s7dcl) into LogicProof IR and prints canonical JSON with the semantic hash (unit.sem)
 of every unit. SimaticML is detected by the .xml extension or by its root element (Document
-or SW.*). SD LAD/FBD networks are provisional: their graph is recorded, their effects are
-flagged as one opaque op. For an .s7res file, prints its texts.
+or SW.*). SD LAD/FBD networks in the documented subset (contacts, coils, A/O/NOT, branches,
+TON) are folded like SimaticML; any other SD LAD/FBD network is provisional: its graph is
+recorded, its effects are flagged as one opaque op. For an .s7res file, prints its texts.
 
 For a folder, every file is listed (symbolic links are never followed), hashed and detected
 by content; all SimaticML, SD, SCL and ST files are linked into one project (merged global

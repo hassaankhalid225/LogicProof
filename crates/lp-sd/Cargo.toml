@@ -17,6 +17,7 @@ lp-st = { workspace = true }
 lp-xml = { workspace = true }
 
 [dev-dependencies]
+lp-simaticml = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

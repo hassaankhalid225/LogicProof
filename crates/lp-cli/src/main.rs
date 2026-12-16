@@ -311,7 +311,7 @@ mod tests {
             panic!("s7dcl json")
         };
         assert!(lp_canon::is_canonical(json.as_bytes()).unwrap());
-        assert!(json.contains("\"kind\":\"graphical\""), "{json}");
+        assert!(json.contains("\"kind\":\"folded\""), "{json}");
         let Outcome::Stdout(dump) = run_files(
             &["ir", "--dump", "--res", "fb.s7res", "fb.s7dcl"],
             &[("fb.s7dcl", SD), ("fb.s7res", RES)],
@@ -319,6 +319,14 @@ mod tests {
             panic!("s7dcl dump")
         };
         assert!(dump.contains("title[en-US] Latch"), "{dump}");
+        assert!(dump.contains("folded"), "{dump}");
+        assert!(!dump.contains("sd-graphical-provisional"), "{dump}");
+        let Outcome::Stdout(dump) = run_files(
+            &["ir", "--dump", "fb.s7dcl"],
+            &[("fb.s7dcl", &SD.replace("Coil( #q )", "S_Coil( #q )"))],
+        ) else {
+            panic!("s7dcl dump (outside the documented subset)")
+        };
         assert!(dump.contains("sd-graphical-provisional"), "{dump}");
         let a = run_files(&["ir", "--hashes", "fb.s7dcl"], &[("fb.s7dcl", SD)]);
         let b = run_files(

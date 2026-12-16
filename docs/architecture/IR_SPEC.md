@@ -630,7 +630,7 @@ STL was seen only in a synthetic fixture (`StatementList/StlStatement/StlToken T
 | `.s7res` YAML `MultiLingualTexts:` → `- id:` + culture keys | MultilingualText (presentation); XML `<root />` variant tolerated (research/08 §2) |
 
 - **IR-38. SD wires.** A wire may be referenced before the rung that defines it (research/08 §2). The parser builds the junction graph over the whole network first, then folds. A cycle among junctions is a blocking diagnostic.
-- **IR-39. Provisional SD graphical semantics.** The meaning of `END_RUNG wire#wN` and of the FBD `RUNG #var` form is inferred from fixtures and a Siemens skill document, not from the SD specification (research/08 Confidence: low-medium). Until a differential test shows that the SD and SimaticML exports of the same blocks give the same `network.sem` hashes on our corpus, SD LAD/FBD networks are folded as *OpaqueBody* with a visible operand set (reason `sd-graphical-provisional`). SD SCL networks are parsed normally.
+- **IR-39. Provisional SD graphical semantics.** The meaning of `END_RUNG wire#wN` and of the FBD `RUNG #var` form is inferred from fixtures and a Siemens skill document, not from the SD specification (research/08 Confidence: low-medium). Until a differential test shows that the SD and SimaticML exports of the same blocks give the same `network.sem` hashes on our corpus, SD LAD/FBD networks are folded as *OpaqueBody* with a visible operand set (reason `sd-graphical-provisional`). SD SCL networks are parsed normally. *Amended 2026-12-16 (ADR-0030 condition 5):* networks that use only the constructs shown on the Siemens STEP 7 V21 help pages "Representation of LAD/FBD program code in SIMATIC SD format" (contacts, `Not()`, coils, `A`/`O`, `wire#` branches, the `TON` instance box; exact subset and URLs in `crates/lp-sd/DESIGN_NOTES.md` SD-19) are no longer inferred: they are translated into SimaticML `FlgNet` conventions and folded like SimaticML (network kind `folded`). Every other SD LAD/FBD network stays provisional as above; a differential test on own TIA export pairs (IQ-4) is still wanted to confirm the subset.
 
 ### 13.8 Rockwell L5X
 
@@ -683,7 +683,7 @@ An IR snapshot is well-formed if:
 | IQ-1 | FlgNet evaluation order of unordered sub-graphs (IR-23) | test export with two coils on one operand in both visual orders (research/08 open question 1) |
 | IQ-2 | SimaticML encodings for: OB kind/priority, tag-table tags and addresses, instance-DB → FB link, absolute addresses and `:P` peripheral access, pointer/ANY/VARIANT literals, HMI access flags | read the XSDs shipped with TIA once legal question L-29 allows it, or inspect our own authored exports |
 | IQ-3 | `Remanence`, `Accessibility`, `S7_Access`, `S7_Visibility`, `S7_Setpoint` value sets and meaning | own authored exports + STEP 7 help |
-| IQ-4 | SD graphical semantics (`END_RUNG wire#wN`, `RUNG #var`) | differential test SD vs SimaticML (IR-39) |
+| IQ-4 | SD graphical semantics (`END_RUNG wire#wN`, `RUNG #var`) | differential test SD vs SimaticML (IR-39); documented subset answered by the Siemens pages (lp-sd SD-19), own export pair still open |
 | IQ-5 | L5X: task→program scheduling element, AOI parameter direction attribute, tag DataType attribute, alias attribute, case rules | Rockwell 1756-RM014 (manual review, research/09 blocked list) |
 | IQ-6 | Parameter passing (by value / by reference) per vendor and type (IR-19) | Siemens and Rockwell manuals |
 | IQ-7 | KHP SimaticML export shape (interface only expected) | own authored export (research/08 open question 3) |

@@ -24,6 +24,7 @@ mod error;
 mod graph;
 mod limits;
 mod pragma;
+mod precise;
 mod res;
 mod resolve;
 mod rung;
@@ -68,6 +69,8 @@ impl Default for SdOptions {
 pub enum NetworkKind {
     /// LAD/FBD parsed into a graph; L3 is one provisional opaque op (IR-39).
     Graphical,
+    /// LAD/FBD inside the documented SD subset, folded into precise ops (SD-19).
+    Folded,
     /// An empty graphical network.
     Empty,
     /// SCL lowered to ops.
@@ -83,6 +86,7 @@ impl NetworkKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Graphical => "graphical",
+            Self::Folded => "folded",
             Self::Empty => "empty",
             Self::Scl => "scl",
             Self::Opaque => "opaque",
@@ -104,6 +108,9 @@ pub struct SdNetwork {
     pub language: String,
     /// Content digest (hex) of a graphical, stray or opaque network.
     pub digest: Option<String>,
+    /// Why a [`NetworkKind::Graphical`] network is not read precisely: the first construct
+    /// outside the documented SD subset (`DESIGN_NOTES.md` SD-19).
+    pub provisional: Option<String>,
 }
 
 /// A read `.s7dcl` file.

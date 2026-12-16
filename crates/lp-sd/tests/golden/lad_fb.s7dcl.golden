@@ -32,7 +32,7 @@ unit FB ConveyorCtl (dev:cpu0/unit:::ConveyorCtl)
       op1: #count := 0 @92:13
     B2 -> [B3]
     B3 -> []
-  diag info sd.graphical-provisional @8:1 3 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+  diag info sd.graphical-provisional @8:1 3 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables; outside the documented SD subset (SD-19): network 1: a rung that ends without a coil or a branch; network 2: instruction `S_Coil` (not in the documented LAD subset); network 3: instruction `P_Contact` (not in the documented LAD subset)
   diag info sd.text-missing  text ids not found in lad_fb.s7res: MLC_n3
 diag info sd.root-namespace @21:17 1 type reference(s) written `_.Name` are read as `Name` (root namespace; UNVERIFIED)
 lossless true

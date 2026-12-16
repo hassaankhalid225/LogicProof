@@ -756,6 +756,7 @@ dependencies = [
  "lp-ir",
  "lp-lower",
  "lp-model",
+ "lp-simaticml",
  "lp-st",
  "lp-xml",
  "proptest",

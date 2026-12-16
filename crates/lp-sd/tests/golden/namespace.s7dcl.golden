@@ -10,8 +10,7 @@ unit FB Guard (dev:cpu0/unit:Hall1%2EPress::Guard)
   attr S7_Version = 0.1 (presentation)
   var input Closed: Bool
   network 1 graph
-    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready, #Closed] writes[db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready, #Closed] state=<state:sd-graphical:d003df804791d0f8> {sd-graphical-provisional} @18:1
-  diag info sd.graphical-provisional @14:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+    op0: db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready := #Closed @22:5
 unit FB Guard (dev:cpu0/unit:Hall1%2ESaw::Guard)
   language=FBD protection=none
   attr S7_Optimized = TRUE (semantic)
@@ -19,17 +18,16 @@ unit FB Guard (dev:cpu0/unit:Hall1%2ESaw::Guard)
   attr S7_Version = 0.1 (presentation)
   var input Closed: Bool
   network 1 graph
-    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready, #Closed] writes[db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready, #Closed] state=<state:sd-graphical:eb3c969540e8e011> {sd-graphical-provisional} @34:1
+    op0: db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready := #Closed @37:5
   network 2 text
     entry B0
     B0 -> []
       op0: <unresolved:"Flags">.Ready := BOOL#FALSE {unresolved-symbol} @42:5
-  diag info sd.graphical-provisional @30:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
 lossless true
 sd-unit dev:cpu0/unit:Hall1%2EPress::Flags safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
 sd-unit dev:cpu0/unit:Hall1%2EPress::Guard safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
 sd-unit dev:cpu0/unit:Hall1%2ESaw::Guard safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
-sd-network dev:cpu0/unit:Hall1%2EPress::Guard 1 graphical lang=LAD digest=d003df804791d0f8
+sd-network dev:cpu0/unit:Hall1%2EPress::Guard 1 folded lang=LAD digest=d003df804791d0f8
   node r1.1 operand LocalVariable:Closed
   node r1.0 instr Contact
   node r1.3 operand GlobalVariable:Flags.Ready
@@ -38,7 +36,7 @@ sd-network dev:cpu0/unit:Hall1%2EPress::Guard 1 graphical lang=LAD digest=d003df
   wire r1.1 -> r1.0.$arg1
   wire r1.3 -> r1.2.$arg1
   wire r1.0.$out -> r1.2.$in
-sd-network dev:cpu0/unit:Hall1%2ESaw::Guard 1 graphical lang=FBD digest=eb3c969540e8e011
+sd-network dev:cpu0/unit:Hall1%2ESaw::Guard 1 folded lang=FBD digest=eb3c969540e8e011
   node r1.0 operand LocalVariable:Closed
   node r1.2 operand GlobalVariable:Hall1.Press.Flags.Ready
   node r1.1 instr Coil
@@ -47,5 +45,5 @@ sd-network dev:cpu0/unit:Hall1%2ESaw::Guard 1 graphical lang=FBD digest=eb3c9695
 sd-network dev:cpu0/unit:Hall1%2ESaw::Guard 2 scl lang=SCL digest=-
 # unit.sem
 f28252e6f0ca641b29a8ad0c34b15a62a9888aac01baf73c48c1831c16727007  dev:cpu0/unit:Hall1%2EPress::Flags
-64b77807ba775136ac42b9f918741e22bf8072ecbb351261b9dc33d6fa7f527a  dev:cpu0/unit:Hall1%2EPress::Guard
-ee72f492124d5799ecd7fc98c2a66b24fe1fae0982475fc91b6fd23bb4171c0c  dev:cpu0/unit:Hall1%2ESaw::Guard
+ab98a20ca64746761f6e00f170402332ad23fa57b9fdc4496e19382b762c60ba  dev:cpu0/unit:Hall1%2EPress::Guard
+8637dd75243e39bd2f1a61fe3dfc7deec7002fc58c5dd4deadcadded1c1fb1d1  dev:cpu0/unit:Hall1%2ESaw::Guard

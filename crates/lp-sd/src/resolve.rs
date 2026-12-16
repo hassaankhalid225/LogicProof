@@ -93,6 +93,20 @@ impl<'a> Resolver<'a> {
         GlobalRef::Missing
     }
 
+    /// The name under which the global tag or data block `name` (as seen from the unit's
+    /// namespace) is registered in the global scope: the qualified name of a namespaced data
+    /// block (`lp_lower::namespace::registered_name`), the tag name otherwise. `None` when
+    /// `name` is not exactly one tag or data block.
+    pub fn registered_global(&self, name: &str) -> Option<String> {
+        if let Some(t) = self.view.tag(name).found()
+            && matches!(t.kind, GlobalKind::Tag { .. })
+        {
+            return Some(t.name.clone());
+        }
+        let b = self.view.block(name).found()?;
+        matches!(b.kind, GlobalKind::DataBlock { .. }).then(|| b.name.clone())
+    }
+
     /// Location of a local `#name`.
     pub fn local_location(&self, name: &str) -> Location {
         match self.local_symbol(name) {

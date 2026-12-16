@@ -82,15 +82,16 @@ Entry {
 
 | Instruction | Names | Pins | Semantics | State | Dep | Enc / Sem | Equiv | Sources and notes |
 |---|---|---|---|---|---|---|---|---|
-| NO contact | SimaticML `Contact`; SD `Contact(x)`; L5X `XIC(x)` | `in`(pwr), `operand`(in), `out`(pwr) | `out = in ∧ operand` | — | exact | E-OBS / S-RES | yes | [08 §1.2], [08 §1.8], [08 Ex.D]; chenquan equation `#Running := (#Start OR #Mem) AND NOT #Stop` |
-| NC contact | `Contact` + `Negated Name="operand"`; SD `I_Contact(x)`; L5X `XIO(x)` | as above | `out = in ∧ ¬operand` | — | exact | E-OBS / S-RES | yes | [08 §1.2], [08 Ex.C], [08 Ex.D] |
-| Coil | `Coil`; SD `Coil(x)`; L5X `OTE(x)` | `in`(pwr), `operand`(out), `out`(pwr) | `operand⁺ = in`; `out = in` (coil chaining) | — | exact | E-OBS / S-RES | yes | [08 Ex.A] (`Coil36.out → Coil37.in`). Inside an L5X `MCR` zone see §3.7 |
+| NO contact | SimaticML `Contact`; SD `Contact(x)`; L5X `XIC(x)` | `in`(pwr), `operand`(in), `out`(pwr) | `out = in ∧ operand` | — | exact | E-OBS / S-RES | yes | [08 §1.2], [08 §1.8], [08 Ex.D]; chenquan equation `#Running := (#Start OR #Mem) AND NOT #Stop`; SD form [SD-LAD] |
+| NC contact | `Contact` + `Negated Name="operand"`; SD `I_Contact(x)`; L5X `XIO(x)` | as above | `out = in ∧ ¬operand` | — | exact | E-OBS / S-RES | yes | [08 §1.2], [08 Ex.C], [08 Ex.D]; SD form and meaning [SD-LAD] (figure: `j = ¬w1 ∧ ¬i`) |
+| Coil | `Coil`; SD `Coil(x)`; L5X `OTE(x)` | `in`(pwr), `operand`(out), `out`(pwr) | `operand⁺ = in`; `out = in` (coil chaining) | — | exact | E-OBS / S-RES | yes | [08 Ex.A] (`Coil36.out → Coil37.in`). Inside an L5X `MCR` zone see §3.7. SD form [SD-LAD], [SD-FBD]; SD coil chaining is not shown there, so an SD coil followed by more elements stays provisional (lp-sd SD-19) |
+| Negate assignment | `Coil` + `Negated Name="operand"`; SD `I_Coil(x)` | as `Coil` | `operand⁺ = ¬in` | — | exact | E-OBS / S-RES | yes | [SD-FBD] (FBD example ending in `I_Coil`, LAD equivalent `I_Coil`); meaning [SD-NEG]. SD: ends the rung |
 | Set coil | `SCoil`; L5X `OTL(x)` | `in`, `operand`, `out?` | if `in`: `operand⁺ = TRUE`, else unchanged | operand | exact | E-OBS / S-RES | yes | [08 Ex.A], [08 Ex.D]; research/03 §A.2 latch `x := x ∨ cond`. `out` pin on S/R coils `UNVERIFIED` |
 | Reset coil | `RCoil`; L5X `OTU(x)` | `in`, `operand`, `out?` | if `in`: `operand⁺ = FALSE` | operand | exact | E-OBS / S-RES | yes | as above |
 | AND box | `A` (`TemplateValue Card`) | `in1`..`inN`, `out` | `out = in1 ∧ … ∧ inN` | — | exact | E-OBS / S-RES | yes | [08 §1.2], [08 Ex.A] |
 | OR box | `O` (`Card`); L5X parallel branch `[ … , … ]`; SD `O(…)` | `in1`..`inN`, `out` | `out = in1 ∨ … ∨ inN` | — | exact | E-OBS / S-RES | yes | [08 §1.2], [08 §3] |
-| SD AND box | SD `A(in2 := …)` | `in1`?, `in2`, … | as `A` | — | exact | E-OBS / S-RES | yes | [08 §2] |
-| NOT | `Not`; SD `Not()` | `in?`, `out?` | `out = ¬in` | — | exact | E-OBS / S-RES | yes | [08 §1.2], [08 Ex.C] (inverts power flow). Pin names `UNVERIFIED` |
+| SD AND box | SD `[NOT] A(in2 := [NOT] v)` | `in1` = the rung's flow (negated by a leading `NOT`), `in2` | as `A` | — | exact | E-OBS / S-RES | yes | [08 §2]; [SD-FBD] (`RUNG #In1 A( in2 := #In2 )`, `NOT A( in2 := NOT #In4 )`). SD `O( in2 := v )` likewise, `in1` = flow ([SD-FBD], `O( in2 := wire#w1 )`) |
+| NOT | `Not`; SD `Not()` | `in?`, `out?` | `out = ¬in` | — | exact | E-OBS / S-RES | yes | [08 §1.2], [08 Ex.C] (inverts power flow). Pin names `UNVERIFIED`. SD `Not()` inverts the RLO [SD-LAD] |
 | Pin negation | `Negated Name="<pin>"` on any box pin (incl. `out`) | — | negates that pin | — | exact | E-OBS / S-RES | yes | [08 §1.2]; jmeyer Demo: `#stop := NOT(#scanners_ok AND #estop_clear)` |
 | XOR | not observed as a `Part` | — | — | — | all | E-UNV / S-UNV | no | `UNVERIFIED`; falls back to `unknown` until added |
 
@@ -120,7 +121,7 @@ All edge memories are persistent and produce next-scan self-dependence (ANALYSIS
 
 | Instruction | Names | Pins | Semantics (dataflow) | State | Timed | Dep | Enc / Sem | Equiv | Sources and notes |
 |---|---|---|---|---|---|---|---|---|---|
-| On-delay | `TON` (Part with instance; system type e.g. `TON_TIME`); SCL instance call | `IN`, `PT`, `Q`, `ET` (V18+); `pt`, `q` in V15.1 | `Q` becomes true when `IN` has been true for at least `PT`; `ET` = elapsed time; `Q, ET, state ⁺ = f(IN, PT, state⁻, Clock)` | instance | yes | all | E-OBS / S-RES | no | [08 §1.2] (both pin spellings, edge case 11); research/03 §1.6. Siemens specifics (PT change while running, ET when IN false, `TemplateValue time_type`) `UNVERIFIED` |
+| On-delay | `TON` (Part with instance; system type e.g. `TON_TIME`); SCL instance call; SD `{ S7_Templates := "time_type := Time" } "Db".TON( pt := …, et => … )` | `IN`, `PT`, `Q`, `ET` (V18+); `pt`, `q` in V15.1 | `Q` becomes true when `IN` has been true for at least `PT`; `ET` = elapsed time; `Q, ET, state ⁺ = f(IN, PT, state⁻, Clock)` | instance | yes | all | E-OBS / S-RES | no | [08 §1.2] (both pin spellings, edge case 11); research/03 §1.6. Siemens specifics (PT change while running, ET when IN false, `TemplateValue time_type`) `UNVERIFIED`. SD form [SD-LAD] ("Boxes are listed in the RUNG that is linked to the EN or IN parameter"), [SD-FBD] (rung → `IN`, `Q` → coil) |
 | Off-delay | `TOF` | as `TON` | `Q` true while `IN` true and for `PT` after `IN` falls | instance | yes | all | E-OBS / S-RES | no | [08 §1.2]; research/03 §1.6 |
 | Pulse | `TP`; SD `#inst.TP(pt := …, et => )` | `IN`?, `PT`/`pt`, `Q`?, `ET`/`et` | pulse of length `PT` on a rising `IN` | instance | yes | all | E-OBS / S-RES | no | [08 §1.2], [08 §2] |
 | Timer coils (SD) | `TP_Coil`, `TON_Coil` | rung power, instance, preset (argument names `UNVERIFIED`) | start the named timer type on the instance with rung power as `IN` | instance | yes | all | E-OBS / S-UNV | no | names [08 §2]; meaning inferred from names; SimaticML names for timer coils not observed (→ `unknown` until seen) |
@@ -264,7 +265,11 @@ Each closed item updates the catalogue version (FR-015), changes the entry's sta
 
 ## 5. Sources
 
-All accessed or read 2026-12-15 via the research files.
+All accessed or read 2026-12-15 via the research files, except the SD pages below (2026-12-16).
+- [SD-LAD] Siemens STEP 7 V21 help, "Representation of LAD program code in SIMATIC SD format", https://docs.tia.siemens.cloud/r/en-us/v21/creating-and-managing-blocks/exporting-and-importing-blocks-in-simatic-sd-format-s7-1200-s7-1500-s7-1200-g2/representation-of-lad-program-code-in-simatic-sd-format-s7-1200-s7-1500-s7-1200-g2 (accessed 2026-12-16; V21.1 identical).
+- [SD-FBD] Siemens STEP 7 V21 help, "Representation of FBD program code in SIMATIC SD format", https://docs.tia.siemens.cloud/r/en-us/v21/creating-and-managing-blocks/exporting-and-importing-blocks-in-simatic-sd-format-s7-1200-s7-1500-s7-1200-g2/representation-of-fbd-program-code-in-simatic-sd-format-s7-1200-s7-1500-s7-1200-g2 (accessed 2026-12-16; V21.1 identical).
+- [SD-NEG] Siemens STEP 7 V20 help, "Negate assignment" LAD https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/bit-logic-operations-s7-1200-s7-1500/negate-assignment-s7-1200-s7-1500 and FBD https://docs.tia.siemens.cloud/r/en-us/v20/fbd-s7-1200-s7-1500/bit-logic-operations-s7-1200-s7-1500/negate-assignment-s7-1200-s7-1500 (accessed 2026-12-16).
+- Which SD constructs `lp-sd` reads precisely and which stay provisional: `crates/lp-sd/DESIGN_NOTES.md` SD-19.
 - `docs/research/08-format-samples.md` §1.2 (Part names, pins, TemplateValues, F-system `Part` encoding), §1.3 (SCL tokens, `Instruction`), §1.5 (system types, multi-instance reads), §2 (SD instruction names), §3 (L5X mnemonics), Excerpts A–D (worked equations).
 - `docs/research/03-analysis-techniques.md` §1 (scan, edge, timer, SR/RS semantics), §2 (simaticml-decoder F-box recognition, [62]), refs [23] (ESBMC-PLC+ state encodings).
 - `docs/research/04-competition.md` [S28] (which Safety manual sections were read).

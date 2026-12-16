@@ -132,7 +132,7 @@ Each edge is `(src, dst, kind, flags, provenance)`.
 | `R` | restart | "on restart" |
 
 **Flags.**
-- `W(reason)`: the edge exists only because of an over-approximation caused by **missing information** (opaque all-to-all, unknown or known-name-unverified instruction, direction-unknown pin, `AnyElem`, `Top`, unresolved alias, collapsed array, undefined temp, provisional SD semantics). Reasons are from a closed list (IR §6.10 plus the ones above).
+- `W(reason)`: the edge exists only because of an over-approximation caused by **missing information** (opaque all-to-all, unknown or known-name-unverified instruction, direction-unknown pin, `AnyElem`, `Top`, unresolved alias, collapsed array, undefined temp, provisional SD semantics — SD LAD/FBD networks outside the documented subset, lp-sd SD-19). Reasons are from a closed list (IR §6.10 plus the ones above).
 - `M(reason)`: the edge merges contexts in context-insensitive mode (shared FB storage, shared formal parameters). It is a precision limit, not missing information.
 - `K(entry)` (coarse): the edge comes from the all-to-all dependence of a **recognised** catalogue entry whose per-pin semantics is `UNVERIFIED` (`INSTRUCTION_SEMANTICS.md` CR-6). It is a precision limit, not missing information.
 
@@ -311,7 +311,7 @@ VetPLC limited itself to one previous scan and noted it "may miss some dependenc
 - Every `Top` access is listed in the coverage report with the functions whose slices it reaches (FR-017).
 
 ### d.6 Opaque blocks
-- **Visible content** (STL, GRAPH, SFC, L5X FBD in v1, provisional SD graphical): reads and writes = interface ∪ operand set (IR-21). Changes inside are detectable through `unit.sem`.
+- **Visible content** (STL, GRAPH, SFC, L5X FBD in v1, provisional SD graphical, i.e. outside the documented subset of lp-sd SD-19): reads and writes = interface ∪ operand set (IR-21). Changes inside are detectable through `unit.sem`.
 - **Invisible content** (know-how-protected, source-protected, parse failure): reads and writes = interface ∪ `Top`, unless the safety engineer confirms the **interface-only assumption** for that unit. The confirmation is recorded with name, time, reason and unit hash, appears in the evidence (EP-09), and is invalidated when the unit's interface hash changes.
 - An opaque unit's internal state is one fresh persistent pseudo-location with an `NS` self-loop.
 
