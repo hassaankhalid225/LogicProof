@@ -135,14 +135,15 @@
 
 - 2026-12-16: v1 single sign-on merged (ADR-0041): OpenID Connect authorization code + PKCE (S256) replacing the stub, own minimal rustls + ring HTTP/JOSE client `lp-oidc` (no new heavy dependency; RS256/ES256 only, `alg=none` and HS* refused), discovery + JWKS from the configured issuer only, users linked by (iss, sub) with admin-approved link requests, approval re-authentication at the provider (`max_age=0`, fail closed without `auth_time`; `reauthentication: "oidc"` in `approval/3`, EV-27), 7 new audit actions (29 in all), local break-glass password login kept, mock IdP `lp-oidc-mock` for tests. **Not for a pilot without an external review and fuzz targets for the HTTP/JWS/JWK parsers** (lead decision in ADR-0041). systemd unit comment now names the provider connection. Lead fixed merge (config fields, `sso.ftl` registration) and re-ran: `just ci` 1003 Rust + 102 web tests, `just e2e` 26/26 twice. Known UX issue: a stale error banner can stay after a successful re-auth confirmation (sent to the polish agent).
 
+- 2026-12-16: v1 result cache merged (ADR-0042): `lp-incr` persistent content-addressed cache of whole `diff`/`impact` results (key: every version incl. the executable's SHA-256 + exact input bytes; SHA-256 trailer checked on every read; atomic writes, 0600, eviction), analyzer cache per project inside the sandbox (one Landlock rule; mkdir/unlink still refused), server `analyzer.cache_mib` (default 2048, 0 = off), **approval re-run never uses the cache**, `logicproof cache stats|verify|clear`. Differential tests: 2,297 lp-eval pairs / 9,188 cached runs, 0 differences; damaged entries recomputed. Warm hit 8.8 s → 0.10 s (2,000 POUs); **a one-file change is not faster yet (NFR-002 open, plan IN-11)**. Lead decision Q-IN-1: the CLI cache is **opt-in** (`--cache` or `LOGICPROOF_CACHE`), since it holds results derived from customer code; Q-IN-2 (admin endpoint) deferred. Lead re-ran: `just ci` 1037 Rust + 102 web, `just e2e` 26/26; demo on 600 modules: cold 2.58 s, hit 0.03 s, byte-identical. Agent finding: the trace member is ~99 % of a 248 MB result at 600 modules and `impact` exceeded 11 GB at 2,000 POUs (NFR-001/003) → trace performance work item (ADR-0045).
+
 ## In progress (parallel agents)
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16). v1 build-out, wave 1 (started 2026-12-16; founder: "implement everything that remains"):
 - Platform and assurance (ADR-0037): `pnpm audit` + secret scan in CI, cross-OS determinism (FR-042, 100 runs), aarch64 runtime test, fuzz ≥ 0.5 h per parser, backup/restore (FR-084)
 
-- Incremental analysis (ADR-0042): lp-incr content-addressed cache, differential cold-vs-warm tests, timings
-
 - Polish and follow-ups (ADR-0043): graph right-edge clipping, pack id from canonical history, pack build outside the state lock, published element schemas, audit action count docs, TLS reverse-proxy setup test
 
+- Trace performance (ADR-0045, started 2026-12-16): bounded trace size and memory at 2,000 POUs (NFR-001/003), same verdicts
 - PostgreSQL store (ADR-0044, started 2026-12-16 after the SSO merge): optional backend behind a store trait (file store stays the default), tests against a real PostgreSQL, server objects in lp-cas
 
 ## Next steps
