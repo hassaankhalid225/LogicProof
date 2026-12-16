@@ -57,6 +57,12 @@ enum Outcome {
     Findings(String),
     /// Usage or I/O error: text on stderr, exit 2.
     Usage(String),
+    /// The result was already written to the output writer (streamed); exit 1 with findings,
+    /// else 0.
+    Written {
+        /// Findings to review.
+        findings: bool,
+    },
 }
 
 /// A folder source, or why the folder cannot be used.
@@ -70,7 +76,9 @@ struct Io<'a> {
     folder: &'a dyn Fn(&str) -> Option<FolderResult>,
 }
 
-fn run(args: &[String], io: &Io<'_>) -> Outcome {
+/// Runs the CLI; commands that stream (`slice`) write to `out` and return
+/// [`Outcome::Written`], the others return their text.
+fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome {
     match args.first().map(String::as_str) {
         Some("ir") => match args.get(1).map(String::as_str) {
             Some("--help" | "-h") => Outcome::Stdout(ir::USAGE.to_owned()),
@@ -78,7 +86,7 @@ fn run(args: &[String], io: &Io<'_>) -> Outcome {
         },
         Some("inventory") => project::inventory(args.get(1..).unwrap_or_default(), io),
         Some("safety") => safety::run(args.get(1..).unwrap_or_default(), io),
-        Some("slice") => slice::run(args.get(1..).unwrap_or_default(), io),
+        Some("slice") => slice::run(args.get(1..).unwrap_or_default(), io, out),
         Some("diff") => change::diff(args.get(1..).unwrap_or_default(), io),
         Some("impact") => change::impact(args.get(1..).unwrap_or_default(), io),
         Some("--version" | "-V") => {
@@ -86,6 +94,26 @@ fn run(args: &[String], io: &Io<'_>) -> Outcome {
         }
         None | Some("--help" | "-h") => Outcome::Stdout(HELP.to_owned()),
         Some(other) => Outcome::Usage(format!("logicproof: unknown argument: {other}\n\n{HELP}")),
+    }
+}
+
+/// Runs the CLI with the output collected: a streamed result becomes [`Outcome::Stdout`] or
+/// [`Outcome::Findings`] with the text `main` would have printed (without the final newline,
+/// as `println!` adds it).
+#[cfg(test)]
+fn run(args: &[String], io: &Io<'_>) -> Outcome {
+    let mut buf = Vec::new();
+    match run_to(args, io, &mut buf) {
+        Outcome::Written { findings } => {
+            let mut text = String::from_utf8(buf).unwrap_or_default();
+            text.pop();
+            if findings {
+                Outcome::Findings(text)
+            } else {
+                Outcome::Stdout(text)
+            }
+        }
+        o => o,
     }
 }
 
@@ -110,7 +138,16 @@ fn main() -> ExitCode {
         read: &|p| std::fs::read(p),
         folder: &fs_folder,
     };
-    match run(&args, &io) {
+    let stdout = std::io::stdout();
+    let mut out = std::io::BufWriter::new(stdout.lock());
+    match run_to(&args, &io, &mut out) {
+        Outcome::Written { findings } => {
+            if findings {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
         Outcome::Stdout(text) => {
             println!("{text}");
             ExitCode::SUCCESS

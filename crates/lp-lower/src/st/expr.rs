@@ -139,6 +139,21 @@ impl Lowerer<'_, '_, '_, '_> {
             }
             return None;
         }
+        // The DB's own members: referred to by SIK (`Scopes::members` reads them from the
+        // symbol) instead of copying every member into a struct type on each access. The
+        // type only steers member lookup and call targets in this crate; it is never
+        // written to the IR. If the SIK leads to another symbol (conflicting definitions),
+        // the members are copied as before.
+        if self
+            .u
+            .scopes
+            .by_sik(&sym.sik)
+            .is_some_and(|s| std::ptr::eq(s, sym))
+        {
+            return Some(Type::UserType {
+                sik: sym.sik.clone(),
+            });
+        }
         Some(Type::Struct {
             fields: members
                 .iter()
@@ -165,13 +180,14 @@ impl Lowerer<'_, '_, '_, '_> {
 
     /// Resolves a base name. `hash` is `#name`; `quoted` is `"name"`.
     fn name_place(&mut self, name: &str, quoted: bool, hash: bool, range: TextRange) -> Place {
-        if !hash
-            && matches!(self.u.kind, UnitKind::Fc | UnitKind::Function)
+        if matches!(self.u.kind, UnitKind::Fc | UnitKind::Function)
             && fold_key(name) == fold_key(&self.u.name)
             && self.u.locals.locals.lookup(name).found().is_none()
             && let Some(sym) = self.u.locals.locals.lookup(builtins::RET_VAL).found()
         {
-            // Assigning to the function's own name sets its return value.
+            // The function's own name is its return value, in every spelling: `Fc`, `"Fc"`
+            // and the SCL local form `#Fc` (TIA Portal; UNVERIFIED, `DESIGN_NOTES.md` L-06).
+            // No local of that name exists (checked above), so `#Fc` can name nothing else.
             return Place::new(Location::local(sym.name.clone(), &[]), Some(sym.ty.clone()));
         }
         if hash || !quoted || self.u.f.options.dialect == lp_st::Dialect::Iec61131 {
@@ -214,10 +230,10 @@ impl Lowerer<'_, '_, '_, '_> {
                 };
                 return Place::new(Location::decl(t.sik.clone(), &[]), ty);
             }
-            if let Some(b) = found(self.u.scopes.block(name)).cloned()
+            if let Some(b) = found(self.u.scopes.block(name))
                 && matches!(b.kind, GlobalKind::DataBlock { .. })
             {
-                let ty = self.db_type(&b);
+                let ty = self.db_type(b);
                 return Place::new(Location::db(b.sik.clone(), &[]), ty);
             }
         }
@@ -269,7 +285,7 @@ impl Lowerer<'_, '_, '_, '_> {
         }
         match self.u.scopes.members(ty) {
             Some(m) => {
-                let hit = m.iter().find(|(n, _)| n == name).or_else(|| {
+                let hit = m.iter().find(|(n, _)| *n == name).or_else(|| {
                     let mut it = m.iter().filter(|(n, _)| fold_key(n) == fold_key(name));
                     match (it.next(), it.next()) {
                         (Some(x), None) => Some(x),
@@ -277,7 +293,7 @@ impl Lowerer<'_, '_, '_, '_> {
                     }
                 });
                 match hit {
-                    Some((n, t)) => (n.clone(), Some(t.clone())),
+                    Some((n, t)) => ((*n).to_owned(), Some((*t).clone())),
                     None => (name.to_owned(), None),
                 }
             }

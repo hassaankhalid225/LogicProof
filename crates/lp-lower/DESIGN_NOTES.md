@@ -45,7 +45,8 @@ scalar values, a BOM does not shift columns, `\n`, `\r\n` and lone `\r` end line
   spelling, so the case of a reference does not change any hash.
 - SCL: `#x` is a local; an unquoted name is local, then global; `"x"` is global (tag, then
   DB), then a local (for DB start values and quoted member names). IEC ST: names are local,
-  then global. Assigning to the function's own name is its return value (`Ret_Val`).
+  then global. The function's own name is its return value (`Ret_Val`) in every spelling
+  (`Fc`, `"Fc"`, `#Fc`; L-18) unless a local of that name exists.
 - `VAR_EXTERNAL` (and `VAR_GLOBAL` inside a unit) entries are interface declarations with
   scope `global_tag` and attribute `lp.section`; references resolve to the global variable
   (`Root::Decl{tag SIK}`), not to a local.
@@ -406,6 +407,30 @@ array indices become `Sel::Elem`, variable ones `Sel::AnyElem` + `VariableIndex`
 `FoldLimits`: 20 000 nodes, expression depth 200, expanded expression size 200 000 per
 network. Beyond them the network is blocking `graph.too-large` / `graph.expression-limit`
 (G-02 fallback). Numbered-pin families are capped at 1 024 pins whatever `Card` says.
+
+## L-18 M5 part B changes (2026-12-16)
+- **Function return value, `#Fc` spelling.** `#Fc := e` inside function `Fc` was an unresolved
+  symbol (`Top` write, `W(unresolved-symbol)`), so every slice through a call of `Fc` was
+  flooded (lp-graph open question 4). It now names the `Return` declaration `Ret_Val`, like the
+  unquoted and quoted spellings already did. That `#Fc` means the return value in TIA Portal
+  SCL is UNVERIFIED (general knowledge, not checked against the SCL reference); the rule is
+  safe either way: `#` names a local, the lookup runs only when no local `Fc` exists, and a
+  function without return value (`VOID`) keeps `#Fc` unresolved (widened). The call side was
+  already precise (`Expr::OpResult{op, "Ret_Val"}` → `Ao`/`Fo` parameter nodes in lp-graph).
+  Hash effect: `unit.sem` changes only for functions that assign `#Fc` (golden files
+  `lp-st.scl_fc_labels.scl.lower` and `lp-st.err_mismatched_end.scl.lower`); every other unit
+  hashes as before. This is a lowering change, not a change of canonical form or hashing, so
+  `canon` is not bumped and `just determinism` is unchanged (lead decision of 2026-12-15: no
+  schema/`canon` bumps before the first pilot release). Tests: the golden files above and
+  `crates/lp-slice/tests/fc_return.rs` (all spellings slice precisely and identically; `VOID`
+  stays widened).
+- **Performance (ADR-0024 condition 4).** `GlobalScope` lookups by SIK use an index
+  (`NameTable::by_sik`, first entry per SIK, as the linear scan returned) instead of scanning
+  every global; interface members are borrowed instead of cloned. A plain global DB (no
+  `based_on`) is typed `Type::UserType{sik}` and its members are looked up through the scope,
+  instead of copying its member list into a `Type::Struct` at each access. Neither changes
+  any lowered output or hash (checked: project, unit and graph digests of the 2,000-POU
+  synthetic project identical before/after, `SPIKE_S03.md` §7).
 
 ## Open questions
 - Q-L1: confirm the CFG polarity convention (L-05) or add an explicit "taken" successor to

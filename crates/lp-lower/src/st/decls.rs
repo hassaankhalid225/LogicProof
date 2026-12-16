@@ -66,7 +66,7 @@ impl<'s> Scopes<'s> {
     pub(crate) fn by_sik(&self, sik: &Sik) -> Option<&'s GlobalSymbol> {
         for scope in [self.file, self.ext] {
             for table in [&scope.blocks, &scope.types, &scope.tags] {
-                if let Some(s) = table.iter().find(|s| &s.sik == sik) {
+                if let Some(s) = table.by_sik(sik) {
                     return Some(s);
                 }
             }
@@ -74,24 +74,21 @@ impl<'s> Scopes<'s> {
         None
     }
 
-    /// Members of a type, for type-directed spelling of member names.
-    pub(crate) fn members(&self, ty: &Type) -> Option<Vec<(String, Type)>> {
+    /// Members of a type (borrowed), for type-directed spelling of member names.
+    pub(crate) fn members<'a>(&'a self, ty: &'a Type) -> Option<Vec<(&'a str, &'a Type)>> {
         match ty {
-            Type::Struct { fields } => Some(
-                fields
-                    .iter()
-                    .map(|f| (f.name.clone(), f.ty.clone()))
-                    .collect(),
-            ),
+            Type::Struct { fields } => {
+                Some(fields.iter().map(|f| (f.name.as_str(), &f.ty)).collect())
+            }
             Type::UserType { sik } | Type::FbInstance { fb: sik } => {
                 match &self.by_sik(sik)?.kind {
                     GlobalKind::Type { ty } => self.members(ty),
-                    GlobalKind::Block { members, .. } => Some(
-                        members
-                            .iter()
-                            .map(|p| (p.name.clone(), p.ty.clone()))
-                            .collect(),
-                    ),
+                    GlobalKind::Block { members, .. }
+                    | GlobalKind::DataBlock {
+                        based_on: None,
+                        members,
+                        ..
+                    } => Some(members.iter().map(|p| (p.name.as_str(), &p.ty)).collect()),
                     _ => None,
                 }
             }
@@ -442,9 +439,9 @@ impl DeclCx<'_, '_, '_> {
             .members(ty)
             .and_then(|m| {
                 m.iter()
-                    .find(|(n, _)| n == name)
+                    .find(|(n, _)| *n == name)
                     .or_else(|| m.iter().find(|(n, _)| fold_key(n) == fold_key(name)))
-                    .map(|(_, t)| t.clone())
+                    .map(|(_, t)| (*t).clone())
             })
             .unwrap_or(Type::Opaque {
                 reason: "unknown".to_owned(),
@@ -503,7 +500,7 @@ impl DeclCx<'_, '_, '_> {
                         .and_then(|m| {
                             m.iter()
                                 .find(|(n, _)| fold_key(n) == fold_key(&name))
-                                .map(|(n, _)| n.clone())
+                                .map(|(n, _)| (*n).to_owned())
                         })
                         .unwrap_or(name);
                     let v = f.value().map_or(Value::Null, |v| self.init_value(&v, &fty));

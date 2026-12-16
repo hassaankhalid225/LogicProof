@@ -14,6 +14,7 @@
 
 mod criterion;
 pub mod feeder;
+mod incomplete;
 mod reach;
 mod report;
 mod witness;
@@ -26,6 +27,7 @@ use lp_ir::Location;
 use lp_model::ProjectModel;
 
 pub use criterion::{Criterion, CriterionKind};
+pub use incomplete::{Contributor, ContributorKind, Incompleteness};
 pub use reach::{Direction, Seed, Tier, edge_tier, node_tier, reach, tiers};
 pub use report::{OpLine, Refine, SliceReport, Sources, TierCounts, WitnessLine};
 pub use witness::{Cost, Hop, WitnessTree, render};
@@ -195,19 +197,73 @@ pub fn ops_of(g: &ScanDg, set: &BitSet) -> BTreeSet<OpRef> {
 pub fn op_tiers(g: &ScanDg, c: &Criterion) -> BTreeMap<OpRef, Tier> {
     let seed = seeds(g, c);
     let best = tiers(g, &seed.seeds, direction(c.kind));
-    let mut out: BTreeMap<OpRef, Tier> = BTreeMap::new();
+    op_tiers_of(g, &best)
+}
+
+/// The ops of node tiers `best` as sorted `(unit rank, network, op)` slots of `g`
+/// ([`ScanDg::op_slot`]) with their best tier.
+fn op_slots(g: &ScanDg, best: &[Option<Tier>]) -> Vec<((u32, u32, u32), Tier)> {
+    let mut acc: BTreeMap<(u32, u32, u32), Tier> = BTreeMap::new();
     for (node, tier) in best.iter().enumerate() {
         let (Some(tier), Ok(node)) = (tier, u32::try_from(node)) else {
             continue;
         };
-        if let Some(op) = g.op_ref(node) {
-            let slot = out.entry(op).or_insert(*tier);
-            if *tier > *slot {
-                *slot = *tier;
+        if let Some(slot) = g.op_slot(node) {
+            let e = acc.entry(slot).or_insert(*tier);
+            if *tier > *e {
+                *e = *tier;
             }
         }
     }
-    out
+    acc.into_iter().collect()
+}
+
+/// The ops of node tiers `best` with their best tier.
+fn op_tiers_of(g: &ScanDg, best: &[Option<Tier>]) -> BTreeMap<OpRef, Tier> {
+    op_slots(g, best)
+        .into_iter()
+        .filter_map(|((rank, net, op), t)| {
+            let unit = g.op_unit(rank)?.clone();
+            Some((OpRef { unit, net, op }, t))
+        })
+        .collect()
+}
+
+/// `true` if every op of `sub` (slots of graph `gs`) is an op of `sup` (slots of graph `gp`):
+/// unit ranks are mapped through the SIKs, both lists are sorted, one merge pass.
+fn ops_subset(
+    gs: &ScanDg,
+    sub: &[((u32, u32, u32), Tier)],
+    gp: &ScanDg,
+    sup: &[((u32, u32, u32), Tier)],
+) -> bool {
+    let mut j = 0;
+    let mut rank_map: BTreeMap<u32, Option<u32>> = BTreeMap::new();
+    for &((r, net, op), _) in sub {
+        let mapped = *rank_map.entry(r).or_insert_with(|| {
+            let sik = gs.op_unit(r)?;
+            let i = gp.op_units().binary_search(sik).ok()?;
+            u32::try_from(i).ok()
+        });
+        let Some(pr) = mapped else {
+            return false;
+        };
+        let key = (pr, net, op);
+        while j < sup.len() && sup[j].0 < key {
+            j += 1;
+        }
+        if j >= sup.len() || sup[j].0 != key {
+            return false;
+        }
+    }
+    true
+}
+
+/// Seeds and node tiers of a criterion in one graph.
+fn sliced(g: &ScanDg, c: &Criterion) -> (Seeds, Vec<Option<Tier>>) {
+    let s = seeds(g, c);
+    let best = tiers(g, &s.seeds, direction(c.kind));
+    (s, best)
 }
 
 /// Builds graphs on demand and slices criteria.
@@ -280,33 +336,119 @@ impl<'a> Slicer<'a> {
             SliceMode::Is => Ok(SliceReport::compute(self.graph(Mode::Is)?, c, "is")),
             SliceMode::CiRefine => {
                 // Decide on op tiers first; build the full report (witness tree, sources)
-                // only for the graph whose slice is returned.
-                let ci_tiers = op_tiers(self.graph(Mode::Ci)?, c);
-                let ci_ops: BTreeSet<OpRef> = ci_tiers.keys().cloned().collect();
+                // only for the graph whose slice is returned, from the tiers already computed.
+                self.graph(Mode::Ci)?;
+                let ci = self.ci.as_ref().ok_or(GraphError::NoDevice)?;
+                let (ci_seeds, ci_best) = sliced(ci, c);
+                let ci_ops = op_slots(ci, &ci_best);
                 let refine = |triggered: bool, is_ops: usize, projection_ok: bool| Refine {
                     triggered,
                     ci_ops: ci_ops.len(),
                     is_ops,
                     projection_ok,
                 };
-                if !ci_tiers.values().any(|t| *t == Tier::Unwidened) {
-                    let mut r = SliceReport::compute(self.graph(Mode::Ci)?, c, "ci+refine");
+                if !ci_ops.iter().any(|(_, t)| *t == Tier::Unwidened) {
+                    let mut r = SliceReport::from_tiers(ci, c, "ci+refine", ci_seeds, &ci_best);
                     r.refine = Some(refine(false, ci_ops.len(), true));
                     return Ok(r);
                 }
-                let is_ops: BTreeSet<OpRef> =
-                    op_tiers(self.graph(Mode::Is)?, c).into_keys().collect();
+                self.graph(Mode::Is)?;
+                let (Some(ci), Some(is)) = (self.ci.as_ref(), self.is.as_ref()) else {
+                    return Err(GraphError::NoDevice);
+                };
+                let (is_seeds, is_best) = sliced(is, c);
+                let is_ops = op_slots(is, &is_best);
                 // AN-03: π(Slice_is) ⊆ Slice_ci. If it does not hold (an internal error), keep
                 // the larger ci slice: never report less because of a refinement.
-                if !is_ops.is_subset(&ci_ops) {
-                    let mut r = SliceReport::compute(self.graph(Mode::Ci)?, c, "ci+refine");
+                if !ops_subset(is, &is_ops, ci, &ci_ops) {
+                    let mut r = SliceReport::from_tiers(ci, c, "ci+refine", ci_seeds, &ci_best);
                     r.refine = Some(refine(true, is_ops.len(), false));
                     return Ok(r);
                 }
-                let mut r = SliceReport::compute(self.graph(Mode::Is)?, c, "ci+refine");
+                let mut r = SliceReport::from_tiers(is, c, "ci+refine", is_seeds, &is_best);
                 r.refine = Some(refine(true, is_ops.len(), true));
                 Ok(r)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used, clippy::unwrap_used, reason = "unit tests")]
+
+    use std::fmt::Write as _;
+
+    use super::*;
+
+    const SRC: &str = "\
+ORGANIZATION_BLOCK \"Main\"\nBEGIN\n  \"D\".a := \"i0\";\n  \"Fc\"(x := \"D\".a, r => \"D\".b);\n  \"Q1\" := \"D\".b;\n  \"D\".c := \"i1\";\n  \"Fc\"(x := \"D\".c, r => \"D\".d);\n  \"Q2\" := \"D\".d;\nEND_ORGANIZATION_BLOCK\n\
+FUNCTION \"Fc\" : Void\nVAR_INPUT x : Bool; END_VAR\nVAR_OUTPUT r : Bool; END_VAR\nBEGIN\n  #r := #x;\nEND_FUNCTION\n\
+DATA_BLOCK \"D\"\nVAR a : Bool; b : Bool; c : Bool; d : Bool; END_VAR\nBEGIN\nEND_DATA_BLOCK\n";
+
+    fn tags() -> String {
+        let mut s = String::from(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Document>\n  <Engineering version=\"V19\" />\n  <SW.Tags.PlcTagTable ID=\"0\">\n    <AttributeList><Name>IO</Name></AttributeList>\n    <ObjectList>\n",
+        );
+        for (i, (n, a)) in [
+            ("i0", "%I0.0"),
+            ("i1", "%I0.1"),
+            ("Q1", "%Q0.0"),
+            ("Q2", "%Q0.1"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let _ = writeln!(
+                s,
+                "      <SW.Tags.PlcTag ID=\"{}\" CompositionName=\"Tags\"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>{a}</LogicalAddress><Name>{n}</Name></AttributeList></SW.Tags.PlcTag>",
+                i + 1
+            );
+        }
+        s.push_str("    </ObjectList>\n  </SW.Tags.PlcTagTable>\n</Document>\n");
+        s
+    }
+
+    fn criterion(ing: &lp_intake::Ingested, tag: &str) -> Criterion {
+        let dev = &ing.model.project.devices[&ing.model.device];
+        let (sik, _) = dev.tags.iter().find(|(_, d)| d.name == tag).unwrap();
+        Criterion {
+            id: tag.to_owned(),
+            locations: vec![Location::decl(sik.clone(), &[])],
+            kind: CriterionKind::SafetyOutput,
+        }
+    }
+
+    /// The slot-based subset check agrees with the subset of `OpRef` sets, across graphs.
+    #[test]
+    fn ops_subset_agrees_with_opref_sets() {
+        let mut m = lp_intake::MemSource::new();
+        m.file("main.scl", SRC.as_bytes().to_vec());
+        m.file("PLC tags/IO.xml", tags().into_bytes());
+        let ing = lp_intake::ingest(&m, &lp_intake::IngestOptions::default());
+        let cat = Catalogue::builtin().unwrap();
+        let cs = [criterion(&ing, "Q1"), criterion(&ing, "Q2")];
+        let ci = ScanDg::build(&ing.model, cat, &GraphOptions::default(), &[]).unwrap();
+        let is_opts = GraphOptions {
+            mode: Mode::Is,
+            ..GraphOptions::default()
+        };
+        let is = ScanDg::build(&ing.model, cat, &is_opts, &[]).unwrap();
+        let mut checked = 0;
+        for a in &cs {
+            for b in &cs {
+                for (ga, gb) in [(&is, &ci), (&ci, &is), (&ci, &ci), (&is, &is)] {
+                    let (_, best_a) = sliced(ga, a);
+                    let (_, best_b) = sliced(gb, b);
+                    let sa = op_slots(ga, &best_a);
+                    let sb = op_slots(gb, &best_b);
+                    let ra: BTreeSet<OpRef> = op_tiers_of(ga, &best_a).into_keys().collect();
+                    let rb: BTreeSet<OpRef> = op_tiers_of(gb, &best_b).into_keys().collect();
+                    assert_eq!(ops_subset(ga, &sa, gb, &sb), ra.is_subset(&rb));
+                    checked += usize::from(!ra.is_subset(&rb));
+                }
+            }
+        }
+        assert!(checked > 0, "no negative case exercised");
     }
 }

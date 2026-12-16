@@ -349,6 +349,7 @@ mod tests {
     fn text(o: &Outcome) -> &str {
         match o {
             Outcome::Stdout(t) | Outcome::Findings(t) | Outcome::Usage(t) => t,
+            Outcome::Written { .. } => "",
         }
     }
 

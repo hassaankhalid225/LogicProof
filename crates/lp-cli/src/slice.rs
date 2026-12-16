@@ -3,12 +3,14 @@
 //! Deterministic: no clock, no environment, no network.
 
 use std::fmt::Write as _;
+use std::io::Write;
 
-use lp_canon::{Object, Value, to_canonical_string};
+use lp_canon::{Value, to_canonical_string};
 use lp_graph::{GraphOptions, Mode};
 use lp_intake::IngestOptions;
 use lp_safety::{Boundary, Hints, Register, Resolver};
-use lp_slice::{Criterion, CriterionKind, SliceMode, Slicer};
+use lp_slice::feeder::FeederTrace;
+use lp_slice::{Criterion, CriterionKind, Incompleteness, SliceMode, SliceReport, Slicer};
 
 use crate::{Io, Outcome};
 
@@ -19,8 +21,11 @@ USAGE:
 
 Builds the scan dependence graph of a folder of exports linked into one project and prints,
 for each criterion, the ops and value sources it may depend on (outputs: backward slice;
-inputs: forward slice), how precise each part is, and shortest witness paths. The result is
-evidence for review by a qualified person; it does not certify anything.
+inputs: forward slice), how precise each part is, and shortest witness paths. It first says
+whether the project holds missing information (unresolved calls, variable-index writes,
+opaque code); each slice then lists the part of it that reaches the slice. Slices are
+written as they are computed. The result is evidence for review by a qualified person; it
+does not certify anything.
 
 CRITERIA (at least one source, or --feeders):
     --criterion <ref>   A location, e.g. '\"Tag\"' or '\"DB\".member[3]' (repeatable)
@@ -41,7 +46,8 @@ EXIT CODES:
     0  done
     1  done, with findings to review: a criterion location without node, a refinement that
        fell back to ci, an incomplete boundary (AN-02) or blocking project diagnostics
-    2  usage or I/O error, invalid hints or register, or an internal graph error";
+    2  usage or I/O error, invalid hints or register, or an internal graph error (output
+       written before the error is incomplete)";
 
 #[allow(
     clippy::struct_excessive_bools,
@@ -107,7 +113,7 @@ fn read_text(io: &Io<'_>, path: &str) -> Result<String, Outcome> {
     clippy::too_many_lines,
     reason = "argument handling, criteria and output in order"
 )]
-pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
+pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome {
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
         return Outcome::Stdout(USAGE.to_owned());
     }
@@ -201,16 +207,12 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
         ..GraphOptions::default()
     };
     let mut slicer = Slicer::new(&p.model, catalog, mode, &gopts, &criteria);
-    let mut reports = Vec::new();
-    for c in &criteria {
-        match slicer.slice(c) {
-            Ok(r) => {
-                findings |= !r.unmatched.is_empty() || r.refine.is_some_and(|x| !x.projection_ok);
-                reports.push(r);
-            }
-            Err(e) => return Outcome::Usage(format!("logicproof slice: internal error: {e}")),
-        }
-    }
+    // Everything that is printed before the slices is computed first; then each slice is
+    // written as soon as it is computed and dropped (no list of all reports in memory).
+    let (coverage, project) = match slicer.graph(Mode::Ci) {
+        Ok(g) => (g.coverage().clone(), Incompleteness::of_graph(g)),
+        Err(e) => return internal(&e),
+    };
     let feeders = if a.feeders {
         match slicer.graph(Mode::Ci) {
             Ok(g) => {
@@ -218,60 +220,147 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
                 findings |= !t.incomplete.is_empty();
                 Some(t)
             }
-            Err(e) => return Outcome::Usage(format!("logicproof slice: internal error: {e}")),
+            Err(e) => return internal(&e),
         }
     } else {
         None
     };
-    let coverage = match slicer.graph(Mode::Ci) {
-        Ok(g) => g.coverage().clone(),
-        Err(e) => return Outcome::Usage(format!("logicproof slice: internal error: {e}")),
+    let head = Head {
+        project_sem: &project_sem,
+        mode,
+        notes: &notes,
+        feeders: feeders.as_ref(),
+        project: &project,
+        coverage: &coverage,
     };
-    let text = if a.json {
-        let mut o = Object::new();
-        o.insert("project_sem", project_sem.as_str());
-        o.insert("mode", mode.as_str());
-        o.insert(
-            "notes",
-            Value::Array(notes.iter().map(|n| Value::from(n.as_str())).collect()),
-        );
-        o.insert(
-            "slices",
-            Value::Array(
-                reports
-                    .iter()
-                    .map(lp_slice::SliceReport::to_value)
-                    .collect(),
-            ),
-        );
-        if let Some(t) = &feeders {
-            o.insert("feeders", t.to_value());
-        }
-        to_canonical_string(&Value::Object(o))
+    let streamed = if a.json {
+        stream_json(&head, &mut slicer, &criteria, out)
     } else {
-        let mut s = format!(
-            "project.sem {project_sem}\nmode {} (ci graph: {} nodes, {} edges, {} widened nodes)\n",
-            mode.as_str(),
-            coverage.nodes,
-            coverage.edges,
-            coverage.widened_nodes.len()
-        );
-        for n in &notes {
-            let _ = writeln!(s, "NOTE {n}");
-        }
-        for r in &reports {
-            s.push_str(&r.render_text(a.witness));
-        }
-        if let Some(t) = &feeders {
-            s.push_str(&t.render_text(a.witness));
-        }
-        s
+        stream_text(&head, &mut slicer, &criteria, a.witness, out)
     };
-    if findings {
-        Outcome::Findings(text)
-    } else {
-        Outcome::Stdout(text)
+    match streamed.and_then(|f| out.flush().map(|()| f).map_err(Failure::Io)) {
+        Ok(f) => Outcome::Written {
+            findings: findings || f,
+        },
+        Err(Failure::Io(e)) => {
+            Outcome::Usage(format!("logicproof slice: cannot write the output: {e}"))
+        }
+        Err(Failure::Graph(e)) => internal(&e),
     }
+}
+
+fn internal(e: &dyn std::fmt::Display) -> Outcome {
+    Outcome::Usage(format!("logicproof slice: internal error: {e}"))
+}
+
+/// Why streaming stopped.
+enum Failure {
+    /// Writing to the output failed.
+    Io(std::io::Error),
+    /// Building a graph failed.
+    Graph(lp_graph::GraphError),
+}
+
+impl From<std::io::Error> for Failure {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+
+/// What is printed besides the slices.
+struct Head<'a> {
+    project_sem: &'a str,
+    mode: SliceMode,
+    notes: &'a [String],
+    feeders: Option<&'a FeederTrace>,
+    project: &'a Incompleteness,
+    coverage: &'a lp_graph::Coverage,
+}
+
+/// Computes the slice of each criterion in order, hands it to `emit` and drops it. Returns
+/// whether a slice has findings to review.
+fn each_slice(
+    slicer: &mut Slicer<'_>,
+    criteria: &[Criterion],
+    mut emit: impl FnMut(usize, &SliceReport) -> std::io::Result<()>,
+) -> Result<bool, Failure> {
+    let mut findings = false;
+    for (i, c) in criteria.iter().enumerate() {
+        let r = slicer.slice(c).map_err(Failure::Graph)?;
+        findings |= !r.unmatched.is_empty() || r.refine.is_some_and(|x| !x.projection_ok);
+        emit(i, &r)?;
+    }
+    Ok(findings)
+}
+
+/// Canonical JSON written piece by piece: the bytes equal `to_canonical_string` of the
+/// object `{feeders?, incompleteness, mode, notes, project_sem, slices}` (member names in
+/// canonical order, no whitespace), followed by a newline.
+fn stream_json(
+    h: &Head<'_>,
+    slicer: &mut Slicer<'_>,
+    criteria: &[Criterion],
+    out: &mut dyn Write,
+) -> Result<bool, Failure> {
+    let member = |out: &mut dyn Write, name: &str, v: &Value| -> std::io::Result<()> {
+        out.write_all(to_canonical_string(&Value::from(name)).as_bytes())?;
+        out.write_all(b":")?;
+        out.write_all(to_canonical_string(v).as_bytes())?;
+        out.write_all(b",")
+    };
+    out.write_all(b"{")?;
+    if let Some(t) = h.feeders {
+        member(out, "feeders", &t.to_value())?;
+    }
+    member(out, "incompleteness", &h.project.to_value())?;
+    member(out, "mode", &Value::from(h.mode.as_str()))?;
+    member(
+        out,
+        "notes",
+        &Value::Array(h.notes.iter().map(|n| Value::from(n.as_str())).collect()),
+    )?;
+    member(out, "project_sem", &Value::from(h.project_sem))?;
+    out.write_all(to_canonical_string(&Value::from("slices")).as_bytes())?;
+    out.write_all(b":[")?;
+    let findings = each_slice(slicer, criteria, |i, r| {
+        if i > 0 {
+            out.write_all(b",")?;
+        }
+        out.write_all(to_canonical_string(&r.to_value()).as_bytes())
+    })?;
+    out.write_all(b"]}\n")?;
+    Ok(findings)
+}
+
+/// Text written piece by piece: header, notes, each slice, feeder trace, final newline.
+fn stream_text(
+    h: &Head<'_>,
+    slicer: &mut Slicer<'_>,
+    criteria: &[Criterion],
+    witness: bool,
+    out: &mut dyn Write,
+) -> Result<bool, Failure> {
+    let mut s = format!(
+        "project.sem {}\nmode {} (ci graph: {} nodes, {} edges, {} widened nodes)\nproject {}\n",
+        h.project_sem,
+        h.mode.as_str(),
+        h.coverage.nodes,
+        h.coverage.edges,
+        h.coverage.widened_nodes.len(),
+        h.project.headline()
+    );
+    for n in h.notes {
+        let _ = writeln!(s, "NOTE {n}");
+    }
+    out.write_all(s.as_bytes())?;
+    let findings = each_slice(slicer, criteria, |_, r| {
+        out.write_all(r.render_text(witness).as_bytes())
+    })?;
+    if let Some(t) = h.feeders {
+        out.write_all(t.render_text(witness).as_bytes())?;
+    }
+    out.write_all(b"\n")?;
+    Ok(findings)
 }
 
 #[cfg(test)]
@@ -293,6 +382,7 @@ mod tests {
     fn text(o: &Outcome) -> &str {
         match o {
             Outcome::Stdout(t) | Outcome::Findings(t) | Outcome::Usage(t) => t,
+            Outcome::Written { .. } => "",
         }
     }
 
@@ -317,6 +407,124 @@ mod tests {
         let j2 = run_args(&["--json", "--feeders", "--criterion", "\"Out\".motor", &f]);
         assert_eq!(j1, j2);
         assert!(text(&j1).starts_with('{'), "{}", text(&j1));
+    }
+
+    fn run_to(args: &[&str], out: &mut dyn Write) -> Outcome {
+        let mut v = vec!["slice".to_owned()];
+        v.extend(args.iter().map(|s| (*s).to_owned()));
+        crate::run_to(
+            &v,
+            &Io {
+                read: &|p| std::fs::read(p),
+                folder: &crate::fs_folder,
+            },
+            out,
+        )
+    }
+
+    /// The streamed JSON is canonical and byte-equal to the document built in memory from the
+    /// same reports (the form `slice` printed before it streamed).
+    #[test]
+    fn streamed_json_equals_the_collected_document() {
+        let dir = fixture();
+        let mut buf = Vec::new();
+        let outcome = run_to(&["--json", "--feeders", "--boundary", &dir], &mut buf);
+        assert!(matches!(outcome, Outcome::Written { .. }), "{outcome:?}");
+        assert_eq!(buf.pop(), Some(b'\n'));
+        assert_eq!(lp_canon::is_canonical(&buf), Ok(true));
+
+        let project = lp_intake::ingest(
+            &lp_intake::FsSource::new(&dir).unwrap(),
+            &IngestOptions::default(),
+        );
+        let boundary = Boundary::compute(&project.model, &Hints::none());
+        let criteria = lp_safety::criteria::from_boundary(&boundary);
+        let catalog = lp_catalog::Catalogue::builtin().unwrap();
+        let mut slicer = Slicer::new(
+            &project.model,
+            catalog,
+            SliceMode::CiRefine,
+            &GraphOptions::default(),
+            &criteria,
+        );
+        let reports: Vec<Value> = criteria
+            .iter()
+            .map(|c| slicer.slice(c).unwrap().to_value())
+            .collect();
+        assert!(reports.len() >= 2);
+        let graph = slicer.graph(Mode::Ci).unwrap();
+        let mut doc = lp_canon::Object::new();
+        doc.insert(
+            "project_sem",
+            project.project_sem().unwrap().to_hex().as_str(),
+        );
+        doc.insert("mode", "ci+refine");
+        doc.insert("notes", Value::Array(Vec::new()));
+        doc.insert("slices", Value::Array(reports));
+        doc.insert("feeders", lp_slice::feeder::trace(graph).to_value());
+        doc.insert("incompleteness", Incompleteness::of_graph(graph).to_value());
+        let expected = to_canonical_string(&Value::Object(doc));
+        assert_eq!(String::from_utf8(buf).unwrap(), expected);
+    }
+
+    /// A writer that accepts `left` bytes, then fails.
+    struct Short {
+        left: usize,
+        got: Vec<u8>,
+    }
+
+    impl Write for Short {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            if self.left == 0 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "closed",
+                ));
+            }
+            let n = b.len().min(self.left);
+            self.left -= n;
+            self.got.extend_from_slice(&b[..n]);
+            Ok(n)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Text is written slice by slice (the header reaches the writer before the slices), and a
+    /// failing output is an error (exit 2), never a silent success.
+    #[test]
+    fn streamed_text_reaches_the_writer_in_order_and_write_errors_exit_2() {
+        let f = fixture();
+        let mut full = Vec::new();
+        let o = run_to(&["--boundary", "--witness", &f], &mut full);
+        let Outcome::Written { findings } = o else {
+            panic!("{o:?}");
+        };
+        let full = String::from_utf8(full).unwrap_or_default();
+        assert!(full.starts_with("project.sem "), "{full}");
+        assert!(full.contains("\nproject complete\n"), "{full}");
+        assert_eq!(full.matches("criterion $boundary").count(), 2, "{full}");
+        let text = full.strip_suffix('\n').unwrap_or_default().to_owned();
+        assert_eq!(
+            run_args(&["--boundary", "--witness", &f]),
+            if findings {
+                Outcome::Findings(text)
+            } else {
+                Outcome::Stdout(text)
+            }
+        );
+        let mut short = Short {
+            left: 40,
+            got: Vec::new(),
+        };
+        let o = run_to(&["--boundary", &f], &mut short);
+        assert!(
+            matches!(&o, Outcome::Usage(t) if t.contains("cannot write")),
+            "{o:?}"
+        );
+        assert_eq!(short.got, full.as_bytes()[..40].to_vec());
     }
 
     #[test]

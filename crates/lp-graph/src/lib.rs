@@ -234,6 +234,12 @@ pub struct ScanDg {
     uses_by_loc: Vec<Vec<u32>>,
     index: BTreeMap<NodeKind, u32>,
     coverage: Coverage,
+    /// Derived lookup tables (not part of the dump or digest): widened nodes, hub nodes, the
+    /// units of the frames sorted by SIK, and each frame's rank in that list.
+    widened: BitSet,
+    hubs: BitSet,
+    units: Vec<lp_ir::Sik>,
+    frame_unit: Vec<u32>,
 }
 
 impl ScanDg {
@@ -377,6 +383,28 @@ impl ScanDg {
 
     /// The IR op of a code node (frame-independent).
     pub fn op_ref(&self, n: u32) -> Option<OpRef> {
+        let (unit, net, op) = self.op_key(n)?;
+        Some(OpRef {
+            unit: unit.clone(),
+            net,
+            op,
+        })
+    }
+
+    /// `true` if node `n` is widened ([`NodeInfo::widened`]), from a bitset.
+    pub fn is_widened(&self, n: u32) -> bool {
+        self.widened.contains(n as usize)
+    }
+
+    /// `true` if node `n` is a cross-task hub ([`NodeKind::Hub`]), from a bitset.
+    pub fn is_hub(&self, n: u32) -> bool {
+        self.hubs.contains(n as usize)
+    }
+
+    /// The IR op of a code node as `(unit rank, network, op)`: the rank is the position of
+    /// the unit's SIK in [`ScanDg::op_unit`]'s sorted list, so these keys sort exactly like
+    /// [`OpRef`] (cheap integer keys for loops over many nodes).
+    pub fn op_slot(&self, n: u32) -> Option<(u32, u32, u32)> {
         let info = self.node(n)?;
         let (frame, net, op) = match &info.kind {
             NodeKind::Op { frame, net, op }
@@ -385,11 +413,32 @@ impl ScanDg {
             | NodeKind::Link { frame, net, op, .. } => (*frame, *net, *op),
             _ => return None,
         };
-        Some(OpRef {
-            unit: self.frames.get(frame as usize)?.unit.clone(),
-            net,
-            op,
-        })
+        Some((*self.frame_unit.get(frame as usize)?, net, op))
+    }
+
+    /// The unit SIK of a rank from [`ScanDg::op_slot`].
+    pub fn op_unit(&self, rank: u32) -> Option<&lp_ir::Sik> {
+        self.units.get(rank as usize)
+    }
+
+    /// The units of the frames, sorted by SIK and unique (index = rank of
+    /// [`ScanDg::op_slot`]).
+    pub fn op_units(&self) -> &[lp_ir::Sik] {
+        &self.units
+    }
+
+    /// The IR op of a code node as `(unit, network, op)`, borrowed: the same order as
+    /// [`OpRef`], without copying the unit key (for loops over many nodes).
+    pub fn op_key(&self, n: u32) -> Option<(&lp_ir::Sik, u32, u32)> {
+        let info = self.node(n)?;
+        let (frame, net, op) = match &info.kind {
+            NodeKind::Op { frame, net, op }
+            | NodeKind::Br { frame, net, op }
+            | NodeKind::Param { frame, net, op, .. }
+            | NodeKind::Link { frame, net, op, .. } => (*frame, *net, *op),
+            _ => return None,
+        };
+        Some((&self.frames.get(frame as usize)?.unit, net, op))
     }
 
     /// `true` if `n` is a code node of an F-unit.

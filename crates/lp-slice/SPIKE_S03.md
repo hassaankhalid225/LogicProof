@@ -15,6 +15,9 @@ by the same author as the analysis**; that bias is the first limitation (§6).
 | chosen instance strategy recorded in ANALYSIS_SPEC.md | `ci+refine` (ADR-0021 D-08) with canonical merged storage in `ci`; recorded in `crates/lp-graph/DESIGN_NOTES.md` G-10/G-16 and here | recorded here; **ANALYSIS_SPEC.md update left to the lead** (docs/ off-limits) |
 | shortest evidence path < 1 s per finding | worst Dijkstra tree per SF 0.31 s (65k ops) / 0.81 s (159k ops); one path extraction ≤ 5 ms | met (0.81 s is close to the limit at 159k ops) |
 
+**Update 2026-12-16 (M5 part B, §7):** after profiling and fixes the 159k-op run takes
+**96.5 s** (headroom 203.5 s ≥ 120 s), peak 4.7 GB; 65k ops 34.6 s. Recall and FP unchanged.
+
 **Recommendation:** pass S-03 for the 65k-op scale with the stated limits, and treat the
 159k-op numbers (204 s, 4.7 GB: inside 5 min and 8 GB, headroom 96 s instead of 120 s) as
 the input for the M5 performance work in §5.
@@ -130,3 +133,67 @@ affected"); it is still a usability cost, and source 2 is the one to watch in pi
 - The "flagged" proxy is slice membership, not the M5 verdict.
 - One run per configuration on a shared container; no repeat statistics. The 200-POU row was
   measured one optimisation earlier (`ci+refine` then built two reports per SF).
+
+## 7. M5 part B: profile, fixes and new numbers (2026-12-16)
+
+ADR-0024 condition 4 (≥ 120 s headroom at 159k ops). Same container and method as §2
+(4-core Intel Xeon, 15 GB RAM visible, release build, single-threaded, in-memory sources,
+`VmHWM` of the test process). **Each number is a single run** on a shared container; no
+repeat statistics. Command: `cargo test -p lp-slice --release --test eval -- --ignored
+--nocapture <test>`.
+
+**Profile.** No `perf` in the container; stack samples were taken with `gdb` attached to the
+running test (poor man's profiler, a few dozen samples per phase). Findings:
+- *ci graph:* almost all samples in the IR-19 alias linkage (lp-graph G-09): for every call
+  site of the shared FC, every alias global of the callee was tested against every actual
+  (quadratic in call sites × bound globals).
+- *ingest:* linear scans of the global scope by SIK (`Scopes::by_sik`), and copying the
+  member list of a global DB into a struct type on every member access.
+- *slices:* four tier runs per criterion and mode, `ci+refine` slicing `ci` and `is` again for
+  the report, a full Dijkstra per SF, and `OpRef`/SIK clones and string compares per node.
+
+**Fixes** (all keep outputs byte-identical: ingest, `ci`/`is` graph, feeder and report digests
+of three generated variants compared before/after each commit, in all three modes; the
+reports differ only by the new `incompleteness` member, S-10):
+
+| Step (commit subject) | ingest | ci graph | 50 slices | total |
+|---|---|---|---|---|
+| baseline today (HEAD `58c868f`) | 27.17 s | 45.80 s | 134.00 s | 206.97 s |
+| `perf(graph)`: alias linkage through a per-callee root index | — | 7.66 s | — | — |
+| `perf(lower)`: SIK index for global symbols, borrowed members | 20.8 s | — | — | — |
+| `perf(lower)`: plain global DBs typed by SIK | 6.75 s | — | — | — |
+| `perf(slice)`: one-pass tiers, targeted witness search, no repeated slicing | 6.95 s | 8.34 s | 90.78 s | 106.07 s |
+| `perf(slice)`: integer op keys, graph-side widened/hub bit sets | 6.75 s | 7.72 s | 80.91 s | 95.38 s |
+| final (adds the incompleteness summary per slice) | **6.80 s** | **7.55 s** | **82.16 s** | **96.50 s** |
+
+("—": phase not re-measured at that step; the intermediate ingest and graph numbers come from
+a timing-only test that was not committed.)
+
+**Final numbers:**
+
+| Project | ops | ingest | ci graph | 50 slices (`ci+refine`) | total | before (§3) | peak RSS |
+|---|---|---|---|---|---|---|---|
+| 2,000 POUs, 4 decoy blocks/module | 65k | 2.80 s | 2.92 s | 28.88 s | **34.6 s** | 64.1 s | 1.9 GB |
+| 2,000 POUs, 10 decoy blocks/module | 159k | 6.80 s | 7.55 s | 82.16 s | **96.5 s** | 204.0 s (206.97 s today) | **4.7 GB** (4,711,812 KiB) |
+
+Headroom at 159k ops: 300 − 96.5 = **203.5 s** (target ≥ 120 s). Graph sizes are unchanged
+(ci 2,486,313 nodes / 5,963,552 edges; is 2,718,394 / 5,213,349). Witnesses (harness,
+159k): 50 trees + 45.3M op paths 82.4 s; worst tree 0.72 s; worst single path 4.7 ms.
+
+**Recall / FP unchanged:** 159k ops `ci+refine`: recall 505/505, neutral "affected"
+0/136,780, "any" 136,780/136,780 (missing-block flood, §4), widening-induced 59/59,
+refinement triggered 50, AN-03 failures 0. 65k ops: 505/505, 0/54,712, 54,712/54,712, 59/59.
+The small evaluation gives exactly the §4 table (recall 122/122 in every variant and mode).
+
+**Memory** did not go down: the peak is the two graphs (3.46 GB `VmHWM` after ingest and
+the `ci` build, then `is`) plus the evaluation harness. Under the 8 GB bound; not worked on.
+
+**§5 plan, status:** (1) bucketed one-pass tiers done; the all-criteria `k`-bit pass not
+done (not needed for the bound, and it would complicate per-criterion witnesses). (2)
+short-circuiting flooded slices not done: the report lists every element, and the flood is
+now explained once per slice and per project (lp-slice S-10) instead. (3) not done. (4), (5)
+done (above). (6) `logicproof slice` now streams reports; the graphs still dominate memory.
+
+**Remaining slice cost** is the flood: with the missing-block calls each of the 50 slices
+still covers both graphs (≈ 1.6 s per SF). Without facts about missing blocks (§4 source 2)
+this is the sound cost.
