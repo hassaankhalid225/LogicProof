@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Assembles dist-demo/ from the web build (base './'), the captured data and the shim.
 
-Usage: assemble.py --web <vite outDir> --data <demo-data.js> --shim <shim dir> --out <dir>
+Usage: assemble.py --web <vite outDir> --data <demo-data.js> --files <captured files dir>
+                   --shim <shim dir> --out <dir>
 
 index.html gets the demo title, a `claude:search` description right after <title>, the
 shim stylesheet, and the data and shim scripts as classic scripts before the app's module
@@ -31,6 +32,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--web", required=True)
     ap.add_argument("--data", required=True)
+    ap.add_argument("--files", required=True)
     ap.add_argument("--shim", required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -40,6 +42,10 @@ def main():
         shutil.rmtree(out)
     shutil.copytree(web, out)
     shutil.copy(a.data, out / "demo-data.js")
+    # The captured download files (reports, records, audit export), shown in the viewer.
+    if (out / "files").exists():
+        die("the web build already has a files/ folder")
+    shutil.copytree(a.files, out / "files")
     shutil.copy(shim / "demo-shim.js", out / "demo-shim.js")
     shutil.copy(shim / "demo-shim.css", out / "demo-shim.css")
     # Static-host headers (Vercel): the same strict CSP as index.html as an HTTP header,

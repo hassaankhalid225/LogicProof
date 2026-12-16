@@ -27,13 +27,15 @@ fi
 
 mkdir -p "$work/capture"
 python3 -I "$here/capture.py" --repo "$repo" --target "$target" --work "$work/capture" \
-  --out "$work/demo-data.js"
+  --out "$work/demo-data.js" --files "$work/files"
 
 (cd "$repo" && pnpm --filter @logicproof/web exec vite build --base ./ \
   --outDir "$work/web" --emptyOutDir --logLevel warn)
 
 python3 -I "$here/assemble.py" --web "$work/web" --data "$work/demo-data.js" \
-  --shim "$here/shim" --out "$out"
+  --files "$work/files" --shim "$here/shim" --out "$out"
 
 echo "static demo: $out"
-(cd "$out" && find . -type f | sort | xargs ls -l | awk '{print "  " $5 "\t" $9}')
+(cd "$out" && find . -type f -not -path './files/*' | sort | xargs ls -l | awk '{print "  " $5 "\t" $9}')
+echo "  $(find "$out/files" -type f | wc -l) captured files in files/: $(du -sh "$out/files" | cut -f1)"
+echo "  total: $(du -sh "$out" | cut -f1)"
