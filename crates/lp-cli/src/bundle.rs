@@ -234,7 +234,7 @@ pub(crate) fn sign(args: &[String]) -> Outcome {
         files = manifest.files.len(),
         manifest = MANIFEST_FILE,
         sums = SUMS_FILE,
-        key_id = signer.public_key().key_id().to_string()
+        key_id = signer.public_key().key_id().clone()
     ))
 }
 

@@ -229,7 +229,7 @@ fn user_add(a: &Args, config: &lp_server::Config) -> Result<(), String> {
         "server-user-added",
         &[
             ("username", Arg::from(username)),
-            ("id", Arg::from(id.to_string())),
+            ("id", Arg::from(id.clone())),
         ],
     ));
     Ok(())
@@ -243,12 +243,12 @@ fn verify_store(config: &lp_server::Config) -> Result<(), String> {
             ("kind", Arg::from(r.kind.to_string())),
             ("entries", Arg::from(r.audit_entries)),
             ("seq", Arg::from(r.head.0)),
-            ("entry_hash", Arg::from(r.head.1.to_string())),
+            ("entry_hash", Arg::from(r.head.1.clone())),
         ],
     ));
     out(&t(
         "server-state-sha256",
-        &[("sha256", Arg::from(r.state_sha256.to_string()))],
+        &[("sha256", Arg::from(r.state_sha256.clone()))],
     ));
     out(&t(
         "server-objects",
@@ -280,7 +280,7 @@ fn store_import(a: &Args, config: &lp_server::Config) -> Result<(), String> {
         "server-store-imported",
         &[
             ("entries", Arg::from(r.audit_entries)),
-            ("sha256", Arg::from(r.state_sha256.to_string())),
+            ("sha256", Arg::from(r.state_sha256.clone())),
             ("objects", Arg::from(r.objects_copied)),
         ],
     ));
@@ -330,7 +330,7 @@ async fn main() -> ExitCode {
         "reseal" => lp_server::reseal(&config, &lp_server::SystemClock).map(|digest| {
             out(&t(
                 "server-sealed",
-                &[("sha256", Arg::from(digest.to_string()))],
+                &[("sha256", Arg::from(digest.clone()))],
             ));
         }),
         "verify-store" => verify_store(&config),

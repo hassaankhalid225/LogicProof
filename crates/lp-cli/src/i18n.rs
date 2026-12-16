@@ -115,13 +115,11 @@ pub(crate) fn take_lang(args: &[String]) -> Result<(Vec<String>, Option<Lang>), 
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let v = if a == "--lang" {
-            match it.next() {
-                Some(v) => v.clone(),
-                None => {
-                    set_lang(fallback);
-                    return Err(fail(tr!("cli-lang-needs-value")));
-                }
-            }
+            let Some(v) = it.next() else {
+                set_lang(fallback);
+                return Err(fail(tr!("cli-lang-needs-value")));
+            };
+            v.clone()
         } else if let Some(v) = a.strip_prefix("--lang=") {
             v.to_owned()
         } else {
@@ -134,13 +132,13 @@ pub(crate) fn take_lang(args: &[String]) -> Result<(Vec<String>, Option<Lang>), 
         }
     }
     let explicit = match &value {
-        Some(v) => match Lang::parse(v) {
-            Some(l) => Some(l),
-            None => {
+        Some(v) => {
+            let Some(l) = Lang::parse(v) else {
                 set_lang(fallback);
                 return Err(fail(tr!("cli-lang-invalid", value = v.as_str())));
-            }
-        },
+            };
+            Some(l)
+        }
         None => None,
     };
     let lang = match (explicit, env.map(|e| &e.choice)) {

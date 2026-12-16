@@ -414,7 +414,7 @@ fn read_spec(io: &Io<'_>, path: &str, tool: &str) -> Result<Spec, String> {
                     "cli-pack-spec-invalid",
                     context = ctx.as_str(),
                     field = "spec",
-                    error = e.to_string()
+                    error = e.clone()
                 )
             })?;
             let by: Person = serde_json::from_value(s.get("by").cloned().unwrap_or_default())
@@ -626,7 +626,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
                     &tr!(
                         "cli-pack-previous-invalid",
                         path = prev.as_str(),
-                        error = e.to_string()
+                        error = e.clone()
                     ),
                 );
             }
@@ -678,7 +678,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
         manifest = MANIFEST_JSON,
         statement = MANIFEST_DSSE,
         manifest_sha256 = pack.manifest_sha256().to_string(),
-        key_id = signer.public_key().key_id().to_string(),
+        key_id = signer.public_key().key_id().clone(),
         out = out
     ))
 }

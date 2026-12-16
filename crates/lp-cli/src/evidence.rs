@@ -199,7 +199,7 @@ pub(crate) fn keygen(args: &[String]) -> Outcome {
     }
     Outcome::Stdout(tr!(
         "cli-keygen-done",
-        key_id = public.key_id().to_string(),
+        key_id = public.key_id().clone(),
         private = key_path,
         public = pub_path
     ))
@@ -460,7 +460,7 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
         "cli-record-done",
         out = *out_path,
         record_hash = rec.binding.record_hash().to_string(),
-        key_id = signer.public_key().key_id().to_string(),
+        key_id = signer.public_key().key_id().clone(),
         analysis = rec.binding.tool_versions.analysis.as_str(),
         impact_hash = rec.binding.impact_hash.to_string(),
         decision = rec.decision.decision.as_str(),
@@ -901,7 +901,7 @@ fn audit_init(args: &[String], io: &Io<'_>) -> Outcome {
             "cli-audit-init-done",
             log = log.as_str(),
             entry_hash = g.entry_hash.to_string(),
-            key_id = key.key_id().to_string()
+            key_id = key.key_id().clone()
         )))
     })();
     r.unwrap_or_else(|e| e)
@@ -1096,7 +1096,7 @@ fn audit_checkpoint(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(Outcome::Stdout(tr!(
             "cli-audit-checkpoint-done",
             out = out,
-            key_id = signer.public_key().key_id().to_string()
+            key_id = signer.public_key().key_id().clone()
         )))
     })();
     r.unwrap_or_else(|e| e)

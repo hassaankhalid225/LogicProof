@@ -121,6 +121,10 @@ fn load(cmd: &str, args: &Args, io: &Io<'_>) -> Result<Loaded, Outcome> {
 }
 
 /// `logicproof safety …`.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one step after the other; the messages made the steps longer (ADR-0048)"
+)]
 pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     let Some(cmd) = args.first().map(String::as_str) else {
         return i18n::usage_error(

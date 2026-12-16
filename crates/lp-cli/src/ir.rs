@@ -355,6 +355,10 @@ fn run_folder(a: &Args, path: &str, folder: crate::FolderResult) -> Outcome {
 }
 
 /// `logicproof ir …` with `io` supplying file bytes and folders (injected for tests).
+#[allow(
+    clippy::too_many_lines,
+    reason = "one step after the other; the messages made the steps longer (ADR-0048)"
+)]
 pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     let read = io.read;
     let a = match parse_args(args) {

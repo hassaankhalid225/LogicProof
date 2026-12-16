@@ -115,6 +115,10 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one step after the other; the messages made the steps longer (ADR-0048)"
+)]
 fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
     let a = parse(args)?;
     let lang = lang_of(a.lang.as_deref()).map_err(|e| usage(&e))?;

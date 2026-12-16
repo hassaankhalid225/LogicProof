@@ -258,6 +258,10 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one step after the other; the messages made the steps longer (ADR-0048)"
+)]
 fn build(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
     let a = parse(args)?;
     let format = match a.format.as_deref() {

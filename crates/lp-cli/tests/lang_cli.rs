@@ -9,6 +9,7 @@
     clippy::unwrap_used,
     clippy::panic,
     clippy::too_many_lines,
+    clippy::many_single_char_names,
     reason = "integration tests: helpers fail the test on unexpected input"
 )]
 
