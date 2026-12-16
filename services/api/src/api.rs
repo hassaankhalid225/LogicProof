@@ -1656,6 +1656,7 @@ async fn run_analysis(
     s: &Shared,
     job_id: &str,
     r: Resolved,
+    cache_project: Option<String>,
 ) -> Result<analyzer::Output, AnalysisError> {
     let permit = Arc::clone(&s.slots)
         .acquire_owned()
@@ -1668,6 +1669,7 @@ async fn run_analysis(
         register: r.register,
         hints: r.hints,
         vendor_compare: r.vendor_compare,
+        cache_project,
     };
     let st = Arc::clone(s);
     let id = job_id.to_owned();
@@ -2004,7 +2006,7 @@ async fn create_analysis(
     let st = Arc::clone(&s);
     let id = job_id.clone();
     tokio::spawn(async move {
-        let outcome = match run_analysis(&st, &id, r).await {
+        let outcome = match run_analysis(&st, &id, r, Some(pid.clone())).await {
             Ok(out) => {
                 let mut inner = st.lock();
                 // The author may have lost the role while the job ran.
@@ -2215,7 +2217,8 @@ async fn decide(
             .map_err(|e| problem(StatusCode::CONFLICT, "inputs.changed", e.detail))?;
         let rerun_id = new_job_id().map_err(|e| analysis_problem(&e))?;
         Some(
-            run_analysis(&s, &rerun_id, r)
+            // Never from the result cache: the approval re-computes (FR-054, ADR-0042).
+            run_analysis(&s, &rerun_id, r, None)
                 .await
                 .map_err(|e| analysis_problem(&e))?,
         )
