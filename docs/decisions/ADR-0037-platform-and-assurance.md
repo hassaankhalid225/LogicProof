@@ -64,8 +64,9 @@ secret scan in CI (SH-2), no end-to-end 100-run determinism check on Linux and W
    backup/restore tests) and the determinism matrix. Local qemu-user runs (`just
    aarch64-test`) are recorded as **limited evidence** only: qemu-user returns `ENOSYS` for
    seccomp and Landlock and silently ignores memory rlimits (`docs/security/AARCH64.md`).
-   aarch64 bundles are built on an aarch64 host (`just bundle-el9` works unchanged there; the
-   Rocky 9 image is multi-arch); cross-building bundles is not supported.
+   aarch64 bundles are built on an aarch64 host (`just bundle-el9` should work unchanged
+   there because the Rocky 9 image is multi-arch; not run, UNVERIFIED); cross-building bundles
+   is not supported.
 6. **Backup/restore without stopping the server and without server changes.**
    `deploy/backup/lp-backup.sh` copies checkpoint, seal, state, then log and objects, and
    retries until the copy satisfies lp-server's own start-up rules (seal names the last copied
