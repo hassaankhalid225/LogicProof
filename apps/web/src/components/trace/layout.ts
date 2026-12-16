@@ -10,6 +10,12 @@ export const COL_GAP = 96;
 export const ROW_GAP = 28;
 export const MARGIN = 20;
 export const HEADER = 32;
+/**
+ * Smallest scale the graph is drawn at to fit the width of its frame. The SVG scales down
+ * to its frame (so the actuator column is not cut off at the right edge); below this scale
+ * (11 px text would fall under about 9 px) the frame scrolls instead (ADR-0039 follow-up).
+ */
+export const MIN_SCALE = 0.8;
 
 export type PlacedNode = {
   node: TraceNode;

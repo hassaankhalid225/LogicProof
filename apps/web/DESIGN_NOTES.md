@@ -206,6 +206,17 @@ One "Traceability graph" link per safety function on the analysis page. Data fro
     edges ignored), actuators. Rows by one barycentre sweep, ties in server order.
   - Pure function of the graph; tested on every press graph and a synthetic one.
   - No layout library (ADR-0039 decision 6).
+  - **Fit to the frame** (2026-12-16 follow-up; the actuator column was cut off at the right
+    edge of the frame at 1440 px): the SVG is `width: 100%; height: auto` with its viewBox,
+    `max-width` = natural width (never enlarged) and `min-width` = `MIN_SCALE` (0.8) × natural
+    width (below that the frame scrolls rather than shrink 11 px text under about 9 px). The
+    details column is `minmax(15rem, 20rem)`. Sizes are set through React's CSSOM `style`
+    (allowed by `style-src 'self'`; the e2e run under the server's CSP shows them applied).
+    Vitest: every node with its decorations (step badge, focus ring, stacked shape) lies
+    inside the viewBox, for every press graph, the synthetic one and a wide stress graph.
+    E2E (`trace.spec.ts`): at 1280 and 1440 px every node box is inside the visible frame
+    and the SVG, and the frame does not scroll horizontally. Residual: graphs with more than
+    about four columns are drawn at 0.8 and scroll horizontally at these widths.
 - **Graph** (`TraceGraph.tsx`):
   - SVG `role=group` with a count. Each node is `role=button`, `aria-pressed`, with a roving
     tab stop: arrows and Home/End move, Enter or Space selects.
