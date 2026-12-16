@@ -33,6 +33,92 @@ pub struct Config {
     /// `Secure` attribute. A non-loopback bind address requires this.
     #[serde(default)]
     pub behind_tls: bool,
+    /// The analysis worker process and its limits (ADR-0006; `DESIGN_NOTES.md` API-14).
+    #[serde(default)]
+    pub analyzer: AnalyzerConfig,
+}
+
+/// The `analyzer` section: how lp-server starts `lp-analyzer` for each analysis.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnalyzerConfig {
+    /// The `lp-analyzer` binary; default: `lp-analyzer` next to the `lp-server` binary.
+    #[serde(default)]
+    pub program: Option<PathBuf>,
+    /// Optional command put in front of the analyzer to sandbox it further with operating
+    /// system tools, e.g. `["/usr/bin/prlimit", "--as=8589934592", "--"]` or
+    /// `["/usr/bin/unshare", "--user", "--net", "--"]` (Linux). The server appends the program
+    /// and `run <job folder>`. Empty by default.
+    #[serde(default)]
+    pub launcher: Vec<String>,
+    /// Wall-clock limit per analysis in seconds (default 1800); the process is killed after it.
+    #[serde(default = "default_timeout")]
+    pub timeout_secs: u64,
+    /// Resident-memory limit per analysis in MiB (default 8192, NFR-003); the process is killed
+    /// above it. Enforced on Linux; 0 switches the check off.
+    #[serde(default = "default_memory")]
+    pub memory_mib: u64,
+    /// Analyses run at the same time (default 2); further jobs wait in the queue.
+    #[serde(default = "default_parallel")]
+    pub max_parallel: usize,
+    /// Size cap of each analyzer output file in MiB (default 512).
+    #[serde(default = "default_output")]
+    pub max_output_mib: u64,
+}
+
+const fn default_timeout() -> u64 {
+    1800
+}
+const fn default_memory() -> u64 {
+    8192
+}
+const fn default_parallel() -> usize {
+    2
+}
+const fn default_output() -> u64 {
+    512
+}
+
+impl Default for AnalyzerConfig {
+    fn default() -> Self {
+        Self {
+            program: None,
+            launcher: Vec::new(),
+            timeout_secs: default_timeout(),
+            memory_mib: default_memory(),
+            max_parallel: default_parallel(),
+            max_output_mib: default_output(),
+        }
+    }
+}
+
+impl AnalyzerConfig {
+    /// Checks the ranges.
+    ///
+    /// # Errors
+    /// A message naming the problem.
+    pub fn check(&self) -> Result<(), String> {
+        if !(1..=86_400).contains(&self.timeout_secs) {
+            return Err("analyzer.timeout_secs: 1 to 86400".to_owned());
+        }
+        if self.memory_mib > 1024 * 1024 {
+            return Err("analyzer.memory_mib: at most 1048576 (0 = off)".to_owned());
+        }
+        if !(1..=64).contains(&self.max_parallel) {
+            return Err("analyzer.max_parallel: 1 to 64".to_owned());
+        }
+        if !(1..=65_536).contains(&self.max_output_mib) {
+            return Err("analyzer.max_output_mib: 1 to 65536".to_owned());
+        }
+        if self
+            .launcher
+            .iter()
+            .any(|a| a.is_empty() || a.contains('\0'))
+        {
+            return Err("analyzer.launcher: empty or NUL-containing argument".to_owned());
+        }
+        Ok(())
+    }
 }
 
 fn default_bind() -> String {
@@ -64,6 +150,11 @@ impl Config {
         {
             *w = base.join(&*w);
         }
+        if let Some(p) = &mut c.analyzer.program
+            && p.is_relative()
+        {
+            *p = base.join(&*p);
+        }
         c.check()?;
         Ok(c)
     }
@@ -92,7 +183,7 @@ impl Config {
         if self.input_root_label.trim().is_empty() || self.input_root_label.len() > 120 {
             return Err("input_root_label: 1 to 120 characters".to_owned());
         }
-        Ok(())
+        self.analyzer.check()
     }
 }
 
@@ -109,6 +200,7 @@ mod tests {
             signing_key: "k".into(),
             web_dist: None,
             behind_tls: tls,
+            analyzer: AnalyzerConfig::default(),
         }
     }
 
@@ -131,5 +223,23 @@ mod tests {
             serde_json::from_str(r#"{"data_dir":"d","input_root":"i","signing_key":"k"}"#).unwrap();
         assert_eq!(c.bind, crate::DEFAULT_BIND);
         assert!(!c.behind_tls);
+        assert_eq!(c.analyzer, AnalyzerConfig::default());
+        let r: Result<Config, _> = serde_json::from_str(
+            r#"{"data_dir":"d","input_root":"i","signing_key":"k","analyzer":{"network":true}}"#,
+        );
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn analyzer_limits_are_checked() {
+        let mut c = cfg("127.0.0.1:8080", false);
+        c.analyzer.timeout_secs = 0;
+        assert!(c.check().is_err());
+        let mut c = cfg("127.0.0.1:8080", false);
+        c.analyzer.max_parallel = 0;
+        assert!(c.check().is_err());
+        let mut c = cfg("127.0.0.1:8080", false);
+        c.analyzer.launcher = vec![String::new()];
+        assert!(c.check().is_err());
     }
 }

@@ -5,7 +5,12 @@
 //! Covered: sessions and cookie flags, CSRF, lockout, RBAC denials, the path allowlist
 //! (`..`, absolute, symbolic links), four-eyes rules enforced on the server (the author cannot
 //! approve, D-12), the signed record verifying with `lp-evidence`, the audit chain, staleness
-//! (FR-054) and determinism of stored results.
+//! (FR-054), analysis jobs through the real `lp-analyzer` process (`202` + polling), and the
+//! stored results byte-identical to `logicproof impact --json --revalidation` (the real CLI
+//! binary) and records to `logicproof record`.
+//!
+//! The tests build `lp-analyzer` and `logicproof` once (`cargo build`, a no-op when they are
+//! fresh) into the same target folder as this test.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,8 +20,9 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use axum::Router;
 use axum::body::Body;
@@ -53,6 +59,133 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// `lp-analyzer` and `logicproof`, built once into this test's target folder.
+fn bins() -> &'static (PathBuf, PathBuf) {
+    static BINS: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+    BINS.get_or_init(|| {
+        // <target>/<profile>/deps/<this test>
+        let exe = std::env::current_exe().unwrap();
+        let profile_dir = exe.parent().unwrap().parent().unwrap().to_owned();
+        let target = profile_dir.parent().unwrap().to_owned();
+        let profile = profile_dir
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let mut cmd = Command::new(env!("CARGO"));
+        cmd.current_dir(repo())
+            .args([
+                "build",
+                "--locked",
+                "--quiet",
+                "-p",
+                "lp-analyzer",
+                "-p",
+                "lp-cli",
+            ])
+            .arg("--target-dir")
+            .arg(&target);
+        match profile.as_str() {
+            "debug" => {}
+            "release" => {
+                cmd.arg("--release");
+            }
+            other => {
+                cmd.args(["--profile", other]);
+            }
+        }
+        let st = cmd.status().unwrap();
+        assert!(st.success(), "building lp-analyzer and logicproof failed");
+        let exe = |n: &str| profile_dir.join(format!("{n}{}", std::env::consts::EXE_SUFFIX));
+        (exe("lp-analyzer"), exe("logicproof"))
+    })
+}
+
+fn analyzer_bin() -> PathBuf {
+    bins().0.clone()
+}
+
+fn logicproof_bin() -> PathBuf {
+    bins().1.clone()
+}
+
+/// `logicproof impact --json --revalidation` on the harness inputs (with the vendor-compare
+/// list if given): the bytes the server must store (the CLI adds a newline).
+fn cli_impact(root: &Path, vendor: Option<&str>) -> Vec<u8> {
+    let p = |x: &str| root.join(x);
+    let mut cmd = Command::new(logicproof_bin());
+    cmd.args(["impact", "--json", "--revalidation", "--register"])
+        .arg(p("press/register.json"))
+        .arg("--hints")
+        .arg(p("press/hints.json"));
+    if let Some(v) = vendor {
+        cmd.arg("--vendor-compare").arg(p(v));
+    }
+    let out = cmd
+        .arg(p("press/old"))
+        .arg(p("press/new"))
+        .output()
+        .unwrap();
+    assert!(
+        matches!(out.status.code(), Some(0 | 1)),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut b = out.stdout;
+    assert_eq!(b.pop(), Some(b'\n'));
+    b
+}
+
+/// The `record` hash of `logicproof record` on the harness inputs.
+fn cli_record_hash(h: &H, vendor: Option<(&str, &str)>) -> lp_canon::Sha256Digest {
+    let root = h.dir.join("inputs");
+    let p = |x: &str| root.join(x);
+    let n = RECORDS.fetch_add(1, Ordering::SeqCst);
+    let out = h.dir.join(format!("cli-record-{n}.json"));
+    let mut cmd = Command::new(logicproof_bin());
+    cmd.args(["record", "--register"])
+        .arg(p("press/register.json"))
+        .arg("--hints")
+        .arg(p("press/hints.json"))
+        .args([
+            "--reviewer",
+            "person-cli",
+            "--decision",
+            "approved",
+            "--reason",
+            "CLI comparison run",
+            "--at",
+            "2026-12-16T09:30:00Z",
+            "--key",
+        ])
+        .arg(h.dir.join("server.key"))
+        .arg("--out")
+        .arg(&out);
+    if let Some((v, by)) = vendor {
+        cmd.arg("--vendor-compare")
+            .arg(p(v))
+            .args(["--vendor-compare-typed-by", by]);
+    }
+    let o = cmd
+        .arg(p("press/old"))
+        .arg(p("press/new"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let bytes = std::fs::read(&out).unwrap();
+    let (checks, rec) = lp_evidence::verify_record(&bytes, &h.key);
+    assert!(checks.passed(), "{}", checks.render_text());
+    rec.unwrap().binding.record_hash()
+}
+
+static RECORDS: AtomicU64 = AtomicU64::new(0);
+
 struct H {
     app: Router,
     dir: PathBuf,
@@ -69,6 +202,15 @@ struct Who {
 /// register and hints; users admin, alice (author + safety approver), bob (safety approver),
 /// rita (safety reviewer), vera (viewer), olga (no project).
 fn harness(name: &str, behind_tls: bool) -> H {
+    harness_with(name, behind_tls, |_| {})
+}
+
+/// [`harness`] with a changed analyzer configuration (the program is the real `lp-analyzer`).
+fn harness_with(
+    name: &str,
+    behind_tls: bool,
+    analyzer: impl FnOnce(&mut lp_server::config::AnalyzerConfig),
+) -> H {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lp-server-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     let root = dir.join("inputs");
@@ -109,7 +251,13 @@ fn harness(name: &str, behind_tls: bool) -> H {
         signing_key: key_path,
         web_dist: None,
         behind_tls,
+        analyzer: lp_server::config::AnalyzerConfig {
+            program: Some(analyzer_bin()),
+            ..lp_server::config::AnalyzerConfig::default()
+        },
     };
+    let mut config = config;
+    analyzer(&mut config.analyzer);
     let clock = Arc::new(FixedClock(AtomicU64::new(1_797_413_400)));
     for (u, admin) in [
         ("admin", true),
@@ -250,8 +398,8 @@ impl H {
     }
 
     async fn create(&self, pid: &str, who: &Who, paths: [&str; 3]) -> Res {
-        self.post(
-            &format!("/api/v1/projects/{pid}/analyses"),
+        self.analysis(
+            pid,
             who,
             json!({
                 "title": "Release logic edit",
@@ -262,6 +410,66 @@ impl H {
             }),
         )
         .await
+    }
+
+    /// Polls a job until it is done or failed (at most 120 s).
+    async fn wait_job(&self, pid: &str, jid: &str, who: &Who) -> Value {
+        for _ in 0..12_000 {
+            let r = self
+                .get(&format!("/api/v1/projects/{pid}/jobs/{jid}"), who)
+                .await;
+            assert_eq!(
+                r.status,
+                StatusCode::OK,
+                "{}",
+                String::from_utf8_lossy(&r.body)
+            );
+            let j = r.json();
+            if j["state"] == "done" || j["state"] == "failed" {
+                return j;
+            }
+            assert!(j["state"] == "queued" || j["state"] == "running", "{j}");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("job {jid} did not finish");
+    }
+
+    /// Starts an analysis and waits for its job. Answers as the synchronous API did: the
+    /// analysis detail with `201` when done; a problem `{code, detail}` with 422 (input errors)
+    /// or 500 when the job failed; any refusal before the job unchanged.
+    async fn analysis(&self, pid: &str, who: &Who, body: Value) -> Res {
+        let r = self
+            .post(&format!("/api/v1/projects/{pid}/analyses"), who, body)
+            .await;
+        if r.status != StatusCode::ACCEPTED {
+            return r;
+        }
+        let jid = r.json()["id"].as_str().unwrap().to_owned();
+        assert_eq!(r.json()["state"], "queued");
+        assert_eq!(
+            r.headers[header::LOCATION].to_str().unwrap(),
+            format!("/api/v1/projects/{pid}/jobs/{jid}")
+        );
+        let j = self.wait_job(pid, &jid, who).await;
+        if j["state"] == "done" {
+            let aid = j["analysis_id"].as_str().unwrap();
+            let mut a = self
+                .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), who)
+                .await;
+            assert_eq!(a.status, StatusCode::OK);
+            a.status = StatusCode::CREATED;
+            return a;
+        }
+        let code = j["error"]["code"].as_str().unwrap().to_owned();
+        Res {
+            status: if code.starts_with("input.") {
+                StatusCode::UNPROCESSABLE_ENTITY
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            },
+            headers: axum::http::HeaderMap::new(),
+            body: serde_json::to_vec(&j["error"]).unwrap(),
+        }
     }
 
     async fn dashboard(&self, who: &Who) -> Value {
@@ -365,7 +573,7 @@ async fn sessions_cookies_and_csrf() {
         (StatusCode::FORBIDDEN, "csrf.invalid")
     );
     let r = h.post(&path, &alice, body).await;
-    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(r.status, StatusCode::ACCEPTED);
     // Session info carries the same CSRF token; logout ends the session.
     let r = h.get("/api/v1/session", &alice).await;
     assert_eq!(r.json()["csrf_token"], alice.csrf);
@@ -928,21 +1136,12 @@ async fn stored_results_are_deterministic() {
         lp_canon::sha256(&r.body).to_hex(),
         a["result_sha256"].as_str().unwrap()
     );
-    // The same as a direct library run (and so as `logicproof impact --json --revalidation`).
+    // Byte-identical to `logicproof impact --json --revalidation` on the same folders, and the
+    // record hash is the one `logicproof record` binds.
     let root = h.dir.join("inputs");
-    let reg = std::fs::read(root.join("press/register.json")).unwrap();
-    let hints = std::fs::read(root.join("press/hints.json")).unwrap();
-    let out = lp_server::analysis::run(&lp_server::analysis::Inputs {
-        old: &root.join("press/old"),
-        new: &root.join("press/new"),
-        register: &reg,
-        hints: Some(&hints),
-        vendor_compare: None,
-    })
-    .unwrap();
-    assert_eq!(out.result, r.body);
+    assert_eq!(cli_impact(&root, None), r.body);
     assert_eq!(
-        out.binding.record_hash().to_hex(),
+        cli_record_hash(&h, None).to_hex(),
         a["record_hash"].as_str().unwrap()
     );
 }
@@ -1216,14 +1415,13 @@ async fn vendor_compare_list_is_bound_into_the_record() {
         }
         b
     };
-    let url = format!("/api/v1/projects/{pid}/analyses");
     // Who typed the list is the signed-in author: a stated name is refused (ADR-0027
     // condition 3), with or without a list.
     for extra in [
         json!({"vendor_compare_path": "press/vc.json", "vendor_compare_typed_by": "p-typist"}),
         json!({"vendor_compare_typed_by": "Erik Engineer"}),
     ] {
-        let r = h.post(&url, &alice, body(extra)).await;
+        let r = h.analysis(&pid, &alice, body(extra)).await;
         assert_eq!(
             (r.status, r.code().as_str()),
             (
@@ -1233,8 +1431,8 @@ async fn vendor_compare_list_is_bound_into_the_record() {
         );
     }
     let r = h
-        .post(
-            &url,
+        .analysis(
+            &pid,
             &alice,
             body(json!({"vendor_compare_path": "../vc.json"})),
         )
@@ -1242,16 +1440,16 @@ async fn vendor_compare_list_is_bound_into_the_record() {
     assert_eq!(r.code(), "path.invalid");
     std::fs::write(h.dir.join("inputs/press/bad-vc.json"), "{\"schema\":\"x\"}").unwrap();
     let r = h
-        .post(
-            &url,
+        .analysis(
+            &pid,
             &alice,
             body(json!({"vendor_compare_path": "press/bad-vc.json"})),
         )
         .await;
     assert_eq!(r.code(), "input.vendor-compare-invalid");
     let r = h
-        .post(
-            &url,
+        .analysis(
+            &pid,
             &alice,
             body(json!({"vendor_compare_path": "press/vc.json"})),
         )
@@ -1280,39 +1478,20 @@ async fn vendor_compare_list_is_bound_into_the_record() {
     );
     assert!(d["result"]["vendor_compare"].is_object());
     assert!(d["result"]["vendor_compare_hash"].is_string());
-    // The same result as the library run with the list (and so as `logicproof impact --json
-    // --revalidation --vendor-compare`).
+    // Byte-identical to `logicproof impact --json --revalidation --vendor-compare`, and the
+    // record hash is the one `logicproof record --vendor-compare-typed-by <author id>` binds.
     let root = h.dir.join("inputs");
-    let reg = std::fs::read(root.join("press/register.json")).unwrap();
-    let hints = std::fs::read(root.join("press/hints.json")).unwrap();
-    let out = lp_server::analysis::run(&lp_server::analysis::Inputs {
-        old: &root.join("press/old"),
-        new: &root.join("press/new"),
-        register: &reg,
-        hints: Some(&hints),
-        vendor_compare: Some((VENDOR_LIST.as_bytes(), alice_id.as_str())),
-    })
-    .unwrap();
+    let cli = cli_impact(&root, Some("press/vc.json"));
     assert_eq!(
-        lp_canon::sha256(&out.result).to_hex(),
+        lp_canon::sha256(&cli).to_hex(),
         d["result_sha256"].as_str().unwrap()
     );
+    let cli_hash = cli_record_hash(&h, Some(("press/vc.json", &alice_id)));
+    assert_eq!(cli_hash.to_hex(), d["record_hash"].as_str().unwrap());
     // A different typist gives a different record hash: who typed it is bound.
-    let other = lp_server::analysis::run(&lp_server::analysis::Inputs {
-        vendor_compare: Some((VENDOR_LIST.as_bytes(), "p-someone-else")),
-        ..lp_server::analysis::Inputs {
-            old: &root.join("press/old"),
-            new: &root.join("press/new"),
-            register: &reg,
-            hints: Some(&hints),
-            vendor_compare: None,
-        }
-    })
-    .unwrap();
-    assert_ne!(other.binding.record_hash(), out.binding.record_hash());
-    assert_eq!(
-        out.binding.record_hash().to_hex(),
-        d["record_hash"].as_str().unwrap()
+    assert_ne!(
+        cli_record_hash(&h, Some(("press/vc.json", "p-someone-else"))),
+        cli_hash
     );
     // Approve: the signed record is binding schema 2 with the list's hashes and typist.
     h.decide(&pid, &aid, &alice, json!({"action": "submit"}))
@@ -1341,8 +1520,8 @@ async fn vendor_compare_list_is_bound_into_the_record() {
     assert_eq!(vc.typed_by, alice_id);
     // Changing the list after the analysis makes approval refuse (inputs changed).
     let a2 = h
-        .post(
-            &url,
+        .analysis(
+            &pid,
             &alice,
             body(json!({"vendor_compare_path": "press/vc.json"})),
         )
@@ -1378,6 +1557,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         signing_key: h.dir.join("server.key"),
         web_dist: None,
         behind_tls: false,
+        analyzer: lp_server::config::AnalyzerConfig::default(),
     };
     let clock = FixedClock(AtomicU64::new(1_797_413_500));
     let log_path = h.state.data_dir().join("audit.log");
@@ -1406,4 +1586,148 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
     assert!(e.contains("audit"), "{e}");
     let state = std::fs::read_to_string(h.state.data_dir().join("state.json")).unwrap();
     assert!(!state.contains("paula"));
+}
+
+/// The spool folder holds no job folders (they are removed after every job).
+fn spool_is_empty(h: &H) -> bool {
+    std::fs::read_dir(h.state.data_dir().join(lp_server::analyzer::SPOOL_DIR))
+        .unwrap()
+        .next()
+        .is_none()
+}
+
+#[tokio::test]
+async fn jobs_are_visible_to_their_author_only() {
+    let h = harness("jobs", false);
+    let pid = h.setup_project().await;
+    let (alice, bob) = (h.login("alice").await, h.login("bob").await);
+    let r = h
+        .post(
+            &format!("/api/v1/projects/{pid}/analyses"),
+            &alice,
+            json!({"title": "t", "old_path": PRESS[0], "new_path": PRESS[1], "register_path": PRESS[2]}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    let job = r.json();
+    let jid = job["id"].as_str().unwrap();
+    assert!(jid.starts_with("job-"), "{job}");
+    assert_eq!(job["project_id"], pid.as_str());
+    assert!(job["analysis_id"].is_null() && job["error"].is_null());
+    let done = h.wait_job(&pid, jid, &alice).await;
+    assert_eq!(done["state"], "done", "{done}");
+    // Another project member does not see someone else's job; unknown ids look the same.
+    for (who, id) in [(&bob, jid), (&alice, "job-000000000000000000000000")] {
+        let r = h
+            .get(&format!("/api/v1/projects/{pid}/jobs/{id}"), who)
+            .await;
+        assert_eq!(
+            (r.status, r.code().as_str()),
+            (StatusCode::NOT_FOUND, "job.not-found")
+        );
+    }
+    // A refused input is a failed job with the analyzer's code; nothing is stored or audited.
+    std::fs::write(h.dir.join("inputs/press/bad-register.json"), "{}").unwrap();
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let r = h
+        .create(
+            &pid,
+            &alice,
+            ["press/old", "press/new", "press/bad-register.json"],
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "input.register-invalid")
+    );
+    assert_eq!(
+        std::fs::read(h.state.data_dir().join("audit.log")).unwrap(),
+        log
+    );
+    assert!(spool_is_empty(&h));
+}
+
+/// Runs one analysis with a launcher script in front of the real `lp-analyzer`
+/// (`$1` = program, `$2` = `run`, `$3` = job folder) and answers the failed job's error.
+#[cfg(unix)]
+async fn failing_job(
+    name: &str,
+    script: &str,
+    limits: impl FnOnce(&mut lp_server::config::AnalyzerConfig),
+) -> Value {
+    let script = script.to_owned();
+    let h = harness_with(name, false, |a| {
+        a.launcher = vec!["/bin/sh".into(), "-c".into(), script, "sh".into()];
+        limits(a);
+    });
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let r = h.create(&pid, &alice, PRESS).await;
+    assert_ne!(r.status, StatusCode::CREATED);
+    // Nothing was stored, nothing audited, and the spool is clean again.
+    assert_eq!(
+        std::fs::read(h.state.data_dir().join("audit.log")).unwrap(),
+        log
+    );
+    assert!(spool_is_empty(&h));
+    let list = h
+        .get(&format!("/api/v1/projects/{pid}"), &alice)
+        .await
+        .json();
+    assert_eq!(list["analyses"].as_array().map(Vec::len), Some(0), "{list}");
+    r.json()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn crashed_analyzer_is_a_failed_job_without_its_stderr() {
+    let e = failing_job(
+        "crash",
+        "echo 'secret-host-path /srv/plant' >&2; kill -SEGV $$",
+        |_| {},
+    )
+    .await;
+    assert_eq!(e["code"], "analysis.crashed", "{e}");
+    assert!(!e.to_string().contains("secret-host-path"), "{e}");
+    // A non-zero exit that is not a refusal is a crash, too.
+    let e = failing_job("crash-exit", "exit 101", |_| {}).await;
+    assert_eq!(e["code"], "analysis.crashed", "{e}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn slow_analyzer_is_killed_at_the_timeout() {
+    let e = failing_job("timeout", "exec sleep 60", |a| a.timeout_secs = 1).await;
+    assert_eq!(e["code"], "analysis.timeout", "{e}");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn memory_hungry_analyzer_is_killed() {
+    // `tail` keeps buffering a line that never ends.
+    let e = failing_job("memory", "exec tail /dev/zero", |a| a.memory_mib = 32).await;
+    assert_eq!(e["code"], "analysis.memory", "{e}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn oversized_or_tampered_output_is_refused() {
+    let e = failing_job(
+        "out-large",
+        r#""$1" "$2" "$3" && head -c 2000000 /dev/zero >> "$3/out/result.json""#,
+        |a| a.max_output_mib = 1,
+    )
+    .await;
+    assert_eq!(e["code"], "analysis.output-too-large", "{e}");
+    let e = failing_job(
+        "out-invalid",
+        r#""$1" "$2" "$3" && printf ' ' >> "$3/out/result.json""#,
+        |_| {},
+    )
+    .await;
+    assert_eq!(e["code"], "analysis.output-invalid", "{e}");
+    // A result that claims success without writing anything.
+    let e = failing_job("out-missing", "exit 0", |_| {}).await;
+    assert_eq!(e["code"], "analysis.output-invalid", "{e}");
 }

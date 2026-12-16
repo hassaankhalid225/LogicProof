@@ -7,16 +7,19 @@
 //! - **No outbound network.** The server contains no HTTP client; `deny.toml` bans client
 //!   crates. There is no telemetry. Single sign-on is a stub ([`lp_auth::OidcStub`]).
 //! - Binds to loopback by default; a non-loopback bind needs TLS in front (`behind_tls`).
-//! - Analyses read only folders and files under the configured input root
-//!   ([`paths`]); folders are walked with `lp-intake`'s safe walk.
+//! - Analyses read only folders and files under the configured input root ([`paths`]).
+//! - **The server parses no input file.** Each analysis runs in a separate `lp-analyzer`
+//!   process with an empty environment and wall-clock and memory limits; the server copies
+//!   the inputs into a job folder and checks the output ([`analyzer`], ADR-0006). Analysis
+//!   requests are jobs: `202 Accepted`, then the client polls the job.
 //!
-//! First M7 slice (`services/api/DESIGN_NOTES.md`): local accounts, sessions with CSRF
-//! tokens, per-project roles, change analyses run in-process through the library APIs,
-//! review workflow with the four-eyes policy of `lp-workflow`, signed change records
-//! (`lp-evidence`) on approval, and the hash-chained audit log (`lp-audit`).
+//! `services/api/DESIGN_NOTES.md`: local accounts, sessions with CSRF tokens, per-project
+//! roles, change analyses through `lp-analyzer`, review workflow with the four-eyes policy of
+//! `lp-workflow`, signed change records and `approval/v2` statements (`lp-evidence`) on
+//! approval, and the hash-chained audit log (`lp-audit`).
 #![forbid(unsafe_code)]
 
-pub mod analysis;
+pub mod analyzer;
 mod api;
 pub mod clock;
 pub mod config;
@@ -24,6 +27,7 @@ pub mod paths;
 pub mod store;
 mod web;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -64,12 +68,29 @@ pub fn health_router() -> Router {
     Router::new().route("/healthz", get(healthz))
 }
 
+/// An analysis job (in memory: jobs do not survive a restart; the spool is cleared at
+/// start-up and a client polling a lost job gets `404 job.not-found`).
+#[derive(Debug, Clone)]
+pub(crate) struct JobEntry {
+    pub(crate) project_id: String,
+    pub(crate) author_id: String,
+    pub(crate) created_at: String,
+    pub(crate) created: u64,
+    pub(crate) state: lp_api_types::JobState,
+    pub(crate) analysis_id: Option<String>,
+    pub(crate) error: Option<lp_api_types::JobError>,
+}
+
+/// Finished jobs kept for polling.
+pub(crate) const MAX_FINISHED_JOBS: usize = 500;
+
 /// Mutable server state behind one lock.
 pub(crate) struct Inner {
     pub(crate) state: State,
     pub(crate) sessions: SessionStore,
     pub(crate) lockout: Lockout,
     pub(crate) audit: AuditLog,
+    pub(crate) jobs: BTreeMap<String, JobEntry>,
 }
 
 /// Everything the handlers share.
@@ -86,6 +107,10 @@ pub struct AppState {
     /// A valid hash of a random password, verified when a login names an unknown user so
     /// that response time does not reveal which names exist.
     pub(crate) dummy_hash: String,
+    /// The analysis worker.
+    pub(crate) analyzer: analyzer::Analyzer,
+    /// Free analyzer slots (`analyzer.max_parallel`).
+    pub(crate) slots: Arc<tokio::sync::Semaphore>,
     inner: Mutex<Inner>,
 }
 
@@ -121,9 +146,31 @@ pub fn read_signing_key(path: &Path) -> Result<FileSigner, String> {
     FileSigner::from_pem(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The configured analyzer, or `lp-analyzer` next to the running binary.
+fn analyzer_of(config: &Config) -> Result<analyzer::Analyzer, String> {
+    let a = &config.analyzer;
+    let program = match &a.program {
+        Some(p) => p.clone(),
+        None => std::env::current_exe()
+            .map_err(|e| format!("cannot locate lp-analyzer: {e}"))?
+            .parent()
+            .ok_or("cannot locate lp-analyzer")?
+            .join(format!("lp-analyzer{}", std::env::consts::EXE_SUFFIX)),
+    };
+    Ok(analyzer::Analyzer {
+        program,
+        launcher: a.launcher.clone(),
+        timeout: std::time::Duration::from_secs(a.timeout_secs),
+        memory_bytes: (a.memory_mib > 0).then(|| a.memory_mib.saturating_mul(1024 * 1024)),
+        max_output_bytes: a.max_output_mib.saturating_mul(1024 * 1024),
+        spool: config.data_dir.join(analyzer::SPOOL_DIR),
+    })
+}
+
 impl AppState {
     /// Opens the server: creates the data folder, loads the state, verifies the audit chain
-    /// (refusing to start on a broken chain, ADR-0010) and reads the signing key.
+    /// (refusing to start on a broken chain, ADR-0010), reads the signing key, checks that the
+    /// analyzer is an `lp-analyzer` of this version and clears the spool.
     ///
     /// # Errors
     /// A message naming the problem.
@@ -149,6 +196,10 @@ impl AppState {
             &clock::rfc3339(clock.now()),
         )
         .map_err(|e| e.to_string())?;
+        let analyzer = analyzer_of(&config)?;
+        analyzer.check_program()?;
+        analyzer.reset_spool()?;
+        let slots = Arc::new(tokio::sync::Semaphore::new(config.analyzer.max_parallel));
         let hasher: Arc<dyn PasswordHasher> = Arc::new(Argon2idHasher);
         let dummy_hash = hasher
             .hash(&lp_auth::random_token().map_err(|e| e.to_string())?)
@@ -163,11 +214,14 @@ impl AppState {
             hasher,
             policy: Policy::default_policy(),
             dummy_hash,
+            analyzer,
+            slots,
             inner: Mutex::new(Inner {
                 state,
                 sessions: SessionStore::new(),
                 lockout: Lockout::new(),
                 audit,
+                jobs: BTreeMap::new(),
             }),
         }))
     }
