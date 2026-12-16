@@ -944,6 +944,18 @@ pub fn impact(
         f.notes.sort();
         f.notes.dedup();
         functions.push(f);
+        // Keep only what the passes after this loop read (memory, NFR-003; ADR-0045): the
+        // ops and inputs of the slice are compared above, and the witness tree is read again
+        // only for a function that a change reaches (§g.4, unchanged but affected).
+        for side in [Side::Old, Side::New] {
+            if let Some(d) = done.get_mut(&(sf.id.clone(), side)) {
+                d.r.back_ops = BTreeSet::new();
+                d.r.inputs = BTreeMap::new();
+                if d.r.affected.is_empty() {
+                    d.r.tree = None;
+                }
+            }
+        }
     }
 
     // §g.4: unchanged but affected; F-units reached, no mapped output.
@@ -1031,7 +1043,7 @@ pub fn impact(
                 lines = lp_slice::render(g, start, &h);
                 nodes = trace::line_nodes(g, start, &h);
             }
-            if let Some(h) = d.r.tree.path(g, n) {
+            if let Some(h) = d.r.tree.as_ref().and_then(|t| t.path(g, n)) {
                 let back = lp_slice::render(g, n, &h);
                 let back_nodes = trace::line_nodes(g, n, &h);
                 if lines.is_empty() {
