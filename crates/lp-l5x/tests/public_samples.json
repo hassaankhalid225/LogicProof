@@ -2731,5 +2731,183 @@
    ]
   }
  ],
- "checks": []
+ "checks": [
+  {
+   "id": "V01",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/aoi:twooftwo",
+   "network": 1,
+   "rung": "XIC(In1)XIC(In2)OTE(Both);",
+   "expected": [
+    "op0: #Both := and(#In1, #In2)"
+   ]
+  },
+  {
+   "id": "V02",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:inputs",
+   "network": 1,
+   "rung": "XIC(Safety_FromStd[0].0)OSR(Reset_Storage,Reset_Edge);",
+   "expected": [
+    "op0: edge rising tag[dev:cpu0/tag:safety_fromstd][0].0 mem=tag[dev:cpu0/prog:safetyprogram/var:reset_storage] {catalogue-default}",
+    "op1: tag[dev:cpu0/prog:safetyprogram/var:reset_edge] := op0.out"
+   ]
+  },
+  {
+   "id": "V03",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:inputs",
+   "network": 10,
+   "rung": "[XIC(Switch_Unused.O1) ,XIC(Maintenance_Jumper) ]OTE(Safety_ToStd[0].5);",
+   "expected": [
+    "op0: tag[dev:cpu0/tag:safety_tostd][0].5 := or(tag[dev:cpu0/prog:safetyprogram/var:switch_unused].O1, tag[dev:cpu0/prog:safetyprogram/var:maintenance_jumper])"
+   ]
+  },
+  {
+   "id": "V04",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:inputs",
+   "network": 12,
+   "rung": "XIC(EStop_Panel.O1)XIC(EStop_Robot.O1)XIC(Door_Robot.O1)XIC(EStop_Spare.O1)OTE(Zone_Robot_OK);",
+   "expected": [
+    "op0: tag[dev:cpu0/prog:safetyprogram/var:zone_robot_ok] := and(tag[dev:cpu0/prog:safetyprogram/var:estop_panel].O1, tag[dev:cpu0/prog:safetyprogram/var:estop_robot].O1, tag[dev:cpu0/prog:safetyprogram/var:door_robot].O1, tag[dev:cpu0/prog:safetyprogram/var:estop_spare].O1)"
+   ]
+  },
+  {
+   "id": "V05",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:inputs",
+   "network": 13,
+   "rung": "[XIC(LC_Infeed.O1) ,XIC(Safety_FromStd[0].2) ]XIC(Gate_Infeed.O1)XIC(EStop_Panel.O1)OTE(Zone_Infeed_OK);",
+   "expected": [
+    "op0: tag[dev:cpu0/prog:safetyprogram/var:zone_infeed_ok] := and(or(tag[dev:cpu0/prog:safetyprogram/var:lc_infeed].O1, tag[dev:cpu0/tag:safety_fromstd][0].2), tag[dev:cpu0/prog:safetyprogram/var:gate_infeed].O1, tag[dev:cpu0/prog:safetyprogram/var:estop_panel].O1)"
+   ]
+  },
+  {
+   "id": "V06",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:inputs",
+   "network": 14,
+   "rung": "XIC(EStop_Panel.O1)[XIC(Door_Press.O1) ,EQU(Press_Mode,2) ]OTE(Zone_Press_OK);",
+   "expected": [
+    "op0: tag[dev:cpu0/prog:safetyprogram/var:zone_press_ok] := or(and(tag[dev:cpu0/prog:safetyprogram/var:estop_panel].O1, tag[dev:cpu0/prog:safetyprogram/var:door_press].O1), and(tag[dev:cpu0/prog:safetyprogram/var:estop_panel].O1, eq(tag[dev:cpu0/prog:safetyprogram/var:press_mode], 2)))"
+   ]
+  },
+  {
+   "id": "V07",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:inputs",
+   "network": 15,
+   "rung": "TwoOfTwo(TwoOfTwo_1,Zone_Robot_OK,Zone_Infeed_OK,Cell_OK);",
+   "expected": [
+    "op0: call dev:cpu0/aoi:twooftwo inst=tag[dev:cpu0/prog:safetyprogram/var:twooftwo_1] in(In1 := tag[dev:cpu0/prog:safetyprogram/var:zone_robot_ok], In2 := tag[dev:cpu0/prog:safetyprogram/var:zone_infeed_ok]) inout() out(Out => tag[dev:cpu0/prog:safetyprogram/var:cell_ok])"
+   ]
+  },
+  {
+   "id": "V08",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:inputs",
+   "network": 16,
+   "rung": "AFI()OTE(Spare_Bit);",
+   "expected": [
+    "op0: tag[dev:cpu0/prog:safetyprogram/var:spare_bit] := BOOL#FALSE"
+   ]
+  },
+  {
+   "id": "V09",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:outputs",
+   "network": 5,
+   "rung": "[XIC(Reset_Edge) ,XIC(Robot_Drive:SO.SafeTorqueOff) ]XIC(Cell_OK)XIO(Robot_Drive:SI.ConnectionFaulted)OTE(Robot_Drive:SO.SafeTorqueOff);",
+   "expected": [
+    "op0: tag[dev:cpu0/tag:robot_drive%3Aso].SafeTorqueOff := and(or(tag[dev:cpu0/prog:safetyprogram/var:reset_edge], tag[dev:cpu0/tag:robot_drive%3Aso].SafeTorqueOff), tag[dev:cpu0/prog:safetyprogram/var:cell_ok], not(tag[dev:cpu0/tag:robot_drive%3Asi].ConnectionFaulted))"
+   ]
+  },
+  {
+   "id": "V10",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:safetyprogram/routine:outputs",
+   "network": 6,
+   "rung": "XIC(Zone_Press_OK)TOF(Press_SS1,2000,0);",
+   "expected": [
+    "op0: stateful rockwell.tof@?(not-in-export) inst=tag[dev:cpu0/prog:safetyprogram/var:press_ss1] in(accum := 0, preset := 2000) out() when tag[dev:cpu0/prog:safetyprogram/var:zone_press_ok] {catalogue-default}"
+   ]
+  },
+  {
+   "id": "V11",
+   "source": "robertpietron-cloud_safety-matrix-generator",
+   "path": "tests/data/DemoCell.L5X",
+   "unit": "dev:cpu0/prog:mainprogram/routine:mainroutine",
+   "network": 5,
+   "rung": "XIC(Seq_Unlock)OTL(Std_ToSafety[0].5);",
+   "expected": [
+    "op0: tag[dev:cpu0/tag:std_tosafety][0].5 := BOOL#TRUE when tag[dev:cpu0/tag:seq_unlock]"
+   ]
+  },
+  {
+   "id": "V12",
+   "source": "arunvenkatadri_rungstone",
+   "path": "fixtures/ops/pump_station/Pump_Station.L5X",
+   "unit": "dev:cpu0/prog:pumps/routine:p101_control",
+   "network": 4,
+   "rung": "XIC(Fault_Reset)XIC(PSL_101)OTU(P101_LowSuct_Trip);",
+   "expected": [
+    "op0: tag[dev:cpu0/tag:p101_lowsuct_trip] := BOOL#FALSE when and(tag[dev:cpu0/tag:fault_reset], tag[dev:cpu0/tag:local%3A1%3Ai].Data.2)"
+   ]
+  },
+  {
+   "id": "V13",
+   "source": "arunvenkatadri_rungstone",
+   "path": "fixtures/ops/pump_station/Pump_Station.L5X",
+   "unit": "dev:cpu0/prog:pumps/routine:p101_control",
+   "network": 5,
+   "rung": "[XIC(HMI_Start_PB) ,XIC(P101_Run) ]XIO(HMI_Stop_PB)XIC(P101_Permissive)OTE(P101_Run);",
+   "expected": [
+    "op0: tag[dev:cpu0/tag:local%3A2%3Ao].Data.0 := and(or(tag[dev:cpu0/tag:hmi_start_pb], tag[dev:cpu0/tag:local%3A2%3Ao].Data.0), not(tag[dev:cpu0/tag:hmi_stop_pb]), tag[dev:cpu0/tag:p101_permissive])"
+   ]
+  },
+  {
+   "id": "V14",
+   "source": "reh3376_acd-l5x-tool-lib",
+   "path": "docs/exports/Analog_Input_AOI.L5X",
+   "unit": "dev:cpu0/aoi:analog_input",
+   "network": 38,
+   "rung": "[MUL(HMI_OOSResetHR,3600000,L_AlmOOSTime.PRE) ,XIC(Cfg_EnableOOSTime) XIC(Sts_OOSOn) XIO(HMI_BypOOSReset) TON(L_AlmOOSTime,?,?) ,XIC(L_AlmOOSTime.DN) NEQ(HMI_OOSResetHR,0) OTE(L_OOSDN) ,XIC(L_AlmOOSTime.TT) SUB(L_AlmOOSTime.PRE,L_AlmOOSTime.ACC,Sts_OOSOutRemaining) ,XIC(L_AlmOOSTime.TT) LEQ(Sts_OOSOutRemaining,300000) NEQ(HMI_OOSResetHR,0) OTE(Sts_OOSWarnToReset) ,XIC(Cfg_EnableOOSTime) XIO(L_OOSDN) DIV(L_AlmOOSTime.ACC,3600000,L_OOSTimeAcc) DIV(Sts_OOSOutRemaining,3600000,Sts_OOSTimeRemaining) ,[XIC(L_OOSDN) ,XIC(L_AlmBypDN) ,XIO(Cfg_EnableOOSTime) ] ONS(L_ONS[0]) MOV(0,L_OOSTimeAcc) MOV(0,Sts_OOSTimeRemaining) ,[XIC(Sts_OOSOn) ,XIO(CfgEnableBypTime) ] ONS(L_ONS[1]) OTU(Sts_AlmBypOn) ];",
+   "expected": [
+    "op0: #L_AlmOOSTime.PRE := opaque:rockwell.mul(#HMI_OOSResetHR, 3600000) {catalogue-default,missing-instance}",
+    "op1: stateful rockwell.ton@?(not-in-export) inst=#L_AlmOOSTime in() out() when and(#Cfg_EnableOOSTime, #Sts_OOSOn, not(#HMI_BypOOSReset)) {catalogue-default}",
+    "op2: #L_OOSDN := and(#L_AlmOOSTime.DN, ne(#HMI_OOSResetHR, 0))",
+    "op3: #Sts_OOSOutRemaining := opaque:rockwell.sub(#L_AlmOOSTime.PRE, #L_AlmOOSTime.ACC) when #L_AlmOOSTime.TT {catalogue-default,missing-instance}",
+    "op4: #Sts_OOSWarnToReset := and(#L_AlmOOSTime.TT, le(#Sts_OOSOutRemaining, 300000), ne(#HMI_OOSResetHR, 0))",
+    "op5: #L_OOSTimeAcc := opaque:rockwell.div(3600000, #L_AlmOOSTime.ACC) when and(#Cfg_EnableOOSTime, not(#L_OOSDN)) {catalogue-default,missing-instance}",
+    "op6: #Sts_OOSTimeRemaining := opaque:rockwell.div(3600000, #Sts_OOSOutRemaining) when and(#Cfg_EnableOOSTime, not(#L_OOSDN), opaque:eno-ok(3600000, #L_AlmOOSTime.ACC, and(#Cfg_EnableOOSTime, not(#L_OOSDN)))) {catalogue-default,missing-instance}",
+    "op7: edge rising or(#L_OOSDN, #L_AlmBypDN, not(#Cfg_EnableOOSTime)) mem=#L_ONS[0] {catalogue-default}",
+    "op8: #L_OOSTimeAcc := 0 when op7.out",
+    "op9: #Sts_OOSTimeRemaining := 0 when and(op7.out, opaque:eno-ok(0))",
+    "op10: edge rising or(#Sts_OOSOn, not(#CfgEnableBypTime)) mem=#L_ONS[1] {catalogue-default}",
+    "op11: #Sts_AlmBypOn := BOOL#FALSE when op10.out"
+   ]
+  },
+  {
+   "id": "V15",
+   "source": "reh3376_acd-l5x-tool-lib",
+   "path": "docs/exports/MashCooler_DeviceLogic_Program.L5X",
+   "unit": "dev:cpu0/prog:mashcooler_devicelogic/routine:_pmp_2030_mash_pump",
+   "network": 3,
+   "rung": "XIC(MashCooler.Startup_Step_OK[11])ADD(MashCooler.SP_Logic[1],FIT_2038:I1.Process_variables_Totalizer_value_2,MashCooler.SP_Logic[49]);",
+   "expected": [
+    "op0: tag[dev:cpu0/tag:mashcooler].SP_Logic[49] := opaque:rockwell.add(tag[dev:cpu0/tag:mashcooler].SP_Logic[1], tag[dev:cpu0/tag:fit_2038%3Ai1].Process_variables_Totalizer_value_2) when tag[dev:cpu0/tag:mashcooler].Startup_Step_OK[11] {catalogue-default,missing-instance}"
+   ]
+  }
+ ]
 }
