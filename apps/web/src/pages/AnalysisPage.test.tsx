@@ -1,0 +1,91 @@
+import { LocalizationProvider } from "@fluent/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLocalization } from "../i18n";
+import { analysisDetail, fetchStub } from "../test/fixtures";
+import { AnalysisPage } from "./AnalysisPage";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function setup(detail = analysisDetail()) {
+  const stub = fetchStub({
+    "GET /api/v1/projects/P-0001/analyses/CA-0001": { status: 200, body: detail },
+    "GET /api/v1/projects/P-0001": {
+      status: 200,
+      body: {
+        id: "P-0001",
+        name: "Press line",
+        my_roles: ["author"],
+        members: [],
+        analyses: [],
+        can_create_analysis: true,
+        input_root_label: "inputs",
+      },
+    },
+  });
+  vi.stubGlobal("fetch", vi.fn(stub.impl));
+  render(
+    <LocalizationProvider l10n={createLocalization("en")}>
+      <AnalysisPage pid="P-0001" aid="CA-0001" />
+    </LocalizationProvider>,
+  );
+}
+
+describe("AnalysisPage", () => {
+  it("lists Unknown first, then Affected, then Not affected", async () => {
+    setup();
+    const section = (await screen.findByRole("heading", { name: "Safety functions" })).closest(
+      "section",
+    );
+    if (section === null) throw new Error("no section");
+    const cards = within(section).getAllByRole("article");
+    const order = cards.map((c) => within(c).getByRole("heading", { level: 4 }).textContent);
+    expect(order).toEqual([
+      "SF-05 Function SF-05",
+      "SF-09 Function SF-09",
+      "SF-03 Function SF-03",
+      "SF-01 Function SF-01",
+    ]);
+    // The unexpected verdict is shown as Unknown.
+    expect(within(cards[1] as HTMLElement).getByText("Unknown")).toBeDefined();
+  });
+
+  it("shows qualifiers, the evidence path and the suggested re-test", async () => {
+    setup();
+    const card = (await screen.findByRole("heading", { name: "SF-03 Function SF-03" })).closest(
+      "article",
+    ) as HTMLElement;
+    expect(within(card).getByText("Timing")).toBeDefined();
+    expect(within(card).getByText("Rule V2")).toBeDefined();
+    const path = within(card).getByRole("navigation", { name: "Evidence path for SF-03" });
+    expect(within(path).getByText("same scan")).toBeDefined();
+    expect(screen.getByRole("rowheader", { name: /VT-03/ })).toBeDefined();
+    expect(screen.getByText("SF-02")).toBeDefined();
+  });
+
+  it("offers the record download and a verify command once approved", async () => {
+    const base = analysisDetail();
+    setup(
+      analysisDetail({
+        summary: { ...base.summary, status: "approved" },
+        approval: {
+          approver: { actor_id: "person-2", display_name: "Rita Reviewer" },
+          role: "safety-approver",
+          at: "2026-12-16T10:00:00Z",
+          reason: "Evidence path checked; VT-03 planned.",
+          record_hash: base.record_hash,
+          record_sha256: "9".repeat(64),
+          key_id: "8".repeat(64),
+          policy: "lp.four-eyes.default@1",
+        },
+      }),
+    );
+    const link = await screen.findByRole("link", { name: "Download change record" });
+    expect(link.getAttribute("href")).toBe("/api/v1/projects/P-0001/analyses/CA-0001/record");
+    expect(screen.getByText(/logicproof verify --pubkey/)).toBeDefined();
+    expect(screen.getByText("Rita Reviewer (Safety approver)")).toBeDefined();
+  });
+});

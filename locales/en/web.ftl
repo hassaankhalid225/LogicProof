@@ -1,18 +1,299 @@
 # LogicProof web app — English (ADR-0017). Keys must exist in every locale (NFR-070).
 # Wording rules: POLICIES_DRAFT §6 (flags, suggests, evidence; never certifies or guarantees).
 
+## Shell
+
 app-name = LogicProof
 app-tagline = Safety change-impact analysis for PLC code
 nav-language = Language
 nav-theme = Theme
 theme-light = Light
 theme-dark = Dark
-home-heading = Which safety functions does this change touch?
-home-intro = LogicProof flags the safety functions a PLC code change may affect, shows the evidence path for each finding, and prepares evidence for review by a qualified person.
-home-status-title = Status
-home-status-body = Foundation build. Project upload and analysis arrive with the next milestones.
-home-verdicts-title = Verdicts used in reports
+skip-to-content = Skip to main content
+signed-in-as = Signed in as
+admin = Admin
+logout = Sign out
+loading = Loading…
+not-found-heading = Page not found
+back-to-projects = Back to projects
+home-disclaimer = Decision support only. LogicProof does not perform the acceptance of changes; a qualified person reviews and approves every result.
+
+## Verdicts, statuses, roles
+
 verdict-affected = Affected
 verdict-not-affected = Not affected
 verdict-unknown = Unknown
-home-disclaimer = Decision support only. LogicProof does not perform the acceptance of changes; a qualified person reviews and approves every result.
+count-unknown = { $n } unknown
+count-affected = { $n } affected
+count-not-affected = { $n } not affected
+status-draft = Draft
+status-in-review = In review
+status-approved = Approved
+status-rejected = Rejected
+status-needs-analysis = Needs analysis
+role-viewer = Viewer
+role-author = Author
+role-safety-reviewer = Safety reviewer
+role-safety-approver = Safety approver
+role-release-manager = Release manager
+role-auditor = Auditor
+roles-none = no role
+optional = (optional)
+required = (required)
+
+## Login
+
+login-heading = Sign in
+login-intro = Sign in with the account your administrator created for you on this server.
+login-username = Username
+login-password = Password
+login-busy = Signing in…
+login-submit = Sign in
+login-sso-not-configured = Single sign-on is not configured on this server.
+
+## Projects
+
+projects-heading = Projects
+projects-empty = You are not a member of any project yet. Ask an administrator to add you.
+projects-empty-admin = There are no projects yet. Create the first one below.
+projects-caption = Projects you are a member of
+col-project = Project
+col-my-roles = My roles
+col-analyses = Analyses
+col-in-review = In review
+project-create-heading = Create a project
+project-create-name = Project name
+project-create-submit = Create project
+project-roles-note = Administrators create projects and assign roles; they cannot author, review or approve analyses.
+project-heading-fallback = Project
+breadcrumb-label = Breadcrumb
+project-my-roles = Your roles in this project: { $roles }
+analyses-heading = Change analyses
+analyses-empty = No change analyses yet.
+col-analysis = Analysis
+col-status = Status
+col-verdicts = Verdicts
+col-author = Author
+col-created = Created
+
+## New analysis
+
+new-analysis-heading = New change analysis
+new-analysis-intro = Compare two exported project folders on this server. Paths are relative to { $root }.
+new-analysis-title = Title
+new-analysis-old-path = Old version folder
+new-analysis-new-path = New version folder
+new-analysis-register-path = Safety-function register (JSON)
+new-analysis-hints-path = Model hints (JSON)
+new-analysis-paths-help = Use forward slashes, for example press/old. Paths outside { $root } and symbolic links are refused.
+new-analysis-busy = Analysing…
+new-analysis-submit = Run analysis
+
+## Analysis page
+
+analysis-title-suffix = Change analysis
+steps-label = Review progress
+step-draft = Draft
+step-in-review = In review
+step-decision = Decision
+meta-author = Author
+meta-created = Created
+meta-old = Old version
+meta-new = New version
+meta-files = { $n ->
+    [one] { $n } file
+   *[other] { $n } files
+}
+meta-register = Register
+meta-hints = hints
+meta-mode = Analysis mode
+meta-impact-hash = Impact hash
+meta-record-hash = Record hash
+banner-blocking = Some input files could not be read completely
+banner-blocking-body = Verdicts that depend on unreadable content are shown as Unknown. Check the intake report before relying on this analysis.
+banner-incomplete = { $n ->
+    [one] { $n } call could not be resolved
+   *[other] { $n } calls could not be resolved
+}
+version-name = { $version ->
+    [old] old version
+    [new] new version
+   *[other] { $version }
+}
+sf-heading = Safety functions
+sf-summary = { $affected } affected, { $unknown } unknown, { $notAffected } not affected; { $changes } changes in total.
+sf-none = The register lists no approved safety functions.
+sf-not-analysed = Not analysed (register status is not approved):
+sf-engine-reason = Analysis note:
+sf-changes = { $n ->
+    [one] { $n } change on the path
+   *[other] { $n } changes on the path
+}
+sf-inputs-changed = Inputs changed: { $added } added, { $removed } removed
+sf-input-added = Added:
+sf-input-removed = Removed:
+sf-incomplete-title = Incomplete evidence
+sf-incomplete-version = In the { $version } version:
+sf-incomplete-top = The safety function's own outputs are affected.
+evidence-path-label = Evidence path for { $sf }
+evidence-path-unit-label = Evidence path for { $unit }
+path-version = Path in the { $version } version
+rule-label = Rule { $rule }
+rule-V1 = The register mapping of this safety function changed.
+rule-V2 = A change reaches an output of this safety function.
+rule-V3 = Part of the code could not be analysed, so no verdict is possible.
+rule-V4 = The content needed for a verdict is not visible.
+rule-V5 = No change reaches an output of this safety function.
+qualifier-restart-only = Only after restart
+qualifier-timing = Timing
+qualifier-context-merged = Contexts merged
+qualifier-coarse = Coarse
+edge-D = same scan
+edge-DO = same or next scan (order not known)
+edge-C = same scan (controls)
+edge-P = via call
+edge-NS = next scan
+edge-X = other task
+edge-E = external write (HMI/communication)
+edge-IO = input/output
+edge-R = on restart
+category-logic = Logic
+category-parameter = Parameter
+category-timer-preset = Timer preset
+category-wiring = Wiring
+category-io-address = I/O address
+category-interface = Interface
+category-call-target = Call target
+category-control-flow = Control flow
+category-order = Order
+category-attribute = Attribute
+category-hmi-access = HMI access
+category-added = Added
+category-removed = Removed
+category-renamed = Renamed
+category-moved = Moved
+change-old = Old
+change-new = New
+change-source = Source:
+ua-heading = Unchanged but affected
+ua-intro = Blocks that did not change themselves but lie on a path from a change to a safety function.
+ua-functions = affects { $list }
+f-unit = F block
+none-found = None found.
+nc-heading = Changed but not called
+nc-intro = Changed blocks that no task calls; they do not affect any verdict in this version.
+nc-in = not called in the { $version } version ({ $units })
+rno-heading = Changes that reach no safety output
+rno-intro = These changes were traced but do not reach an output of an analysed safety function.
+rt-heading = Suggested re-tests
+rt-intro = Revalidation scope suggested from the validation plan in the register. A qualified person decides the final scope.
+rt-suggested = { $n ->
+    [one] { $n } suggested test
+   *[other] { $n } suggested tests
+}
+rt-not-suggested = { $n ->
+    [one] { $n } test not suggested
+   *[other] { $n } tests not suggested
+}
+rt-none-suggested = No re-test is suggested.
+rt-items = Further items to check
+rt-flags = Flags
+col-test = Test
+col-functions = Safety functions
+col-why = Why suggested
+col-why-not = Why not suggested
+ch-heading = All changes ({ $n })
+ch-none = The two versions have no semantic differences.
+download-result = Download the analysis result (JSON)
+
+## Review
+
+review-aside-label = Review and evidence
+review-heading = Review
+review-policy = Policy { $policy }: approval by a { $role } who did not author the analysis; a reason of at least { $min } characters is required.
+review-errors-title = The action was not carried out
+review-submit-intro = Send the analysis to review. It can no longer be changed afterwards.
+review-waiting-submit = The author has not sent this analysis to review yet.
+review-cannot-approve = You cannot approve this analysis
+review-final-in-review = Waiting for a decision by a reviewer.
+review-final-approved = Approved. The signed change record is available below.
+review-final-rejected = Rejected. A rejected analysis cannot be reopened; create a new analysis instead.
+review-final-needs-analysis = Sent back to the author for further analysis.
+action-submit = Send to review
+action-approve = Approve impact analysis
+action-reject = Reject
+action-needs-analysis = Send back for more analysis
+done-submit = Sent to review.
+done-approve = Approved. The signed change record was created.
+done-reject = Rejected.
+done-needs-analysis = Sent back to the author.
+approve-heading = Approve { $id }
+approve-what = You approve the impact analysis with record hash { $hash }. The server signs a change record with its key and adds an entry to the audit log.
+approve-reason = Reason
+approve-reason-help = At least { $min } characters ({ $n } entered).
+approve-statement = I have reviewed the verdicts, evidence paths and suggested re-tests, and I approve this impact analysis as the basis for the revalidation scope. LogicProof is decision support; the decision is mine.
+approve-password = Your password
+approve-password-help = Enter your password again to confirm that you are making this decision.
+sendback-heading = Send back or reject
+sendback-reason = Reason
+approval-heading = Signed change record
+approval-by = Approved by
+approval-at = Approved at
+approval-reason = Reason
+approval-policy = Policy
+approval-file-hash = File SHA-256
+approval-key = Signing key
+approval-download-record = Download change record
+approval-download-key = Download public key
+verify-heading = Verify the record offline
+verify-intro = Run the command on a computer with the same input folders. It recomputes the analysis and checks the signature; it uses no network.
+history-heading = History
+history-created = Created
+history-submit = Sent to review
+history-approve = Approved
+history-reject = Rejected
+history-needs-analysis = Sent back for more analysis
+history-audit = audit entry { $seq }
+
+## Errors (one message per API error code)
+
+error-generic = The request failed (code { $code }).
+error-network-unreachable = The server cannot be reached. Check the connection and try again.
+error-server-internal = The server could not complete the request. The details are in the server log.
+error-analysis-internal = The analysis could not be completed. The details are in the server log.
+error-api-not-found = This function is not available on the server.
+error-auth-required = Please sign in.
+error-auth-expired = Your session has expired. Please sign in again.
+error-auth-invalid = Username or password is not correct.
+error-auth-locked = Too many failed attempts. Wait a few minutes and try again.
+error-csrf-invalid = The request was refused because the page is out of date. Reload the page and try again.
+error-login-missing = Enter your username and password.
+error-input-missing = Fill in all required fields.
+error-input-name = Enter a project name (1 to 120 characters, no control characters).
+error-input-title = Enter a title (1 to 200 characters, no control characters).
+error-input-folder = A project folder could not be read as a TIA Portal export.
+error-input-register-invalid = The safety-function register could not be read. Check that it is valid register JSON.
+error-input-hints-invalid = The model hints file could not be read.
+error-inputs-changed = The input files changed after the analysis was run. Create a new analysis from the current files.
+error-path-invalid = The path is not valid. Use a relative path with forward slashes, without "..".
+error-path-kind = The path points to the wrong kind of item (a folder where a file is expected or the other way round).
+error-path-not-found = Nothing exists at this path.
+error-path-outside-root = The path leads outside the allowed input folder.
+error-path-symlink = The path contains a symbolic link. Symbolic links are refused.
+error-project-not-found = The project does not exist or you are not a member.
+error-analysis-not-found = The analysis does not exist.
+error-record-not-found = No signed record exists for this analysis yet.
+error-user-not-found = The user does not exist.
+error-rbac-role = Your roles in this project do not allow this action.
+error-rbac-admin = Administrators cannot author, review or approve analyses.
+error-rbac-admin-only = Only an administrator can do this.
+error-workflow-status = This action is not possible in the current status.
+error-workflow-not-author = Only the author can send this analysis to review.
+error-four-eyes-author = Four-eyes rule: you authored this analysis, so a different person must approve it.
+error-four-eyes-reviewer = Four-eyes rule: you sent this analysis back earlier, so a different person must approve it.
+error-reason-missing = Enter a reason.
+error-reason-too-short = The reason is too short.
+error-reason-invalid = The reason contains characters that are not allowed or is too long.
+error-reauth-failed = The password is not correct.
+error-reauth-missing = Enter your password.
+error-statement-unconfirmed = Confirm the approval statement.

@@ -13,6 +13,8 @@ export default defineConfig({
   server: {
     // Locale files live at the repo root and are shared with the Rust crates (ADR-0017).
     fs: { allow: ["../.."] },
+    // `just web-dev`: API calls go to a local lp-server (loopback only, never a remote host).
+    proxy: { "/api": { target: "http://127.0.0.1:8080", changeOrigin: false } },
   },
   test: {
     environment: "jsdom",

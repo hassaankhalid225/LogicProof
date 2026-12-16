@@ -1,35 +1,96 @@
 import { FluentResource } from "@fluent/bundle";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { FTL_SOURCES, negotiateLocale, SUPPORTED_LOCALES } from "./i18n";
+import { errorMessageId, FTL_SOURCES, negotiateLocale, SUPPORTED_LOCALES } from "./i18n";
+import { ENGINEER, fetchStub } from "./test/fixtures";
 
-afterEach(cleanup);
+const UNAUTHORIZED = {
+  status: 401,
+  body: { type: "about:blank", title: "", status: 401, code: "auth.required", detail: "" },
+};
+
+beforeEach(() => {
+  window.location.hash = "";
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function messageIds(source: string): string[] {
   const resource = new FluentResource(source);
   return resource.body.map((entry) => entry.id).sort();
 }
 
-describe("App", () => {
-  it("renders the placeholder page in English", () => {
+describe("App shell", () => {
+  it("shows the login page without a session and signs in", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/session": UNAUTHORIZED,
+      "POST /api/v1/session": { status: 200, body: ENGINEER },
+      "GET /api/v1/projects": {
+        status: 200,
+        body: [
+          { id: "P-0001", name: "Press line", my_roles: ["author"], analyses: 2, in_review: 1 },
+        ],
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
     render(<App initialLocale="en" initialTheme="light" />);
-    expect(
-      screen.getByRole("heading", { level: 2, name: /which safety functions/i }),
-    ).toBeDefined();
-    expect(screen.getByText("Unknown")).toBeDefined();
+    expect(await screen.findByRole("heading", { level: 2, name: "Sign in" })).toBeDefined();
     expect(document.documentElement.lang).toBe("en");
     expect(document.documentElement.dataset.theme).toBe("light");
+
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "eng" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("link", { name: "Press line" })).toBeDefined();
+    expect(screen.getByText("Erik Engineer")).toBeDefined();
+    const login = stub.calls.find((c) => c.method === "POST");
+    expect(login?.body).toEqual({ username: "eng", password: "pw" });
   });
 
-  it("switches to German and to the dark theme", () => {
+  it("shows a localised error for a refused login", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/session": UNAUTHORIZED,
+      "POST /api/v1/session": {
+        status: 401,
+        body: { type: "about:blank", title: "", status: 401, code: "auth.invalid", detail: "" },
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    render(<App initialLocale="de" initialTheme="light" />);
+    fireEvent.change(await screen.findByLabelText("Benutzername"), { target: { value: "x" } });
+    fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "y" } });
+    fireEvent.click(screen.getByRole("button", { name: "Anmelden" }));
+    expect(await screen.findByText("Benutzername oder Passwort ist falsch.")).toBeDefined();
+  });
+
+  it("switches to German and to the dark theme", async () => {
+    vi.stubGlobal("fetch", vi.fn(fetchStub({ "GET /api/v1/session": UNAUTHORIZED }).impl));
     render(<App initialLocale="en" initialTheme="light" />);
+    await screen.findByRole("heading", { level: 2, name: "Sign in" });
     fireEvent.click(screen.getByRole("button", { name: "DE" }));
-    expect(screen.getByRole("heading", { level: 2, name: /sicherheitsfunktionen/i })).toBeDefined();
-    expect(screen.getByText("Unbestimmt")).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "Anmelden" })).toBeDefined();
     expect(document.documentElement.lang).toBe("de");
     fireEvent.click(screen.getByRole("button", { name: "Dunkel" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("sends the CSRF token with state-changing requests", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/session": { status: 200, body: ENGINEER },
+      "GET /api/v1/projects": { status: 200, body: [] },
+      "DELETE /api/v1/session": { status: 204 },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    render(<App initialLocale="en" initialTheme="light" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in" })).toBeDefined());
+    const del = stub.calls.find((c) => c.method === "DELETE");
+    expect(del?.headers["X-CSRF-Token"]).toBe("csrf-test-token");
   });
 });
 
@@ -48,6 +109,55 @@ describe("i18n", () => {
     }
   });
 
+  it("has a message for every API error code", () => {
+    // Codes of lp-server, lp-workflow and the client (services/api/DESIGN_NOTES.md).
+    const codes = [
+      "analysis.internal",
+      "analysis.not-found",
+      "api.not-found",
+      "auth.expired",
+      "auth.invalid",
+      "auth.locked",
+      "auth.required",
+      "csrf.invalid",
+      "four-eyes.author",
+      "four-eyes.reviewer",
+      "input.folder",
+      "input.hints-invalid",
+      "input.missing",
+      "input.name",
+      "input.register-invalid",
+      "input.title",
+      "inputs.changed",
+      "login.missing",
+      "network.unreachable",
+      "path.invalid",
+      "path.kind",
+      "path.not-found",
+      "path.outside-root",
+      "path.symlink",
+      "project.not-found",
+      "rbac.admin",
+      "rbac.admin-only",
+      "rbac.role",
+      "reason.invalid",
+      "reason.missing",
+      "reason.too-short",
+      "reauth.failed",
+      "reauth.missing",
+      "record.not-found",
+      "server.internal",
+      "statement.unconfirmed",
+      "user.not-found",
+      "workflow.not-author",
+      "workflow.status",
+    ];
+    const ids = new Set(messageIds(FTL_SOURCES.en));
+    const missing = codes.map(errorMessageId).filter((id) => !ids.has(id));
+    expect(missing).toEqual([]);
+    expect(errorMessageId("four-eyes.author")).toBe("error-four-eyes-author");
+  });
+
   it("uses no banned claims (POLICIES_DRAFT §6.2, FR-070)", () => {
     const messages = (source: string) =>
       source
@@ -55,8 +165,10 @@ describe("i18n", () => {
         .filter((line) => !line.startsWith("#"))
         .join("\n");
     expect(messages(FTL_SOURCES.en)).not.toMatch(
-      /certif|guarantee|\bensures\b|\bproves\b|compliant|compliance/i,
+      /certif|guarantee|\bensur|\bproves?\b|compliant|compliance/i,
     );
-    expect(messages(FTL_SOURCES.de)).not.toMatch(/zertifizi|garantier|gewährleist|konformität/i);
+    expect(messages(FTL_SOURCES.de)).not.toMatch(
+      /zertifizi|garantier|gewährleist|konformität|konform\b|stellt sicher|beweist/i,
+    );
   });
 });

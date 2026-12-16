@@ -27,7 +27,9 @@ export function negotiateLocale(requested: readonly string[]): Locale {
 }
 
 function bundleFor(locale: Locale): FluentBundle {
-  const bundle = new FluentBundle(locale);
+  // No bidi isolation marks: both locales are left-to-right, and hidden U+2068/U+2069 would
+  // end up in copied ids, paths and hashes.
+  const bundle = new FluentBundle(locale, { useIsolating: false });
   const errors = bundle.addResource(new FluentResource(FTL_SOURCES[locale]));
   if (errors.length > 0) {
     throw new Error(`Invalid Fluent resource for ${locale}: ${errors.map(String).join("; ")}`);
@@ -39,4 +41,12 @@ function bundleFor(locale: Locale): FluentBundle {
 export function createLocalization(locale: Locale): ReactLocalization {
   const chain = locale === DEFAULT_LOCALE ? [locale] : [locale, DEFAULT_LOCALE];
   return new ReactLocalization(chain.map(bundleFor));
+}
+
+/** Message lookup for the current locale. */
+export type Translate = (id: string, args?: Record<string, string | number>) => string;
+
+/** Fluent id of an API error code: `four-eyes.author` → `error-four-eyes-author`. */
+export function errorMessageId(code: string): string {
+  return `error-${code.replace(/[^A-Za-z0-9-]/g, "-")}`;
 }
