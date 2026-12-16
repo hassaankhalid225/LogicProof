@@ -153,6 +153,7 @@ v1 build-out, wave 2 (started 2026-12-16):
 - Per-file incremental analysis and impact memory (ADR-0046): impact peak RSS well under 2 GB at 2,000 POUs, first safe stages of IN-11 (NFR-002), byte-identical output
 - Server completeness (ADR-0047): OpenAPI 3.1 document checked against the router, audit entries for store import and migrations (ADR-0044 F-6), LAD/FBD drawings in server-built packs, stored `trace/1` data folder test, truncated-graph e2e
 - CLI localisation (ADR-0048): EN/DE Fluent for CLI and operator messages, `--lang`/`LOGICPROOF_LANG`, machine outputs identical in every language
+- Professional UI and user control (ADR-0049; founder 2026-12-16: "make the UI fully professional, user-friendly, under the user's control"): usability audit with before/after screenshots, design system, work-queue dashboard, searchable/sortable tables, settings page (language, theme, density, motion, time display, start page) stored locally, keyboard shortcuts with help, confirm dialogs stating consequences, draft autosave, mobile layout; WCAG 2.2 AA, no web fonts (L-38), no telemetry
 
 
 ## Next steps
