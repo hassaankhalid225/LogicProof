@@ -357,7 +357,7 @@ Test a restore at least once before relying on the backup.
 |---|---|---|---|
 | Server signing key | `/etc/logicproof/keys/server.key` (0600, service user) | Signs change records and audit checkpoints | Generated once by `install.sh`. Never copy it to clients. Back it up encrypted and offline. Losing it means new records get a new key id, while old records stay verifiable with the old `server.pub`. |
 | Server public key | `server.pub`, also `GET /api/v1/keys/server.pem` | Lets anyone verify records offline | Give it to auditors with the records. Archive every public key ever used. |
-| Release signing key | Not on the customer host | Signs the bundle manifest | Held by the supplier. Customers receive only the public key. How the release key is stored and who holds it is an open supplier decision (UNVERIFIED process). |
+| Release signing key | Not on the customer host | Signs the bundle manifest | Held by the supplier. Customers receive only the public key. How the release key is stored and who holds it is an open supplier decision (D-09; proposal in `docs/security/RELEASE_KEY_CUSTODY.md`). |
 
 `lp-server` refuses to start if `server.key` is readable by group or others. If the key may
 be compromised, stop the server, keep the old `server.pub` for verifying past records, move

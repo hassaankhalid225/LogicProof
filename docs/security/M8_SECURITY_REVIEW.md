@@ -446,3 +446,50 @@ On this branch, in the shared container (Linux 6.18, x86-64):
   `systemd-analyze security` 1.2 "OK".
 - PoC re-runs as in §9.1, with outputs under
   `/tmp/claude-0/s/794236087564/scratchpad/after/` (not committed).
+
+## 10. Pre-pilot hardening (after the M8 gate)
+
+Addendum to ADR-0029 (sandbox) and ADR-0030 (M8 gate, conditions 2–4) for the work done after
+the gate, on 2026-12-16. The ADRs are not rewritten: where this section departs from them, it
+says so, and the lead must accept the departure.
+
+### 10.1 What changed
+
+| Item | Change | Commit | Evidence |
+|---|---|---|---|
+| F-06 residual (CLI) | `lp_intake::FsSource` walks by directory descriptor on Unix. The root is opened once with `O_DIRECTORY \| O_NOFOLLOW`. Each segment is opened with `openat(O_NOFOLLOW \| O_DIRECTORY)`, listings use `statat(SYMLINK_NOFOLLOW)`, and files are checked with `statat` (regular file, size limit), opened with `openat(O_NOFOLLOW \| O_NONBLOCK)` and compared by `fstat` (device and inode) (`rustix`). The limits are unchanged. Non-Unix: a documented path-based fallback (type and length re-checked, still racy). | `6bf8e52` | `crates/lp-intake/tests/fs_race.rs`: (1) a `renameat2(RENAME_EXCHANGE)` swapper over 600 walks: no file from outside the root is ever listed or read; (2) a link, FIFO, folder-to-link or bad name swapped in after the listing is refused; (3) a root swapped for a link is refused. All three tests fail on the old path-based code (checked by restoring it temporarily) and pass now. |
+| Q-AZ-5 / F-17 | Each analysis stores the analyzer's sandbox report (schema `logicproof.analyzer-sandbox/2`: mode, enforced, per-layer state, gaps, kernel `sysname release machine`, Landlock ABI). Next to it the store keeps the server's own start-up probe, its time, and `matches_probe`. The report shows in `GET .../analyses/{id}` (`sandbox`) and on the approval (`approval.sandbox`), and goes into the hash-chained audit entries `import` and `approval` (`detail.sandbox`, `attested_by: "lp-analyzer (self-attested)"`). It is **not** in the change record (strict, deterministic, must stay byte-identical to `logicproof record`). It is not in the approval statement either: older verifiers would refuse it, and a self-attested claim would gain the weight of a signed statement (DESIGN_NOTES API-15). Refuse or flag follows `analyzer.sandbox`: `required` refuses a job whose report is not enforced; `best-effort` stores it with `enforced: false` and its gaps, and logs it. A mismatch with the probe is logged. | `014bafc` | `services/api/tests/api.rs` `the_sandbox_is_stored_with_the_analysis_and_its_approval`; `crates/lp-analyzer/tests/spool.rs` (kernel, ABI). |
+| ADR-0030 cond. 3 (Windows) | `lp-analyzer` on Windows: a Job Object with kill-on-close, active processes = 1, die on unhandled exception, per-process memory limit, per-process CPU time limit and all eight UI restrictions. The process removes every token privilege except SeChangeNotify. It labels the job and output folders Low integrity, then lowers its own token to Low integrity. Network: none (reported `unavailable`). The report is never `enforced` on Windows, so `required` keeps refusing to start there. The operator must set `analyzer.sandbox = "best-effort"` explicitly, and the error message says so. | `1456253` | `cargo check` and `cargo clippy --all-targets -D warnings` for `x86_64-pc-windows-msvc` pass (`lp-analyzer`, `lp-server`, `lp-spool`, `lp-intake`). **Not run on Windows.** No Windows runtime test exists. |
+| CPU limit | New `--max-cpu-secs` (the server passes `analyzer.timeout_secs`). On Linux it sets `RLIMIT_CPU`; on Windows it sets the Job Object per-process time limit. | `1456253` | `spool.rs` asserts `cpu=600` in the rlimits layer. |
+| Advisories | `pnpm audit --prod`, `pnpm audit` and `cargo deny check advisories` recorded with dates. `make-vex.py` now reads the recorded npm audit and reviewed assessments, and refuses `not_affected` without a reason. | `33f1964` | `docs/security/DEPENDENCY_AUDIT.md`: 0 advisories on 2026-12-16. |
+| D-09 | Release-key custody options and a recommendation for the founder. No key generated. | (this commit) | `docs/security/RELEASE_KEY_CUSTODY.md` |
+
+### 10.2 Departures from ADR-0029 and open points
+
+- **`unsafe` in `lp-analyzer`.** ADR-0029 decision 2 says our own crates keep `#![forbid(unsafe_code)]` and the `unsafe` stays inside audited dependencies. The Windows APIs
+  have no safe wrapper in our dependency set, so `lp-analyzer` now uses `deny(unsafe_code)`
+  instead of `forbid`. `unsafe` is allowed in exactly one module (`src/sandbox/windows.rs`,
+  compiled only on Windows), and every block carries a `SAFETY:` comment
+  (`undocumented_unsafe_blocks = "deny"`). `main.rs` keeps `forbid`; Linux builds contain no
+  `unsafe` of ours. This needs lead acceptance and a second reviewer (SECURE_DEVELOPMENT §6.1: "`unsafe` needs a
+  written justification and a second reviewer"; DESIGN_NOTES Q-AZ-2) before any Windows pilot. A safe wrapper crate such as `win32job` would remove some of
+  it (`UNVERIFIED`: not evaluated).
+- **Windows limits are weaker than Linux.** There is no system-call filter, no file-system
+  allowlist (Low integrity only blocks writes to Medium-labelled objects, not reads), no
+  network block, and no restricted token or AppContainer. The job is assigned by the analyzer
+  itself after start-up, not by the server with a suspended process, so the first
+  instructions run unconfined. ADR-0030 still excludes Windows from pilots. The new code does
+  not change that.
+- **Self-attestation (F-17) is unchanged.** Storing the report and the probe side by side makes
+  a lie visible only when it differs from the probe. A compromised analyzer can still report
+  what the probe reported. The stronger option remains the container or separate-uid worker
+  (AZ-07).
+- **Non-Unix `FsSource`** keeps a path-based walk (Low; CLI only, Windows CLI not shipped yet).
+- **aarch64:** the Linux changes use only `rustix` calls that exist there, but they were built
+  and tested on x86-64 only.
+
+### 10.3 Verification
+
+Container Linux 6.18 (Landlock ABI 7), x86-64: `just ci`, `just e2e`
+(`LP_E2E_CHROMIUM=/usr/bin/google-chrome`), and the Windows `cargo check` and `clippy` above;
+results in the hand-back of this work. Windows runtime behaviour is **untested**.

@@ -294,7 +294,7 @@ left behind by a stopped server ends.
 - **Q-AZ-2** Resolved by ADR-0029 decision 2 and AZ-09 (Linux). Windows: built with
   `unsafe` blocks confined to `src/sandbox/windows.rs` (pre-pilot hardening). This departs
   from ADR-0029's "our crates keep `#![forbid(unsafe_code)]`" (`windows-sys` has no safe API)
-  and needs the lead's acceptance and a second reviewer (SECURE_DEVELOPMENT §147); the
+  and needs the lead's acceptance and a second reviewer (SECURE_DEVELOPMENT §6.1); the
   alternative is a reviewed safe wrapper crate (`win32job`, UNVERIFIED). Runtime test on
   Windows open.
 - **Q-AZ-5** Resolved (pre-pilot hardening, `services/api/DESIGN_NOTES.md` API-15): the
