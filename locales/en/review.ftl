@@ -26,7 +26,7 @@ finding-candidates = { $n ->
    *[other] { $n } candidate explanations (suggested, never applied automatically)
 }
 finding-candidate-use = Copy into the justification
-finding-candidate-use-label = Copy candidate explanation { $n } into the justification for { $subject }
+finding-candidate-use-label = Copy into the justification: candidate explanation { $n } for { $subject }
 disp-current = Disposition
 disp-none = No disposition yet.
 disp-recorded = { $kind }, recorded by { $name }

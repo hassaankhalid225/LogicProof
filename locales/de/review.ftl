@@ -26,7 +26,7 @@ finding-candidates = { $n ->
    *[other] { $n } mögliche Erklärungen (vorgeschlagen, nie automatisch angewendet)
 }
 finding-candidate-use = In die Begründung übernehmen
-finding-candidate-use-label = Mögliche Erklärung { $n } in die Begründung für { $subject } übernehmen
+finding-candidate-use-label = In die Begründung übernehmen: mögliche Erklärung { $n } für { $subject }
 disp-current = Bewertung
 disp-none = Noch keine Bewertung.
 disp-recorded = { $kind }, erfasst von { $name }

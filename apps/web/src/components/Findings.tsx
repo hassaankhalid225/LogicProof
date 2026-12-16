@@ -472,7 +472,7 @@ function FindingCard({
       )}
       <Comments f={f} detail={detail} pid={pid} onChange={onChange} />
       <p className="lp-note">
-        {t("finding-id")} <code className="lp-code lp-hash">{f.id}</code>
+        {t("finding-id")} <code className="lp-code lp-hash lp-finding__id">{f.id}</code>
       </p>
     </article>
   );

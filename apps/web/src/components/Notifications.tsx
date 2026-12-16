@@ -92,9 +92,19 @@ export function Notifications({ routeKey }: { routeKey: string }) {
                   <p>
                     <a
                       href={href({ name: "analysis", pid: n.project_id, aid: n.analysis_id })}
-                      onClick={() => {
-                        if (!n.read) markRead([n.id]);
+                      onClick={(e) => {
                         setOpen(false);
+                        if (n.read) return;
+                        // Mark it read first, so the count reloaded on the next page is current.
+                        e.preventDefault();
+                        const target = e.currentTarget.getAttribute("href") ?? "";
+                        api
+                          .markNotificationsRead({ ids: [n.id] })
+                          .then(setList)
+                          .catch(() => undefined)
+                          .finally(() => {
+                            window.location.hash = target;
+                          });
                       }}
                     >
                       {t("ntf-open", { analysis: n.analysis_id })}

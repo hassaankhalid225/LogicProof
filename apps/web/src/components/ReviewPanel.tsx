@@ -244,7 +244,11 @@ export function ReviewPanel({
       )}
 
       {summary.status === "draft" && !actions.submit.allowed && (
-        <p className="lp-prose">{t("review-waiting-submit")}</p>
+        <p className="lp-prose">
+          {actions.submit.reason === "disposition.missing"
+            ? errorText("disposition.missing")
+            : t("review-waiting-submit")}
+        </p>
       )}
 
       {blockedApprove && actions.approve.reason !== null && (

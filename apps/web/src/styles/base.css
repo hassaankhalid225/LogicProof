@@ -234,6 +234,7 @@ a {
 
 .lp-user {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--lp-space-4);
 }
@@ -1017,6 +1018,19 @@ html:has(.lp-session-warning) {
   margin-bottom: var(--lp-space-3);
 }
 
+/* Radio buttons are 24 × 24 px targets (2.5.8). */
+.lp-radios .lp-check input[type="radio"] {
+  width: 24px;
+  height: 24px;
+  margin-top: 0;
+}
+
+/* Long ids break anywhere instead of widening the page (1.4.10). */
+.lp-finding__id {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
 .lp-block {
   display: block;
   font-weight: 400;
@@ -1094,5 +1108,13 @@ html:has(.lp-session-warning) {
 @media (forced-colors: active) {
   .lp-finding--open {
     border-left-style: double;
+  }
+}
+
+/* Narrow windows and 400 % zoom: the panel flows in the page instead of overlapping (1.4.10). */
+@media (max-width: 40rem) {
+  .lp-notifications__panel {
+    position: static;
+    width: auto;
   }
 }

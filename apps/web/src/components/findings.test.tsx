@@ -143,7 +143,7 @@ describe("Findings and dispositions (ADR-0034)", () => {
     ).toBeDefined();
     fireEvent.click(
       within(r1).getByRole("button", {
-        name: "Copy candidate explanation 1 into the justification for FB_Ghost",
+        name: "Copy into the justification: candidate explanation 1 for FB_Ghost",
       }),
     );
     const text = within(r1).getByRole("textbox", { name: /Justification/ }) as HTMLTextAreaElement;
