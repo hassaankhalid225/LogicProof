@@ -192,6 +192,37 @@ of a DB reached through a qualified symbol is looked up from that symbol's names
 (imprecise for root names that contain a dot; they then stay unresolved or resolve as
 written).
 
+## LM-17 F-runtime group activation (ADR-0025 F-4)
+A call of an F-runtime group's main block from an OB is the group's *activation*, not an
+execution inside the OB's task: A-03 makes the group its own task "even if it is called from a
+standard OB". After task classes are assigned (on the full reach, so a standard OB that calls
+a main block keeps its class), each OB task's reach is recomputed with every group main block
+as a stop node (`CallGraph::reach_until`). A task that may call unknown code still reaches
+everything (LM-10). The group code then runs in exactly one context (the group), so lp-graph
+builds no cross-task edges between two ops of the same F-block (which ignored kills inside the
+block, A-08). The OB's call op still links to the main block in the group's context
+(parameters, implicit globals; lp-graph G-18), and OB task and group still get cross-task
+edges for every shared global (A-01). Info diagnostic `model.rtg-activation` lists each cut.
+The F_Cell example had two contexts (the group and the calling OB's task) for this reason.
+
+## LM-18 Confirmed task model and not-called code (ADR-0025 F-2)
+`TaskModel::confirmed` is `Ok` only when the hints confirm the task model: the export has at
+least one OB, every OB has a task hint, every hinted OB exists, and every hinted F-runtime
+group resolves (main block present; calling OB, if given, present). Then code that no OB task
+or group reaches (after LM-17, with unknown calls widening to all code) is *not called in this
+version*: it goes to `TaskModel::not_called` (dump `pou X : not called`, JSON `not_called`),
+Info diagnostic `model.not-called`, and gets no `$unscheduled` context. Otherwise the old rule
+stays: unreached code runs in `$unscheduled` (it may be called by an OB missing from the export,
+A-09). Sound by construction: the only narrowing needs a user/agent statement that the export
+holds every OB, and any unresolved or indirect call keeps everything reachable.
+
+Group inference with hints: when the hints name F-runtime groups and every named main block
+exists, an F-block that no OB task reaches is not inferred as an extra group main (IR §4.4
+candidate roots stand in for an *unknown* main block). It is uncalled code (LM-18 above, or
+`$unscheduled` without confirmation). An F-block an OB reaches stays a candidate. UNVERIFIED:
+that TIA inserts the main block's call into the calling OB (general knowledge, not checked
+against an export).
+
 ## UNVERIFIED vendor facts used
 - `SecondaryType` values beyond `ProgramCycle`/`CyclicInterrupt`/`Startup` and their mapping.
 - `PriorityNumber` as the exported priority attribute.
@@ -199,6 +230,8 @@ written).
   marking F-blocks (from `lp-simaticml`).
 - `.db`/`.udt` as SCL source extensions; `.zapNN`/`.apNN` as TIA project (archive) extensions.
 - SD/SCL sources never carrying an OB kind.
+- The calling OB of an F-runtime group contains the call of the group's main block (LM-17,
+  LM-18).
 
 ## Open questions
 1. Where should frontend dispatch live for `lp-analyzer` (LM-01)?
@@ -211,6 +244,8 @@ written).
 5. ZIP support (LM-15) needs a decision on a bounded inflate implementation.
 6. Should identical duplicates (same `unit.sem` in two files) stay blocking, or become a
    warning once the user confirms the copies are the same block?
+7. LM-18 needs a task hint for *every* OB before code may be called "not called". Is that the
+   right bar, or should the export agent's OB list (once it exists, L-02) confirm it alone?
 
 ## Local measurement on public samples (not committed)
 Fetched with `crates/lp-simaticml/tests/fetch_public_samples.py` (hashes checked), release

@@ -326,6 +326,50 @@ fn member_loc(u: &Unit, sik: &Sik, name: &str) -> LocRef {
     }
 }
 
+/// Old op key → new op key for paired ops of one network pair, for result references
+/// (DF-21). A key shared by several old ops whose partners have different keys is ambiguous
+/// and left out (the reference then compares unequal: reported, never hidden).
+fn result_map(a: &NetData, b: &NetData, pairs: &[(usize, usize)]) -> BTreeMap<String, String> {
+    let mut m: BTreeMap<String, Option<String>> = BTreeMap::new();
+    for (x, y) in pairs {
+        let (ka, kb) = (&a.keys[*x], &b.keys[*y]);
+        match m.get(ka) {
+            None => {
+                m.insert(ka.clone(), Some(kb.clone()));
+            }
+            Some(Some(prev)) if prev != kb => {
+                m.insert(ka.clone(), None);
+            }
+            Some(_) => {}
+        }
+    }
+    m.into_iter()
+        .filter_map(|(k, v)| v.map(|v| (k, v)))
+        .collect()
+}
+
+/// `v` with every result reference `{"k":"result","op":K,..}` renamed through `map`.
+fn map_results(v: &Value, map: &BTreeMap<String, String>) -> Value {
+    match v {
+        Value::Array(xs) => Value::Array(xs.iter().map(|x| map_results(x, map)).collect()),
+        Value::Object(o) => {
+            let is_result = matches!(o.get("k"), Some(Value::String(k)) if k == "result");
+            let mut out = Object::new();
+            for (k, x) in o.iter() {
+                let y = match (is_result, k, x) {
+                    (true, "op", Value::String(key)) => {
+                        Value::from(map.get(key).map_or(key.as_str(), String::as_str))
+                    }
+                    _ => map_results(x, map),
+                };
+                out.insert(k, y);
+            }
+            Value::Object(out)
+        }
+        other => other.clone(),
+    }
+}
+
 /// Per-network data of one version: normalised op keys and values.
 struct NetData {
     keys: Vec<String>,
@@ -862,14 +906,26 @@ impl<'a> Engine<'a> {
             } else {
                 Category::Attribute
             });
+            // The task class is derived from what the task reaches (IR §4.5), i.e. from the
+            // call graph; the calls themselves are change records, and units that move between
+            // contexts get their own record (DF-19). A class-only change is informational.
+            let derived_only = !added && !removed && edits.iter().all(|e| e.at == "class");
             r.edits = edits;
             if let Some(t) = x {
-                r.seeds_old = roots(t);
+                if !derived_only {
+                    r.seeds_old = roots(t);
+                }
                 r.source_old = srcs(&t.provenance);
             }
             if let Some(t) = y {
-                r.seeds_new = roots(t);
+                if !derived_only {
+                    r.seeds_new = roots(t);
+                }
                 r.source_new = srcs(&t.provenance);
+            }
+            if derived_only {
+                r.semantic = false;
+                r.note = Some("derived from the call graph (DF-19); informational".to_owned());
             }
             self.push(r);
         }
@@ -933,7 +989,14 @@ impl<'a> Engine<'a> {
                 continue;
             }
             // Only the signature changed: evidence of a change, not code (informational).
-            let only_sig = !edits.is_empty() && edits.iter().all(|e| e.at == "group_signature");
+            // Members are derived from the call graph (IR §4.4): a call change that adds or
+            // removes members is its own record, and every unit whose contexts changed gets
+            // an execution record (DF-19). Seeding the main block for a members-only change
+            // flagged every function of the group (finding F-1), so it is informational.
+            let only_sig = !edits.is_empty()
+                && edits
+                    .iter()
+                    .all(|e| e.at == "group_signature" || e.at == "members");
             let timing = !edits.is_empty()
                 && edits
                     .iter()
@@ -1335,7 +1398,14 @@ impl<'a> Engine<'a> {
             d.scope,
             Scope::Input | Scope::Output | Scope::InOut | Scope::Return
         );
-        if interface || param {
+        // A static, temp or constant member is not passed at a call: its users inside the
+        // unit (`local_users`) and, for statics, the instance storage of every declaration
+        // typed with the unit (below) carry the change. Seeding every call op of the unit and
+        // its entry nodes as well seeded every implicit global of the call (`Link` nodes),
+        // i.e. every output the unit writes (finding F-1: a retyped multi-instance flagged
+        // every function of the F-program). DF-20.
+        let local_only = matches!(d.scope, Scope::Static | Scope::Temp | Scope::Constant);
+        if param || (interface && !local_only) {
             seeds.insert(SeedRef::Entry { unit: u.clone() });
             for (cu, net, op) in side.calls_to.get(u).into_iter().flatten() {
                 seeds.insert(SeedRef::Op {
@@ -1344,6 +1414,8 @@ impl<'a> Engine<'a> {
                     op: *op,
                 });
             }
+        }
+        if interface || param {
             for l in side
                 .typed
                 .get(&side.type_key(unit, u))
@@ -1687,9 +1759,18 @@ impl<'a> Engine<'a> {
             let (pairs, rem, add) =
                 pair_ops(&da[i], &db[j], na, nb, partial, self.opts.lcs_cell_limit);
             let before = recs.len();
+            let results = result_map(&da[i], &db[j], &pairs);
             for (x, y) in &pairs {
                 op_pairs.insert((i, *x), (j, *y));
                 if da[i].keys[*x] == db[j].keys[*y] {
+                    continue;
+                }
+                // DF-21 (finding F-5): a reference to the result of a paired op compares by
+                // the pairing, not by the producer's content. A consumer that differs only
+                // there is unchanged; the producer has its own record, and the graph carries
+                // the producer's change to the consumer.
+                let va = map_results(&da[i].values[*x], &results);
+                if va == db[j].values[*y] {
                     continue;
                 }
                 let (opa, opb) = (&na.ops.ops[*x], &nb.ops.ops[*y]);
@@ -1698,7 +1779,7 @@ impl<'a> Engine<'a> {
                     .union(&self.presets(opa))
                     .cloned()
                     .collect();
-                let mut edits = op_edits(&da[i].values[*x], &db[j].values[*y], &presets);
+                let mut edits = op_edits(&va, &db[j].values[*y], &presets);
                 if edits.is_empty() {
                     edits.push(Edit {
                         at: String::new(),

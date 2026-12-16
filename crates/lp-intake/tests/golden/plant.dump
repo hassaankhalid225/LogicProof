@@ -150,7 +150,7 @@ pou dev:cpu0/unit:::Cyclic : dev:cpu0/task:Cyclic
 pou dev:cpu0/unit:::Line : dev:cpu0/task:Main
 pou dev:cpu0/unit:::Main : dev:cpu0/task:Main
 pou dev:cpu0/unit:::Motor : dev:cpu0/task:Main
-pou dev:cpu0/unit:::SafetyMain : dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
+pou dev:cpu0/unit:::SafetyMain : dev:cpu0/rtg:SafetyMain
 pou dev:cpu0/unit:::Scale : dev:cpu0/task:Cyclic dev:cpu0/task:Main
 # instances
 inst Line_DB instance-db dev:cpu0/unit:::Line sites=1 contexts=dev:cpu0/task:Main
@@ -170,14 +170,15 @@ formal dev:cpu0/unit:::Scale.x <- in:db(dev:cpu0/unit:::Cell).rec.speed@dev:cpu0
 formal dev:cpu0/unit:::Scale.y <- out:db(dev:cpu0/unit:::Cell).scaled@dev:cpu0/unit:::Cyclic | out:db(dev:cpu0/unit:::Cell).scaled@dev:cpu0/unit:::Main | out:#sp@dev:cpu0/unit:::Motor
 # cross-task globals
 shared db:dev:cpu0/unit:::Cell written-in=dev:cpu0/task:Cyclic dev:cpu0/task:Main read-in=dev:cpu0/task:Cyclic dev:cpu0/task:Main
-shared db:dev:cpu0/unit:::SafeData written-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic dev:cpu0/task:Main read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
+shared db:dev:cpu0/unit:::SafeData written-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Main read-in=dev:cpu0/rtg:SafetyMain
 shared inst:dev:cpu0/unit:::Motor written-in=dev:cpu0/task:Cyclic dev:cpu0/task:Main read-in=dev:cpu0/task:Cyclic dev:cpu0/task:Main
 shared inst:dev:cpu0/unit:::SafetyMain written-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
-shared tag:dev:cpu0/tag:estop_ch written-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
+shared tag:dev:cpu0/tag:estop_ch written-in=dev:cpu0/rtg:SafetyMain read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
 # diagnostics
 info sd.graphical-provisional: 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
 warning model.standard-writes-safety-data: dev:cpu0/unit:::SafeData is flagged as safety data and may be written by code that is not flagged as safety code: dev:cpu0/unit:::Line (unknown)
 warning model.rtg-inferred: F-runtime group SafetyMain: main block dev:cpu0/unit:::SafetyMain inferred (an F-block no other F-block calls; F-runtime groups are not in block exports); confirm it
+info model.rtg-activation: calls of F-runtime group main blocks are group activations: the group runs as its own task (A-03), not inside the calling task: dev:cpu0/task:Cyclic -> dev:cpu0/unit:::SafetyMain
 # hashes
 062886d0962d44787135257309c62826f7284fc6370e1e98d8536f7df48dfac7  snapshot
 9d21362edd534641a469833b3b970f6811618f8cfb82070eb45ca1ab0d88f85b  project.sem

@@ -70,4 +70,4 @@ fn change_set_json_and_hash_are_stable() {
 }
 
 /// Hash of the change set of this scenario (`analysis` kind over the canonical JSON).
-const PINNED: &str = "ca21552982568b8e0c4bf088502d8d800bea2951ab89a7adb0c5520203cb615a";
+const PINNED: &str = "7d186008f7945a5fb5ba08458b6bb7e8366f17a99ebd3544328fef13ecfeb31e";

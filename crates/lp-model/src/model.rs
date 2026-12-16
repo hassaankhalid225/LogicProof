@@ -343,16 +343,19 @@ impl ProjectModel {
                     .collect(),
             )
         });
-        Value::Object(
-            [
-                ("tasks", tasks),
-                ("runtime_groups", groups),
-                ("contexts", Value::Object(contexts)),
-                ("pou_contexts", Value::Object(pou)),
-            ]
-            .into_iter()
-            .collect(),
-        )
+        let mut o: Object = [
+            ("tasks", tasks),
+            ("runtime_groups", groups),
+            ("contexts", Value::Object(contexts)),
+            ("pou_contexts", Value::Object(pou)),
+        ]
+        .into_iter()
+        .collect();
+        // Only when present, so models without uncalled code keep their form (LM-18).
+        if !self.tasks.not_called.is_empty() {
+            o.insert("not_called", sik_list(&self.tasks.not_called));
+        }
+        Value::Object(o)
     }
 
     fn aliases_value(&self) -> Value {
@@ -522,6 +525,9 @@ impl ProjectModel {
                 u.as_str(),
                 cs.iter().map(Sik::as_str).collect::<Vec<_>>().join(" ")
             );
+        }
+        for u in &self.tasks.not_called {
+            let _ = writeln!(s, "pou {} : not called", u.as_str());
         }
         self.dump_rest(&mut s);
         s

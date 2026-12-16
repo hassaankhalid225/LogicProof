@@ -9,8 +9,14 @@
 //! - F-runtime groups are not in block exports (research/08 §1.4). Unless the user or agent
 //!   names them ([`ModelHints`]), every F-code block that no other F-block calls is the
 //!   inferred main block of its own group (IR §4.4 unknown rule), each its own task (A-03).
+//! - A call of an F-runtime group's main block is the group's activation: the group runs as
+//!   its own task (A-03), so the calling OB's task does not also execute the group's code
+//!   (`DESIGN_NOTES.md` LM-17).
 //! - Code that no OB or group reaches is put in the pseudo-task `$unscheduled` (it may be
-//!   called by an OB missing from the export, A-09), so it still gets cross-task edges.
+//!   called by an OB missing from the export, A-09), so it still gets cross-task edges —
+//!   unless the hints confirm the task model (every OB of the export has a task hint, every
+//!   hinted OB and group main block exists). Then such code is *not called* in this version
+//!   and is not analysed as executing (`DESIGN_NOTES.md` LM-18).
 //! - A context that may call unknown code (Top) may execute every code unit.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -104,7 +110,7 @@ pub struct Context {
 }
 
 /// The task model.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskModel {
     /// Tasks (OBs and `$unscheduled`), for `Device::tasks`.
     pub tasks: BTreeMap<Sik, Task>,
@@ -116,8 +122,30 @@ pub struct TaskModel {
     pub pou_contexts: BTreeMap<Sik, BTreeSet<Sik>>,
     /// Contexts that may call unknown code.
     pub unknown_contexts: BTreeSet<Sik>,
+    /// The hints confirm the task model (LM-18): `Ok`, or why not.
+    pub confirmed: Result<(), String>,
+    /// Code units (not OBs) that no task or F-runtime group executes, with a confirmed task
+    /// model (LM-18). They are not analysed as executing; a change inside them is reported
+    /// as "not called in this version". Empty when the task model is not confirmed (such
+    /// code then runs in `$unscheduled`).
+    pub not_called: BTreeSet<Sik>,
     /// Diagnostics.
     pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Default for TaskModel {
+    fn default() -> Self {
+        Self {
+            tasks: BTreeMap::new(),
+            runtime_groups: BTreeMap::new(),
+            contexts: BTreeMap::new(),
+            pou_contexts: BTreeMap::new(),
+            unknown_contexts: BTreeSet::new(),
+            confirmed: Err("not built".to_owned()),
+            not_called: BTreeSet::new(),
+            diagnostics: Vec::new(),
+        }
+    }
 }
 
 fn diag(code: &str, severity: Severity, message: String) -> Diagnostic {
@@ -257,6 +285,10 @@ impl TaskModel {
 
         m.assign_classes(units);
 
+        m.cut_group_entries(calls, &all_code);
+
+        m.confirmed = m.confirmation(device, units, hints);
+
         m.unscheduled(device, &all_code, calls);
 
         for (ctx, c) in &m.contexts {
@@ -308,6 +340,107 @@ impl TaskModel {
         }
     }
 
+    /// LM-17: a call of an F-runtime group's main block is the group's activation (A-03: the
+    /// group is its own task "even if it is called from a standard OB"). The task of an OB that
+    /// calls a main block therefore does not execute the group's code; the group context does.
+    /// Without this cut the group's code ran in two contexts, and the cross-task edges between
+    /// its own ops in those contexts ignored the kills inside the group (A-08; finding F-4).
+    /// The call op of the OB still links to the main block (parameters, implicit globals), and
+    /// the OB task and the group still get cross-task edges for every shared location (A-01).
+    fn cut_group_entries(&mut self, calls: &CallGraph, all_code: &BTreeSet<Sik>) {
+        let mains: BTreeSet<Sik> = self
+            .runtime_groups
+            .values()
+            .filter_map(|g| g.main_block.value().cloned())
+            .collect();
+        if mains.is_empty() {
+            return;
+        }
+        let mut cut: Vec<String> = Vec::new();
+        for (sik, c) in &mut self.contexts {
+            if c.kind != ContextKind::Task || c.roots.iter().any(|r| mains.contains(r)) {
+                continue;
+            }
+            let (mut reach, unknown) = calls.reach_until(c.roots.iter(), &mains);
+            if unknown {
+                // Unknown code may call anything, including a main block (LM-10).
+                reach.extend(all_code.iter().cloned());
+            }
+            if reach != c.reach {
+                let entered: Vec<&str> = mains
+                    .iter()
+                    .filter(|m| c.reach.contains(*m) && !reach.contains(*m))
+                    .map(Sik::as_str)
+                    .collect();
+                if !entered.is_empty() {
+                    cut.push(format!("{} -> {}", sik.as_str(), entered.join(" ")));
+                }
+                c.reach = reach;
+                c.may_call_unknown = unknown;
+            }
+        }
+        if !cut.is_empty() {
+            self.diagnostics.push(diag(
+                "model.rtg-activation",
+                Severity::Info,
+                format!(
+                    "calls of F-runtime group main blocks are group activations: the group \
+                     runs as its own task (A-03), not inside the calling task: {}",
+                    cut.join(", ")
+                ),
+            ));
+        }
+    }
+
+    /// LM-18: whether the hints confirm the task model, so that code no OB or group reaches
+    /// can be treated as not called. Requires: at least one OB, a task hint for every OB of the
+    /// export, every hinted OB present, and every hinted F-runtime group resolved (main
+    /// block and, if given, calling OB present). Anything else keeps `$unscheduled`.
+    fn confirmation(
+        &self,
+        device: &Sik,
+        units: &BTreeMap<Sik, Unit>,
+        hints: &ModelHints,
+    ) -> Result<(), String> {
+        if self.tasks.is_empty() {
+            return Err("no OB in the export".to_owned());
+        }
+        if hints.tasks.is_empty() {
+            return Err("no task hints".to_owned());
+        }
+        let obs: BTreeSet<&str> = units
+            .values()
+            .filter(|u| u.kind == UnitKind::Ob)
+            .map(|u| u.name.as_str())
+            .collect();
+        if let Some(ob) = obs.iter().find(|o| !hints.tasks.contains_key(**o)) {
+            return Err(format!("OB {ob} has no task hint"));
+        }
+        if let Some(h) = hints.tasks.keys().find(|h| !obs.contains(h.as_str())) {
+            return Err(format!("hinted OB {h} is not in the export"));
+        }
+        for g in &hints.runtime_groups {
+            let main_ok = units
+                .values()
+                .any(|u| is_code(u.kind) && u.name == g.main_block);
+            if !main_ok {
+                return Err(format!(
+                    "F-runtime group {}: main block {} is not in the export",
+                    g.id, g.main_block
+                ));
+            }
+            if let Some(t) = &g.calling_task
+                && !self.tasks.contains_key(&Sik::task(device, t))
+            {
+                return Err(format!(
+                    "F-runtime group {}: calling OB {t} is not in the export",
+                    g.id
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Code no context reaches goes into the pseudo-task `$unscheduled`.
     fn unscheduled(&mut self, device: &Sik, all_code: &BTreeSet<Sik>, calls: &CallGraph) {
         // Code no context reaches.
@@ -317,6 +450,26 @@ impl TaskModel {
             .flat_map(|c| c.reach.iter().cloned())
             .collect();
         let unreached: BTreeSet<Sik> = all_code.difference(&reached).cloned().collect();
+        if !unreached.is_empty() && self.confirmed.is_ok() {
+            // LM-18: with a confirmed task model, code no OB or group reaches never runs.
+            self.diagnostics.push(diag(
+                "model.not-called",
+                Severity::Info,
+                format!(
+                    "{} code unit(s) are not called from any OB or F-runtime group in this \
+                     version (task model confirmed by the hints); they are not analysed as \
+                     executing: {}",
+                    unreached.len(),
+                    unreached
+                        .iter()
+                        .map(Sik::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            ));
+            self.not_called = unreached;
+            return;
+        }
         if self.tasks.is_empty() {
             self.diagnostics.push(diag(
                 "model.no-tasks",
@@ -409,6 +562,16 @@ impl TaskModel {
             .collect();
         let mut groups: Vec<(String, Sik, Fact<Sik>, FactSource)> = Vec::new();
         let mut covered: BTreeSet<Sik> = BTreeSet::new();
+        // IR §4.4: candidate roots stand in for an unknown main block. When the hints name the
+        // groups (and every named main block exists), an F-block that no task reaches is not
+        // a candidate: a group's main block is activated from its calling OB (TIA inserts that
+        // call; general knowledge, UNVERIFIED), so an uncalled F-block is uncalled code
+        // (LM-18; finding F-2). An F-block that an OB reaches stays a candidate.
+        let hinted = !hints.runtime_groups.is_empty()
+            && hints
+                .runtime_groups
+                .iter()
+                .all(|h| by_name.contains_key(h.main_block.as_str()));
         for h in &hints.runtime_groups {
             let Some(main) = by_name.get(h.main_block.as_str()) else {
                 self.diagnostics.push(diag(
@@ -433,6 +596,14 @@ impl TaskModel {
         }
         for root in candidates {
             if covered.contains(root) {
+                continue;
+            }
+            if hinted
+                && !self
+                    .contexts
+                    .values()
+                    .any(|c| c.kind == ContextKind::Task && c.reach.contains(root))
+            {
                 continue;
             }
             let name = units.get(root).map_or("", |u| u.name.as_str());

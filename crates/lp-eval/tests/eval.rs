@@ -22,23 +22,7 @@ use std::path::{Path, PathBuf};
 const KNOWN_MISSES: &[&str] = &[];
 
 /// Known false positives of the CI subset (`<mutation>/<SF>`), each explained in RESULTS.md.
-const KNOWN_FP: &[&str] = &[
-    // Finding F-1: change of the F-runtime group attribute seeds every SF of the group.
-    "RC-MO10-N07-target/SF-02",
-    "PK-MO10-F02-type/SF-02",
-    // Finding F-2: blocks that are never called are analysed as if they ran.
-    "PK-MO01-V01-neg2/SF-01",
-    "PK-MO02-V01-swap1/SF-01",
-    "PK-MO03-V01-drop2/SF-01",
-    "PK-MO06-V04-pt/SF-01",
-    "PK-MO07-V05-sr/SF-01",
-    "PK-MO08-V01-bypass/SF-01",
-    "PK-MO11-V01-latch/SF-01",
-    "PR-MO01-R01-negrhs/SF-02",
-    "PR-MO05-R01-const0/SF-02",
-    "PR-MO08-R01-bypass/SF-02",
-    "PR-MO18-R01-dneg/SF-02",
-];
+const KNOWN_FP: &[&str] = &[];
 
 fn check(r: &lp_eval::SetReport, known_misses: &[&str], known_fp: &[&str]) {
     println!("{}", r.markdown);

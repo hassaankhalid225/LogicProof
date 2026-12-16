@@ -146,6 +146,23 @@ impl Frames {
             });
             f.restart_only.push(restart);
         }
+        // A clone runs in its caller's contexts, restricted to the callee's own contexts: a
+        // call of an F-runtime group main block from its OB is the group's activation and runs
+        // in the group's context only (lp-model LM-17, G-18).
+        let callee_contexts = |parent: &BTreeSet<u32>, u: &Sik| -> BTreeSet<u32> {
+            let own: BTreeSet<u32> = model
+                .tasks
+                .pou_contexts
+                .get(u)
+                .map(|cs| {
+                    cs.iter()
+                        .filter_map(|c| ctx_index.get(c).copied())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let both: BTreeSet<u32> = parent.intersection(&own).copied().collect();
+            if both.is_empty() { own } else { both }
+        };
         let contexts_of = |u: &Sik| -> BTreeSet<u32> {
             model
                 .tasks
@@ -167,9 +184,11 @@ impl Frames {
                 .filter_map(|(s, _)| ctx_index.get(s).copied())
                 .collect()
         };
+        // Units that no task or group executes, with a confirmed task model, get no frame
+        // (lp-model LM-18, G-18): their code is not analysed as executing.
         let code: Vec<&Sik> = units
             .iter()
-            .filter(|(_, u)| is_code(u.kind))
+            .filter(|(s, u)| is_code(u.kind) && !model.tasks.not_called.contains(*s))
             .map(|(s, _)| s)
             .collect();
         let mut shared_of: BTreeMap<Sik, u32> = BTreeMap::new();
@@ -281,7 +300,7 @@ impl Frames {
                                 shared: false,
                                 path,
                                 inst_root,
-                                contexts: frame.contexts.clone(),
+                                contexts: callee_contexts(&frame.contexts, callee),
                                 root_of: BTreeSet::new(),
                                 sites: Vec::new(),
                                 targets: BTreeMap::new(),

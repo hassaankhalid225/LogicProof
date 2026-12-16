@@ -1,0 +1,117 @@
+//! Execution-context changes of matched code units (`DESIGN_NOTES.md` DF-19).
+//!
+//! Which tasks and F-runtime groups execute a unit is derived from the call graph
+//! (`lp-model` LM-10, LM-17, LM-18). A call change moves a unit into or out of a context, or
+//! makes it called / not called. The call op itself is seeded by its own record, but its seeds
+//! do not reach the callee's ops that read nothing from the call site, and the callee's
+//! cross-task edges start at its own ops (lp-graph G-06). So the unit as a whole is seeded in
+//! every version in which it executes (AN-06: the "executed program" changed there).
+
+use std::collections::BTreeSet;
+
+use lp_ir::{Sik, UnitKind};
+use lp_model::ProjectModel;
+use lp_model::calls::is_code;
+use lp_model::tasks::ContextKind;
+
+use crate::change::{Category, ChangeRecord, Edit, ElementRef, SeedRef};
+use crate::engine::unit_name;
+use crate::norm::Renames;
+use crate::{ChangeSet, UnitMatch};
+
+/// The contexts that execute `unit`, as version-independent labels: a task by its OB (old OB
+/// SIKs mapped through `renames`), a group by its SIK, `$unscheduled` by name. `None` when the
+/// unit is not called (LM-18).
+fn labels(m: &ProjectModel, unit: &Sik, renames: Option<&Renames>) -> Option<BTreeSet<String>> {
+    if m.tasks.not_called.contains(unit) {
+        return None;
+    }
+    let mut out = BTreeSet::new();
+    for c in m.tasks.pou_contexts.get(unit).into_iter().flatten() {
+        let Some(ctx) = m.tasks.contexts.get(c) else {
+            out.insert(c.as_str().to_owned());
+            continue;
+        };
+        match ctx.kind {
+            ContextKind::Task => {
+                for r in &ctx.roots {
+                    let r = renames.map_or_else(|| r.clone(), |x| x.unit(r));
+                    out.insert(format!("task of {}", r.as_str()));
+                }
+            }
+            ContextKind::RuntimeGroup | ContextKind::Unscheduled => {
+                out.insert(c.as_str().to_owned());
+            }
+        }
+    }
+    Some(out)
+}
+
+fn text(l: Option<&BTreeSet<String>>) -> String {
+    match l {
+        None => "not called".to_owned(),
+        Some(s) if s.is_empty() => "no context".to_owned(),
+        Some(s) => s.iter().cloned().collect::<Vec<_>>().join(", "),
+    }
+}
+
+/// Appends one record per matched code unit whose execution contexts differ.
+pub(crate) fn execution_changes(old: &ProjectModel, new: &ProjectModel, cs: &mut ChangeSet) {
+    let (Some(od), Some(nd)) = (
+        old.project.devices.get(&old.device),
+        new.project.devices.get(&new.device),
+    ) else {
+        return;
+    };
+    let pairs: Vec<&UnitMatch> = cs.units.iter().collect();
+    let mut added = Vec::new();
+    for m in pairs {
+        let (Some(o), Some(n)) = (&m.old, &m.new) else {
+            continue;
+        };
+        let (Some(uo), Some(un)) = (od.units.get(o), nd.units.get(n)) else {
+            continue;
+        };
+        if !is_code(uo.kind) || !is_code(un.kind) || uo.kind == UnitKind::Ob {
+            continue;
+        }
+        let lo = labels(old, o, Some(&cs.renames));
+        let ln = labels(new, n, None);
+        if lo == ln {
+            continue;
+        }
+        let mut r = ChangeRecord::new(
+            Some(ElementRef::Unit {
+                unit: o.clone(),
+                name: unit_name(uo),
+            }),
+            Some(ElementRef::Unit {
+                unit: n.clone(),
+                name: unit_name(un),
+            }),
+        );
+        r.categories.insert(Category::Attribute);
+        r.edits.push(Edit {
+            at: "execution".to_owned(),
+            category: Category::Attribute,
+            old: Some(text(lo.as_ref())),
+            new: Some(text(ln.as_ref())),
+        });
+        r.note = Some(
+            "the tasks or F-runtime groups that execute this unit changed (derived from the \
+             call graph); the unit is seeded in every version in which it executes"
+                .to_owned(),
+        );
+        if lo.is_some() {
+            r.seeds_old.insert(SeedRef::Unit { unit: o.clone() });
+        }
+        if ln.is_some() {
+            r.seeds_new.insert(SeedRef::Unit { unit: n.clone() });
+        }
+        added.push(r.seal());
+    }
+    if !added.is_empty() {
+        cs.records.extend(added);
+        cs.records.sort_by_key(ChangeRecord::sort_key);
+    }
+}

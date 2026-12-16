@@ -1111,6 +1111,7 @@ impl ToCanonical for ToolVersions {
             ("catalogue", self.catalogue.as_str().into()),
             ("attr_table", self.attr_table.as_str().into()),
             ("hash_alg", self.hash_alg.as_str().into()),
+            ("analysis", self.analysis.as_str().into()),
             ("components", string_map(&self.components)),
         ])
         .into()

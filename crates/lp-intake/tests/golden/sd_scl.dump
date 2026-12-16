@@ -5,7 +5,7 @@ read          scl-source        src/data.scl
 read          scl-source        src/helper.scl
 counts read=4
 snapshot 0a2fda1c55600d165406af7dded2d7c634bbc69f1c17367d2597f3eca3c449c9
-project.sem 870962ff7c28876a1ff04d77c8202b58f79a2889095d8e70c1e3ff6d6af23379
+project.sem f1dcc70a6217ee292c942ccafa80bde664c71ecd217ddcd6b3cebe6278d66902
 # units
 unit FC Again (dev:cpu0/unit:::Again)
   language=SCL protection=none
@@ -55,7 +55,7 @@ unit OB Main (dev:cpu0/unit:::Main)
   attr S7_Language = LAD (presentation)
   attr S7_Optimized = TRUE (semantic)
   network 1 graph
-    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:::Counter_DB], db[dev:cpu0/unit:::Edge], <top:>] writes[db[dev:cpu0/unit:::Counter_DB], db[dev:cpu0/unit:::Edge], <top:>] state=<state:sd-graphical:61af7a376ab6ea8e> {sd-call-effects,sd-graphical-provisional} @3:5
+    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:::Counter_DB], db[dev:cpu0/unit:::Edge].Q, <top:>] writes[db[dev:cpu0/unit:::Counter_DB], db[dev:cpu0/unit:::Edge].Q, <top:>] state=<state:sd-graphical:61af7a376ab6ea8e> {sd-call-effects,sd-graphical-provisional} @3:5
   network 2 text
     entry B0
     B0 -> []
@@ -94,10 +94,10 @@ info model.task-kind-unknown: kind of OB Main is not in the export; treated as a
 warning model.recursion: call cycle (IR-11; analysed context-insensitively): dev:cpu0/unit:::Again, dev:cpu0/unit:::Helper
 # hashes
 0a2fda1c55600d165406af7dded2d7c634bbc69f1c17367d2597f3eca3c449c9  snapshot
-870962ff7c28876a1ff04d77c8202b58f79a2889095d8e70c1e3ff6d6af23379  project.sem
+f1dcc70a6217ee292c942ccafa80bde664c71ecd217ddcd6b3cebe6278d66902  project.sem
 3f68625af9c6860d38a1ba4761582ee610a6ce5d91b1e9eddcf10a95a9750bba  dev:cpu0/unit:::Again
 cee77820944aafb6bb71350564b2e953c6a110ca90f3f97d5846fed8a6f567f2  dev:cpu0/unit:::Counter
 8a74e146123abfe4db0d3f755df82442a51273c1c440a9020fcaea500df4ca4f  dev:cpu0/unit:::Counter_DB
 60e717d23b3724c9c34b25283f63e423d90a0d5977248f75ea9b4e0e7165e166  dev:cpu0/unit:::Edge
 cf8f5617e2ca7b9b9fb979a01f5950c141c8cb2435686c427f44fef6ce7245d6  dev:cpu0/unit:::Helper
-ad94409a02481d93ce3095031ee890362f1ff4ca54011f36d12bf09f4e05c349  dev:cpu0/unit:::Main
+17082cf5fbbef8ad5b2b62b9a5a625bd46e94968ebfd12add6de3ee8fe5e1f6a  dev:cpu0/unit:::Main

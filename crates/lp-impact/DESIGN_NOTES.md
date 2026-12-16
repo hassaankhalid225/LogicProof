@@ -137,6 +137,26 @@ rule (`V3 incomplete-project`) without repeating the list.
 **IM-15 Fail closed.** A graph that cannot be built is an error (`ImpactError::Graph`); no
 partial report is produced. The CLI exits 2 in that case.
 
+**IM-16 Changed but not called (ADR-0025 F-2).** A seed inside a unit that lp-model marks as
+not called in that version (LM-18; no task or F-runtime group executes it, with a confirmed
+task model) has no graph node (lp-graph G-18). Such seeds are not "unmapped" (which would make
+every function unknown); the record is listed once under "Changed but not called in this
+version", with the unit names per version (JSON `not_called`, always present). The record's
+other seeds keep their normal effect. When v2 adds a call to the unit, the unit executes in v2,
+gets an execution record (lp-diff DF-19) and its body counts as usual. Unknown callers
+(unresolved or indirect calls) and unconfirmed task models never produce this list: the unit
+then runs in some context (`$unscheduled` or all tasks).
+
+**IM-17 Why a verdict is unknown (ADR-0025).** For V3, the missing information on the paths
+from the changes to the function is named per version: lp-slice `Incompleteness::of_nodes` of
+the chop `Fwd_all(Δ_v) ∩ Back_all(SF)` (widened seeds, tier `all`). JSON `incompleteness`
+per version (only on V3 verdicts); text `why widened (<version>)`, one block when both
+versions agree. Unresolved calls are only counted there, since IM-14 lists them once.
+
+**IM-18 Analysis version (ADR-0025 condition 8).** The impact and diff JSON carry
+`analysis_version` (`lp_ir::ANALYSIS_VERSION`), so a stored report says which analysis
+semantics produced it; the text headers print it too. It is part of the hashed content.
+
 ## Deviations from the specification
 
 | Spec | Deviation | Reason |

@@ -356,6 +356,17 @@ impl CallGraph {
     /// Units reachable from `roots` (roots included), and whether any of them may call unknown
     /// code.
     pub fn reach<'a>(&self, roots: impl IntoIterator<Item = &'a Sik>) -> (BTreeSet<Sik>, bool) {
+        self.reach_until(roots, &BTreeSet::new())
+    }
+
+    /// Like [`reach`](Self::reach), but units in `stop` are never entered (a root in `stop` is
+    /// still entered). Used for calls of F-runtime group main blocks, which run as their own
+    /// task (A-03, `DESIGN_NOTES.md` LM-17).
+    pub fn reach_until<'a>(
+        &self,
+        roots: impl IntoIterator<Item = &'a Sik>,
+        stop: &BTreeSet<Sik>,
+    ) -> (BTreeSet<Sik>, bool) {
         let mut seen: BTreeSet<Sik> = BTreeSet::new();
         let mut stack: Vec<Sik> = roots.into_iter().cloned().collect();
         let mut unknown = false;
@@ -367,7 +378,11 @@ impl CallGraph {
                 unknown = true;
             }
             if let Some(cs) = self.callees.get(&s) {
-                stack.extend(cs.iter().filter(|c| !seen.contains(*c)).cloned());
+                stack.extend(
+                    cs.iter()
+                        .filter(|c| !seen.contains(*c) && !stop.contains(*c))
+                        .cloned(),
+                );
             }
         }
         (seen, unknown)

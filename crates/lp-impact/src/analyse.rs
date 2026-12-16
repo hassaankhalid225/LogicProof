@@ -230,3 +230,17 @@ pub fn forward(g: &ScanDg, delta: &SeedMap) -> (BitSet, WitnessTree) {
         WitnessTree::new(g, &s, Direction::Forward),
     )
 }
+
+/// Forward reachability from all seeds of a version at every tier, widened paths included
+/// (for the incompleteness summary of a `V3` verdict).
+pub fn forward_all(g: &ScanDg, delta: &SeedMap) -> BitSet {
+    let s: Vec<Seed> = delta
+        .nodes
+        .keys()
+        .map(|n| Seed {
+            node: *n,
+            tier: Tier::Fine,
+        })
+        .collect();
+    lp_slice::reach(g, &s, Direction::Forward, Tier::All)
+}

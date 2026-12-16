@@ -101,8 +101,12 @@ roots (after DF-05 renames), class and the restart-only flag (category `attribut
 only in one version is `added`/`removed`). The `$unscheduled` pseudo-task of `lp-model`
 (uncalled units) is skipped: it is derived from the call graph, and every change to it is
 already a change of a call. A task renamed together with its OB is not reported separately
-(the unit record carries it). Runtime groups: a change of only cycle/monitoring times gets the
-`timing` tag; a change of only the group signature is informational (evidence, not code).
+(the unit record carries it). A task whose only change is its class is informational: the
+class is derived from the call graph and the call changes are records themselves (DF-19;
+ADR-0025). Runtime groups: a change of only cycle/monitoring times gets the
+`timing` tag; a change of only the group signature and/or the member list is informational
+(evidence, not code): members are derived from the call graph, and seeding the main block for
+them flagged every function of the group (ADR-0025 F-1; the moved units get DF-19 records).
 Seeds: the roots of the task (`Unit`), or `Device` when roots are unknown; for a group, its
 main block (or all members when the main block is unknown). Whether a monitoring-time change
 should be `timing` rather than plain `attribute` is a product choice, see open questions.
@@ -157,6 +161,35 @@ length-optimal alignments, with the tie-break fixed by D-11.
 (reason, content status, digest). A body that changes between networks / opaque / none
 gives one `logic` record with a `Unit` seed. An invisible-content body that did not change
 gives no record; the content behind it is handled by rule V4 in `lp-impact`.
+
+**DF-19 Execution-context changes (ADR-0025 F-2).** For every matched code unit that is not an
+OB, the contexts that execute it are compared as version-independent labels: a task by its OB
+(old OB SIKs mapped through the renames), an F-runtime group by its SIK, `$unscheduled` by
+name, and "not called" (lp-model LM-18). On a difference one `attribute` record (element
+`Unit`, edit `at: "execution"`, old/new text) seeds the whole unit (`Unit`) in every version in
+which it executes. Why: the call op's own record does not reach callee ops that read nothing
+from the call site, and the callee's cross-task edges start at its own ops (lp-graph G-06), so
+a unit that starts or stops running in a task needs its own seed. A unit that becomes called
+in v2 is therefore a normal change and its body counts; one that stops being called is seeded
+in v1. Moves between `$unscheduled` and a task (task model not confirmed) also give a record:
+more seeds, never fewer (sound; may add false positives, measured by lp-eval).
+
+**DF-20 Seeds of local declaration changes (ADR-0025 F-1).** A changed declaration seeds the
+unit's entry nodes and every call op of the unit only when it is a parameter
+(`Input`/`Output`/`InOut`/`Return`) or an interface member that is not `Static`/`Temp`/
+`Constant`. A static, temp or constant is not passed at a call: its users inside the unit and,
+for statics, the instance storage of every declaration typed with the unit (`Access` seeds,
+unchanged) carry the change. Seeding the call ops seeded every implicit global of the call
+(`Link` nodes), i.e. every output the unit writes.
+
+**DF-21 Result references compare by pairing (ADR-0025 F-5).** Normalised op values refer to
+another op's result by that op's content key (`{"k":"result","op":K}`), so a change of a
+producer (e.g. a timer's preset) also changed every consumer's key (the coil reading `Q`) and
+gave a spurious `wiring` record. Within a network pair, old keys of paired ops are mapped to
+their partners' keys (keys shared by ops whose partners differ are ambiguous and not mapped);
+a paired op that is equal after mapping is unchanged, otherwise its edits are computed from the
+mapped value. The producer keeps its own record (`timer-preset`, tag `timing`) and the graph
+carries its effect to the consumer.
 
 ## Deviations from the specification
 

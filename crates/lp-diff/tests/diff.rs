@@ -137,8 +137,20 @@ fn call_target_change() {
     let new = edit(&src, "\"FC_Check\"(x", "\"FC_Other\"(x");
     let cs = diff_scl(&src, &new, IO);
     let r = sem(&cs);
-    assert_eq!(r.len(), 1, "{}", cs.render_text());
-    assert_eq!(cats(r[0]), ["call-target"]);
+    // The call-target record, plus one execution record per unit whose contexts changed
+    // (DF-19): FC_Check leaves Main's task, FC_Other enters it.
+    assert_eq!(r.len(), 3, "{}", cs.render_text());
+    let call: Vec<_> = r.iter().filter(|x| cats(x) == ["call-target"]).collect();
+    assert_eq!(call.len(), 1, "{}", cs.render_text());
+    let exec: Vec<_> = r
+        .iter()
+        .filter(|x| x.edits.iter().any(|e| e.at == "execution"))
+        .collect();
+    assert_eq!(exec.len(), 2, "{}", cs.render_text());
+    for x in exec {
+        assert_eq!(cats(x), ["attribute"]);
+        assert!(!x.seeds_old.is_empty() && !x.seeds_new.is_empty());
+    }
 }
 
 #[test]

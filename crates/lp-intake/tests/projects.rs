@@ -156,9 +156,14 @@ fn plant_model_links_tasks_groups_and_instances() {
             .iter()
             .any(|d| d.code == "model.rtg-inferred")
     );
-    assert_eq!(
-        ctx(&p, "SafetyMain"),
-        ["dev:cpu0/rtg:SafetyMain", "dev:cpu0/task:Cyclic"]
+    // The group main block runs in the group's own context only: the calling OB's call is
+    // its activation, not a second execution context (LM-17, ADR-0025 F-4).
+    assert_eq!(ctx(&p, "SafetyMain"), ["dev:cpu0/rtg:SafetyMain"]);
+    assert!(
+        p.model
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "model.rtg-activation")
     );
     // Multi-instances, transitively, in the task of the instance DB's caller.
     for path in ["Line_DB", "Line_DB/m1", "Line_DB/m2", "Line_DB/m1/t"] {

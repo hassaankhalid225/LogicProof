@@ -10,6 +10,18 @@ pub const LPIR_SCHEMA: &str = "lpir/1.0";
 /// compared.
 pub const CANON_VERSION: &str = "lpir-canon/1";
 
+/// Analysis version (ADR-0025 condition 8, IR-35). **Bump it whenever a change to lowering,
+/// linking, the project model, graph construction, slicing, diff or impact can change a
+/// semantic hash (`unit.sem`, `project.sem`) or an analysis result (slice, change set,
+/// verdict) for the same input files.** Stored snapshots and results carry it; a stored
+/// result whose analysis version differs from the running tool is never compared or reused
+/// but re-derived from the raw artefacts (`ToolVersions::hashes_comparable`). It is printed
+/// in the JSON of `logicproof slice`, `diff` and `impact` and is part of the diff and impact
+/// hashes. History: `lp-analysis/1` (2026-12-16) = M5 after the ADR-0025 fixes F-1..F-6
+/// (uncalled units not executed, F-runtime group activation, member-granular SD operands,
+/// timer result references, empty OBs, SCL `#FcName :=` return values of M5 part B).
+pub const ANALYSIS_VERSION: &str = "lp-analysis/1";
+
 /// Hash algorithm name, spelled as the manifest `alg` field (ADR-0005).
 pub const HASH_ALG: &str = "sha256";
 
@@ -31,6 +43,8 @@ pub struct ToolVersions {
     pub attr_table: String,
     /// `hash_alg`, e.g. `sha256`.
     pub hash_alg: String,
+    /// `analysis`, the lowering/analysis version ([`ANALYSIS_VERSION`]), e.g. `lp-analysis/1`.
+    pub analysis: String,
     /// Other component versions (parser, folder, ...), by component name.
     pub components: BTreeMap<String, String>,
 }
@@ -44,15 +58,17 @@ impl ToolVersions {
             catalogue: catalogue.into(),
             attr_table: attr_table.into(),
             hash_alg: HASH_ALG.to_owned(),
+            analysis: ANALYSIS_VERSION.to_owned(),
             components: BTreeMap::new(),
         }
     }
 
     /// `true` if semantic hashes of the two snapshots may be compared: same `canon`, `hash_alg`,
-    /// `catalogue` and `attr_table` (IR-35, `ANALYSIS_SPEC.md` §f.1). Otherwise both snapshots
-    /// must be re-derived from their raw artefacts with one tool version.
+    /// `catalogue`, `attr_table` and `analysis` (IR-35, `ANALYSIS_SPEC.md` §f.1). Otherwise
+    /// both snapshots must be re-derived from their raw artefacts with one tool version.
     pub fn hashes_comparable(&self, other: &Self) -> bool {
-        self.canon == other.canon
+        self.analysis == other.analysis
+            && self.canon == other.canon
             && self.hash_alg == other.hash_alg
             && self.catalogue == other.catalogue
             && self.attr_table == other.attr_table
@@ -76,5 +92,12 @@ mod tests {
         assert!(!a.hashes_comparable(&b));
         let c = ToolVersions::current("2027.1.0", "attr/1");
         assert!(!a.hashes_comparable(&c));
+        assert_eq!(a.analysis, ANALYSIS_VERSION);
+        let mut d = a.clone();
+        d.analysis = "lp-analysis/0".into();
+        assert!(
+            !a.hashes_comparable(&d),
+            "another analysis version re-derives"
+        );
     }
 }
