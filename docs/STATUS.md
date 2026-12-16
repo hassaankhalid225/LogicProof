@@ -133,16 +133,17 @@
 
 - 2026-12-16: v1 release evidence pack merged (ADR-0040): `lp-cas` (plain SHA-256 keys, zstd at rest, atomic, fsck), `lp-pack` (EP-01..EP-15 + EP-17, EN/DE HTML pages, deterministic tar, CycloneDX 1.6 with stated scope, identification manifest, logic archive, annex with verified quotes only), signed manifest (DSSE/in-toto, EV-26) and offline `logicproof verify-pack` naming element + file for any change (FR-061, FR-063), release preconditions list all missing items (FR-062), recorded tests, serial mapping with reasons + J6 timeline (FR-064), retention ≥ 5 y (default 10) with delete always refused (FR-066), Releases/Serial pages. PDF still not available (L-46). Lead fixed merge (config field, golden re-blessed: EP-13 names `lp-report/2`) and a flaky focus race on the approval confirmation (2 of 3 e2e runs; now an effect after render, 3/3 green), and re-ran: `just ci` 961 Rust + 88 web tests, `just e2e` 23/23; pack downloaded in e2e: `verify-pack` 60/60 ok, one changed byte → FAILED EP-07.
 
+- 2026-12-16: v1 single sign-on merged (ADR-0041): OpenID Connect authorization code + PKCE (S256) replacing the stub, own minimal rustls + ring HTTP/JOSE client `lp-oidc` (no new heavy dependency; RS256/ES256 only, `alg=none` and HS* refused), discovery + JWKS from the configured issuer only, users linked by (iss, sub) with admin-approved link requests, approval re-authentication at the provider (`max_age=0`, fail closed without `auth_time`; `reauthentication: "oidc"` in `approval/3`, EV-27), 7 new audit actions (29 in all), local break-glass password login kept, mock IdP `lp-oidc-mock` for tests. **Not for a pilot without an external review and fuzz targets for the HTTP/JWS/JWK parsers** (lead decision in ADR-0041). systemd unit comment now names the provider connection. Lead fixed merge (config fields, `sso.ftl` registration) and re-ran: `just ci` 1003 Rust + 102 web tests, `just e2e` 26/26 twice. Known UX issue: a stale error banner can stay after a successful re-auth confirmation (sent to the polish agent).
+
 ## In progress (parallel agents)
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16). v1 build-out, wave 1 (started 2026-12-16; founder: "implement everything that remains"):
 - Platform and assurance (ADR-0037): `pnpm audit` + secret scan in CI, cross-OS determinism (FR-042, 100 runs), aarch64 runtime test, fuzz ≥ 0.5 h per parser, backup/restore (FR-084)
 
-- Single sign-on (ADR-0041): OIDC authorization code + PKCE replacing the stub, (iss, sub) linking, approval re-auth via `max_age`/`auth_time`, mock IdP tests
 - Incremental analysis (ADR-0042): lp-incr content-addressed cache, differential cold-vs-warm tests, timings
 
 - Polish and follow-ups (ADR-0043): graph right-edge clipping, pack id from canonical history, pack build outside the state lock, published element schemas, audit action count docs, TLS reverse-proxy setup test
 
-Still to start: PostgreSQL store (ADR-0007; after the SSO merge, since both touch server state), move server objects to lp-cas.
+- PostgreSQL store (ADR-0044, started 2026-12-16 after the SSO merge): optional backend behind a store trait (file store stays the default), tests against a real PostgreSQL, server objects in lp-cas
 
 ## Next steps
 1. Before the first pilot (ADR-0030 conditions still open, founder/human): run `deploy/CLEAN_VM_RUNBOOK.md` on real VMs with stock kernels (bundle via `just bundle-el9`, kit via `just clean-vm-kit`); human screen-reader test; German UI review by a native speaker; D-09 release-key custody decision; second review of the Windows `unsafe` module and a run on a real Windows host before any Windows pilot (pilots stay Linux-only until then). Technical follow-ups: `register.input-not-read-by-safety` fires for AOI-call actual reads; AN-10 (per-difference decisions not recorded); `pnpm audit` in CI; show sandbox fields in the web UI; aarch64 runtime test.
