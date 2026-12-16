@@ -35,3 +35,11 @@
 4. **Release key custody (D-09) remains the founder's decision.** The proposal recommends one
    offline file key with two custodians before pilots, an offline root with expiring signing
    keys before general availability; no key was generated.
+5. **Bundles that leave our hands are built in the glibc 2.34 build image.** The clean-machine
+   container test found that host-built binaries need glibc 2.39 and do not start on Debian 12
+   (2.36) or RHEL 9 (2.34), and that systemd 252 drops the unit's `@sandbox` group (fixed by
+   listing the syscalls). Any pilot or release bundle is built with
+   `just bundle image=logicproof-build:el9` (`--max-glibc 2.34`, `VERSION` records `glibc_min`,
+   `install.sh` refuses an older host before changing anything). Plain `just bundle` stays for
+   local development and CI. The founder still runs `deploy/CLEAN_VM_RUNBOOK.md` on real VMs with
+   stock kernels (Landlock layers there are expected to be fewer: UNVERIFIED).
