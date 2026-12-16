@@ -75,14 +75,26 @@ until then IR-39 keeps them provisional.
 ## SD-05 L3 of a graphical network (IR-39, IR-21)
 One op `Opaque{reason: sd-graphical-provisional, reads = writes = operand set,
 state = Pseudo(State, "sd-graphical:<16 hex of content digest>"), content: visible}` with
-widening `sd-graphical-provisional`, order `Partial{}`. The operand set is the *base* variable
-of every access (`#a.b[1]` → `#a`; index operands included), resolved by L-03 rules; labels are
-not operands. Conservative additions: `Top` with widening `sd-call-effects` when the network
+widening `sd-graphical-provisional`, order `Partial{}`. The operand set is the variable of
+every access, member-granular where the type is known (SD-05a; index operands included),
+resolved by L-03 rules; labels are not operands. Conservative additions: `Top` with widening `sd-call-effects` when the network
 calls a block or FB instance (its effects are not visible), `Top` with `pointer-target` for
 `PEEK*`/`POKE*`. Empty networks (`RUNG wire#powerrail END_RUNG`, `RUNG END_RUNG`, nothing)
 have `NetworkContent::Empty` and no ops. One info diagnostic `sd.graphical-provisional` per unit
 says how many networks are provisional. Op provenance: the network span plus one `SourceRef`
 (line:col span, `VendorKey::Line`) per graph node.
+
+## SD-05a Member-granular operands (ADR-0025 F-3)
+The operand set keeps the member path of an access whose root resolves to a typed local, a
+global tag or a DB (`Resolver::root_type`: a DB without `based_on` has its own members, an
+instance DB has its FB's interface, a UDT-typed DB the UDT's fields). Fields match exactly,
+then by unique case fold (`fold_key`), and are emitted in the declared spelling; a constant
+integer index on an array type becomes an element (`Sel::Elem`). The path stops (prefix only,
+covering every member below) at a variable index (whose own operands are added separately), a
+slice, an unknown member or an untyped root. So a write of `"D".b` in a provisional network is
+no longer a write of all of `"D"`, and a change elsewhere in `"D"` does not reach it. Sound:
+every prefix still overlaps every access below it (lp-graph overlap rules). Changes `unit.sem`
+of units with such graphical networks (golden files blessed).
 
 ## SD-06 Content digest (what changes `unit.sem`)
 `network.sem` contains op hashes, not the `GraphL2`, so the graph's content enters `unit.sem`

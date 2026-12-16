@@ -19,13 +19,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use lp_canon::{Object, Value as CValue, to_canonical_string};
 use lp_ir::{
     Access as IrAccess, AccessScope, AccessSeg, CallParam, Endpoint, Form, GraphL2, Literal,
-    Location, Node, NodeKey, ToCanonical, Wire,
+    LiteralValue, Location, Node, NodeKey, Root, Sel, ToCanonical, Type, Wire,
 };
 use lp_lower::literal::{RealWidth, convert, negate};
+use lp_model::scope::fold_key;
 use lp_st::SyntaxKind;
 
 use crate::pragma::{self, Pragma};
-use crate::resolve::{GlobalRef, Resolver};
+use crate::resolve::{GlobalRef, Resolver, RootName, RootTy};
 use crate::rung::{
     Access, Arg, Element, Head, Lit, NetAst, NetItem, PathRoot, RungItem, Seg, Start, Value,
 };
@@ -499,7 +500,8 @@ impl B<'_, '_> {
         }
     }
 
-    /// Adds the base location of an access (and of its index operands) to the operand set.
+    /// Adds the location of an access (and of its index operands) to the operand set:
+    /// member-granular as far as the path resolves (SD-05a), else the base variable.
     fn operand(&mut self, a: &Access, scope: Option<&AccessScope>) {
         if scope == Some(&AccessScope::Label) {
             return;
@@ -510,6 +512,7 @@ impl B<'_, '_> {
             PathRoot::Plain(n) => self.r.plain_location(n),
             PathRoot::Address(t) => Some(self.r.address_location(t)),
         };
+        let loc = loc.map(|l| self.member_path(l, a));
         self.out.operands.extend(loc);
         for s in &a.segs {
             if let Seg::Index(vs) = s {
@@ -520,6 +523,82 @@ impl B<'_, '_> {
                 }
             }
         }
+    }
+
+    /// SD-05a (finding F-3): extends a resolved base location by the access's member fields
+    /// (declared spelling, exact then unique case-folded match, as `lp-lower` does for SCL)
+    /// and constant integer indices, as far as the declared types are known. It stops at
+    /// the first selector that does not resolve: a variable index, a slice (`.%X3`), an
+    /// unknown or ambiguous member, or a type without a member list (system instances,
+    /// opaque types). The prefix covers every sub-location by overlap, so stopping early only
+    /// widens. Accesses through a path can only touch that path and what lies below it; the
+    /// network's calls and pointer accesses are covered by `Top` (SD-05).
+    fn member_path(&self, mut loc: Location, a: &Access) -> Location {
+        if !matches!(
+            loc.root,
+            Root::Local { .. } | Root::Decl { .. } | Root::Db { .. }
+        ) || !loc.path.is_empty()
+        {
+            return loc;
+        }
+        let name = match &a.root {
+            PathRoot::Local(n) => RootName::Local(n),
+            PathRoot::Global(n) => RootName::Global(n),
+            PathRoot::Plain(n) => RootName::Plain(n),
+            PathRoot::Address(_) => return loc,
+        };
+        let Some(mut cur) = self.r.root_type(&name) else {
+            return loc;
+        };
+        for seg in &a.segs {
+            match seg {
+                Seg::Field { name, .. } => {
+                    let members = match &cur {
+                        RootTy::Members(m) => Some(m.clone()),
+                        RootTy::Ty(t) => self.r.members(t),
+                    };
+                    let Some(members) = members else {
+                        break;
+                    };
+                    let hit = members.iter().find(|(n, _)| n == name).or_else(|| {
+                        let mut it = members
+                            .iter()
+                            .filter(|(n, _)| fold_key(n) == fold_key(name));
+                        match (it.next(), it.next()) {
+                            (Some(x), None) => Some(x),
+                            _ => None,
+                        }
+                    });
+                    let Some((n, t)) = hit else {
+                        break;
+                    };
+                    loc.path.push(Sel::Field(n.clone()));
+                    cur = RootTy::Ty(t.clone());
+                }
+                Seg::Index(vs) => {
+                    let RootTy::Ty(Type::Array { elem, .. }) = &cur else {
+                        break;
+                    };
+                    let ints: Vec<i64> = vs
+                        .iter()
+                        .filter_map(|v| match v {
+                            Value::Lit(l) => match literal(l).value {
+                                LiteralValue::Int(i) => i64::try_from(i).ok(),
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .collect();
+                    if vs.is_empty() || ints.len() != vs.len() {
+                        break;
+                    }
+                    loc.path.push(Sel::Elem(ints));
+                    cur = RootTy::Ty((**elem).clone());
+                }
+                Seg::Slice(_) => break,
+            }
+        }
+        loc
     }
 
     fn ir_access(&self, a: &Access, scope: Option<AccessScope>) -> IrAccess {

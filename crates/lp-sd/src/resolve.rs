@@ -24,6 +24,24 @@ pub(crate) enum GlobalRef {
     Missing,
 }
 
+/// What an operand root presents to member accesses.
+pub(crate) enum RootTy {
+    /// A typed symbol.
+    Ty(Type),
+    /// A data block's own members (declared spelling, type).
+    Members(Vec<(String, Type)>),
+}
+
+/// The root of an operand access, for [`Resolver::root_type`].
+pub(crate) enum RootName<'a> {
+    /// `#name`.
+    Local(&'a str),
+    /// `"name"`.
+    Global(&'a str),
+    /// An unquoted name: local, then global.
+    Plain(&'a str),
+}
+
 /// Resolves names against one unit interface and the global symbols, seen from the unit's
 /// namespace (`lp_lower::namespace`, `DESIGN_NOTES.md` SD-18).
 pub(crate) struct Resolver<'a> {
@@ -137,6 +155,106 @@ impl<'a> Resolver<'a> {
     pub fn is_system_instance(&self, name: &str) -> bool {
         self.local_symbol(name)
             .is_some_and(|s| matches!(s.ty, Type::SysInstance { .. }))
+    }
+
+    /// The type of a symbol named by an operand root, for member-granular operands (SD-05a):
+    /// a local's declared type, a global tag's type, or a data block's member list. `None`
+    /// when not known.
+    pub fn root_type(&self, root: &RootName<'_>) -> Option<RootTy> {
+        let global = |name: &str| -> Option<RootTy> {
+            if let Some(t) = self.view.tag(name).found()
+                && let GlobalKind::Tag { ty, .. } = &t.kind
+            {
+                return Some(RootTy::Ty(ty.clone()));
+            }
+            let b = self.view.block(name).found()?;
+            let GlobalKind::DataBlock {
+                based_on, members, ..
+            } = &b.kind
+            else {
+                return None;
+            };
+            match based_on {
+                None => Some(RootTy::Members(
+                    members
+                        .iter()
+                        .map(|p| (p.name.clone(), p.ty.clone()))
+                        .collect(),
+                )),
+                Some(b) => {
+                    if let Some(s) = self.view.block(b).found()
+                        && matches!(
+                            s.kind,
+                            GlobalKind::Block {
+                                kind: UnitKind::Fb,
+                                ..
+                            }
+                        )
+                    {
+                        return Some(RootTy::Ty(Type::FbInstance { fb: s.sik.clone() }));
+                    }
+                    self.view
+                        .ty(b)
+                        .found()
+                        .map(|s| RootTy::Ty(Type::UserType { sik: s.sik.clone() }))
+                }
+            }
+        };
+        match root {
+            RootName::Local(n) => {
+                let sym = self.local_symbol(n)?;
+                if sym.scope == Scope::GlobalTag {
+                    return global(&sym.name);
+                }
+                Some(RootTy::Ty(sym.ty.clone()))
+            }
+            RootName::Global(n) => global(n),
+            RootName::Plain(n) => match self.local_symbol(n) {
+                Some(_) => self.root_type(&RootName::Local(n)),
+                None => global(n),
+            },
+        }
+    }
+
+    /// The members of a type with their declared spelling, or `None` when the type has no
+    /// member list we can trust (system instances, opaque or unresolved types).
+    pub fn members(&self, ty: &Type) -> Option<Vec<(String, Type)>> {
+        self.members_at(ty, 0)
+    }
+
+    fn members_at(&self, ty: &Type, depth: u32) -> Option<Vec<(String, Type)>> {
+        if depth > 32 {
+            return None;
+        }
+        match ty {
+            Type::Struct { fields } => Some(
+                fields
+                    .iter()
+                    .map(|f| (f.name.clone(), f.ty.clone()))
+                    .collect(),
+            ),
+            Type::UserType { sik } | Type::FbInstance { fb: sik } => {
+                let sym = [&self.globals.types, &self.globals.blocks]
+                    .into_iter()
+                    .find_map(|t| t.by_sik(sik))?;
+                match &sym.kind {
+                    GlobalKind::Type { ty } => self.members_at(ty, depth + 1),
+                    GlobalKind::Block { members, .. }
+                    | GlobalKind::DataBlock {
+                        based_on: None,
+                        members,
+                        ..
+                    } => Some(
+                        members
+                            .iter()
+                            .map(|p| (p.name.clone(), p.ty.clone()))
+                            .collect(),
+                    ),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 
     /// The callee name of a local FB instance, if its type names one.

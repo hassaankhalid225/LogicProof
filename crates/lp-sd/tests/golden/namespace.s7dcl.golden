@@ -10,7 +10,7 @@ unit FB Guard (dev:cpu0/unit:Hall1%2EPress::Guard)
   attr S7_Version = 0.1 (presentation)
   var input Closed: Bool
   network 1 graph
-    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:Hall1%2EPress::Flags], #Closed] writes[db[dev:cpu0/unit:Hall1%2EPress::Flags], #Closed] state=<state:sd-graphical:d003df804791d0f8> {sd-graphical-provisional} @18:1
+    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready, #Closed] writes[db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready, #Closed] state=<state:sd-graphical:d003df804791d0f8> {sd-graphical-provisional} @18:1
   diag info sd.graphical-provisional @14:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
 unit FB Guard (dev:cpu0/unit:Hall1%2ESaw::Guard)
   language=FBD protection=none
@@ -19,7 +19,7 @@ unit FB Guard (dev:cpu0/unit:Hall1%2ESaw::Guard)
   attr S7_Version = 0.1 (presentation)
   var input Closed: Bool
   network 1 graph
-    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:Hall1%2EPress::Flags], #Closed] writes[db[dev:cpu0/unit:Hall1%2EPress::Flags], #Closed] state=<state:sd-graphical:eb3c969540e8e011> {sd-graphical-provisional} @34:1
+    op0: opaque sd-graphical-provisional (visible) reads[db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready, #Closed] writes[db[dev:cpu0/unit:Hall1%2EPress::Flags].Ready, #Closed] state=<state:sd-graphical:eb3c969540e8e011> {sd-graphical-provisional} @34:1
   network 2 text
     entry B0
     B0 -> []
@@ -47,5 +47,5 @@ sd-network dev:cpu0/unit:Hall1%2ESaw::Guard 1 graphical lang=FBD digest=eb3c9695
 sd-network dev:cpu0/unit:Hall1%2ESaw::Guard 2 scl lang=SCL digest=-
 # unit.sem
 f28252e6f0ca641b29a8ad0c34b15a62a9888aac01baf73c48c1831c16727007  dev:cpu0/unit:Hall1%2EPress::Flags
-42f0baf95c9b8a34cb58dbb5b610f3f4eaa2400c5beb69ca298001055fb71512  dev:cpu0/unit:Hall1%2EPress::Guard
-8b04bf6e75fa29af7946c9d63a27f4c232b19be1e62fa737bd729df1df1d227d  dev:cpu0/unit:Hall1%2ESaw::Guard
+64b77807ba775136ac42b9f918741e22bf8072ecbb351261b9dc33d6fa7f527a  dev:cpu0/unit:Hall1%2EPress::Guard
+ee72f492124d5799ecd7fc98c2a66b24fe1fae0982475fc91b6fd23bb4171c0c  dev:cpu0/unit:Hall1%2ESaw::Guard
