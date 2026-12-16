@@ -110,7 +110,8 @@
     "logic_source": {
       "enum": [
         "cli-rendered",
-        "server-exports"
+        "server-exports",
+        "server-rendered"
       ]
     }
   },

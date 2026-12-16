@@ -27,6 +27,12 @@
 //!
 //! The server itself never parses an input file any more: `lp-server` does not link
 //! `lp-intake`, the parsers or the analysis crates.
+//!
+//! A release uses the same process for its LAD/FBD drawings ([`Analyzer::render`], ADR-0047):
+//! a drawing job holds the final version's files exactly as the release checked them against
+//! the signed record, `lp-analyzer render` draws them in the same sandbox and under the same
+//! limits, and `lp_spool::render::read_drawings` checks the output (every drawing through an
+//! SVG allow-list) before anything goes into the pack.
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -454,7 +460,12 @@ impl Analyzer {
         Ok((job, lp_canon::sha256(&bytes).to_hex()))
     }
 
-    fn command(&self, dir: &Path, req: &Request) -> Result<Command, AnalysisError> {
+    fn command(
+        &self,
+        dir: &Path,
+        sub: &str,
+        cache_project: Option<&str>,
+    ) -> Result<Command, AnalysisError> {
         let mut cmd = match self.launcher.split_first() {
             Some((first, rest)) => {
                 let mut c = Command::new(first);
@@ -468,7 +479,7 @@ impl Analyzer {
             .create_new(true)
             .open(dir.join(STDERR_FILE))
             .map_err(internal)?;
-        cmd.arg("run")
+        cmd.arg(sub)
             .arg(dir)
             .args(["--sandbox", self.sandbox.as_str()])
             .arg("--max-output-mib")
@@ -483,9 +494,7 @@ impl Analyzer {
                 .arg((m / (1024 * 1024)).max(1).to_string());
         }
         if let (Some(folder), Some((_, mib))) = (
-            req.cache_project
-                .as_deref()
-                .and_then(|p| self.cache_folder(p)),
+            cache_project.and_then(|p| self.cache_folder(p)),
             &self.cache,
         ) {
             cmd.arg("--cache")
@@ -591,7 +600,8 @@ impl Analyzer {
             return Err(internal("job folder exists already"));
         }
         let (job, job_sha256) = Self::prepare(dir, req)?;
-        let status = self.supervise(self.command(dir, req)?, dir)?;
+        let status =
+            self.supervise(self.command(dir, "run", req.cache_project.as_deref())?, dir)?;
         let produced = read_output(dir, &job, &job_sha256, self.max_output_bytes);
         match (status.code(), produced) {
             (Some(lp_spool::EXIT_DONE), Ok(Produced::Done(d))) => {
@@ -633,6 +643,121 @@ impl Analyzer {
                 let err = stderr_excerpt(dir);
                 if !err.is_empty() {
                     log(&format!("lp-analyzer {how}; standard error: {err}"));
+                }
+                Err(AnalysisError::Crashed(how))
+            }
+        }
+    }
+}
+
+/// The files of a version to draw: (path in the version, bytes), as checked by the caller.
+pub type VersionFiles = [(String, Vec<u8>)];
+
+impl Analyzer {
+    /// Draws the LAD/FBD networks of one program version for a release pack (blocking; call
+    /// it off the async runtime, holding an analyzer slot). `files` are the files of the
+    /// version as the caller checked them against the signed record; `hints` the hints file
+    /// the analysis used. The job folder is deleted before this returns.
+    ///
+    /// The drawings are those `logicproof pack` draws for the same files, hints and language
+    /// (same `lp-render`, same order and names).
+    ///
+    /// # Errors
+    /// See [`AnalysisError`]; `OutputInvalid` also when the analyzer read a file the job did
+    /// not give it, or did not read every file it was given.
+    pub fn render(
+        &self,
+        job_id: &str,
+        files: &VersionFiles,
+        hints: Option<&[u8]>,
+        lang: &str,
+    ) -> Result<lp_spool::render::Drawings, AnalysisError> {
+        let dir = self.spool.join(job_id);
+        let r = self.render_in(&dir, files, hints, lang);
+        remove(&dir);
+        r
+    }
+
+    fn render_in(
+        &self,
+        dir: &Path,
+        files: &VersionFiles,
+        hints: Option<&[u8]>,
+        lang: &str,
+    ) -> Result<lp_spool::render::Drawings, AnalysisError> {
+        use lp_spool::render::{ProducedDrawings, RENDER_JOB_SCHEMA, RenderJob, read_drawings};
+        if std::fs::symlink_metadata(dir).is_ok() {
+            return Err(internal("job folder exists already"));
+        }
+        let blobs = dir.join(BLOBS_DIR);
+        crate::store::create_private_dir(&blobs).map_err(internal)?;
+        let blob = |b: &[u8]| {
+            lp_spool::write_blob(&blobs, b).map_err(|e| match e {
+                CaptureError::TooLarge(m) => AnalysisError::TooLarge(m),
+                CaptureError::Io(m) => AnalysisError::Internal(m),
+            })
+        };
+        let mut listed = Vec::new();
+        for (path, bytes) in files {
+            let len = u64::try_from(bytes.len()).map_err(internal)?;
+            listed.push((path.clone(), blob(bytes)?, len));
+        }
+        let job = RenderJob {
+            schema: RENDER_JOB_SCHEMA.to_owned(),
+            tool_version: env!("CARGO_PKG_VERSION").to_owned(),
+            version: lp_spool::render::tree_of_files(&listed)
+                .map_err(|e| AnalysisError::Internal(e.0))?,
+            hints: hints.map(blob).transpose()?,
+            lang: lang.to_owned(),
+        };
+        let bytes = job.to_bytes().map_err(|e| AnalysisError::TooLarge(e.0))?;
+        let job_sha256 = lp_canon::sha256(&bytes).to_hex();
+        let tmp = dir.join("job.json.tmp");
+        std::fs::write(&tmp, &bytes).map_err(internal)?;
+        std::fs::rename(&tmp, dir.join(JOB_FILE)).map_err(internal)?;
+        let status = self.supervise(self.command(dir, "render", None)?, dir)?;
+        let produced = read_drawings(dir, &job, &job_sha256, self.max_output_bytes);
+        match (status.code(), produced) {
+            (Some(lp_spool::EXIT_DONE), Ok(ProducedDrawings::Done(d))) => {
+                self.check_job_sandbox(&d.sandbox)?;
+                let mut given: Vec<(String, String)> = job
+                    .version
+                    .files()
+                    .into_iter()
+                    .map(|(p, h)| (p, h.to_owned()))
+                    .collect();
+                given.sort();
+                let read: Vec<(String, String)> = d
+                    .files
+                    .iter()
+                    .map(|f| (f.path.clone(), f.sha256.clone()))
+                    .collect();
+                if read != given {
+                    return Err(AnalysisError::OutputInvalid(
+                        "the drawing job did not read exactly the files of the final version"
+                            .to_owned(),
+                    ));
+                }
+                Ok(*d)
+            }
+            (Some(lp_spool::EXIT_REFUSED), Ok(ProducedDrawings::Refused { code, detail })) => {
+                Err(AnalysisError::Refused { code, detail })
+            }
+            (Some(0 | 3), Err(OutputError::TooLarge(m))) => Err(AnalysisError::OutputTooLarge(m)),
+            (Some(0 | 3), Err(e @ (OutputError::Invalid(_) | OutputError::Missing(_)))) => {
+                Err(AnalysisError::OutputInvalid(e.to_string()))
+            }
+            (Some(0 | 3), Ok(_)) => Err(AnalysisError::OutputInvalid(
+                "the exit code does not match the output".to_owned(),
+            )),
+            (code, _) => {
+                let how = code.map_or_else(
+                    || "ended by a signal".to_owned(),
+                    |c| format!("exit code {c}"),
+                );
+                let err = stderr_excerpt(dir);
+                if !err.is_empty() {
+                    log(&format!("lp-analyzer render {how}; standard error: {err}"));
                 }
                 Err(AnalysisError::Crashed(how))
             }

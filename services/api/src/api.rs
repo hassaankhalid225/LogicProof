@@ -1702,7 +1702,7 @@ fn analysis_problem(e: &AnalysisError) -> ApiError {
 }
 
 /// A new job id (random, not guessable; jobs are also checked against the project).
-fn new_job_id() -> Result<String, AnalysisError> {
+pub(crate) fn new_job_id() -> Result<String, AnalysisError> {
     let t = lp_auth::random_token().map_err(|e| AnalysisError::Internal(e.to_string()))?;
     Ok(format!("job-{}", t.get(..24).unwrap_or(&t)))
 }

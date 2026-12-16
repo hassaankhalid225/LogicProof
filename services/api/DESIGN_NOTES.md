@@ -466,7 +466,17 @@ codes are `test-record`, `release`, `serial-assign`, `retention` and `export`.
   read from the input root (project folder applied) and must have the SHA-256 the last record
   names; then `lp_pack::preconditions` (chain from the previous release of the project, tests,
   approvals, signatures, identification). The vendor signatures are stored as confirmed by the
-  caller at that time. On success: the register and logic files go into the object store, the
+  caller at that time. Then (ADR-0047) the LAD/FBD drawings of the final version are made:
+  with an analyzer slot (`analyzer.max_parallel`), `Analyzer::render` writes a drawing job
+  (exactly the checked files, the hints file the last record binds, read from the input root
+  and checked against `binding.hints_sha256` as a precondition, and the pack language) and
+  runs `lp-analyzer render` in the sandbox with the analysis limits; the output is checked
+  (`lp_spool::render::read_drawings`: SVG allow-list, files read = files given) and any
+  failure is `500 release.drawings` with the analyzer's code (nothing recorded). The drawings
+  are stored as `StoredLogic {origin: "<unit> network <n>", sha256, kind: "svg"}` after the
+  export files, and the release records `logic_source: "server-rendered"`; releases stored
+  before ADR-0047 have neither member and rebuild as `server-exports` packs, byte for byte.
+  On success: the register and logic files go into the object store, the
   audit entry `release` is written (object `release`, hash of the release definition) and its
   head becomes the pack's anchor (EP-15); the pack is built, signed with the server key and
   stored; `201` with the release.

@@ -576,6 +576,39 @@ async fn release_pack_serials_and_retention() {
     assert_eq!(m.unwrap().pack_id, rel1["pack_id"].as_str().unwrap());
     assert!(files.keys().any(|k| k.starts_with("logic/")), "EP-17");
     assert!(files.contains_key("elements/EP-11-sbom.cdx.json"));
+    // ADR-0047: the server pack carries the LAD/FBD drawings of the final version, drawn by
+    // the analyzer process, each an SVG that passes the allow-list check.
+    let ep17: Value = serde_json::from_slice(&files["elements/EP-17-logic-archive.json"]).unwrap();
+    assert_eq!(ep17["source"], "server-rendered");
+    let svgs: Vec<&Value> = ep17["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["kind"] == "svg")
+        .collect();
+    assert!(!svgs.is_empty(), "{ep17}");
+    for f in &svgs {
+        let path = f["file"].as_str().unwrap();
+        assert!(
+            Path::new(path).extension().is_some_and(|e| e == "svg"),
+            "{path}"
+        );
+        assert!(f["origin"].as_str().unwrap().contains(" network "), "{f}");
+        let svg = std::str::from_utf8(&files[path]).unwrap();
+        lp_spool::render::check_svg(svg).unwrap();
+        assert!(
+            svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""),
+            "{path}"
+        );
+    }
+    let ep09: Value = serde_json::from_slice(&files["elements/EP-09-coverage.json"]).unwrap();
+    assert_eq!(ep09["logic_source"], "server-rendered");
+    // Nothing of a drawing job is left in the spool.
+    assert_eq!(
+        std::fs::read_dir(h.data.join("spool")).unwrap().count(),
+        0,
+        "spool"
+    );
     // A changed byte names its element.
     let mut t = files.clone();
     let k = t.keys().find(|k| k.contains("EP-07")).unwrap().clone();

@@ -166,6 +166,7 @@ pack-logic-title = Release { $release }: Archiv der Programmlogik (EP-17)
 pack-logic-files = Dateien des Archivs
 pack-logic-cli = Erstellt von logicproof pack: Textquellen wie exportiert und KOP/FUP-Netzwerke, gezeichnet aus den Exportdateien des Endstands.
 pack-logic-server = Erstellt vom LogicProof-Server: die Exportdateien des Endstands unverändert, jede gegen den signierten Änderungsdatensatz geprüft. Der Server liest keine Herstellerdateien und zeichnet daher keine Netzwerke; Zeichnungen erstellt logicproof pack.
+pack-logic-server-rendered = Erstellt vom LogicProof-Server: die Exportdateien des Endstands unverändert, jede gegen den signierten Änderungsdatensatz geprüft, und daraus gezeichnete KOP/FUP-Netzwerke aus dem getrennten Analyseprozess (der Serverprozess selbst liest keine Herstellerdateien).
 pack-verify-md-title = So prüfen Sie dieses Paket
 pack-verify-md-intro = Dieser Ordner ist das Release-Nachweispaket { $pack } des Release { $release }.
 pack-verify-md-steps = 1. Besorgen Sie den öffentlichen Paketschlüssel des Herstellers aus einer anderen Quelle als diesem Paket. 2. Führen Sie den folgenden Befehl auf einem Rechner mit LogicProof aus; er braucht kein Netzwerk. Er prüft die Signatur, das Manifest und jede Datei und nennt jede geänderte, entfernte oder hinzugefügte Datei.

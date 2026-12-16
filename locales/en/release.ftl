@@ -166,6 +166,7 @@ pack-logic-title = Release { $release }: programming-logic archive (EP-17)
 pack-logic-files = Files of the archive
 pack-logic-cli = Made by logicproof pack: text sources as exported, and LAD/FBD networks drawn from the export files of the final version.
 pack-logic-server = Made by the LogicProof server: the export files of the final version as they are, each checked against the signed change record. The server does not read vendor files, so it draws no networks; use logicproof pack for drawings.
+pack-logic-server-rendered = Made by the LogicProof server: the export files of the final version as they are, each checked against the signed change record, and LAD/FBD networks drawn from them in the separate analyzer process (the server process itself does not read vendor files).
 pack-verify-md-title = How to check this pack
 pack-verify-md-intro = This folder is the release evidence pack { $pack } of release { $release }.
 pack-verify-md-steps = 1. Get the manufacturer's pack public key from a source other than this pack. 2. Run the command below on a computer with LogicProof installed; it needs no network. It checks the signature, the manifest and every file, and names each file that was changed, removed or added.

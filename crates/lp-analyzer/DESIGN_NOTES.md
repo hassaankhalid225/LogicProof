@@ -46,7 +46,7 @@ strict: canonical bytes only, unknown members refused, parents before children, 
 unique names per folder, blob ids well-formed. Refusal codes
 (`lp_spool::output::REFUSAL_CODES`): `input.register-invalid`, `input.hints-invalid`,
 `input.vendor-compare-invalid`, `input.folder`, `job.invalid`, `job.version`,
-`analysis.internal`.
+`analysis.internal`, `sandbox.unavailable`, and `render.failed` for drawing jobs (AZ-12).
 
 **Not ARCHITECTURE §4.2 yet.** §4.2 describes a shared spool with `incoming/`, `running/`,
 `done/` and job id = SHA-256 of `job.json`. Here each job folder is private to one server
@@ -317,6 +317,37 @@ Order in `run_job`:
 `tests/sandbox_escape.rs` checks the rule from inside the confined child: write, rename and
 read in the objects folder succeed; `mkdir` and `unlink` give `EPERM`; listing the folder,
 reading or writing the cache root and renaming a file out of the folder give `EACCES`.
+
+## AZ-12 Drawing jobs for server-built release packs (ADR-0047)
+
+`lp-analyzer render <job> [--sandbox …] [--max-memory-mib …] [--max-output-mib …]
+[--max-cpu-secs …]` (no `--cache`) draws the LAD/FBD networks of one program version for a
+release pack built by lp-server. Before ADR-0047 server packs had no drawings because the
+server parses no vendor file (ADR-0029); the drawing now happens in this process, under the
+same sandbox and limits as an analysis.
+
+- **Job** (`lp_spool::render::RenderJob`, `logicproof.analyzer-render-job/1`, canonical,
+  strict): `tool_version`, `version` (a tree built by `tree_of_files` from exactly the files
+  the release checked against the signed change record: path, blob id, length; folders
+  listed, parents first), optional `hints` blob (the hints file the record binds), `lang`
+  (`en`, `de`: the pack language).
+- **Work**: walk the tree through `SpoolSource`, `lp_pipeline::ingest_inventory` with the
+  hints, then for each unit of the linked model and each `Graph` network
+  `lp_render::render_network(net, unit, lang, "n<ordinal>")`, origin `<unit> network <n>`:
+  the loop of `logicproof pack` (`crates/lp-cli/src/pack.rs` `logic_of`), so the drawings are
+  byte-identical to the CLI's for the same files, hints and language (`tests/render.rs`).
+- **Output** `out/drawings.json` (`logicproof.analyzer-drawings/1`): job hash,
+  `render_version`, sandbox report, every file the walk read (path, SHA-256, sorted), the
+  drawings `{origin, svg}`. Or `out/error.json` (`render.failed`, `input.hints-invalid`,
+  `job.*`, `sandbox.unavailable`).
+- **Server check** (`lp_spool::render::read_drawings`, AZ-06 applied to drawings): one file,
+  size cap, canonical, schema, job hash, sandbox report, every file read is a file of the job
+  with the same blob id, and (in `Analyzer::render`) the files read are exactly the files
+  given. Each drawing passes `check_svg`: one `<svg>` root in the SVG namespace, only the
+  elements and attributes `lp-render` writes (allow-list), no comment, processing
+  instruction, doctype or CDATA, no `href`, `style`, event handler, `url(` or `javascript:`,
+  only the predefined entities and decimal character references. A failing drawing fails the
+  release (`500 release.drawings`); nothing is cleaned up silently.
 
 Trust: an entry is only as trustworthy as the processes that can write the folder: the
 service account and this project's earlier jobs. lp-server's approval re-run (FR-054) passes

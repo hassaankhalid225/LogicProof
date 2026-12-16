@@ -26,8 +26,14 @@
 //!   `<data>/archive/` and marks the release archived; nothing is deleted. Audited as
 //!   `retention`.
 //!
-//! The server does not parse vendor files (ADR-0029): its packs carry the export files of the
-//! final version as they are, not LAD/FBD drawings (`logicproof pack` adds those).
+//! The server does not parse vendor files (ADR-0029). Its packs carry the export files of the
+//! final version as they are and, since ADR-0047, the LAD/FBD drawings of their graphical
+//! networks: a drawing job runs in the sandboxed `lp-analyzer` process on exactly the files
+//! checked against the signed record (with the hints file the record binds), and its SVG
+//! output passes an allow-list check before it is kept ([`crate::analyzer::Analyzer::render`]).
+//! The drawings are kept in the object store with the release, so a pack downloaded later is
+//! the same bytes. Releases made before ADR-0047 have no drawings and are rebuilt as they
+//! were (`logic_source` absent: `server-exports`).
 #![allow(
     clippy::many_single_char_names,
     clippy::too_many_lines,
@@ -88,14 +94,21 @@ pub struct ReleaseChange {
     pub tests_sha256: String,
 }
 
-/// An export file of the final version kept for the programming-logic archive.
+/// A file of the programming-logic archive: an export file of the final version, or a
+/// drawing of one of its networks (ADR-0047).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredLogic {
-    /// Path in the export folder.
+    /// Path in the export folder, or `<block> network <n>` for a drawing.
     pub origin: String,
     /// Object key.
     pub sha256: String,
+    /// `svg` for a drawing; absent for an export file (its kind follows from the path).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
+
+/// `StoredLogic::kind` of a drawing.
+const DRAWING_KIND: &str = "svg";
 
 /// A move of a release's pack to the archive (FR-066).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,8 +138,12 @@ pub struct Release {
     pub changes: Vec<ReleaseChange>,
     /// Register file (object key).
     pub register_sha256: String,
-    /// Export files of the final version.
+    /// Export files of the final version, then the drawings (ADR-0047).
     pub logic: Vec<StoredLogic>,
+    /// How the archive was made (`lp_pack::LogicSource`): `server-rendered` with drawings;
+    /// absent for releases made before ADR-0047 (`server-exports`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logic_source: Option<String>,
     /// Snapshot id of the final version.
     pub final_snapshot: String,
     /// Pack id at release time (what the next release names as its baseline, EP-03).
@@ -728,20 +745,36 @@ fn load_pack_input(s: &AppState, p: StoredPackPlan) -> ApiResult<PackInput> {
     for l in &r.logic {
         logic.push(LogicFile {
             origin: l.origin.clone(),
-            kind: logic_kind(&l.origin),
+            kind: match l.kind.as_deref() {
+                Some(DRAWING_KIND) => LogicKind::Svg,
+                Some(k) => return Err(internal(format!("release {}: logic kind {k:?}", r.id))),
+                None => logic_kind(&l.origin),
+            },
             bytes: s.objects.get(&l.sha256).map_err(internal)?,
         });
     }
+    let logic_source = stored_source(r.logic_source.as_deref())
+        .map_err(|e| internal(format!("release {}: {e}", r.id)))?;
     Ok(PackInput {
         release: r.def.clone(),
         changes,
         register: Some(s.objects.get(&r.register_sha256).map_err(internal)?),
         serial_events: p.events,
         logic,
-        logic_source: LogicSource::ServerExports,
+        logic_source,
         record_keys: Vec::new(),
         tool: env!("CARGO_PKG_VERSION").to_owned(),
     })
+}
+
+/// The archive source of a stored release: none recorded (releases made before ADR-0047)
+/// is `server-exports`, so those packs are rebuilt as they were.
+fn stored_source(s: Option<&str>) -> Result<LogicSource, String> {
+    match s {
+        None => Ok(LogicSource::ServerExports),
+        Some(x) if x == LogicSource::ServerRendered.as_str() => Ok(LogicSource::ServerRendered),
+        Some(x) => Err(format!("logic source {x:?}")),
+    }
 }
 
 /// Runs `f` on the blocking pool (file reads, hashing, signing of a pack build), so neither
@@ -1198,6 +1231,8 @@ fn release_plan(
 /// A release with its files read and checked, ready to be built.
 struct Assembled {
     input: PackInput,
+    /// The hints file the last record binds, read and checked (for the drawings).
+    hints: Option<Vec<u8>>,
     frozen: Vec<ReleaseChange>,
     stored_logic: Vec<StoredLogic>,
     final_snapshot: String,
@@ -1274,6 +1309,7 @@ fn assemble(s: &AppState, p: &ReleasePlan) -> ApiResult<Assembled> {
                 stored_logic.push(StoredLogic {
                     origin: path.clone(),
                     sha256: want.to_hex(),
+                    kind: None,
                 });
                 logic.push(LogicFile {
                     origin: path.clone(),
@@ -1294,6 +1330,31 @@ fn assemble(s: &AppState, p: &ReleasePlan) -> ApiResult<Assembled> {
             missing.push(format!("register file: {e}"));
             None
         }
+    };
+    // The drawings are made with the hints the last record binds (as its analysis was).
+    let hints = match (&rec.record.binding.hints_sha256, last.hints_path.as_deref()) {
+        (None, _) => None,
+        (Some(_), None) => {
+            missing.push(format!(
+                "hints file: the record of change {} names one, the analysis none",
+                last.id
+            ));
+            None
+        }
+        (Some(want), Some(path)) => match read_input(s, folder, path, MAX_REGISTER) {
+            Ok(b) if sha256(&b) == *want => Some(b),
+            Ok(_) => {
+                missing.push(format!(
+                    "hints file: {path} changed since the analysis of change {}",
+                    last.id
+                ));
+                None
+            }
+            Err(e) => {
+                missing.push(format!("hints file: {e}"));
+                None
+            }
+        },
     };
     let input = PackInput {
         release: p.def.clone(),
@@ -1320,11 +1381,68 @@ fn assemble(s: &AppState, p: &ReleasePlan) -> ApiResult<Assembled> {
     }
     Ok(Assembled {
         input,
+        hints,
         frozen,
         stored_logic,
         final_snapshot,
         register_sha256,
     })
+}
+
+/// Adds the LAD/FBD drawings of the final version to an assembled release (ADR-0047): one
+/// `lp-analyzer render` job on the export files that [`assemble`] checked against the signed
+/// record, in the pack language. The drawings are kept in the object store. Blocking: call it
+/// off the async runtime with an analyzer slot.
+///
+/// # Errors
+/// `500 release.drawings` when the drawings could not be made (nothing is recorded; the
+/// detail names the analyzer's code).
+fn draw(s: &AppState, job_id: &str, mut a: Assembled) -> ApiResult<Assembled> {
+    let files: Vec<(String, Vec<u8>)> = a
+        .input
+        .logic
+        .iter()
+        .map(|l| (l.origin.clone(), l.bytes.clone()))
+        .collect();
+    let d = s
+        .analyzer
+        .render(
+            job_id,
+            &files,
+            a.hints.as_deref(),
+            &a.input.release.language,
+        )
+        .map_err(|e| {
+            crate::log_line(&format!(
+                "release drawings: {}: {}",
+                e.code(),
+                e.detail()
+            ));
+            problem(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "release.drawings",
+                format!(
+                    "the LAD/FBD drawings of the final version could not be made ({}); nothing was recorded",
+                    e.code()
+                ),
+            )
+        })?;
+    for x in d.drawings {
+        let bytes = x.svg.into_bytes();
+        let key = s.objects.put(&bytes).map_err(internal)?;
+        a.stored_logic.push(StoredLogic {
+            origin: x.origin.clone(),
+            sha256: key,
+            kind: Some(DRAWING_KIND.to_owned()),
+        });
+        a.input.logic.push(LogicFile {
+            origin: x.origin,
+            kind: LogicKind::Svg,
+            bytes,
+        });
+    }
+    a.input.logic_source = LogicSource::ServerRendered;
+    Ok(a)
 }
 
 /// The `release` audit entry of a plan; it is the pack's log anchor (EP-15).
@@ -1381,7 +1499,17 @@ async fn create_release(
     };
     let st = std::sync::Arc::clone(&s);
     let p = plan.clone();
-    let assembled = std::sync::Arc::new(off_lock(move || assemble(&st, &p)).await?);
+    let assembled = off_lock(move || assemble(&st, &p)).await?;
+    // The drawings take an analyzer slot like an analysis (`analyzer.max_parallel`).
+    let permit = std::sync::Arc::clone(&s.slots)
+        .acquire_owned()
+        .await
+        .map_err(|e| internal(format!("analyzer slot: {e}")))?;
+    let job_id = crate::api::new_job_id().map_err(|e| internal(e.detail()))?;
+    let st = std::sync::Arc::clone(&s);
+    let assembled = off_lock(move || draw(&st, &job_id, assembled)).await?;
+    drop(permit);
+    let assembled = std::sync::Arc::new(assembled);
     let mut ts = now.clone();
     for _ in 0..RELEASE_ATTEMPTS {
         let entry = release_entry(&plan, &assembled, &actor_id, ts.clone());
@@ -1444,6 +1572,7 @@ async fn create_release(
             changes: assembled.frozen.clone(),
             register_sha256: assembled.register_sha256.clone(),
             logic: assembled.stored_logic.clone(),
+            logic_source: Some(assembled.input.logic_source.as_str().to_owned()),
             final_snapshot: assembled.final_snapshot.clone(),
             pack_id: pack.pack_id.clone(),
             manifest_sha256: pack.manifest_sha256().to_hex(),
@@ -1789,6 +1918,31 @@ mod tests {
         assert_eq!(plus_years("2026-12-16T15:00:00Z", 10), "2036-12-16");
         assert_eq!(plus_years("2024-02-29T00:00:00Z", 5), "2029-02-28");
         assert_eq!(plus_years("2024-02-29T00:00:00Z", 4), "2028-02-29");
+    }
+
+    /// Releases stored before ADR-0047 read back unchanged and rebuild as `server-exports`
+    /// packs (the `de-server` variant of lp-pack's tests pins those bytes).
+    #[test]
+    fn releases_without_drawings_keep_their_stored_form() {
+        let old = r#"{"origin":"blocks/Line.scl","sha256":"ab"}"#;
+        let l: StoredLogic = serde_json::from_str(old).unwrap();
+        assert_eq!(l.kind, None);
+        assert_eq!(serde_json::to_string(&l).unwrap(), old);
+        assert_eq!(stored_source(None), Ok(LogicSource::ServerExports));
+        assert_eq!(
+            stored_source(Some("server-rendered")),
+            Ok(LogicSource::ServerRendered)
+        );
+        assert!(stored_source(Some("cli-rendered")).is_err());
+        let svg = StoredLogic {
+            origin: "Main network 1".to_owned(),
+            sha256: "cd".to_owned(),
+            kind: Some(DRAWING_KIND.to_owned()),
+        };
+        assert_eq!(
+            serde_json::to_string(&svg).unwrap(),
+            r#"{"origin":"Main network 1","sha256":"cd","kind":"svg"}"#
+        );
     }
 
     #[test]
