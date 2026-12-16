@@ -191,6 +191,121 @@ operate (nginx, Apache httpd, HAProxy, IIS ARR, ...) in front of it:
 - Restrict who can reach the proxy (OT/IT network zoning) and log access there. LogicProof
   logs sign-ins and decisions in its own audit log.
 
+## Single sign-on (OpenID Connect)
+
+Optional (ADR-0011 option A, ADR-0041). Local accounts always keep working; single sign-on
+adds "Sign in with <provider>" to the sign-in page. LogicProof is an OpenID Connect relying
+party (authorization-code flow with PKCE S256). SAML-only identity providers need an OpenID
+Connect broker of your choice in front of them. With `sso` configured, `lp-server` makes
+outbound HTTPS requests, **only** to the identity provider's host (discovery, token and key
+requests); nothing else changes about the network.
+
+1. **Register LogicProof at your identity provider** as a confidential web client using the
+   authorization-code flow. Redirect URI (exact): `https://<the name users type>/api/v1/sso/callback`
+   (or `http://127.0.0.1:8080/api/v1/sso/callback` for a loopback-only test). Note the issuer
+   URL, the client ID and the client secret.
+2. **Store the client secret** in a file only the service user can read; it is never
+   logged and never shown by LogicProof:
+
+   ```sh
+   sudo install -o logicproof -g logicproof -m 600 /dev/null /etc/logicproof/sso-client-secret
+   sudo -u logicproof bash -c 'IFS= read -rsp "Client secret: " S && echo && printf "%s\n" "$S" > /etc/logicproof/sso-client-secret'
+   ```
+
+   `lp-server` refuses to start when the file is readable or writable by group or others.
+3. **Add an `sso` section** to `server.json` and restart:
+
+   ```json
+   "sso": {
+     "display_name": "Plant sign-in",
+     "issuer": "https://idp.plant.example/realms/plant",
+     "client_id": "logicproof",
+     "client_secret_file": "/etc/logicproof/sso-client-secret",
+     "redirect_uri": "https://logicproof.plant.example/api/v1/sso/callback"
+   }
+   ```
+
+4. **Let the service reach the provider.** The unit allows only loopback addresses
+   (`IPAddressAllow=localhost`). Add the provider's addresses with a drop-in; for a cloud
+   provider whose addresses change, `IPAddressAllow=any` is the only setting that keeps
+   working (lp-server itself still connects only to the configured host):
+
+   ```ini
+   # systemctl edit logicproof
+   [Service]
+   IPAddressAllow=198.51.100.20     # the identity provider's address(es)
+   ```
+
+   Name resolution uses the system resolver. Outbound proxies are not supported: the server
+   needs a direct HTTPS connection to the provider.
+5. **Accounts.** The identity is the provider's issuer and subject (`iss`, `sub`), never an
+   e-mail address or a name. By default (`"provisioning": "admin-approval"`) a person whose
+   identity is not linked gets the message that an administrator must approve them; the
+   administrator sees the request on the **Users** page and creates the account from it
+   (no password, no roles). People with an existing local account link it themselves on the
+   **Account** page (one sign-in at the provider). Roles are always granted in LogicProof;
+   group claims are not used. `"provisioning": "just-in-time"` creates an account without
+   roles at the first sign-in instead. An administrator can remove a link on the Users page
+   (it ends the person's single sign-on sessions).
+6. **Approvals.** A person signed in with single sign-on confirms an approval by signing in
+   again at the provider (`prompt=login`, `max_age=0`); the provider's `auth_time` must be
+   after the request and at most 5 minutes old, and it serves one approval. Password
+   sessions still confirm with the password. A provider that does not return `auth_time` or
+   ignores `prompt=login` makes approvals by single sign-on users impossible
+   (`sso.reauth-stale`); those users can be given a local password instead.
+7. **Sign-out** ends the LogicProof session; if the provider publishes an
+   `end_session_endpoint`, the browser continues there (RP-initiated logout).
+
+| `sso` key | Default | Meaning |
+|---|---|---|
+| `display_name` | — | Shown as "Sign in with …" |
+| `issuer` | — | Issuer URL (HTTPS). Must equal the `issuer` in the provider's discovery document exactly; LogicProof refuses a mismatch |
+| `client_id` | — | Client ID at the provider |
+| `client_secret_file` | — | File with the secret, mode `600` (omit with `client_auth: none`) |
+| `client_auth` | `client_secret_basic` | `client_secret_basic`, `client_secret_post` or `none` (public client, PKCE only) |
+| `redirect_uri` | — | Must end in `/api/v1/sso/callback`; HTTPS, or `http://` on loopback only |
+| `endpoints` | (discovery) | Static `authorization_endpoint`, `token_endpoint`, optional `jwks_uri` and `end_session_endpoint`: skips discovery |
+| `jwks_file` | (none) | Local JWK set file instead of fetching `jwks_uri` |
+| `ca_file` | (system store) | PEM file with the CA certificates to trust for the provider **instead of** the system store |
+| `algorithms` | `["RS256","PS256","ES256","EdDSA"]` | Accepted ID-token signature algorithms; `none` and `HS*` are always refused |
+| `extra_hosts` | `[]` | Further `host:port` the provider's endpoints live on |
+| `clock_skew_secs` | `60` | Allowed clock difference to the provider (at most 300) |
+| `extra_scopes` | `["profile"]` | Scopes in addition to `openid` |
+| `provisioning` | `admin-approval` | Or `just-in-time` (see step 5) |
+| `post_logout_redirect_uri` | (none) | Sent with RP-initiated logout; register it at the provider |
+| `timeout_secs` | `10` | Per request to the provider (1–60) |
+
+The audit log records `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`, `sso.refused`
+(with a short reason such as `aud` or `signature`), `sso.request` and
+`sso.request-dismiss`, each with the issuer and the SHA-256 of the subject; never a token,
+an authorization code or the client secret.
+
+**Provider notes.** Only facts from the vendors' own documentation that we read are given
+here (accessed 2026-12-16); console steps are not reproduced.
+
+- *Microsoft Entra ID*
+  (https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc,
+  https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference):
+  the endpoints live under the tenant authority `https://login.microsoftonline.com/{tenant}/v2.0`
+  with discovery at `/.well-known/openid-configuration` below it; register a **Web** platform
+  redirect URI. The documented example discovery document lists `client_secret_post` and
+  `private_key_jwt` as token-endpoint authentication methods, so set
+  `"client_auth": "client_secret_post"`. Set `issuer` to the `issuer` value of your tenant's
+  discovery document. Entra's `sub` is pairwise per application, and the documentation names
+  `sub` or `oid` (not e-mail or UPN) as the identifier to store; LogicProof stores `sub`. Group claims can be replaced by an overage reference to Microsoft Graph
+  (a different host), one reason LogicProof does not map groups. **UNVERIFIED:** the ID-token
+  claims reference does not list `auth_time`; whether Entra returns it for `max_age=0` was not
+  checked against a tenant. Test an approval with a single sign-on user before relying on it.
+- *Keycloak* (https://www.keycloak.org/securing-apps/oidc-layers): discovery at
+  `/realms/{realm-name}/.well-known/openid-configuration`, so the issuer is
+  `https://<keycloak host>/realms/{realm-name}`; endpoints under
+  `/realms/{realm-name}/protocol/openid-connect/` (`auth`, `token`, `logout`). The client
+  set-up steps in the Keycloak Server Administration Guide were not read for this release and
+  are not reproduced.
+- Other providers: any OpenID Connect provider with discovery (or static `endpoints`),
+  the authorization-code flow, PKCE S256 and asymmetric ID-token signatures should work;
+  none other was tested (**UNVERIFIED**).
+
 ## Configuration
 
 `/etc/logicproof/server.json` (all keys: `services/api/README.md` in the source tree):
@@ -212,6 +327,7 @@ operate (nginx, Apache httpd, HAProxy, IIS ARR, ...) in front of it:
 | `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |
 | `audit_checkpoint_copy` | `null` (off) | A second folder for the signed audit checkpoint. It only helps where the service user can write new checkpoints but cannot put back an old one: another disk or share whose snapshots or retention the host owner controls (WORM, versioned share). Add it to the unit's `ReadWritePaths=` with a drop-in. Without it, use the journal head (see [Logs](#logs)). |
 | `two_admin_rule` | `false` | `true`: an approval is refused when one administrator, directly or through administrator accounts they set up, created, set the password of or granted the roles of both the author's and the approver's account; granting the administrator flag needs a second administrator's confirmation. Recommended wherever two or more people administer the server (it is not switched on automatically). Without it, one administrator can still create an account, log in as it and change its password so that it counts as self-set; the audit log shows these steps. |
+| `sso` | (not set: off) | Single sign-on with an OpenID Connect provider; see [Single sign-on](#single-sign-on-openid-connect) |
 | `approver_may_disposition` | `false` | `false`: an approver who recorded, or last changed, the disposition of a blocking finding cannot approve that analysis (four-eyes per disposition, ADR-0034 Q-34-2). `true` allows it. The signed approval then names the policy `lp.four-eyes.approver-dispositions`. Set it only where a site has a single approver. |
 
 The unit limits the server and its analyses together to `MemoryMax=18G`

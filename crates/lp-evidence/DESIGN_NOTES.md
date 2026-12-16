@@ -347,6 +347,15 @@ other disposition (no change to approval/3). Tests in `src/findings.rs`:
 `rule_findings_are_read_with_their_blocking_flag`, `unreadable_rule_sections_fail_closed`,
 `every_rule_disposition_needs_a_justification`.
 
+**EV-26 Single sign-on (ADR-0041).** `approval` accepts `reauthentication: "oidc"` next to
+`"password"` in every version (v1–v3): a fresh sign-in at the site's OpenID Connect provider
+(`prompt=login`, `auth_time` at most 5 minutes old, checked by lp-server). The field's shape
+and meaning ("how the approver re-authenticated") are unchanged, so no new schema version; a
+verifier built before this change refuses an `oidc` statement with
+`reauthentication: "oidc", expected one of password` instead of misreading it (flagged in ADR-0041 for the
+lead). Audit `ACTIONS` gain `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`,
+`sso.refused`, `sso.request`, `sso.request-dismiss` (26 codes).
+
 ## Verification checks
 
 | Check | Recomputes | Needs |

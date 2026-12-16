@@ -121,7 +121,8 @@ actor id; the record keeps `reviewer_authenticated: false`. The server then sign
 `approval/v2` statement (lp-evidence EV-18, EV-20) that references the record by file SHA-256
 and record hash and carries the authenticated reviewer (pseudonymous id and acting role, **no
 display name** since M8, ADR-0027 condition 3), policy id and version, reason, time,
-`reviewer_authenticated: true` and `reauthentication: "password"`. `approval/v1` files from
+`reviewer_authenticated: true` and `reauthentication: "password"` (`"oidc"` for a single
+sign-on session that re-authenticated at the provider, API-19). `approval/v1` files from
 M7 (with the display name) still verify. Since ADR-0034 the server signs `approval/3`
 (`approval/2` plus the dispositions, lp-evidence EV-23); `approval/2` and `/1` files still
 verify.
@@ -203,13 +204,16 @@ the journal can detect a whole data folder put back to an older consistent copy.
 - CSRF: every state-changing request needs header `X-CSRF-Token` equal to the session's
   token (constant-time compare). Login itself only accepts `application/json` (forms get
   `415`), which a cross-site form cannot send; SameSite=Strict covers the rest.
-- SSO: `IdentityProvider` trait with an `OidcStub` that always answers "not configured"; no
-  external calls. Real OIDC/SAML is M7-next.
+- SSO: OpenID Connect through `lp-oidc` when `sso` is configured (API-19, ADR-0041); the
+  M7 `IdentityProvider`/`OidcStub` seam is gone. SAML only through the customer's OIDC broker
+  (ADR-0011 option A).
 
 ## API-11 Network exposure and headers
 
 Default bind `127.0.0.1:8080`; a non-loopback bind is refused unless `behind_tls: true` (TLS
-terminates at a reverse proxy, ARCHITECTURE §14). No outbound connections, no telemetry.
+terminates at a reverse proxy, ARCHITECTURE §14). No telemetry. The only outbound
+connections are single sign-on requests to the configured identity provider's host, when an
+administrator configures `sso` (API-19, `lp-oidc` OIDC-01/OIDC-04).
 Requests whose `Host` is not in `allowed_hosts` (default: loopback names and the bind
 address) get `421 host.not-allowed` (F-15, DNS rebinding). `server.internal` answers carry an
 error id only; the detail goes to the server log (F-16). At most 4 open analysis jobs per
@@ -419,6 +423,70 @@ stored before the graphs existed; re-run the analysis). Tests: unit tests in `sr
 `tests/trace.rs` (same answer as the analysis read for every account, another project's
 analysis, unknown ids, read-only, graph equal to the stored result and to
 `logicproof impact --json`).
+
+## API-19 Single sign-on (OpenID Connect, ADR-0041)
+
+`src/sso.rs` on top of `lp-oidc` (its DESIGN_NOTES OIDC-01..11). Off unless the configuration
+has an `sso` section; `GET /api/v1/sso` tells the web app.
+
+- **Flow.** `GET /api/v1/sso/login?purpose=login|link|reauth` is a top-level navigation: the
+  server starts a flow (PKCE S256, `state`, `nonce`) and answers `303` to the provider with the
+  flow cookie `lp_sso` (`__Host-lp_sso` behind TLS; `HttpOnly`, `SameSite=Lax`, 10 min). Lax
+  is needed because the provider's redirect back is a cross-site navigation, on which the
+  `Strict` session cookie is not sent. The cookie value is a random binding, not a secret
+  of the flow; `state` alone is not enough to finish a flow (`take_flow` checks both). `link`
+  and `reauth` need the signed-in session; the flow stores the SHA-256 of the session token
+  (`lp_auth::session_key`), never the token.
+- **Callback** `GET /api/v1/sso/callback`: a wrong, replayed, expired or foreign `state` is
+  answered with `/?sso_error=sso.state` and only logged (anyone can call this URL). After a
+  valid flow, every refusal is audited (`sso.refused` with purpose, code and reason) and
+  answered `303 /?sso_error=<code>` (`#/account` for linking, `&sso_purpose=reauth` for
+  re-authentication).
+- **Identity** is `(iss, sub)`; `User.sso: Option<SsoLink {issuer, subject, linked_by,
+  linked_at}>`. Never e-mail or name; those are kept only as hints on sign-in requests.
+- **Provisioning.** `admin-approval` (default): an unlinked identity creates or refreshes a
+  sign-in request (`state.sso_requests`, at most 200, the oldest dropped; audited once per
+  identity as `sso.request`) and gets `sso.pending`. Admins list requests
+  (`GET /api/v1/sso/requests`), create an account from one (`POST …/{id}/account`
+  `{username, display_name}`: no password, no admin flag, no roles; `user-create` by the
+  admin; `linked_by` = the admin) or dismiss it (`DELETE …/{id}`, `sso.request-dismiss`).
+  `just-in-time`: the first sign-in creates such an account (`user-create` by
+  `lp-server.sso`, `linked_by` none, user name from `preferred_username`, made unique).
+  A signed-in person links their own account (`purpose=link`; `sso.link`, `linked_by` =
+  self). `DELETE /api/v1/users/{username}/sso` (admin) unlinks and ends the person's
+  sessions (`sso.unlink`). Roles are only ever granted in LogicProof; group claims are not
+  read (ADR-0041 decision 4).
+- **Sessions.** A successful sign-in creates a session with `method: sso` and the ID token kept
+  as `Hidden` (logout hint only). `GET /api/v1/session` reports `auth_method`. Password-less
+  accounts are checked against the dummy hash at the password login (same answer and time as
+  an unknown name).
+- **Approval re-authentication.** For an `sso` session the password is not accepted. The
+  approver opens `purpose=reauth` (`prompt=login`, `max_age=0`); the callback requires the
+  identity to be the one linked to the same, enabled account, `auth_time` after the request
+  and at most 5 minutes old (OIDC-08), and records it on the session that asked
+  (`Sessions::set_reauth`, audited `sso.reauth`). `decide` consumes it
+  (`Sessions::take_reauth`): one approval attempt within 5 minutes. `GET
+  /api/v1/session/reauth` lets the approval form poll. The signed approval carries
+  `reauthentication: "oidc"`; the audit `approval` entry `reauthentication: "oidc"`.
+- **Four-eyes.** An administrator who created an account from a request controls it like one
+  who set its password (`controllers()` follows `sso.linked_by`; F-05, ADR-0032).
+- **Logout.** `DELETE /api/v1/session` of an `sso` session answers `200 {idp_logout_url}` when
+  the provider has an `end_session_endpoint` (RP-initiated logout with `id_token_hint`),
+  else `204` as before.
+- **Audit.** Object type `sso-identity`, object id = SHA-256 of `issuer + "\n" + subject`,
+  details `issuer`, `subject_sha256` and the event's fields. No token, code, secret or raw
+  subject (tested). New action codes in `lp_evidence::audit::ACTIONS`: `sso.login`,
+  `sso.link`, `sso.unlink`, `sso.reauth`, `sso.refused`, `sso.request`, `sso.request-dismiss`.
+- **Tests** (`tests/sso.rs`, against `lp-oidc-mock` on 127.0.0.1 with TLS): admin-approval
+  path, request list and refusals for non-admins, password login of a password-less account,
+  JIT accounts without roles and with unique names, self-link and taken identities, replayed
+  `state`, foreign and missing flow cookie, expired flow, wrong signature, `HS256` with the
+  public key, `none`, unknown `kid`, wrong `aud`, expired token, wrong `nonce`, provider
+  error, disabled account, re-authentication (missing, password instead, stale and missing
+  `auth_time`, another subject, older than 5 minutes, bound to the asking session, single
+  use), the signed approval and audit entry naming `oidc`, four-eyes with an admin-created
+  SSO account, RP-initiated logout, unlink ending sessions, and the audit trail free of
+  secrets.
 
 ## API-12 Tests
 
