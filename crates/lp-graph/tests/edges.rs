@@ -176,14 +176,17 @@ fn ci_merges_instances_with_m_flags_and_is_separates_them() {
         "{p:?}"
     );
     // The read of "Door1".ok overlaps InstT(Door).ok with M(merged-instances).
-    // The second call's copy-out of shared storage does not kill the first one (no kill of
-    // merged storage across call sites).
-    assert!(has_edge(
-        &ci,
-        "Ao Main n1/op0 [InstT(Door).ok]",
-        "Op Main n1/op2",
-        EdgeKind::D
-    ));
+    // The second call's copy-out of shared storage is a weak update: the first call's value
+    // flows through it (flagged M(merged-instances)), so it still reaches the read.
+    assert!(
+        edge_flags(
+            &ci,
+            "Ao Main n1/op0 [InstT(Door).ok]",
+            "Ao Main n1/op1 [InstT(Door).ok]"
+        )
+        .iter()
+        .any(|f| f.contains("M(merged-instances)"))
+    );
     assert!(
         edge_flags(&ci, "Ao Main n1/op1 [InstT(Door).ok]", "Op Main n1/op2")
             .iter()

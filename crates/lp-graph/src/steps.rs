@@ -435,6 +435,32 @@ impl Builder<'_> {
         self.locs.intern(key, |_| info)
     }
 
+    /// `ci`: storage of an instance of an FB type with merged instances is the type's merged
+    /// storage `InstT(F)` (`ANALYSIS_SPEC.md` §d.3; `DESIGN_NOTES.md` G-10). Applied
+    /// repeatedly for nested multi-instances. Identity in `is` or when nothing matches.
+    pub(crate) fn canonical(&self, loc: Location) -> Location {
+        let mut cur = loc;
+        for _ in 0..32 {
+            let Some(cands) = self.canon_roots.get(&cur.root) else {
+                break;
+            };
+            let hit = cands.iter().find(|(p, _)| {
+                p.len() <= cur.path.len()
+                    && p.iter().zip(&cur.path).all(|(a, b)| {
+                        a == b
+                            || (matches!(a, Sel::AnyElem)
+                                && matches!(b, Sel::Elem(_) | Sel::AnyElem))
+                    })
+            });
+            let Some((p, fb)) = hit else { break };
+            cur = Location {
+                root: Root::InstT { fb: fb.clone() },
+                path: cur.path[p.len()..].to_vec(),
+            };
+        }
+        cur
+    }
+
     /// Resolves `loc` as written in frame `f` (`IR_SPEC.md` §5, IR-17, IR-19; lp-ir D-05).
     pub(crate) fn resolve(&mut self, f: u32, loc: &Location) -> Res {
         match &loc.root {
@@ -462,13 +488,11 @@ impl Builder<'_> {
                     path.push(Sel::Field(name.clone()));
                     path.extend(loc.path.iter().cloned());
                     let formal = (scope == Scope::InOut).then(|| name.clone());
-                    let id = self.intern(StoreKey {
-                        frame: None,
-                        loc: Location {
-                            root: base.root,
-                            path,
-                        },
+                    let loc = self.canonical(Location {
+                        root: base.root,
+                        path,
                     });
+                    let id = self.intern(StoreKey { frame: None, loc });
                     Res::Loc(id, formal)
                 } else {
                     let formal = (!is_fb
@@ -481,13 +505,10 @@ impl Builder<'_> {
                     Res::Loc(id, formal)
                 }
             }
-            _ => Res::Loc(
-                self.intern(StoreKey {
-                    frame: None,
-                    loc: loc.clone(),
-                }),
-                None,
-            ),
+            _ => {
+                let loc = self.canonical(loc.clone());
+                Res::Loc(self.intern(StoreKey { frame: None, loc }), None)
+            }
         }
     }
 
@@ -577,6 +598,9 @@ impl Builder<'_> {
         match self.resolve(f, loc) {
             Res::Loc(l, formal) => {
                 if let Some(p) = formal {
+                    if let Some(w) = self.alias_written.get_mut(f as usize) {
+                        w.insert(p.clone());
+                    }
                     for (a, merged) in self.alias_targets(f, &p, &loc.path) {
                         step.defs.push(Def {
                             loc: a,

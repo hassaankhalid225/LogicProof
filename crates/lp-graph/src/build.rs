@@ -14,7 +14,7 @@ use crate::graph::{
 };
 use crate::loc::{self, InstRoot, IoClass, LocTable, Overlaps, StoreKey};
 use crate::steps::{FrameBody, Res, Step};
-use crate::{Coverage, GraphError, GraphOptions, ScanDg};
+use crate::{Coverage, GraphError, GraphOptions, Mode, ScanDg};
 
 /// Node interning.
 #[derive(Debug, Default)]
@@ -62,8 +62,12 @@ pub(crate) struct Builder<'a> {
     pub formal_writes: BTreeMap<Sik, BTreeSet<String>>,
     /// Per frame: formal name → global actual locations bound at its call sites (IR-19).
     pub actuals: Vec<BTreeMap<String, BTreeSet<Location>>>,
-    /// Per call site `(frame, net, op)`: the global actuals bound at that site (IR-19).
-    pub site_actuals: BTreeMap<(u32, u32, u32), BTreeSet<Location>>,
+    /// Per call site `(frame, net, op)`: `(formal, global actual)` bound at that site (IR-19).
+    pub site_actuals: BTreeMap<(u32, u32, u32), BTreeSet<(String, Location)>>,
+    /// Per frame: formals whose IR-19 alias targets the body defines.
+    pub alias_written: Vec<BTreeSet<String>>,
+    /// `ci` only: instance roots of FB types with merged instances, by root (G-10).
+    pub canon_roots: BTreeMap<Root, Vec<(Vec<Sel>, Sik)>>,
     /// Flags of each node's outgoing data edges.
     pub node_flags: Vec<u32>,
     pub opts: GraphOptions,
@@ -225,6 +229,23 @@ impl<'a> Builder<'a> {
             }
         }
         let n = frames.frames.len();
+        let mut canon_roots: BTreeMap<Root, Vec<(Vec<Sel>, Sik)>> = BTreeMap::new();
+        if opts.mode == Mode::Ci {
+            let roots = loc::instance_roots(units, model);
+            for (fb, rs) in &roots {
+                if merged_fb(&roots, fb, 0) {
+                    for r in rs {
+                        canon_roots
+                            .entry(r.root.clone())
+                            .or_default()
+                            .push((r.path.clone(), fb.clone()));
+                    }
+                }
+            }
+            for v in canon_roots.values_mut() {
+                v.sort();
+            }
+        }
         Ok(Self {
             model,
             catalog,
@@ -239,6 +260,8 @@ impl<'a> Builder<'a> {
             formal_writes: BTreeMap::new(),
             actuals: vec![BTreeMap::new(); n],
             site_actuals: BTreeMap::new(),
+            alias_written: vec![BTreeSet::new(); n],
+            canon_roots,
             node_flags: Vec::new(),
             opts: opts.clone(),
             violations: Vec::new(),
@@ -364,7 +387,7 @@ impl<'a> Builder<'a> {
                     self.site_actuals
                         .entry((f, net, op))
                         .or_default()
-                        .insert(k.clone());
+                        .insert((p.clone(), k.clone()));
                     if let Some(m) = self.actuals.get_mut(t as usize) {
                         m.entry(p).or_default().insert(k);
                     }
@@ -615,20 +638,26 @@ impl<'a> Builder<'a> {
                 let call_node = bodies[f].ops[oi].primary.unwrap_or(u32::MAX);
                 let callee = call.callee as usize;
                 let site = self.site_actuals.get(&(fu, net, op));
-                let bound = |g: &u32| {
-                    self.locs.key(*g).is_some_and(|k| {
+                let written = &self.alias_written[callee];
+                // `g` is (under) an actual bound at this site; for copy-out, bound to a
+                // formal whose alias targets the callee defines.
+                let bound = |g: u32, out: bool| {
+                    self.locs.key(g).is_some_and(|k| {
                         site.is_some_and(|acts| {
-                            acts.iter()
-                                .any(|a| a.root == k.loc.root && k.loc.path.starts_with(&a.path))
+                            acts.iter().any(|(p, a)| {
+                                (!out || written.contains(p))
+                                    && a.root == k.loc.root
+                                    && k.loc.path.starts_with(&a.path)
+                            })
                         })
                     })
                 };
                 let mut ins: BTreeSet<u32> = refs[callee].clone();
                 ins.extend(mods[callee].iter().copied());
-                ins.extend(ref_a[callee].iter().copied().filter(bound));
-                ins.extend(mod_a[callee].iter().copied().filter(bound));
+                ins.extend(ref_a[callee].iter().copied().filter(|&g| bound(g, false)));
+                ins.extend(mod_a[callee].iter().copied().filter(|&g| bound(g, false)));
                 let mut outs: BTreeSet<u32> = mods[callee].clone();
-                outs.extend(mod_a[callee].iter().copied().filter(bound));
+                outs.extend(mod_a[callee].iter().copied().filter(|&g| bound(g, true)));
                 let mut link_steps = Vec::new();
                 for g in ins {
                     let node = self.nodes.node(NodeKind::Link {
@@ -719,8 +748,10 @@ impl<'a> Builder<'a> {
             }
         }
         // Step 4b: reaching definitions and data/control edges per frame.
-        let mut hub_w: BTreeMap<u32, BTreeMap<u32, Vec<u32>>> = BTreeMap::new();
-        let mut hub_r: BTreeMap<u32, BTreeMap<u32, Vec<u32>>> = BTreeMap::new();
+        // Hub participants per location and context: (step node, IR-19 alias with several
+        // call sites).
+        let mut hub_w: BTreeMap<u32, BTreeMap<u32, Vec<(u32, bool)>>> = BTreeMap::new();
+        let mut hub_r: BTreeMap<u32, BTreeMap<u32, Vec<(u32, bool)>>> = BTreeMap::new();
         let multi_ctx = self.frames.contexts.len() >= 2;
         let mut top_writers: Vec<u32> = Vec::new();
         let mut top_readers: Vec<u32> = Vec::new();
@@ -804,7 +835,7 @@ impl<'a> Builder<'a> {
                                     .or_default()
                                     .entry(*c)
                                     .or_default()
-                                    .push(s.node);
+                                    .push((s.node, u.alias_merged));
                             }
                         }
                     }
@@ -838,7 +869,7 @@ impl<'a> Builder<'a> {
                                     .or_default()
                                     .entry(*c)
                                     .or_default()
-                                    .push(s.node);
+                                    .push((s.node, d.alias_merged));
                             }
                         }
                     }
@@ -926,15 +957,26 @@ impl<'a> Builder<'a> {
                         out: false,
                     });
                     if hub_out_done.insert((lw, t1)) {
-                        for &w in wnodes {
-                            let fl = self.nflags(w);
+                        for &(w, alias) in wnodes {
+                            let mut fl = self.nflags(w);
+                            if alias {
+                                fl = self.flags.union(fl, shared_formal);
+                            }
                             self.edge(w, hout, EdgeKind::X, fl, Rule::CrossTask, lw);
                         }
                     }
-                    self.edge(hout, hin, EdgeKind::X, ov, Rule::CrossTask, lr);
+                    // Merged `InstT(F)` storage in two contexts: possibly two instances.
+                    let mut fl = ov;
+                    if merged_inst.get(lw as usize).copied().unwrap_or(false)
+                        || merged_inst.get(lr as usize).copied().unwrap_or(false)
+                    {
+                        fl = self.flags.union(fl, merged_inst_flag);
+                    }
+                    self.edge(hout, hin, EdgeKind::X, fl, Rule::CrossTask, lr);
                     if hub_in_done.insert((lr, t2)) {
-                        for &r in rnodes {
-                            self.edge(hin, r, EdgeKind::X, 0, Rule::CrossTask, lr);
+                        for &(r, alias) in rnodes {
+                            let fl = if alias { shared_formal } else { 0 };
+                            self.edge(hin, r, EdgeKind::X, fl, Rule::CrossTask, lr);
                         }
                     }
                 }
@@ -995,6 +1037,15 @@ impl<'a> Builder<'a> {
         shared_formal: u32,
         merged_inst_flag: u32,
     ) {
+        // Merged `InstT(F)` storage seen from a frame that is not a frame of `F`: every
+        // access there may be another instance's (weak update, `M(merged-instances)`).
+        let funit = self.frames.frames[f as usize].unit.clone();
+        let foreign_inst = |b: &Self, l: u32| {
+            merged_inst.get(l as usize).copied().unwrap_or(false)
+                && b.locs
+                    .key(l)
+                    .is_some_and(|k| matches!(&k.loc.root, Root::InstT { fb } if *fb != funit))
+        };
         // Universe and definition records.
         let mut universe: BTreeSet<u32> = BTreeSet::new();
         for op in &body.ops {
@@ -1033,12 +1084,10 @@ impl<'a> Builder<'a> {
                     defs.push(DefRec {
                         node: s.node,
                         loc: d.loc,
-                        // In the caller, a definition of merged FB storage `InstT(F)` by a
-                        // call step is one instance's member: never a kill (§b.6).
-                        must: d.must
-                            && self.opts.kills
-                            && !(is_call_step
-                                && merged_inst.get(d.loc as usize).copied().unwrap_or(false)),
+                        // A call step's definition of merged FB storage `InstT(F)` is a
+                        // weak update (one instance's member): it may kill because the old
+                        // value is kept through the step (see `keep` in the use loop).
+                        must: d.must && self.opts.kills,
                         alias: d.alias_merged,
                         op: u32of(oi),
                         call: if is_call_step { call_key } else { None },
@@ -1249,7 +1298,30 @@ impl<'a> Builder<'a> {
                         Some(NodeKind::Param { .. } | NodeKind::Link { .. })
                     )
                     .then_some((op.net, op.op));
-                    for u in &s.uses {
+                    // Weak update (§d.3 `ci`): a call step that defines merged `InstT(F)`
+                    // storage also uses the old value, so values of other instances flow
+                    // through it (flagged `M(merged-instances)`) instead of every definition
+                    // reaching every later read (quadratic in the call sites of `F`).
+                    let keep: Vec<crate::steps::Use> = if step_call.is_some()
+                        || s.defs.iter().any(|d| foreign_inst(self, d.loc))
+                    {
+                        s.defs
+                            .iter()
+                            .filter(|d| {
+                                (step_call.is_some()
+                                    && merged_inst.get(d.loc as usize).copied().unwrap_or(false))
+                                    || foreign_inst(self, d.loc)
+                            })
+                            .map(|d| crate::steps::Use {
+                                loc: d.loc,
+                                ctrl: false,
+                                alias_merged: false,
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+                    for u in s.uses.iter().chain(&keep) {
                         let mut any = false;
                         let kind_base = if u.ctrl { EdgeKind::C } else { EdgeKind::D };
                         for &(l2, ovf) in ov.of(u.loc) {
@@ -1270,11 +1342,13 @@ impl<'a> Builder<'a> {
                                     fl = self.flags.union(fl, shared_formal);
                                 }
                                 let inst_merge =
-                                    (merged_inst.get(u.loc as usize).copied().unwrap_or(false)
+                                    ((merged_inst.get(u.loc as usize).copied().unwrap_or(false)
                                         || merged_inst.get(l2 as usize).copied().unwrap_or(false))
                                         && dr.call.is_some()
                                         && step_call.is_some()
-                                        && dr.call != step_call;
+                                        && dr.call != step_call)
+                                        || ((foreign_inst(self, u.loc) || foreign_inst(self, l2))
+                                            && dr.call.is_none_or(|c| step_call != Some(c)));
                                 if inst_merge {
                                     fl = self.flags.union(fl, merged_inst_flag);
                                 }
