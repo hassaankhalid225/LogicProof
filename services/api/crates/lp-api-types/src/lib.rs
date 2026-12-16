@@ -18,8 +18,13 @@ pub const API_BASE: &str = "/api/v1";
 /// Name of the request header that carries the CSRF token on state-changing requests.
 pub const CSRF_HEADER: &str = "x-csrf-token";
 
-/// Name of the session cookie.
+/// Name of the session cookie over plain loopback HTTP.
 pub const SESSION_COOKIE: &str = "lp_session";
+
+/// Name of the session cookie behind TLS (`behind_tls`): the `__Host-` prefix makes browsers
+/// accept it only from this origin with `Secure` and `Path=/`, so a sibling sub-domain cannot
+/// plant one (cookie tossing; M8 review F-14).
+pub const SESSION_COOKIE_TLS: &str = "__Host-lp_session";
 
 /// A role held on one project (FR-081, ADR-0011). Admin is global and not a project role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

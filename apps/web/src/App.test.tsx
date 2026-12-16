@@ -165,6 +165,7 @@ describe("i18n", () => {
       "input.too-large",
       "inputs.changed",
       "job.invalid",
+      "job.limit",
       "job.not-found",
       "job.version",
       "sandbox.unavailable",

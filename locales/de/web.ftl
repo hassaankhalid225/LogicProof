@@ -419,6 +419,7 @@ error-analysis-memory = Die Analyse brauchte mehr Speicher als das von der Admin
 error-analysis-crashed = Der Analyseprozess wurde unerwartet beendet. Es wurde kein Ergebnis gespeichert. Details stehen im Serverprotokoll.
 error-analysis-output-too-large = Das Analyseergebnis ist größer als das von der Administration festgelegte Limit. Es wurde kein Ergebnis gespeichert.
 error-analysis-output-invalid = Das Analyseergebnis wurde abgelehnt, weil es die Prüfungen des Servers nicht bestanden hat. Es wurde kein Ergebnis gespeichert.
+error-job-limit = Zu viele Ihrer Analysen warten oder laufen. Starten Sie diese, wenn eine davon fertig ist.
 error-job-not-found = Der Analyseauftrag existiert nicht. Aufträge bleiben bei einem Neustart des Servers nicht erhalten.
 error-job-invalid = Der Analyseauftrag konnte vom Analyseprozess nicht gelesen werden.
 error-job-version = Der Analyseprozess hat eine andere LogicProof-Version als der Server. Bitten Sie die Administration, passende Versionen zu installieren.

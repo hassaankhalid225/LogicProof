@@ -48,6 +48,13 @@ pub struct Config {
     /// (`user-add`) do not count. Default off (a single-admin site could not approve).
     #[serde(default)]
     pub two_admin_rule: bool,
+    /// Host names (without port) the server answers to (M8 review F-15: DNS rebinding).
+    /// Requests with another `Host` get `421 host.not-allowed`. Empty: `localhost`,
+    /// `127.0.0.1`, `::1` and the bind address, which is what a reverse proxy sends unless it
+    /// passes the original host on; then list the names users type (e.g.
+    /// `logicproof.plant.example`).
+    #[serde(default)]
+    pub allowed_hosts: Vec<String>,
 }
 
 /// The `analyzer` section: how lp-server starts `lp-analyzer` for each analysis.
@@ -217,6 +224,34 @@ impl Config {
             .map_err(|e| format!("bind {:?}: {e}", self.bind))
     }
 
+    /// The host names the server answers to (lower case, no port): `allowed_hosts`, or the
+    /// loopback names and the bind address.
+    pub fn host_names(&self) -> Vec<String> {
+        let mut v: Vec<String> = if self.allowed_hosts.is_empty() {
+            let mut d = vec![
+                "localhost".to_owned(),
+                "127.0.0.1".to_owned(),
+                "::1".to_owned(),
+            ];
+            if let Ok(a) = self.bind_addr() {
+                d.push(a.ip().to_string());
+            }
+            d
+        } else {
+            self.allowed_hosts.clone()
+        };
+        for h in &mut v {
+            *h = h
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .to_ascii_lowercase();
+        }
+        v.sort();
+        v.dedup();
+        v
+    }
+
     /// Checks the secure defaults: a non-loopback bind needs TLS in front.
     ///
     /// # Errors
@@ -251,6 +286,7 @@ mod tests {
             analyzer: AnalyzerConfig::default(),
             audit_checkpoint_copy: None,
             two_admin_rule: false,
+            allowed_hosts: Vec::new(),
         }
     }
 

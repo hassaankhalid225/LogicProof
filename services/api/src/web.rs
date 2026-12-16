@@ -13,6 +13,54 @@ use axum::response::{IntoResponse, Response};
 pub(crate) const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /// Adds security headers; API responses are never cached.
+/// The host name of a `Host` header value (port and IPv6 brackets removed, lower case).
+fn host_name(v: &str) -> String {
+    let v = v.trim();
+    let name = if let Some(rest) = v.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        v.rsplit_once(':')
+            .filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit()))
+            .map_or(v, |(h, _)| h)
+    };
+    name.to_ascii_lowercase()
+}
+
+/// Refuses requests for another host name (`421 host.not-allowed`; M8 review F-15: a DNS
+/// rebinding page cannot talk to the server under its own name). Requests without a host
+/// (HTTP/1.0) pass.
+pub(crate) async fn host_check(
+    axum::extract::State(allowed): axum::extract::State<std::sync::Arc<Vec<String>>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+        .or_else(|| req.uri().authority().map(|a| a.as_str().to_owned()));
+    if let Some(h) = host
+        && !allowed.contains(&host_name(&h))
+    {
+        let body = lp_api_types::Problem {
+            kind: "https://logicproof.invalid/problems/host.not-allowed".to_owned(),
+            title: "Misdirected Request".to_owned(),
+            status: 421,
+            code: "host.not-allowed".to_owned(),
+            detail: "this server does not answer to that host name (allowed_hosts)".to_owned(),
+            violations: Vec::new(),
+        };
+        let mut res = (StatusCode::MISDIRECTED_REQUEST, axum::Json(body)).into_response();
+        res.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/problem+json"),
+        );
+        return res;
+    }
+    next.run(req).await
+}
+
 pub(crate) async fn security_headers(req: Request, next: Next) -> Response {
     let is_api = req.uri().path().starts_with("/api/");
     let mut res = next.run(req).await;

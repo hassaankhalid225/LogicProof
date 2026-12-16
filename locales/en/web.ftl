@@ -419,6 +419,7 @@ error-analysis-memory = The analysis used more memory than the limit set by the 
 error-analysis-crashed = The analysis process ended abnormally. No result was stored. The details are in the server log.
 error-analysis-output-too-large = The analysis result is larger than the limit set by the administrator. No result was stored.
 error-analysis-output-invalid = The analysis result was refused because it did not pass the server's checks. No result was stored.
+error-job-limit = Too many of your analyses are waiting or running. Start this one when one of them has finished.
 error-job-not-found = The analysis job does not exist. Jobs are not kept when the server restarts.
 error-job-invalid = The analysis job could not be read by the analysis process.
 error-job-version = The analysis process is a different LogicProof version than the server. Ask the administrator to install matching versions.

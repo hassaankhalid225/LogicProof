@@ -671,10 +671,13 @@ pub fn add_user(
 /// Builds the application router: `/healthz`, `/api/v1/…` and, if configured, the web app.
 pub fn app(state: Arc<AppState>) -> Router {
     let web = state.config.web_dist.clone();
+    let hosts = Arc::new(state.config.host_names());
     let router = health_router().merge(api::router(state));
     let router = match web {
         Some(dist) => router.fallback(move |uri: axum::http::Uri| web::serve(dist.clone(), uri)),
         None => router,
     };
-    router.layer(axum::middleware::from_fn(web::security_headers))
+    router
+        .layer(axum::middleware::from_fn_with_state(hosts, web::host_check))
+        .layer(axum::middleware::from_fn(web::security_headers))
 }

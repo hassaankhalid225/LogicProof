@@ -281,6 +281,7 @@ fn harness_config(name: &str, change: impl FnOnce(&mut lp_server::Config)) -> H 
         behind_tls: false,
         audit_checkpoint_copy: None,
         two_admin_rule: false,
+        allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -629,11 +630,34 @@ async fn secure_cookie_behind_tls_and_lockout() {
             Some(json!({"username": "vera", "password": PW})),
         )
         .await;
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap().to_owned();
+    assert!(set.contains("; Secure"), "{set}");
+    // `__Host-` prefix behind TLS (M8 review F-14): no sub-domain can plant it.
     assert!(
-        r.headers[header::SET_COOKIE]
-            .to_str()
-            .unwrap()
-            .contains("; Secure")
+        set.starts_with("__Host-lp_session=") && set.contains("Path=/"),
+        "{set}"
+    );
+    let vera = Who {
+        cookie: set.split(';').next().unwrap().to_owned(),
+        csrf: r.json()["csrf_token"].as_str().unwrap().to_owned(),
+    };
+    assert_eq!(h.get("/api/v1/session", &vera).await.status, StatusCode::OK);
+    // The plain name is not a session behind TLS; a second session cookie voids the request.
+    let plain = Who {
+        cookie: vera.cookie.replacen("__Host-", "", 1),
+        csrf: vera.csrf.clone(),
+    };
+    assert_eq!(
+        h.get("/api/v1/session", &plain).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let tossed = Who {
+        cookie: format!("__Host-lp_session={}; {}", "ab".repeat(32), vera.cookie),
+        csrf: vera.csrf.clone(),
+    };
+    assert_eq!(
+        h.get("/api/v1/session", &tossed).await.status,
+        StatusCode::UNAUTHORIZED
     );
     for _ in 0..lp_auth::LOCKOUT_THRESHOLD {
         let r = h
@@ -1604,6 +1628,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         behind_tls: false,
         audit_checkpoint_copy: None,
         two_admin_rule: false,
+        allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             sandbox: sandbox_mode(),
             ..lp_server::config::AnalyzerConfig::default()
@@ -1650,6 +1675,7 @@ fn offline_config(h: &H) -> lp_server::Config {
         behind_tls: false,
         audit_checkpoint_copy: None,
         two_admin_rule: false,
+        allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -2076,6 +2102,128 @@ async fn account_lifecycle_disable_revoke_reset_and_change() {
     }
 }
 
+/// M8 review F-15: only the configured host names (default: loopback names) are answered.
+#[tokio::test]
+async fn requests_for_other_host_names_are_refused() {
+    let h = harness("hosts", false);
+    let get = |host: &'static str| {
+        let app = h.app.clone();
+        async move {
+            let req = Request::builder()
+                .uri("/healthz")
+                .header(header::HOST, host)
+                .body(Body::empty())
+                .unwrap();
+            app.oneshot(req).await.unwrap()
+        }
+    };
+    for ok in [
+        "localhost:8080",
+        "127.0.0.1:8080",
+        "[::1]:8080",
+        "LOCALHOST",
+    ] {
+        assert_eq!(get(ok).await.status(), StatusCode::OK, "{ok}");
+    }
+    for bad in [
+        "evil.example",
+        "evil.example:8080",
+        "localhost.evil.example",
+    ] {
+        let r = get(bad).await;
+        assert_eq!(r.status(), StatusCode::MISDIRECTED_REQUEST, "{bad}");
+        let body = r.into_body().collect().await.unwrap().to_bytes();
+        let v: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["code"], "host.not-allowed");
+    }
+    let h = harness_config("hosts-list", |c| {
+        c.allowed_hosts = vec!["LogicProof.Plant.Example".to_owned()];
+    });
+    let req = |host: &str| {
+        Request::builder()
+            .uri("/healthz")
+            .header(header::HOST, host)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let r = h
+        .app
+        .clone()
+        .oneshot(req("logicproof.plant.example"))
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+    let r = h.app.clone().oneshot(req("localhost")).await.unwrap();
+    assert_eq!(r.status(), StatusCode::MISDIRECTED_REQUEST);
+}
+
+/// M8 review F-16: an internal error names an error id, not a server path.
+#[tokio::test]
+async fn internal_errors_do_not_reveal_server_paths() {
+    let h = harness("internal", false);
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let r = h.create(&pid, &alice, PRESS).await;
+    let aid = r.json()["summary"]["id"].as_str().unwrap().to_owned();
+    let sha = r.json()["result_sha256"].as_str().unwrap().to_owned();
+    // The stored result vanished from the object store (objects/<2 hex>/<rest>).
+    let object = h
+        .state
+        .data_dir()
+        .join("objects")
+        .join(&sha[..2])
+        .join(&sha[2..]);
+    std::fs::remove_file(&object).unwrap();
+    let r = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/result"),
+            &alice,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(r.code(), "server.internal");
+    let text = String::from_utf8_lossy(&r.body).into_owned();
+    assert!(text.contains("internal error E"), "{text}");
+    assert!(
+        !text.contains(&*h.dir.to_string_lossy()) && !text.contains("objects"),
+        "{text}"
+    );
+}
+
+/// M8 review F-18: an author can have at most four analyses waiting or running.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_author_cannot_queue_jobs_without_bound() {
+    let h = harness_with("queue", false, |a| {
+        a.launcher = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "exec sleep 30".into(),
+            "sh".into(),
+        ];
+        a.max_parallel = 1;
+        a.timeout_secs = 30;
+    });
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let body = json!({
+        "title": "Queued",
+        "old_path": PRESS[0],
+        "new_path": PRESS[1],
+        "register_path": PRESS[2],
+    });
+    let path = format!("/api/v1/projects/{pid}/analyses");
+    for i in 0..4 {
+        let r = h.post(&path, &alice, body.clone()).await;
+        assert_eq!(r.status, StatusCode::ACCEPTED, "{i}");
+    }
+    let r = h.post(&path, &alice, body.clone()).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, "job.limit")
+    );
+}
+
 /// The spool folder holds no job folders (they are removed after every job).
 fn spool_is_empty(h: &H) -> bool {
     std::fs::read_dir(h.state.data_dir().join(lp_server::analyzer::SPOOL_DIR))
@@ -2256,6 +2404,7 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         behind_tls: false,
         audit_checkpoint_copy: None,
         two_admin_rule: false,
+        allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(fake.clone()),
             sandbox: mode,

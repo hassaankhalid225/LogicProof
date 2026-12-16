@@ -22,8 +22,8 @@ use lp_api_types::{
     AnalysisSummary, ApprovalInfo, AuditStatus, CSRF_HEADER, ChangePassword, CreateAnalysis,
     CreateProject, CreateUser, Dashboard, DecisionRequest, FlaggedVerdict, HistoryEntry, JobError,
     JobState, KeyInfo, LoginRequest, Member, Person, Problem, ProjectDashboard, ProjectDetail,
-    ProjectSummary, ResetPassword, Role, SESSION_COOKIE, SessionInfo, SetMemberRoles, Status,
-    StatusCounts, UpdateUser, UserInfo, VerdictCounts,
+    ProjectSummary, ResetPassword, Role, SESSION_COOKIE, SESSION_COOKIE_TLS, SessionInfo,
+    SetMemberRoles, Status, StatusCounts, UpdateUser, UserInfo, VerdictCounts,
 };
 use lp_auth::Permission;
 use lp_canon::{Object, Sha256Digest, Value};
@@ -63,8 +63,17 @@ fn problem(status: StatusCode, code: &str, detail: impl Into<String>) -> ApiErro
     }
 }
 
+/// An internal error: the detail (which may name server paths) goes to the server log under
+/// an error id; the client gets the id only (M8 review F-16).
 fn internal(detail: impl Into<String>) -> ApiError {
-    problem(StatusCode::INTERNAL_SERVER_ERROR, "server.internal", detail)
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    crate::log_line(&format!("internal error E{id}: {}", detail.into()));
+    problem(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "server.internal",
+        format!("internal error E{id}; the details are in the server log"),
+    )
 }
 
 impl IntoResponse for ApiError {
@@ -195,16 +204,32 @@ struct Caller {
     token: String,
 }
 
-fn session_token(headers: &HeaderMap) -> Option<String> {
-    headers
+/// The session cookie's name: `__Host-lp_session` behind TLS (F-14), else `lp_session`.
+fn cookie_name(s: &AppState) -> &'static str {
+    if s.config.behind_tls {
+        SESSION_COOKIE_TLS
+    } else {
+        SESSION_COOKIE
+    }
+}
+
+/// The session token; none when the request carries the cookie more than once (a planted
+/// second cookie must not decide which session is used; M8 review F-14).
+fn session_token(s: &AppState, headers: &HeaderMap) -> Option<String> {
+    let name = cookie_name(s);
+    let mut found = headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|kv| kv.trim().split_once('='))
-        .find(|(k, _)| *k == SESSION_COOKIE)
-        .map(|(_, v)| v.to_owned())
-        .filter(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+        .filter(|(k, _)| *k == name)
+        .map(|(_, v)| v.to_owned());
+    let first = found.next()?;
+    if found.next().is_some() {
+        return None;
+    }
+    Some(first).filter(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// Authenticates the request; `mutating` requests also need the CSRF token.
@@ -215,7 +240,7 @@ fn caller(
     mutating: bool,
 ) -> ApiResult<Caller> {
     let now = s.now();
-    let token = session_token(headers)
+    let token = session_token(s, headers)
         .ok_or_else(|| problem(StatusCode::UNAUTHORIZED, "auth.required", "log in first"))?;
     let session = inner.sessions.get(&token, now).ok_or_else(|| {
         problem(
@@ -254,8 +279,9 @@ fn caller(
 fn cookie(s: &AppState, value: &str, expire: bool) -> HeaderValue {
     let secure = if s.config.behind_tls { "; Secure" } else { "" };
     let max_age = if expire { "; Max-Age=0" } else { "" };
+    let name = cookie_name(s);
     HeaderValue::from_str(&format!(
-        "{SESSION_COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict{secure}{max_age}"
+        "{name}={value}; Path=/; HttpOnly; SameSite=Strict{secure}{max_age}"
     ))
     .unwrap_or_else(|_| HeaderValue::from_static("lp_session=; Max-Age=0"))
 }
@@ -1398,6 +1424,33 @@ fn job_view(id: &str, j: &JobEntry) -> AnalysisJob {
     }
 }
 
+/// Queued or running jobs per author at most (M8 review F-18).
+const MAX_OPEN_JOBS_PER_AUTHOR: usize = 4;
+
+/// Queued or running jobs on the server at most (F-18).
+const MAX_OPEN_JOBS: usize = 32;
+
+/// Refuses a new job when the author or the server has too many open jobs (`429 job.limit`):
+/// each holds its captured inputs in memory and in the spool folder.
+fn queue_room(inner: &Inner, author: &str) -> ApiResult<()> {
+    let open = |j: &&JobEntry| matches!(j.state, JobState::Queued | JobState::Running);
+    let all = inner.jobs.values().filter(open).count();
+    let mine = inner
+        .jobs
+        .values()
+        .filter(open)
+        .filter(|j| j.author_id == author)
+        .count();
+    if mine >= MAX_OPEN_JOBS_PER_AUTHOR || all >= MAX_OPEN_JOBS {
+        return Err(problem(
+            StatusCode::TOO_MANY_REQUESTS,
+            "job.limit",
+            "too many analyses are waiting; try again when one has finished",
+        ));
+    }
+    Ok(())
+}
+
 /// Keeps at most [`MAX_FINISHED_JOBS`] finished jobs (oldest dropped first).
 fn prune_jobs(inner: &mut Inner) {
     let finished = |j: &JobEntry| matches!(j.state, JobState::Done | JobState::Failed);
@@ -1555,6 +1608,7 @@ async fn create_analysis(
                 "the Author role is needed to create a change analysis",
             ));
         }
+        queue_room(&inner, &c.actor_id)?;
         c
     };
     if !text_ok(&req.title, 200) {
@@ -1588,6 +1642,7 @@ async fn create_analysis(
     let job_id = new_job_id().map_err(|e| analysis_problem(&e))?;
     let view = {
         let mut inner = s.lock();
+        queue_room(&inner, &author.actor_id)?;
         prune_jobs(&mut inner);
         let now = s.now();
         let j = JobEntry {
