@@ -11,11 +11,16 @@ export function parseHop(hop: string): { edge: string | null; node: string } {
   return { edge: m[1] ?? null, node: (m[2] ?? "").trim() };
 }
 
-/** Evidence-path breadcrumb (DESIGN_SYSTEM §7.5): ordered hops with hop-type chips. */
+/**
+ * Evidence path (DESIGN_SYSTEM §7.5): ordered hops with hop-type chips. A named group, not a
+ * navigation landmark: it holds no links, and one landmark per safety function would flood
+ * the landmark list of screen-reader users (accessibility pass 2026-12).
+ */
 export function EvidencePathView({ path, label }: { path: Path; label: string }) {
   const t = useT();
   return (
-    <nav className="lp-path" aria-label={label}>
+    // biome-ignore lint/a11y/useSemanticElements: a labelled group of hops, not form controls (no fieldset)
+    <div className="lp-path" role="group" aria-label={label}>
       <p className="lp-path__version">{t("path-version", { version: path.version })}</p>
       <ol>
         {path.hops.map((hop, i) => {
@@ -34,6 +39,6 @@ export function EvidencePathView({ path, label }: { path: Path; label: string })
           );
         })}
       </ol>
-    </nav>
+    </div>
   );
 }

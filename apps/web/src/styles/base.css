@@ -23,7 +23,10 @@ body {
 }
 
 :focus-visible {
-  outline: none;
+  /* A transparent outline is drawn in the system colour in forced-colours mode, where the
+     box-shadow ring is removed (WCAG 2.4.7 in Windows high contrast). */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   box-shadow: var(--lp-focus-ring);
   border-radius: var(--lp-radius-sm);
 }
@@ -856,4 +859,127 @@ a.lp-button {
 
 .lp-subsection {
   margin-top: var(--lp-space-8);
+}
+
+/* ---------------------------------------------------------------- WEB-09 reconciliation */
+
+.lp-recon__group {
+  margin-top: var(--lp-space-8);
+}
+
+.lp-recon__group h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lp-space-4);
+}
+
+.lp-recon__count {
+  font-weight: 400;
+  color: var(--lp-text-muted);
+}
+
+.lp-recon__name {
+  font-weight: 600;
+}
+
+.lp-recon .lp-list--cards > li p {
+  margin: var(--lp-space-2) 0;
+}
+
+.lp-recon .lp-list--cards > li {
+  overflow-wrap: anywhere;
+}
+
+.lp-recon__binding {
+  margin-top: var(--lp-space-8);
+}
+
+.lp-recon__binding h4 {
+  margin-top: 0;
+}
+
+.lp-recon-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lp-space-3);
+  padding: var(--lp-space-1) var(--lp-space-5);
+  border-radius: var(--lp-radius-full);
+  border: 1px solid currentColor;
+  font-size: var(--lp-text-sm);
+  font-weight: 600;
+  color: var(--lp-warning-fg);
+  background: var(--lp-warning-bg);
+}
+
+.lp-recon-badge--matched {
+  color: var(--lp-success-fg);
+  background: var(--lp-success-bg);
+}
+
+.lp-recon-badge--out-of-scope {
+  color: var(--lp-text);
+  background: var(--lp-bg-subtle);
+  border-style: dashed;
+}
+
+/* ---------------------------------------------------------------- accessibility pass */
+
+/* Error identification (3.3.1): an invalid field has a thicker danger border, plus text. */
+.lp-input[aria-invalid="true"] {
+  border-color: var(--lp-danger-fg);
+  border-width: 2px;
+}
+
+.lp-error-summary a:any-link {
+  color: inherit;
+}
+
+/* A table wrapper that scrolls is a focusable region (2.1.1); its focus ring is inset. */
+.lp-table-wrap:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--lp-focus);
+}
+
+.lp-session-warning {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0;
+  border-radius: 0;
+}
+
+/* While the sticky warning shows, scrolling a focused control into view keeps it above the
+ * warning (2.4.11 focus not obscured). */
+html:has(.lp-session-warning) {
+  scroll-padding-bottom: 10rem;
+}
+
+.lp-pending {
+  margin-top: var(--lp-space-8);
+}
+
+/* Windows high contrast / forced colours: states that rely on background colour get a
+   system-colour equivalent (1.4.1, 1.4.11). */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .lp-button[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+  .lp-nav a[aria-current="page"],
+  .lp-breadcrumb [aria-current="page"] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+  .lp-steps .lp-step--current {
+    border-style: double;
+    border-width: 3px;
+  }
+  .lp-input[aria-invalid="true"] {
+    border-style: dashed;
+  }
 }

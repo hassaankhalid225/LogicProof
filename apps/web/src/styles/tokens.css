@@ -11,7 +11,7 @@
   --lp-bg-muted: #e6e9ee;
   --lp-bg-overlay: #ffffff;
   --lp-border: #dadfe6; /* decorative only (1.34:1) */
-  --lp-border-strong: #8a93a1; /* control boundaries (3.10:1) */
+  --lp-border-strong: #7d8695; /* control boundaries (3.67:1 on surface, >= 3:1 on every background token; was #8a93a1, a11y review 2026-12) */
   --lp-text: #141922; /* 17.62:1 */
   --lp-text-muted: #465061; /* 8.14:1 */
   --lp-text-subtle: #5e6878; /* 5.63:1 */

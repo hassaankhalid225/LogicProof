@@ -5,19 +5,31 @@ import { Banner } from "../components/Banner";
 import { useErrorText, useT } from "../i18n/useT";
 
 /** Local-account login (ADR-0011). SSO is shown as not configured (stub, no network call). */
-export function LoginPage({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
+export function LoginPage({
+  onLogin,
+  expired = false,
+}: {
+  onLogin: (s: SessionInfo) => void;
+  /** The previous session ended (idle or absolute timeout, or signed out elsewhere). */
+  expired?: boolean;
+}) {
   const t = useT();
   const errorText = useErrorText();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Fields found empty on the last attempt (3.3.1: the field in error is identified).
+  const [invalid, setInvalid] = useState({ username: false, password: false });
   const userId = useId();
   const pwId = useId();
+  const errorId = useId();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (username.trim() === "" || password === "") {
+    const empty = { username: username.trim() === "", password: password === "" };
+    setInvalid(empty);
+    if (empty.username || empty.password) {
       setError(errorText("login.missing"));
       return;
     }
@@ -38,7 +50,8 @@ export function LoginPage({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
     <main className="lp-main lp-main--narrow" id="main" tabIndex={-1}>
       <h2>{t("login-heading")}</h2>
       <p className="lp-prose">{t("login-intro")}</p>
-      {error !== null && <Banner kind="danger" title={error} live />}
+      {expired && error === null && <Banner kind="info" title={errorText("auth.expired")} />}
+      {error !== null && <Banner kind="danger" title={error} live id={errorId} />}
       <form className="lp-card lp-form" onSubmit={submit} noValidate>
         <div className="lp-field">
           <label htmlFor={userId}>{t("login-username")}</label>
@@ -49,6 +62,8 @@ export function LoginPage({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            aria-invalid={invalid.username || undefined}
+            aria-describedby={invalid.username && error !== null ? errorId : undefined}
             required
           />
         </div>
@@ -62,6 +77,8 @@ export function LoginPage({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            aria-invalid={invalid.password || undefined}
+            aria-describedby={invalid.password && error !== null ? errorId : undefined}
             required
           />
         </div>

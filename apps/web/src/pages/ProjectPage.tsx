@@ -3,6 +3,7 @@ import { ApiError, api } from "../api/client";
 import type { AnalysisJob, JobState, ProjectDetail, Role, UserInfo } from "../api/types";
 import { StatusBadge, VerdictCountsView } from "../components/Badges";
 import { Banner } from "../components/Banner";
+import { TableWrap } from "../components/TableWrap";
 import { useErrorText, useT } from "../i18n/useT";
 import { href, navigate } from "../router";
 
@@ -67,6 +68,7 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
     };
   }, []);
   const [formError, setFormError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<ReadonlySet<Field>>(new Set());
   const baseId = useId();
 
   const load = useCallback(() => {
@@ -88,8 +90,11 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
     // One job at a time from this form (the button stays focusable while busy).
     if (busy) return;
     const missing = FIELDS.filter((f) => !OPTIONAL.has(f) && form[f].trim() === "");
+    setInvalid(new Set(missing));
     if (missing.length > 0) {
-      setFormError(errorText("input.missing"));
+      // Name the empty fields (3.3.1), not only "fill in all required fields".
+      const names = missing.map((f) => t(`new-analysis-${f.replaceAll("_", "-")}`)).join(", ");
+      setFormError(t("error-fields-missing", { fields: names }));
       return;
     }
     const opt = (f: Field) => (form[f].trim() === "" ? null : form[f].trim());
@@ -142,6 +147,8 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
           value={form[f]}
           onChange={(e) => setForm({ ...form, [f]: e.target.value })}
           aria-describedby={help.length === 0 ? undefined : help.join(" ")}
+          aria-invalid={invalid.has(f) || undefined}
+          aria-errormessage={invalid.has(f) ? `${baseId}-form-error` : undefined}
           spellCheck={false}
           autoComplete="off"
         />
@@ -191,7 +198,7 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
         {project.analyses.length === 0 ? (
           <p className="lp-prose">{t("analyses-empty")}</p>
         ) : (
-          <div className="lp-table-wrap">
+          <TableWrap label={t("analyses-heading")}>
             <table className="lp-table">
               <caption className="lp-visually-hidden">{t("analyses-heading")}</caption>
               <thead>
@@ -225,7 +232,7 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </section>
 
@@ -233,7 +240,9 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
         <section className="lp-card" aria-labelledby="new-title">
           <h3 id="new-title">{t("new-analysis-heading")}</h3>
           <p className="lp-prose">{t("new-analysis-intro", { root: project.input_root_label })}</p>
-          {formError !== null && <Banner kind="danger" title={formError} live />}
+          {formError !== null && (
+            <Banner kind="danger" title={formError} live id={`${baseId}-form-error`} />
+          )}
           <form className="lp-form" onSubmit={run} noValidate>
             {FIELDS.map((f) => field(f))}
             <p id={`${baseId}-paths-help`} className="lp-note">
@@ -299,7 +308,7 @@ function Members({
   async function save(e: FormEvent) {
     e.preventDefault();
     if (username === "") {
-      setError(errorText("input.missing"));
+      setError(t("error-fields-missing", { fields: t("members-person") }));
       return;
     }
     setBusy(true);
@@ -323,7 +332,7 @@ function Members({
       {project.members.length === 0 ? (
         <p className="lp-prose">{t("members-none")}</p>
       ) : (
-        <div className="lp-table-wrap">
+        <TableWrap label={t("members-heading")}>
           <table className="lp-table" aria-labelledby={`${id}-members`}>
             <thead>
               <tr>
@@ -344,7 +353,7 @@ function Members({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {admin && (
         <div className="lp-subsection">
@@ -362,6 +371,7 @@ function Members({
                 <select
                   id={`${id}-person`}
                   className="lp-input"
+                  aria-invalid={(error !== null && username === "") || undefined}
                   value={username}
                   onChange={(e) => choose(e.target.value)}
                 >

@@ -70,7 +70,7 @@ Contrast ratios are computed with the WCAG 2.x relative-luminance formula (scrip
 | `bg-subtle` | `#F0F2F5` | `#1B212A` | Table header, hover row, code gutter | — | — |
 | `bg-muted` | `#E6E9EE` | `#242B36` | Selected row, pressed state | — | — |
 | `border` | `#DADFE6` | `#2C3440` | **Decorative** dividers only | 1.34 (decorative, exempt) | 1.39 (decorative, exempt) |
-| `border-strong` | `#8A93A1` | `#6B7585` | Input borders, checkbox outlines, control boundaries | **3.10** on surface | **3.75** on surface |
+| `border-strong` | `#7D8695` | `#6B7585` | Input borders, checkbox outlines, control boundaries | **3.67** on surface, ≥ 3.02 on every background token (was `#8A93A1`, 2.89 on canvas; changed by the WCAG 2.2 review, `docs/user-guide/ACCESSIBILITY_REVIEW.md`) | **3.75** on surface, ≥ 3.06 on every background token |
 | `text` | `#141922` | `#E7EAF0` | Body text, data | **17.62** surface / 16.44 canvas | **14.50** surface / 15.69 canvas |
 | `text-muted` | `#465061` | `#B0B8C5` | Secondary text, column headers | **8.14** / 7.59 | **8.75** / 9.46 |
 | `text-subtle` | `#5E6878` | `#939DAC` | Metadata, timestamps, placeholders | **5.63** / 5.26 | **6.37** / 6.90 |
@@ -268,7 +268,7 @@ The token file is the single source of truth. Tailwind reads it via `theme.exten
   --lp-bg-muted: #E6E9EE;
   --lp-bg-overlay: #FFFFFF;
   --lp-border: #DADFE6;          /* decorative only (1.34:1) */
-  --lp-border-strong: #8A93A1;   /* control boundaries (3.10:1) */
+  --lp-border-strong: #7D8695;   /* control boundaries (3.67:1) */
   --lp-text: #141922;            /* 17.62:1 */
   --lp-text-muted: #465061;      /* 8.14:1 */
   --lp-text-subtle: #5E6878;     /* 5.63:1 */
