@@ -32,9 +32,9 @@ use lp_model::ProjectModel;
 use lp_model::calls::Target;
 use lp_safety::refs::Resolver;
 use lp_safety::register::{Register, Status};
-use lp_slice::{Criterion, CriterionKind, SliceMode, WitnessTree};
+use lp_slice::{ContributorKind, Criterion, CriterionKind, Incompleteness, SliceMode, WitnessTree};
 
-use analyse::{SideResult, analyse, forward};
+use analyse::{SideResult, analyse, forward, forward_all};
 pub use map::{SeedMap, Side, map_seeds, seed_text};
 
 /// Schema identifier of the impact JSON.
@@ -158,6 +158,21 @@ pub struct FunctionImpact {
     pub inputs_removed: Vec<String>,
     /// Notes (unmatched criterion locations, refinement fallbacks).
     pub notes: Vec<String>,
+    /// `V3` only: why the paths from the changes to the function are widened, per version
+    /// (lp-slice S-10, over the chop of the changes and the function's slice; IM-17).
+    pub incompleteness: BTreeMap<Side, Incompleteness>,
+}
+
+/// A change whose seeds lie in units that are not called in a version (lp-model LM-18,
+/// IM-16): the change cannot execute there. Shown as "changed but not called".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotCalled {
+    /// Change record id.
+    pub change: String,
+    /// Element label of the record.
+    pub element: String,
+    /// Names of the not-called units, per version.
+    pub units: BTreeMap<Side, BTreeSet<String>>,
 }
 
 /// An unchanged unit on a path from a change to a function (§g.4, FR-037).
@@ -192,8 +207,11 @@ pub struct ImpactReport {
     pub reached_no_output: Vec<String>,
     /// Calls of unknown code (ADR-0024 condition 3a): text → versions.
     pub incomplete: BTreeMap<String, BTreeSet<Side>>,
-    /// Seeds that map to no graph node.
+    /// Seeds that map to no graph node (seeds inside not-called units are under
+    /// `not_called` instead).
     pub unmapped_seeds: BTreeSet<String>,
+    /// Changes inside units that are not called in a version (IM-16).
+    pub not_called: Vec<NotCalled>,
 }
 
 /// Resolution of one function's outputs in one version.
@@ -514,6 +532,7 @@ pub fn impact(
             inputs_added: Vec::new(),
             inputs_removed: Vec::new(),
             notes: Vec::new(),
+            incompleteness: BTreeMap::new(),
         };
         // V1.
         let crits: Vec<(Side, Result<&Vec<Location>, &String>)> = vec![
@@ -676,6 +695,21 @@ pub fn impact(
             } else {
                 f.rule = String::from("V3 widened");
                 f.reason = String::from("a change reaches the function only on widened paths");
+            }
+            // IM-17: name the missing information on the paths from the changes to the
+            // function (the chop), once per version.
+            for (side, d) in [(Side::Old, dold), (Side::New, dnew)] {
+                if d.r.widened.is_empty() {
+                    continue;
+                }
+                let (g, seeds) = match side {
+                    Side::Old => vo.graph(d.mode),
+                    Side::New => vn.graph(d.mode),
+                };
+                let mut chop = forward_all(g, seeds);
+                chop.intersect_with(&d.r.back_all);
+                f.incompleteness
+                    .insert(side, Incompleteness::of_nodes(g, &chop));
             }
             f.path = p.map(|(s, p)| (s, p.lines));
         } else if !device.is_empty() {
@@ -867,10 +901,48 @@ pub fn impact(
             }
         }
     }
+    // IM-16: seeds with no node because their unit is not called in that version.
+    let mut dead_seeds: BTreeSet<(Side, String)> = BTreeSet::new();
+    let mut not_called: Vec<NotCalled> = Vec::new();
+    for r in changes.records.iter().filter(|r| r.semantic) {
+        let mut units: BTreeMap<Side, BTreeSet<String>> = BTreeMap::new();
+        for v in [&vo, &vn] {
+            let seeds = match v.side {
+                Side::Old => &r.seeds_old,
+                Side::New => &r.seeds_new,
+            };
+            for sd in seeds {
+                let Some(u) = seed_unit(sd) else { continue };
+                let text = seed_text(sd);
+                if v.model.tasks.not_called.contains(u) && v.ci_seeds.unmapped.contains(&text) {
+                    units
+                        .entry(v.side)
+                        .or_default()
+                        .insert(lp_diff::sik_name(u.as_str()));
+                    dead_seeds.insert((v.side, text));
+                }
+            }
+        }
+        if !units.is_empty() {
+            not_called.push(NotCalled {
+                change: r.id.clone(),
+                element: r
+                    .element_new
+                    .as_ref()
+                    .or(r.element_old.as_ref())
+                    .map(lp_diff::ElementRef::label)
+                    .unwrap_or_default(),
+                units,
+            });
+        }
+    }
+    not_called.sort_by(|a, b| (&a.element, &a.change).cmp(&(&b.element, &b.change)));
     let mut unmapped_seeds: BTreeSet<String> = BTreeSet::new();
     for v in [&vo, &vn] {
         for s in &v.ci_seeds.unmapped {
-            unmapped_seeds.insert(format!("{} version: {s}", v.side.as_str()));
+            if !dead_seeds.contains(&(v.side, s.clone())) {
+                unmapped_seeds.insert(format!("{} version: {s}", v.side.as_str()));
+            }
         }
     }
     let mut not_analysed: Vec<String> = register
@@ -891,7 +963,47 @@ pub fn impact(
         reached_no_output: reached_no_output.into_iter().collect(),
         incomplete,
         unmapped_seeds,
+        not_called,
     })
+}
+
+impl NotCalled {
+    /// Canonical JSON form: change id, element and the not-called units per version.
+    fn to_value(&self) -> Value {
+        let mut x = Object::new();
+        x.insert("change", self.change.as_str());
+        x.insert("element", self.element.as_str());
+        let mut u = Object::new();
+        for (side, names) in &self.units {
+            u.insert(side.as_str(), strs(names));
+        }
+        x.insert("not_called_in", Value::Object(u));
+        Value::Object(x)
+    }
+}
+
+/// IM-17 JSON: the missing information per version.
+fn incompleteness_value(inc: &BTreeMap<Side, Incompleteness>) -> Value {
+    let mut i = Object::new();
+    for (side, x) in inc {
+        i.insert(side.as_str(), x.to_value());
+    }
+    Value::Object(i)
+}
+
+/// The unit a seed lies in, if it is unit-local (IM-16).
+fn seed_unit(s: &lp_diff::SeedRef) -> Option<&Sik> {
+    use lp_diff::{LocRef, SeedRef};
+    match s {
+        SeedRef::Op { unit, .. }
+        | SeedRef::Unit { unit }
+        | SeedRef::Entry { unit }
+        | SeedRef::Init(LocRef::Local { unit, .. })
+        | SeedRef::Ext(LocRef::Local { unit, .. })
+        | SeedRef::Io(LocRef::Local { unit, .. })
+        | SeedRef::Access(LocRef::Local { unit, .. }) => Some(unit),
+        _ => None,
+    }
 }
 
 fn strs<'a>(v: impl IntoIterator<Item = &'a String>) -> Value {
@@ -917,6 +1029,7 @@ impl ImpactReport {
     pub fn to_value(&self) -> Value {
         let mut o = Object::new();
         o.insert("schema", SCHEMA);
+        o.insert("analysis_version", lp_ir::ANALYSIS_VERSION);
         o.insert("mode", self.mode.as_str());
         o.insert("diff", self.changes.to_value());
         o.insert("diff_hash", self.changes.hash());
@@ -951,6 +1064,9 @@ impl ImpactReport {
                 x.insert("inputs_added", strs(&f.inputs_added));
                 x.insert("inputs_removed", strs(&f.inputs_removed));
                 x.insert("notes", strs(&f.notes));
+                if !f.incompleteness.is_empty() {
+                    x.insert("incompleteness", incompleteness_value(&f.incompleteness));
+                }
                 Value::Object(x)
             })
             .collect();
@@ -994,6 +1110,10 @@ impl ImpactReport {
         i.insert("calls", Value::Array(inc));
         o.insert("incomplete", Value::Object(i));
         o.insert("unmapped_seeds", strs(&self.unmapped_seeds));
+        o.insert(
+            "not_called",
+            Value::Array(self.not_called.iter().map(NotCalled::to_value).collect()),
+        );
         let mut s = Object::new();
         for v in [Verdict::Affected, Verdict::Unknown, Verdict::NotAffected] {
             s.insert(
@@ -1094,6 +1214,7 @@ impl ImpactReport {
             for i in &f.inputs_removed {
                 let _ = writeln!(s, "  input no longer reaches the function: {i}");
             }
+            render_incompleteness(&mut s, &f.incompleteness);
             for nt in &f.notes {
                 let _ = writeln!(s, "  note: {nt}");
             }
@@ -1135,6 +1256,33 @@ impl ImpactReport {
                 self.reached_no_output.join(", ")
             );
         }
+        if !self.not_called.is_empty() {
+            let _ = writeln!(
+                s,
+                "\nChanged but not called in this version (no task or F-runtime group calls \
+                 the unit, so the change cannot execute there):"
+            );
+            for c in &self.not_called {
+                let vs: Vec<String> = c
+                    .units
+                    .iter()
+                    .map(|(side, names)| {
+                        format!(
+                            "{} version: {}",
+                            side.as_str(),
+                            names.iter().cloned().collect::<Vec<_>>().join(", ")
+                        )
+                    })
+                    .collect();
+                let _ = writeln!(
+                    s,
+                    "  change {}: {} [{}]",
+                    &c.change[..12.min(c.change.len())],
+                    c.element,
+                    vs.join("; ")
+                );
+            }
+        }
         if !self.unmapped_seeds.is_empty() {
             let _ = writeln!(s, "\nChange seeds with no graph node:");
             for u in &self.unmapped_seeds {
@@ -1148,4 +1296,43 @@ impl ImpactReport {
 /// Node kinds that stand for unknown code (used by tests and the CLI).
 pub fn is_top(kind: &NodeKind) -> bool {
     matches!(kind, NodeKind::TopIn | NodeKind::TopOut)
+}
+
+/// IM-17 text: the missing information per version; one block when both versions agree.
+/// Unresolved calls are only counted here: they are named once, under "incomplete project".
+fn render_incompleteness(s: &mut String, inc: &BTreeMap<Side, Incompleteness>) {
+    let both = match (inc.get(&Side::Old), inc.get(&Side::New)) {
+        (Some(a), Some(b)) if a == b => Some(a),
+        _ => None,
+    };
+    let blocks: Vec<(String, &Incompleteness)> = match both {
+        Some(i) => vec![(String::from("both versions"), i)],
+        None => inc
+            .iter()
+            .map(|(side, i)| (format!("{} version", side.as_str()), i))
+            .collect(),
+    };
+    for (label, i) in blocks {
+        let _ = writeln!(s, "  why widened ({label}): {}", i.headline());
+        for c in &i.contributors {
+            if c.kind == ContributorKind::UnresolvedCall {
+                continue;
+            }
+            let _ = writeln!(
+                s,
+                "    [{}] {} n{}/op{} {}{}{}",
+                c.kind.as_str(),
+                c.unit_name,
+                c.op.net,
+                c.op.op,
+                c.reason,
+                if c.location.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", c.location)
+                },
+                if c.writes_top { " (writes Top)" } else { "" },
+            );
+        }
+    }
 }

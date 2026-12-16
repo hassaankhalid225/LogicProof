@@ -94,7 +94,8 @@ fn impact_json_and_hash_are_stable() {
 }
 
 /// Hash of the impact report of this scenario (`analysis` kind over the canonical JSON).
-const PINNED: &str = "5695ac9c87c3c2c7885ffc628af0dae8619485069299358130cd223ba8681f22";
+/// Re-pinned for ADR-0025 condition 8 (`analysis_version`) and IM-16 (`not_called`).
+const PINNED: &str = "e71706a1ba6432933af4bf97aebcf5d5202d8e60d1b8d7988074df4ea9102ad3";
 
 #[derive(Debug, Clone)]
 enum Stmt {
