@@ -99,6 +99,23 @@ pub struct Approval {
     /// first slice.
     #[serde(default)]
     pub approval_sha256: Option<String>,
+    /// Account history of the author at approval time (M8 review F-05).
+    #[serde(default)]
+    pub author_account: Option<AccountHistory>,
+    /// Account history of the approver at approval time (F-05).
+    #[serde(default)]
+    pub approver_account: Option<AccountHistory>,
+}
+
+/// Who set up an account: person ids (or `lp-server.local-operator`); `None` = not recorded.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountHistory {
+    /// Who created the account.
+    pub created_by: Option<String>,
+    /// Who set the password in force.
+    pub password_set_by: Option<String>,
+    /// Who granted the roles on the project.
+    pub roles_granted_by: Option<String>,
 }
 
 /// A function an analysis flags as affected or unknown (for the dashboard).

@@ -144,6 +144,13 @@ pub struct UserInfo {
     pub display_name: String,
     /// Global administrator (manages projects and roles; cannot review or approve).
     pub admin: bool,
+    /// Disabled: cannot log in and holds no session (M8 review F-11).
+    #[serde(default)]
+    pub disabled: bool,
+    /// The current password was set by another person (an administrator or the host
+    /// operator), not by the account holder; the holder should change it (F-05, F-11).
+    #[serde(default)]
+    pub password_set_by_other: bool,
 }
 
 /// `GET /api/v1/session` and the answer to a successful login.
@@ -450,6 +457,25 @@ pub struct ApprovalInfo {
     /// made before the server issued approval statements.
     #[serde(default)]
     pub approval_sha256: Option<String>,
+    /// Who set up the author's account at the time of approval (M8 review F-05); `None` for
+    /// older approvals.
+    #[serde(default)]
+    pub author_account: Option<AccountHistory>,
+    /// Who set up the approver's account at the time of approval (F-05).
+    #[serde(default)]
+    pub approver_account: Option<AccountHistory>,
+}
+
+/// Who set up an account (M8 review F-05): shown with an approval so that a reader sees when
+/// one administrator controlled both accounts. `None` = not recorded (older state).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountHistory {
+    /// Who created the account.
+    pub created_by: Option<Person>,
+    /// Who set the password in force.
+    pub password_set_by: Option<Person>,
+    /// Who granted the roles on the project.
+    pub roles_granted_by: Option<Person>,
 }
 
 /// `GET /api/v1/projects/{pid}/analyses/{id}`.
@@ -530,6 +556,41 @@ pub struct CreateUser {
     /// Global administrator.
     #[serde(default)]
     pub admin: bool,
+}
+
+/// `PUT /api/v1/users/{username}` (admin): disables or enables an account, or grants or
+/// revokes the administrator flag (M8 review F-11). Not for the caller's own account. Every
+/// change is audited (`user-update`) and ends the account's sessions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateUser {
+    /// New disabled flag.
+    #[serde(default)]
+    pub disabled: Option<bool>,
+    /// New administrator flag.
+    #[serde(default)]
+    pub admin: Option<bool>,
+}
+
+/// `PUT /api/v1/users/{username}/password` (admin): sets a new password for another account
+/// (a reset). The holder should change it; until then, the account cannot be on both sides of
+/// a four-eyes approval with another account whose password the same admin set (F-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetPassword {
+    /// New password (same rules as for a new account).
+    pub password: String,
+}
+
+/// `PUT /api/v1/session/password`: the signed-in user changes their own password; the
+/// current password is checked (with the login lockout). Ends the user's other sessions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangePassword {
+    /// Current password.
+    pub current_password: String,
+    /// New password (same rules as for a new account).
+    pub new_password: String,
 }
 
 /// Number of change analyses per workflow status.

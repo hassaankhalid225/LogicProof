@@ -95,6 +95,11 @@ pub enum Violation {
     Author,
     /// A reviewer of the analysis cannot also approve it.
     Reviewer,
+    /// One administrator controls both the author's and the approver's account (set the
+    /// password of both, or, under the two-admin rule, created them or granted their roles),
+    /// or is one of them and controls the other (M8 review F-05). Checked by the server, which
+    /// holds the account history.
+    SameAdmin,
     /// No reason given.
     ReasonMissing,
     /// The reason is shorter than the policy minimum.
@@ -117,6 +122,7 @@ impl Violation {
             Self::NotAuthor => "workflow.not-author",
             Self::Author => "four-eyes.author",
             Self::Reviewer => "four-eyes.reviewer",
+            Self::SameAdmin => "four-eyes.same-admin",
             Self::ReasonMissing => "reason.missing",
             Self::ReasonTooShort => "reason.too-short",
             Self::ReasonInvalid => "reason.invalid",
@@ -130,7 +136,12 @@ impl Violation {
     pub const fn is_authorisation(self) -> bool {
         matches!(
             self,
-            Self::Role | Self::Admin | Self::NotAuthor | Self::Author | Self::Reviewer
+            Self::Role
+                | Self::Admin
+                | Self::NotAuthor
+                | Self::Author
+                | Self::Reviewer
+                | Self::SameAdmin
         )
     }
 }
@@ -494,6 +505,7 @@ mod tests {
             Violation::NotAuthor,
             Violation::Author,
             Violation::Reviewer,
+            Violation::SameAdmin,
             Violation::ReasonMissing,
             Violation::ReasonTooShort,
             Violation::ReasonInvalid,

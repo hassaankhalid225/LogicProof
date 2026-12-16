@@ -41,6 +41,13 @@ pub struct Config {
     /// the log must match every checkpoint found. None: the data folder only.
     #[serde(default)]
     pub audit_checkpoint_copy: Option<PathBuf>,
+    /// The two-admin rule (threat model SR-043/SR-044, M8 review F-05): an approval is refused
+    /// when one administrator created, set the password of, or granted the project roles of
+    /// both the author's and the approver's account. Without it, only the password rule
+    /// applies (one admin set both passwords). Accounts added by the host operator
+    /// (`user-add`) do not count. Default off (a single-admin site could not approve).
+    #[serde(default)]
+    pub two_admin_rule: bool,
 }
 
 /// The `analyzer` section: how lp-server starts `lp-analyzer` for each analysis.
@@ -243,6 +250,7 @@ mod tests {
             behind_tls: tls,
             analyzer: AnalyzerConfig::default(),
             audit_checkpoint_copy: None,
+            two_admin_rule: false,
         }
     }
 

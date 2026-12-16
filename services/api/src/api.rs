@@ -19,11 +19,11 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use lp_api_types::{
     API_BASE, Action, Allowed, AnalysisActions, AnalysisDetail, AnalysisInputs, AnalysisJob,
-    AnalysisSummary, ApprovalInfo, AuditStatus, CSRF_HEADER, CreateAnalysis, CreateProject,
-    CreateUser, Dashboard, DecisionRequest, FlaggedVerdict, HistoryEntry, JobError, JobState,
-    KeyInfo, LoginRequest, Member, Person, Problem, ProjectDashboard, ProjectDetail,
-    ProjectSummary, Role, SESSION_COOKIE, SessionInfo, SetMemberRoles, Status, StatusCounts,
-    UserInfo, VerdictCounts,
+    AnalysisSummary, ApprovalInfo, AuditStatus, CSRF_HEADER, ChangePassword, CreateAnalysis,
+    CreateProject, CreateUser, Dashboard, DecisionRequest, FlaggedVerdict, HistoryEntry, JobError,
+    JobState, KeyInfo, LoginRequest, Member, Person, Problem, ProjectDashboard, ProjectDetail,
+    ProjectSummary, ResetPassword, Role, SESSION_COOKIE, SessionInfo, SetMemberRoles, Status,
+    StatusCounts, UpdateUser, UserInfo, VerdictCounts,
 };
 use lp_auth::Permission;
 use lp_canon::{Object, Sha256Digest, Value};
@@ -34,7 +34,7 @@ use lp_workflow::{Actor, Attempt, Subject, Violation};
 use crate::analyzer::{self, AnalysisError};
 use crate::clock::rfc3339;
 use crate::paths::{self, PathError};
-use crate::store::{Analysis, Approval, Flagged, Project, Step, User};
+use crate::store::{AccountHistory, Analysis, Approval, Flagged, Project, Step, User};
 use crate::{AppState, Inner, JobEntry, MAX_FINISHED_JOBS};
 
 /// Maximum size of a register or hints file.
@@ -133,7 +133,16 @@ pub(crate) fn router(state: Shared) -> Router {
             get(list_projects).post(create_project),
         )
         .route(&format!("{b}/projects/{{pid}}"), get(get_project))
+        .route(
+            &format!("{b}/session/password"),
+            put(change_password).layer(axum::extract::DefaultBodyLimit::max(MAX_LOGIN_BODY)),
+        )
         .route(&format!("{b}/users"), get(list_users).post(create_user))
+        .route(&format!("{b}/users/{{username}}"), put(update_user))
+        .route(
+            &format!("{b}/users/{{username}}/password"),
+            put(reset_password).layer(axum::extract::DefaultBodyLimit::max(MAX_LOGIN_BODY)),
+        )
         .route(&format!("{b}/dashboard"), get(dashboard))
         .route(
             &format!("{b}/projects/{{pid}}/members/{{username}}"),
@@ -232,6 +241,7 @@ fn caller(
         .state
         .users
         .get(&session.actor_id)
+        .filter(|u| !u.disabled)
         .ok_or_else(|| problem(StatusCode::UNAUTHORIZED, "auth.expired", "unknown user"))?;
     Ok(Caller {
         actor_id: user.actor_id.clone(),
@@ -251,12 +261,7 @@ fn cookie(s: &AppState, value: &str, expire: bool) -> HeaderValue {
 }
 
 fn user_info(inner: &Inner, actor_id: &str) -> Option<UserInfo> {
-    inner.state.users.get(actor_id).map(|u| UserInfo {
-        actor_id: u.actor_id.clone(),
-        username: u.username.clone(),
-        display_name: u.display_name.clone(),
-        admin: u.admin,
-    })
+    inner.state.users.get(actor_id).map(user_info_of)
 }
 
 /// Password hashes waiting for a free hashing slot at most (M8 review F-03); more are refused
@@ -671,7 +676,9 @@ async fn set_member(
     if let Some(p) = inner.state.projects.get_mut(&pid) {
         if roles.is_empty() {
             p.members.remove(&target);
+            p.granted_by.remove(&target);
         } else {
+            p.granted_by.insert(target.clone(), c.actor_id.clone());
             p.members.insert(target, roles);
         }
     }
@@ -699,6 +706,11 @@ fn user_info_of(u: &User) -> UserInfo {
         username: u.username.clone(),
         display_name: u.display_name.clone(),
         admin: u.admin,
+        disabled: u.disabled,
+        password_set_by_other: u
+            .password_set_by
+            .as_deref()
+            .is_some_and(|by| by != u.actor_id),
     }
 }
 
@@ -787,6 +799,276 @@ async fn create_user(
     inner.state.users.insert(actor_id, user);
     save(&s, &mut inner)?;
     Ok((StatusCode::CREATED, Json(body)).into_response())
+}
+
+/// The account `username` for an admin's change; never the caller's own (M8 review F-11: an
+/// admin cannot lock themselves out, so at least one active admin always remains).
+fn other_account(inner: &Inner, c: &Caller, username: &str) -> ApiResult<String> {
+    let u = inner
+        .state
+        .user_by_name(username)
+        .ok_or_else(|| problem(StatusCode::NOT_FOUND, "user.not-found", "no such user"))?;
+    if u.actor_id == c.actor_id {
+        return Err(problem(
+            StatusCode::CONFLICT,
+            "user.self",
+            "change your own account through another administrator",
+        ));
+    }
+    Ok(u.actor_id.clone())
+}
+
+fn user_update_entry(
+    s: &AppState,
+    inner: &mut Inner,
+    actor_id: &str,
+    person: &str,
+    d: Object,
+) -> ApiResult<()> {
+    let mut d = d;
+    d.insert("person", person);
+    let hash = lp_canon::hash_value(lp_canon::HashKind::AuditEntry, &Value::Object(d.clone()));
+    audit(
+        s,
+        inner,
+        actor_id,
+        "user-update",
+        ("person", person, hash),
+        d,
+    )?;
+    Ok(())
+}
+
+/// `PUT /api/v1/users/{username}` (admin): disable or enable an account, grant or revoke the
+/// admin flag (M8 review F-11). Audited as `user-update` before the change; the account's
+/// sessions end.
+async fn update_user(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    UrlPath(username): UrlPath<String>,
+    Json(req): Json<UpdateUser>,
+) -> ApiResult<Json<UserInfo>> {
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, true)?;
+    admin_only(&c, "changes accounts")?;
+    let target = other_account(&inner, &c, &username)?;
+    if req.disabled.is_none() && req.admin.is_none() {
+        return Err(problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "input.missing",
+            "nothing to change",
+        ));
+    }
+    let mut d = Object::new();
+    if let Some(x) = req.disabled {
+        d.insert("disabled", x);
+    }
+    if let Some(x) = req.admin {
+        d.insert("admin", x);
+    }
+    user_update_entry(&s, &mut inner, &c.actor_id, &target, d)?;
+    if let Some(u) = inner.state.users.get_mut(&target) {
+        if let Some(x) = req.disabled {
+            u.disabled = x;
+        }
+        if let Some(x) = req.admin {
+            u.admin = x;
+        }
+    }
+    inner.sessions.remove_user(&target);
+    save(&s, &mut inner)?;
+    let info = user_info(&inner, &target).ok_or_else(|| internal("user vanished"))?;
+    Ok(Json(info))
+}
+
+/// `PUT /api/v1/users/{username}/password` (admin): a password reset. Audited; the account's
+/// sessions end; the password counts as set by this admin (F-05) until the holder changes it.
+async fn reset_password(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    UrlPath(username): UrlPath<String>,
+    Json(req): Json<ResetPassword>,
+) -> ApiResult<StatusCode> {
+    let password = zeroize::Zeroizing::new(req.password);
+    {
+        let mut inner = s.lock();
+        let c = caller(&s, &mut inner, &headers, true)?;
+        admin_only(&c, "resets passwords")?;
+        other_account(&inner, &c, &username)?;
+        lp_auth::check_new_password(&username, &password).map_err(|e| {
+            problem(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "input.password",
+                e.to_string(),
+            )
+        })?;
+    }
+    let hasher = Arc::clone(&s.hasher);
+    let pw = password.clone();
+    let password_hash = hashing(&s, move || hasher.hash(&pw))
+        .await?
+        .map_err(|e| internal(e.to_string()))?;
+    drop(password);
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, true)?;
+    admin_only(&c, "resets passwords")?;
+    let target = other_account(&inner, &c, &username)?;
+    let mut d = Object::new();
+    d.insert("password", "reset");
+    user_update_entry(&s, &mut inner, &c.actor_id, &target, d)?;
+    if let Some(u) = inner.state.users.get_mut(&target) {
+        u.password_hash = password_hash;
+        u.password_set_by = Some(c.actor_id.clone());
+    }
+    inner.sessions.remove_user(&target);
+    save(&s, &mut inner)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/v1/session/password`: the signed-in user changes their own password. The current
+/// password is checked like a login (lockout reservation, F-02); audited; the user's other
+/// sessions end.
+async fn change_password(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<ChangePassword>,
+) -> ApiResult<StatusCode> {
+    let current = zeroize::Zeroizing::new(req.current_password);
+    let new = zeroize::Zeroizing::new(req.new_password);
+    let (c, stored, ticket) = {
+        let mut inner = s.lock();
+        let c = caller(&s, &mut inner, &headers, true)?;
+        lp_auth::check_new_password(&c.username, &new).map_err(|e| {
+            problem(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "input.password",
+                e.to_string(),
+            )
+        })?;
+        let Some(t) = inner.lockout.begin(&c.username, s.now()) else {
+            return Err(locked_error("password checks"));
+        };
+        let stored = inner
+            .state
+            .users
+            .get(&c.actor_id)
+            .map(|u| u.password_hash.clone())
+            .unwrap_or_default();
+        (c, stored, t)
+    };
+    let attempt = Reserved {
+        s: Arc::clone(&s),
+        ticket: Some(ticket),
+    };
+    let ok = verify_password(&s, current.to_string(), stored).await?;
+    attempt.settle(ok);
+    if !ok {
+        return Err(problem(
+            StatusCode::FORBIDDEN,
+            "reauth.failed",
+            "the current password is wrong",
+        ));
+    }
+    let hasher = Arc::clone(&s.hasher);
+    let pw = new.clone();
+    let password_hash = hashing(&s, move || hasher.hash(&pw))
+        .await?
+        .map_err(|e| internal(e.to_string()))?;
+    drop(new);
+    let mut inner = s.lock();
+    // The session may have ended meanwhile.
+    let c2 = caller(&s, &mut inner, &headers, true)?;
+    if c2.actor_id != c.actor_id {
+        return Err(problem(
+            StatusCode::UNAUTHORIZED,
+            "auth.expired",
+            "session changed",
+        ));
+    }
+    let mut d = Object::new();
+    d.insert("password", "changed");
+    user_update_entry(&s, &mut inner, &c.actor_id, &c.actor_id, d)?;
+    if let Some(u) = inner.state.users.get_mut(&c.actor_id) {
+        u.password_hash = password_hash;
+        u.password_set_by = Some(c.actor_id.clone());
+    }
+    inner.sessions.remove_user_except(&c.actor_id, &c.token);
+    save(&s, &mut inner)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------- independence (F-05)
+
+/// Who set up an account, as far as the server knows.
+fn account_history(inner: &Inner, pid: &str, actor_id: &str) -> AccountHistory {
+    let u = inner.state.users.get(actor_id);
+    AccountHistory {
+        created_by: u.and_then(|u| u.created_by.clone()),
+        password_set_by: u.and_then(|u| u.password_set_by.clone()),
+        roles_granted_by: inner
+            .state
+            .projects
+            .get(pid)
+            .and_then(|p| p.granted_by.get(actor_id).cloned()),
+    }
+}
+
+/// `true` when one administrator controls both accounts (M8 review F-05): set the password in
+/// force of both (always), or created or granted the roles of both (two-admin rule); or is
+/// one of the two people and did so for the other. The host operator (`user-add`) and the
+/// people themselves do not count.
+fn same_admin(s: &AppState, inner: &Inner, pid: &str, author: &str, approver: &str) -> bool {
+    let controllers = |who: &str| -> std::collections::BTreeSet<String> {
+        let h = account_history(inner, pid, who);
+        let mut v = vec![h.password_set_by];
+        if s.config.two_admin_rule {
+            v.push(h.created_by);
+            v.push(h.roles_granted_by);
+        }
+        v.into_iter()
+            .flatten()
+            .filter(|x| x != crate::LOCAL_OPERATOR && x != who)
+            .collect()
+    };
+    let a = controllers(author);
+    let p = controllers(approver);
+    a.contains(approver) || p.contains(author) || !a.is_disjoint(&p)
+}
+
+/// Adds [`Violation::SameAdmin`] for an approval when [`same_admin`] holds.
+fn independence(
+    s: &AppState,
+    inner: &Inner,
+    a: &Analysis,
+    approver: &str,
+    action: Action,
+    v: &mut Vec<Violation>,
+) {
+    if action == Action::Approve && same_admin(s, inner, &a.project_id, &a.author_id, approver) {
+        v.push(Violation::SameAdmin);
+        v.sort();
+        v.dedup();
+    }
+}
+
+fn history_object(h: &AccountHistory) -> Object {
+    let mut o = Object::new();
+    let mut put = |k: &str, v: &Option<String>| {
+        o.insert(k, v.as_deref().unwrap_or("unknown"));
+    };
+    put("created_by", &h.created_by);
+    put("password_set_by", &h.password_set_by);
+    put("roles_granted_by", &h.roles_granted_by);
+    o
+}
+
+fn history_info(inner: &Inner, h: &AccountHistory) -> lp_api_types::AccountHistory {
+    let p = |x: &Option<String>| x.as_deref().map(|id| person(inner, id));
+    lp_api_types::AccountHistory {
+        created_by: p(&h.created_by),
+        password_set_by: p(&h.password_set_by),
+        roles_granted_by: p(&h.roles_granted_by),
+    }
 }
 
 // ---------------------------------------------------------------- dashboard
@@ -974,7 +1256,11 @@ fn detail(
             .collect(),
         actions: AnalysisActions {
             submit: av(Action::Submit),
-            approve: av(Action::Approve),
+            approve: {
+                let mut v = lp_workflow::availability(&s.policy, actor, subject, Action::Approve);
+                independence(s, inner, a, &c.actor_id, Action::Approve, &mut v);
+                allowed(&v)
+            },
             reject: av(Action::Reject),
             needs_analysis: av(Action::NeedsAnalysis),
         },
@@ -989,6 +1275,8 @@ fn detail(
             key_id: p.key_id.clone(),
             policy: p.policy.clone(),
             approval_sha256: p.approval_sha256.clone(),
+            author_account: p.author_account.as_ref().map(|h| history_info(inner, h)),
+            approver_account: p.approver_account.as_ref().map(|h| history_info(inner, h)),
         }),
     })
 }
@@ -1442,6 +1730,8 @@ async fn decide(
             },
             req.action,
         );
+        let mut v = v;
+        independence(&s, &inner, a, &c.actor_id, req.action, &mut v);
         if !v.is_empty() {
             return Err(violations_error(&v));
         }
@@ -1544,7 +1834,8 @@ async fn decide(
         reauthenticated,
         statement_confirmed: req.statement_confirmed,
     };
-    let v = lp_workflow::evaluate(&s.policy, actor, subject, req.action, attempt);
+    let mut v = lp_workflow::evaluate(&s.policy, actor, subject, req.action, attempt);
+    independence(&s, &inner, &a, &c.actor_id, req.action, &mut v);
     if !v.is_empty() {
         return Err(violations_error(&v));
     }
@@ -1616,6 +1907,21 @@ async fn decide(
         details.insert("approval_sha256", approval_sha256.as_str());
         details.insert("key_id", s.key_id());
         details.insert("reauthenticated", true);
+        // Who set up both accounts (F-05): visible in the hash-chained, checkpointed log.
+        let author_account = account_history(&inner, &pid, &a.author_id);
+        let approver_account = account_history(&inner, &pid, &c.actor_id);
+        let mut accounts = Object::new();
+        accounts.insert("author", Value::Object(history_object(&author_account)));
+        accounts.insert("approver", Value::Object(history_object(&approver_account)));
+        accounts.insert(
+            "rule",
+            if s.config.two_admin_rule {
+                "two-admins"
+            } else {
+                "password"
+            },
+        );
+        details.insert("accounts", Value::Object(accounts));
         approval = Some(Approval {
             approver_id: c.actor_id.clone(),
             role: approver_role,
@@ -1626,6 +1932,8 @@ async fn decide(
             key_id: s.key_id(),
             policy: s.policy.label(),
             approval_sha256: Some(approval_sha256),
+            author_account: Some(author_account),
+            approver_account: Some(approver_account),
         });
         ("approval", ("change-record", aid.as_str(), record_hash))
     } else {
@@ -1636,6 +1944,11 @@ async fn decide(
         ("decision", ("change-analysis", aid.as_str(), h))
     };
     let seq = audit(&s, &mut inner, &c.actor_id, audit_action, object, details)?;
+    if audit_action == "approval"
+        && let Err(e) = s.write_checkpoint(&mut inner)
+    {
+        crate::log_line(&format!("audit checkpoint after approval: {e}"));
+    }
     if let Some(x) = inner.state.analyses.get_mut(&aid) {
         x.status = next;
         if matches!(req.action, Action::Reject | Action::NeedsAnalysis)

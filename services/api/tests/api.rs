@@ -231,6 +231,14 @@ fn harness_with(
     behind_tls: bool,
     analyzer: impl FnOnce(&mut lp_server::config::AnalyzerConfig),
 ) -> H {
+    harness_config(name, |c| {
+        c.behind_tls = behind_tls;
+        analyzer(&mut c.analyzer);
+    })
+}
+
+/// [`harness`] with a changed server configuration.
+fn harness_config(name: &str, change: impl FnOnce(&mut lp_server::Config)) -> H {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lp-server-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     let root = dir.join("inputs");
@@ -270,8 +278,9 @@ fn harness_with(
         input_root_label: "test inputs".to_owned(),
         signing_key: key_path,
         web_dist: None,
-        behind_tls,
+        behind_tls: false,
         audit_checkpoint_copy: None,
+        two_admin_rule: false,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -279,7 +288,7 @@ fn harness_with(
         },
     };
     let mut config = config;
-    analyzer(&mut config.analyzer);
+    change(&mut config);
     let clock = Arc::new(FixedClock(AtomicU64::new(1_797_413_400)));
     for (u, admin) in [
         ("admin", true),
@@ -1594,6 +1603,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         web_dist: None,
         behind_tls: false,
         audit_checkpoint_copy: None,
+        two_admin_rule: false,
         analyzer: lp_server::config::AnalyzerConfig {
             sandbox: sandbox_mode(),
             ..lp_server::config::AnalyzerConfig::default()
@@ -1639,6 +1649,7 @@ fn offline_config(h: &H) -> lp_server::Config {
         web_dist: None,
         behind_tls: false,
         audit_checkpoint_copy: None,
+        two_admin_rule: false,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -1727,6 +1738,342 @@ async fn a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up() {
         ("restore", lp_server::LOCAL_OPERATOR)
     );
     open(&config).unwrap();
+}
+
+/// Audit-entry details as JSON (through their canonical form).
+fn details_json(d: &lp_canon::Object) -> Value {
+    let v = lp_canon::Value::Object(d.clone());
+    serde_json::from_str(&lp_canon::to_canonical_string(&v)).unwrap()
+}
+
+/// Logs in with a given password; the session, or the error code.
+async fn login_with(h: &H, user: &str, password: &str) -> Result<Who, String> {
+    let r = h
+        .call(
+            Method::POST,
+            "/api/v1/session",
+            None,
+            false,
+            Some(json!({"username": user, "password": password})),
+        )
+        .await;
+    if r.status != StatusCode::OK {
+        return Err(r.code());
+    }
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap().to_owned();
+    Ok(Who {
+        cookie: set.split(';').next().unwrap().to_owned(),
+        csrf: r.json()["csrf_token"].as_str().unwrap().to_owned(),
+    })
+}
+
+async fn put(h: &H, path: &str, who: &Who, body: Value) -> Res {
+    h.call(Method::PUT, path, Some(who), true, Some(body)).await
+}
+
+/// Admin creates an account through the API (the admin sets its password).
+async fn api_user(h: &H, admin: &Who, name: &str, is_admin: bool) -> String {
+    let r = h
+        .post(
+            "/api/v1/users",
+            admin,
+            json!({"username": name, "display_name": format!("{name} Example"), "password": PW, "admin": is_admin}),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    r.json()["actor_id"].as_str().unwrap().to_owned()
+}
+
+async fn grant(h: &H, admin: &Who, pid: &str, user: &str, roles: Value) {
+    let r = put(
+        h,
+        &format!("/api/v1/projects/{pid}/members/{user}"),
+        admin,
+        json!({ "roles": roles }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{user}");
+}
+
+/// Author creates and submits an analysis; returns its id.
+async fn submitted(h: &H, pid: &str, author: &Who) -> String {
+    let r = h.create(pid, author, PRESS).await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let aid = r.json()["summary"]["id"].as_str().unwrap().to_owned();
+    let r = h
+        .decide(pid, &aid, author, json!({"action": "submit"}))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    aid
+}
+
+/// M8 review F-05 (`poc/admin_four_eyes_bypass.sh`): one admin creates an author and an
+/// approver account (so knows both passwords) and grants their roles. The approval is
+/// refused (`four-eyes.same-admin`) until one of them has set their own password; the account
+/// history of both is in the approval and its audit entry.
+#[tokio::test]
+async fn one_admin_cannot_supply_both_sides_of_the_four_eyes_rule() {
+    let h = harness("same-admin", false);
+    let pid = h.setup_project().await;
+    let admin = h.login("admin").await;
+    let admin_id = h.get("/api/v1/session", &admin).await.json()["user"]["actor_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    api_user(&h, &admin, "p2-author", false).await;
+    let p2p = api_user(&h, &admin, "p2-approver", false).await;
+    grant(&h, &admin, &pid, "p2-author", json!(["author"])).await;
+    grant(&h, &admin, &pid, "p2-approver", json!(["safety-approver"])).await;
+    let author = h.login("p2-author").await;
+    let approver = h.login("p2-approver").await;
+    let aid = submitted(&h, &pid, &author).await;
+    let path = format!("/api/v1/projects/{pid}/analyses/{aid}");
+    let d = h.get(&path, &approver).await.json();
+    assert_eq!(d["actions"]["approve"]["allowed"], false);
+    assert_eq!(d["actions"]["approve"]["reason"], "four-eyes.same-admin");
+    let r = h
+        .decide(&pid, &aid, &approver, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.same-admin")
+    );
+    // An approver whose password the author's creator did not set (offline account) may.
+    let bob = h.login("bob").await;
+    let d = h.get(&path, &bob).await.json();
+    assert_eq!(d["actions"]["approve"]["allowed"], true, "{d}");
+    // The approver sets their own password: the admin no longer knows both.
+    let new_pw = "a different long passphrase";
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &approver,
+        json!({"current_password": PW, "new_password": new_pw}),
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let r = h
+        .decide(&pid, &aid, &approver, approve_body(REASON, new_pw, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let ap = &r.json()["approval"];
+    assert_eq!(ap["author_account"]["created_by"]["actor_id"], admin_id);
+    assert_eq!(
+        ap["author_account"]["password_set_by"]["actor_id"],
+        admin_id
+    );
+    assert_eq!(
+        ap["author_account"]["roles_granted_by"]["actor_id"],
+        admin_id
+    );
+    assert_eq!(ap["approver_account"]["created_by"]["actor_id"], admin_id);
+    assert_eq!(ap["approver_account"]["password_set_by"]["actor_id"], p2p);
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let e = entries
+        .iter()
+        .rev()
+        .find(|e| e.input.action == "approval")
+        .unwrap();
+    let accounts = details_json(&e.input.details)["accounts"].clone();
+    assert_eq!(accounts["author"]["created_by"], admin_id.as_str());
+    assert_eq!(accounts["author"]["password_set_by"], admin_id.as_str());
+    assert_eq!(accounts["approver"]["password_set_by"], p2p.as_str());
+    assert_eq!(accounts["rule"], "password");
+}
+
+/// The two-admin rule (config `two_admin_rule`): one admin granting the roles of both the
+/// author and the approver is refused, even for accounts the host operator created.
+#[tokio::test]
+async fn the_two_admin_rule_needs_a_second_admin_for_role_grants() {
+    let h = harness_config("two-admins", |c| c.two_admin_rule = true);
+    let pid = h.setup_project().await;
+    let admin = h.login("admin").await;
+    let alice = h.login("alice").await;
+    let aid = submitted(&h, &pid, &alice).await;
+    let bob = h.login("bob").await;
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.same-admin")
+    );
+    // A second admin grants the approver role.
+    api_user(&h, &admin, "admin2", true).await;
+    let admin2 = h.login("admin2").await;
+    grant(&h, &admin2, &pid, "bob", json!(["safety-approver"])).await;
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(
+        r.json()["approval"]["approver_account"]["password_set_by"]["actor_id"],
+        lp_server::LOCAL_OPERATOR
+    );
+}
+
+/// M8 review F-11: disable, admin revoke, password reset and change; each audited, each
+/// ending the sessions it must end.
+#[tokio::test]
+async fn account_lifecycle_disable_revoke_reset_and_change() {
+    let h = harness("lifecycle", false);
+    let admin = h.login("admin").await;
+    let alice = h.login("alice").await;
+    // Not for non-admins, not for oneself.
+    let r = put(&h, "/api/v1/users/bob", &alice, json!({"disabled": true})).await;
+    assert_eq!(r.code(), "rbac.admin-only");
+    let r = put(&h, "/api/v1/users/admin", &admin, json!({"disabled": true})).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "user.self")
+    );
+    let r = put(&h, "/api/v1/users/nobody", &admin, json!({"admin": true})).await;
+    assert_eq!(r.code(), "user.not-found");
+    let r = put(&h, "/api/v1/users/bob", &admin, json!({})).await;
+    assert_eq!(r.code(), "input.missing");
+    // Disable: the session ends, no login; enable again.
+    let r = put(&h, "/api/v1/users/alice", &admin, json!({"disabled": true})).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["disabled"], true);
+    assert_eq!(
+        h.get("/api/v1/session", &alice).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        login_with(&h, "alice", PW).await.err().as_deref(),
+        Some("auth.invalid")
+    );
+    let r = put(
+        &h,
+        "/api/v1/users/alice",
+        &admin,
+        json!({"disabled": false}),
+    )
+    .await;
+    assert_eq!(r.json()["disabled"], false);
+    let alice = h.login("alice").await;
+    // Admin granted and revoked; the revoked admin's session ends.
+    put(&h, "/api/v1/users/bob", &admin, json!({"admin": true})).await;
+    let bob = h.login("bob").await;
+    assert_eq!(h.get("/api/v1/users", &bob).await.status, StatusCode::OK);
+    put(&h, "/api/v1/users/bob", &admin, json!({"admin": false})).await;
+    assert_eq!(
+        h.get("/api/v1/users", &bob).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let bob = h.login("bob").await;
+    assert_eq!(h.get("/api/v1/users", &bob).await.code(), "rbac.admin-only");
+    // Reset by the admin: sessions end, the old password stops working.
+    let reset = "reset by the admin today";
+    let r = put(
+        &h,
+        "/api/v1/users/alice/password",
+        &admin,
+        json!({"password": "short"}),
+    )
+    .await;
+    assert_eq!(r.code(), "input.password");
+    let r = put(
+        &h,
+        "/api/v1/users/alice/password",
+        &admin,
+        json!({"password": reset}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        h.get("/api/v1/session", &alice).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(login_with(&h, "alice", PW).await.is_err());
+    let alice = login_with(&h, "alice", reset).await.unwrap();
+    let me = h.get("/api/v1/session", &alice).await.json();
+    assert_eq!(me["user"]["password_set_by_other"], true);
+    // Change by the holder: the current password is checked; other sessions end.
+    let other = login_with(&h, "alice", reset).await.unwrap();
+    let mine = "alice chose this one herself";
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &alice,
+        json!({"current_password": "wrong one", "new_password": mine}),
+    )
+    .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "reauth.failed")
+    );
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &alice,
+        json!({"current_password": reset, "new_password": "alice"}),
+    )
+    .await;
+    assert_eq!(r.code(), "input.password");
+    let r = put(
+        &h,
+        "/api/v1/session/password",
+        &alice,
+        json!({"current_password": reset, "new_password": mine}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        h.get("/api/v1/session", &other).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let me = h.get("/api/v1/session", &alice).await.json();
+    assert_eq!(me["user"]["password_set_by_other"], false);
+    login_with(&h, "alice", mine).await.unwrap();
+    // Audited (user-update), without names or passwords.
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let updates: Vec<Value> = entries
+        .iter()
+        .filter(|e| e.input.action == "user-update")
+        .map(|e| details_json(&e.input.details))
+        .collect();
+    assert_eq!(updates.len(), 6, "{updates:?}");
+    assert_eq!(updates[0]["disabled"], true);
+    assert_eq!(updates[2]["admin"], true);
+    assert_eq!(updates[4]["password"], "reset");
+    assert_eq!(updates[5]["password"], "changed");
+    let text = String::from_utf8(log).unwrap();
+    for secret in [reset, mine, "alice Example"] {
+        assert!(!text.contains(secret), "{secret}");
+    }
 }
 
 /// The spool folder holds no job folders (they are removed after every job).
@@ -1908,6 +2255,7 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         web_dist: None,
         behind_tls: false,
         audit_checkpoint_copy: None,
+        two_admin_rule: false,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(fake.clone()),
             sandbox: mode,

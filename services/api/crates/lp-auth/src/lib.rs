@@ -253,6 +253,13 @@ impl SessionStore {
         self.sessions.retain(|_, s| s.actor_id != actor_id);
     }
 
+    /// Ends every session of a person except the one with `keep` (after a password change).
+    pub fn remove_user_except(&mut self, actor_id: &str, keep: &str) {
+        let keep = token_key(keep);
+        self.sessions
+            .retain(|k, s| s.actor_id != actor_id || *k == keep);
+    }
+
     /// Drops expired sessions.
     pub fn expire(&mut self, now: u64) {
         self.sessions.retain(|_, s| live(s, now));
