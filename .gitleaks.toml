@@ -21,3 +21,9 @@ description = "IR_SPEC open-question table lists SimaticML literal kinds 'pointe
 targetRules = ["generic-api-key"]
 regexTarget = "secret"
 regexes = ['''^pointer/ANY/VARIANT$''']
+
+[[allowlists]]
+description = "RFC 7515 Appendix A.2 example JWS (public test vector: header {\"alg\":\"RS256\"}, payload {\"iss\":\"joe\",...}) in lp-oidc-mock test data"
+targetRules = ["jwt"]
+regexTarget = "secret"
+regexes = ['''^eyJhbGciOiJSUzI1NiJ9\.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ\.''']
