@@ -1,0 +1,212 @@
+#!/bin/sh
+# LogicProof offline installer for one Linux host (deploy/README.md).
+#
+# Idempotent: running it again with the same bundle changes nothing; an existing
+# configuration, signing key, data folder and input share are never overwritten. Makes no
+# network connection. Verifies every file of the bundle against SHA256SUMS before it copies
+# anything (integrity). The signature of the bundle is checked with
+# `logicproof verify-bundle` using a logicproof binary you already trust (--verify-with).
+#
+# Layout (below --prefix, default /):
+#   /opt/logicproof/<version>/   binaries, web app, locales, SBOMs, VEX (read-only)
+#   /opt/logicproof/current      symbolic link to the active version
+#   /etc/logicproof/server.json  configuration (kept if present)
+#   /etc/logicproof/keys/        server signing key (generated once, mode 0600)
+#   /var/lib/logicproof/data     state, results, signed records, audit log (keep 5 years+)
+#   /srv/logicproof/inputs       input share: exported projects, registers (read by the server)
+#   /etc/systemd/system/logicproof.service   (with --systemd)
+set -eu
+
+usage() {
+    cat <<'USAGE'
+USAGE:
+    sudo ./install.sh [--systemd | --no-systemd] [--verify-with <logicproof> --pubkey <file>]
+    ./install.sh --prefix <dir> --no-systemd       (test or unprivileged install)
+
+OPTIONS:
+    --prefix <dir>          Install below this folder instead of / (paths in the configuration
+                            and the unit are adjusted).
+    --systemd               Install the systemd unit (default when run as root on a host
+                            with systemd).
+    --no-systemd            Do not install the unit.
+    --user <name>           Service account (default: logicproof, created as a system user
+                            when run as root; the current user otherwise).
+    --verify-with <bin>     A trusted logicproof binary to check the bundle signature with.
+    --pubkey <file>         The release public key (received separately) for --verify-with.
+    --allow-downgrade       Activate an older version than the current one.
+USAGE
+}
+
+PREFIX=""
+SYSTEMD=auto
+SERVICE_USER=""
+VERIFY_WITH=""
+PUBKEY=""
+ALLOW_DOWNGRADE=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --prefix) PREFIX="${2:?--prefix needs a folder}"; shift 2 ;;
+        --systemd) SYSTEMD=yes; shift ;;
+        --no-systemd) SYSTEMD=no; shift ;;
+        --user) SERVICE_USER="${2:?--user needs a name}"; shift 2 ;;
+        --verify-with) VERIFY_WITH="${2:?--verify-with needs a binary}"; shift 2 ;;
+        --pubkey) PUBKEY="${2:?--pubkey needs a file}"; shift 2 ;;
+        --allow-downgrade) ALLOW_DOWNGRADE=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "install.sh: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+say() { printf 'install: %s\n' "$*"; }
+die() { printf 'install: ERROR: %s\n' "$*" >&2; exit 1; }
+
+case "$PREFIX" in
+    "") ;;
+    /*) PREFIX="${PREFIX%/}" ;;
+    *) die "--prefix must be an absolute path" ;;
+esac
+
+BUNDLE=$(cd "$(dirname "$0")" && pwd)
+cd "$BUNDLE"
+[ -f VERSION ] && [ -f SHA256SUMS ] || die "run install.sh from an unpacked bundle folder"
+VERSION=$(sed -n 's/^version=//p' VERSION)
+case "$VERSION" in
+    ""|*/*|*..*|*" "*) die "VERSION file is not valid" ;;
+esac
+
+# 1. Integrity: every listed file matches, and no unlisted file is present.
+command -v sha256sum >/dev/null 2>&1 || die "sha256sum (coreutils) is required"
+sha256sum --quiet --strict -c SHA256SUMS || die "bundle files do not match SHA256SUMS: do not install"
+listed=$(sed 's/^[0-9a-f]*  //' SHA256SUMS | sort)
+present=$(find . -type f ! -path ./SHA256SUMS ! -path ./MANIFEST.dsse.json | sed 's|^\./||' | sort)
+[ "$listed" = "$present" ] || die "the bundle holds files that SHA256SUMS does not list (or misses some)"
+[ -z "$(find . -type l)" ] || die "the bundle contains symbolic links"
+say "integrity ok: $(wc -l < SHA256SUMS) files match SHA256SUMS"
+if [ -n "$VERIFY_WITH" ]; then
+    [ -n "$PUBKEY" ] || die "--verify-with needs --pubkey"
+    "$VERIFY_WITH" verify-bundle --pubkey "$PUBKEY" "$BUNDLE" || die "bundle signature check FAILED: do not install"
+    say "signature ok (checked with $VERIFY_WITH)"
+else
+    say "signature not checked here: run 'logicproof verify-bundle --pubkey <release key> $BUNDLE' with a trusted logicproof binary (deploy/README.md)"
+fi
+
+# 2. Service account.
+IS_ROOT=0
+[ "$(id -u)" -eq 0 ] && IS_ROOT=1
+if [ -z "$SERVICE_USER" ]; then
+    if [ "$IS_ROOT" -eq 1 ]; then SERVICE_USER=logicproof; else SERVICE_USER=$(id -un); fi
+fi
+if ! id "$SERVICE_USER" >/dev/null 2>&1; then
+    [ "$IS_ROOT" -eq 1 ] || die "user $SERVICE_USER does not exist (run as root to create it)"
+    command -v useradd >/dev/null 2>&1 || die "useradd not found: create the system user $SERVICE_USER yourself"
+    NOLOGIN=/usr/sbin/nologin
+    [ -x "$NOLOGIN" ] || NOLOGIN=/sbin/nologin
+    useradd --system --user-group --no-create-home --home-dir /var/lib/logicproof \
+        --shell "$NOLOGIN" "$SERVICE_USER"
+    say "created system user $SERVICE_USER"
+fi
+SERVICE_GROUP=$(id -gn "$SERVICE_USER")
+
+OPT="$PREFIX/opt/logicproof"
+ETC="$PREFIX/etc/logicproof"
+VAR="$PREFIX/var/lib/logicproof"
+SRV="$PREFIX/srv/logicproof"
+
+# 3. Version folder (read-only copy of the bundle) and the `current` link.
+if [ -L "$OPT/current" ]; then
+    CUR=$(basename "$(readlink "$OPT/current")")
+    if [ "$CUR" != "$VERSION" ] && [ "$ALLOW_DOWNGRADE" -eq 0 ]; then
+        newest=$(printf '%s\n%s\n' "$CUR" "$VERSION" | sort -V | tail -n 1)
+        [ "$newest" = "$VERSION" ] || die "version $CUR is active and newer than $VERSION (use --allow-downgrade)"
+    fi
+fi
+DEST="$OPT/$VERSION"
+if [ -d "$DEST" ] && (cd "$DEST" && sha256sum --quiet --strict -c SHA256SUMS >/dev/null 2>&1); then
+    say "$DEST already holds this bundle"
+else
+    [ ! -e "$DEST" ] || die "$DEST exists but differs from this bundle; move it away first"
+    mkdir -p "$OPT"
+    TMP="$OPT/.install-$VERSION.$$"
+    rm -rf "$TMP"
+    mkdir -p "$TMP"
+    while IFS= read -r line; do
+        f=${line#*  }
+        mode=0644
+        [ -x "$f" ] && mode=0755
+        install -D -m "$mode" "$f" "$TMP/$f"
+    done < SHA256SUMS
+    install -m 0644 SHA256SUMS "$TMP/SHA256SUMS"
+    [ -f MANIFEST.dsse.json ] && install -m 0644 MANIFEST.dsse.json "$TMP/MANIFEST.dsse.json"
+    find "$TMP" -type d -exec chmod 0755 {} +
+    (cd "$TMP" && sha256sum --quiet --strict -c SHA256SUMS) || die "copy check failed"
+    mv "$TMP" "$DEST"
+    say "installed $DEST"
+fi
+ln -sfn "$VERSION" "$OPT/current.new"
+mv -T "$OPT/current.new" "$OPT/current"
+say "active version: $VERSION"
+
+# 4. Folders, configuration, signing key.
+install -d -m 0755 "$ETC"
+install -d -m 0750 "$ETC/keys" "$VAR" "$VAR/data" "$SRV" "$SRV/inputs"
+own() { [ "$IS_ROOT" -eq 1 ] && chown "$@" || true; }
+own "$SERVICE_USER:$SERVICE_GROUP" "$ETC/keys" "$VAR" "$VAR/data"
+own "root:$SERVICE_GROUP" "$SRV" "$SRV/inputs"
+chmod 0700 "$VAR/data"
+
+subst() {
+    sed -e "s|/opt/logicproof|$OPT|g" -e "s|/etc/logicproof|$ETC|g" \
+        -e "s|/var/lib/logicproof|$VAR|g" -e "s|/srv/logicproof|$SRV|g" "$1"
+}
+if [ -f "$ETC/server.json" ]; then
+    say "kept existing $ETC/server.json"
+else
+    subst config/server.json > "$ETC/server.json.tmp"
+    chmod 0640 "$ETC/server.json.tmp"
+    own "root:$SERVICE_GROUP" "$ETC/server.json.tmp"
+    mv "$ETC/server.json.tmp" "$ETC/server.json"
+    say "wrote $ETC/server.json (loopback bind, analyzer sandbox required)"
+fi
+if [ -f "$ETC/keys/server.key" ]; then
+    say "kept existing signing key $ETC/keys/server.key"
+else
+    (umask 077 && "$OPT/current/bin/logicproof" keygen --out "$ETC/keys/server") | sed 's/^/install:   /'
+    own "$SERVICE_USER:$SERVICE_GROUP" "$ETC/keys/server.key" "$ETC/keys/server.pub"
+    chmod 0600 "$ETC/keys/server.key"
+    chmod 0644 "$ETC/keys/server.pub"
+    say "generated the server signing key; back up $ETC/keys/server.key offline (deploy/README.md)"
+fi
+
+# 5. systemd unit.
+if [ "$SYSTEMD" = auto ]; then
+    if [ "$IS_ROOT" -eq 1 ] && [ -z "$PREFIX" ] && [ -d /run/systemd/system ]; then SYSTEMD=yes; else SYSTEMD=no; fi
+fi
+if [ "$SYSTEMD" = yes ]; then
+    UNIT_DIR="$PREFIX/etc/systemd/system"
+    install -d -m 0755 "$UNIT_DIR"
+    subst systemd/logicproof.service | sed "s|^User=logicproof|User=$SERVICE_USER|; s|^Group=logicproof|Group=$SERVICE_GROUP|" \
+        > "$UNIT_DIR/logicproof.service.tmp"
+    chmod 0644 "$UNIT_DIR/logicproof.service.tmp"
+    mv "$UNIT_DIR/logicproof.service.tmp" "$UNIT_DIR/logicproof.service"
+    if [ -z "$PREFIX" ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload
+    fi
+    say "installed $UNIT_DIR/logicproof.service (not started)"
+fi
+
+# 6. Analyzer sandbox status on this kernel.
+if "$OPT/current/bin/lp-analyzer" sandbox-status >/dev/null 2>&1; then
+    say "analyzer sandbox: enforced on this kernel"
+else
+    say "WARNING: the analyzer sandbox cannot be enforced on this kernel; lp-server will refuse to start while analyzer.sandbox is \"required\" (deploy/README.md, 'Sandbox status')"
+    "$OPT/current/bin/lp-analyzer" sandbox-status --sandbox best-effort || true
+fi
+
+cat <<EOF
+install: done. Next steps (deploy/README.md):
+  1. Create the first administrator (server stopped), as the service user $SERVICE_USER;
+     the password is read from standard input (keep it out of the shell history):
+       $OPT/current/bin/lp-server user-add --config $ETC/server.json --username admin --display-name "Site admin" --admin
+  2. Start the server:  systemctl enable --now logicproof   (or: $OPT/current/bin/lp-server serve --config $ETC/server.json)
+  3. Put a TLS reverse proxy in front before other machines connect.
+EOF

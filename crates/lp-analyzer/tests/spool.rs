@@ -17,6 +17,7 @@
     clippy::panic,
     clippy::too_many_lines,
     clippy::many_single_char_names,
+    clippy::print_stderr,
     reason = "integration tests"
 )]
 
@@ -106,13 +107,47 @@ fn spool(
     (job, lp_canon::sha256(&bytes).to_hex())
 }
 
-fn run_bin(job_dir: &Path) -> std::process::Output {
+/// `required` where this system can enforce the analyzer sandbox (checked once with
+/// `lp-analyzer sandbox-status`), else `best-effort` (Windows, or a kernel without Landlock).
+fn sandbox_mode() -> &'static str {
+    static MODE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    MODE.get_or_init(|| {
+        let o = Command::new(env!("CARGO_BIN_EXE_lp-analyzer"))
+            .arg("sandbox-status")
+            .env_clear()
+            .output()
+            .unwrap();
+        if o.status.success() {
+            "required"
+        } else {
+            eprintln!(
+                "note: analyzer sandbox not enforceable here, tests use best-effort: {}",
+                String::from_utf8_lossy(&o.stdout)
+            );
+            "best-effort"
+        }
+    })
+}
+
+fn run_bin_mode(job_dir: &Path, mode: &str) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_lp-analyzer"))
         .arg("run")
         .arg(job_dir)
+        .args([
+            "--sandbox",
+            mode,
+            "--max-memory-mib",
+            "4096",
+            "--max-output-mib",
+            "512",
+        ])
         .env_clear()
         .output()
         .unwrap()
+}
+
+fn run_bin(job_dir: &Path) -> std::process::Output {
+    run_bin_mode(job_dir, sandbox_mode())
 }
 
 /// The in-process pipeline on the folders themselves: what `logicproof impact --json
@@ -498,4 +533,269 @@ fn the_server_reader_refuses_inconsistent_outputs() {
     let mut other = job;
     other.new.nodes.retain(|n| n.name != "SafetyMain.s7dcl");
     assert!(read_output(&j, &other, &sha, 64 << 20).is_err());
+}
+
+// ---------------------------------------------------------------- in-process sandbox (AZ-09)
+
+#[test]
+fn sandboxed_runs_give_the_cli_bytes_and_report_the_sandbox() {
+    let d = scratch("sandbox-bytes");
+    let (old, new, register, hints) = press(&d);
+    let (want, binding) = direct(&old, &new, &register, Some(&hints), None);
+    for mode in ["required", "best-effort"] {
+        if mode == "required" && sandbox_mode() != "required" {
+            continue;
+        }
+        let job_dir = d.join(format!("job-{mode}"));
+        let (job, sha) = spool(&job_dir, &old, &new, &register, Some(&hints), None);
+        let out = run_bin_mode(&job_dir, mode);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let Produced::Done(done) = read_output(&job_dir, &job, &sha, 64 << 20).unwrap() else {
+            panic!("refused")
+        };
+        assert_eq!(done.result, want, "the sandbox must not change the result");
+        assert_eq!(done.binding, binding);
+        let s = &done.summary.sandbox;
+        assert_eq!(s.mode, mode);
+        assert_eq!(s.platform, std::env::consts::OS);
+        if sandbox_mode() == "required" {
+            assert!(s.enforced, "{}", s.one_line());
+            for core in ["rlimits", "no-new-privs", "landlock-fs", "seccomp"] {
+                let l = s.layers.iter().find(|l| l.name == core).unwrap();
+                assert!(l.state == "enforced" || l.state == "partial", "{l:?}");
+            }
+            let r = s.layers.iter().find(|l| l.name == "rlimits").unwrap();
+            assert!(
+                r.detail.contains("core=0")
+                    && r.detail.contains("nproc=0")
+                    && r.detail.contains(&format!("as={}", 8192_u64 << 20))
+                    && r.detail.contains(&format!("fsize={}", 512_u64 << 20)),
+                "{r:?}"
+            );
+        }
+    }
+}
+
+/// Runs `f` on a new thread whose system calls `landlock_*` fail with `ENOSYS` (as on a
+/// kernel without Landlock); processes it starts inherit that.
+#[cfg(target_os = "linux")]
+fn without_landlock<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::spawn(move || {
+        let rules = [
+            libc::SYS_landlock_create_ruleset,
+            libc::SYS_landlock_add_rule,
+            libc::SYS_landlock_restrict_self,
+        ]
+        .into_iter()
+        .map(|nr| (nr, Vec::new()))
+        .collect();
+        #[cfg(target_arch = "x86_64")]
+        let arch = seccompiler::TargetArch::x86_64;
+        #[cfg(target_arch = "aarch64")]
+        let arch = seccompiler::TargetArch::aarch64;
+        let filter = seccompiler::SeccompFilter::new(
+            rules,
+            seccompiler::SeccompAction::Allow,
+            seccompiler::SeccompAction::Errno(u32::try_from(libc::ENOSYS).unwrap()),
+            arch,
+        )
+        .unwrap();
+        let prog = seccompiler::BpfProgram::try_from(filter).unwrap();
+        seccompiler::apply_filter(&prog).unwrap();
+        f()
+    })
+    .join()
+    .unwrap()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn without_landlock_required_refuses_and_best_effort_reports_the_gap() {
+    if sandbox_mode() != "required" {
+        eprintln!("skipped: the analyzer sandbox is not enforceable on this system");
+        return;
+    }
+    let d = scratch("sandbox-degraded");
+    let (old, new, register, hints) = press(&d);
+    let (want, _) = direct(&old, &new, &register, Some(&hints), None);
+    // Required: refused before the job is read, with a structured refusal naming the job.
+    let j = d.join("required");
+    let (job, sha) = spool(&j, &old, &new, &register, Some(&hints), None);
+    let jj = j.clone();
+    let out = without_landlock(move || run_bin_mode(&jj, "required"));
+    assert_eq!(out.status.code(), Some(3));
+    assert_eq!(refusal_code(&j), "sandbox.unavailable");
+    let Produced::Refused { code, detail } = read_output(&j, &job, &sha, 64 << 20).unwrap() else {
+        panic!("not refused")
+    };
+    assert_eq!(code, "sandbox.unavailable");
+    assert!(detail.contains("landlock-fs"), "{detail}");
+    // Best effort: analysed, same bytes, the gap is reported.
+    let j = d.join("best-effort");
+    let (job, sha) = spool(&j, &old, &new, &register, Some(&hints), None);
+    let jj = j.clone();
+    let out = without_landlock(move || run_bin_mode(&jj, "best-effort"));
+    assert_eq!(out.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("DEGRADED"),
+        "the degraded sandbox is logged"
+    );
+    let Produced::Done(done) = read_output(&j, &job, &sha, 64 << 20).unwrap() else {
+        panic!("refused")
+    };
+    assert_eq!(done.result, want);
+    let s = &done.summary.sandbox;
+    assert!(!s.enforced);
+    let fs = s.layers.iter().find(|l| l.name == "landlock-fs").unwrap();
+    assert_eq!(fs.state, "unavailable", "{fs:?}");
+    let sc = s.layers.iter().find(|l| l.name == "seccomp").unwrap();
+    assert_eq!(sc.state, "enforced", "seccomp still applies: {sc:?}");
+    // The status probe says the same.
+    let o = without_landlock(|| {
+        Command::new(env!("CARGO_BIN_EXE_lp-analyzer"))
+            .arg("sandbox-status")
+            .env_clear()
+            .output()
+            .unwrap()
+    });
+    assert_eq!(o.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("\"enforced\":false"));
+}
+
+/// Environment variable that turns the next test into the sandboxed child (test-only; the
+/// `lp-analyzer` binary has no such mode).
+#[cfg(target_os = "linux")]
+const CHILD: &str = "LP_ANALYZER_SANDBOX_TEST_CHILD";
+
+/// What a sandboxed job may and may not do. The parent re-runs this test binary as a child
+/// process that applies the analyzer's sandbox to a job folder exactly as `lp-analyzer run`
+/// does and then tries to leave it; the child prints one line per attempt.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_sandboxed_job_cannot_reach_outside_its_folder_or_the_network() {
+    use std::io::Write as _;
+    if let Ok(spec) = std::env::var(CHILD) {
+        // Child: <job folder>\n<outside file>\n<port>
+        let mut parts = spec.split('\n');
+        let job = PathBuf::from(parts.next().unwrap());
+        let outside = PathBuf::from(parts.next().unwrap());
+        let port: u16 = parts.next().unwrap().parse().unwrap();
+        lp_spool::output::begin_output(&job).unwrap();
+        let report = lp_analyzer::sandbox_job(&job, &lp_analyzer::RunOptions::default());
+        let mut lines = vec![format!("enforced {}", report.enforced)];
+        let mut probe = |name: &str, r: std::io::Result<()>| {
+            lines.push(match r {
+                Ok(()) => format!("{name} allowed"),
+                Err(e) => format!("{name} denied {:?}", e.kind()),
+            });
+        };
+        probe("read-job", std::fs::read(job.join(JOB_FILE)).map(drop));
+        probe("read-outside", std::fs::read(&outside).map(drop));
+        probe("read-etc", std::fs::read("/etc/hostname").map(drop));
+        probe("list-parent", std::fs::read_dir(job.join("..")).map(drop));
+        probe(
+            "write-job-root",
+            std::fs::write(job.join("planted.txt"), b"x"),
+        );
+        probe(
+            "overwrite-job",
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(job.join(JOB_FILE))
+                .map(drop),
+        );
+        probe(
+            "write-outside",
+            std::fs::write(outside.with_extension("new"), b"x"),
+        );
+        probe(
+            "write-out-tmp",
+            std::fs::write(job.join(lp_spool::OUT_TMP_DIR).join("x.json"), b"x"),
+        );
+        probe(
+            "udp-socket",
+            std::net::UdpSocket::bind("127.0.0.1:0").map(drop),
+        );
+        probe(
+            "tcp-connect",
+            std::net::TcpStream::connect(("127.0.0.1", port)).map(drop),
+        );
+        probe(
+            "unix-socket",
+            std::os::unix::net::UnixDatagram::unbound().map(drop),
+        );
+        probe("exec", Command::new("/bin/true").status().map(drop));
+        probe(
+            "publish-out",
+            std::fs::rename(job.join(lp_spool::OUT_TMP_DIR), job.join(OUT_DIR)),
+        );
+        let mut o = std::io::stdout().lock();
+        for l in lines {
+            writeln!(o, "SANDBOX-PROBE {l}").unwrap();
+        }
+        return;
+    }
+    if sandbox_mode() != "required" {
+        eprintln!("skipped: the analyzer sandbox is not enforceable on this system");
+        return;
+    }
+    let d = scratch("sandbox-escape");
+    let (old, new, register, hints) = press(&d);
+    let job = d.join("job");
+    spool(&job, &old, &new, &register, Some(&hints), None);
+    let outside = d.join("secret.txt");
+    std::fs::write(&outside, b"not for the analyzer").unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "a_sandboxed_job_cannot_reach_outside_its_folder_or_the_network",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(
+            CHILD,
+            format!("{}\n{}\n{port}", job.display(), outside.display()),
+        )
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let got: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.split_once("SANDBOX-PROBE ").map(|(_, x)| x))
+        .collect();
+    let want = [
+        "enforced true",
+        "read-job allowed",
+        "read-outside denied PermissionDenied",
+        "read-etc denied PermissionDenied",
+        "list-parent denied PermissionDenied",
+        "write-job-root denied PermissionDenied",
+        "overwrite-job denied PermissionDenied",
+        "write-outside denied PermissionDenied",
+        "write-out-tmp allowed",
+        "udp-socket denied PermissionDenied",
+        "tcp-connect denied PermissionDenied",
+        "unix-socket denied PermissionDenied",
+        "exec denied PermissionDenied",
+        "publish-out allowed",
+    ];
+    assert_eq!(
+        got,
+        want,
+        "child output:\n{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success());
+    // Nothing was planted outside out/, and the listener saw no connection.
+    assert!(!job.join("planted.txt").exists());
+    assert!(!outside.with_extension("new").exists());
+    listener.set_nonblocking(true).unwrap();
+    assert!(listener.accept().is_err());
 }

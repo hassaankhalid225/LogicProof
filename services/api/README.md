@@ -59,10 +59,12 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `analyzer.memory_mib` | Resident-memory limit, default 8192 (Linux; 0 = off); killed above it. |
 | `analyzer.max_parallel` | Analyses at the same time, default 2; further jobs are queued. |
 | `analyzer.max_output_mib` | Size cap per analyzer output file, default 512. |
+| `analyzer.sandbox` | `required` (default) or `best-effort`: the analyzer's in-process OS sandbox (Linux: Landlock, seccomp, rlimits). `required` refuses to start without it. |
 
 Analyses run as jobs in `data_dir/spool/<job>/` (inputs copied there, deleted after the job).
-On Linux an administrator can add kernel-level limits with a launcher that executes the
-analyzer in place, for example:
+The analyzer confines itself on Linux (Landlock, seccomp, resource limits; check with
+`lp-analyzer sandbox-status`). On top of that an administrator can add a launcher that
+executes the analyzer in place, for example:
 
 ```json
 "analyzer": {

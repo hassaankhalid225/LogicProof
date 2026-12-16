@@ -20,12 +20,12 @@ use crate::job::Job;
 use crate::{BINDING_FILE, ERROR_FILE, OUT_DIR, OUT_TMP_DIR, RESULT_FILE, SUMMARY_FILE};
 
 /// `schema` of the summary.
-pub const SUMMARY_SCHEMA: &str = "logicproof.analyzer-summary/1";
+pub const SUMMARY_SCHEMA: &str = "logicproof.analyzer-summary/2";
 /// `schema` of a refusal.
 pub const REFUSAL_SCHEMA: &str = "logicproof.analyzer-refusal/1";
 
 /// Codes a refusal may carry; any other code is treated as invalid output.
-pub const REFUSAL_CODES: [&str; 7] = [
+pub const REFUSAL_CODES: [&str; 8] = [
     "input.register-invalid",
     "input.hints-invalid",
     "input.vendor-compare-invalid",
@@ -33,6 +33,7 @@ pub const REFUSAL_CODES: [&str; 7] = [
     "job.invalid",
     "job.version",
     "analysis.internal",
+    "sandbox.unavailable",
 ];
 
 /// Maximum characters of a refusal detail the server keeps.
@@ -68,6 +69,80 @@ pub struct Summary {
     pub unresolved_calls: u32,
     /// Functions flagged affected or unknown, in report order.
     pub flagged: Vec<Flagged>,
+    /// The operating-system sandbox the analyzer ran in (outside every hashed document).
+    pub sandbox: SandboxReport,
+}
+
+/// `schema` of a sandbox report.
+pub const SANDBOX_SCHEMA: &str = "logicproof.analyzer-sandbox/1";
+
+/// States a sandbox layer may report.
+pub const LAYER_STATES: [&str; 5] = [
+    "enforced",
+    "partial",
+    "unavailable",
+    "failed",
+    "not-implemented",
+];
+
+/// One sandbox layer (e.g. `landlock-fs`, `seccomp`, `rlimits`) and its state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SandboxLayer {
+    /// Layer name.
+    pub name: String,
+    /// One of [`LAYER_STATES`].
+    pub state: String,
+    /// What the layer restricts, or why it is not active.
+    pub detail: String,
+}
+
+/// What the analyzer's in-process sandbox enforced (`crates/lp-analyzer/DESIGN_NOTES.md` AZ-09).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SandboxReport {
+    /// [`SANDBOX_SCHEMA`].
+    pub schema: String,
+    /// `linux`, `windows` or another `std::env::consts::OS` value.
+    pub platform: String,
+    /// `required` or `best-effort`.
+    pub mode: String,
+    /// Every layer the analyzer tried, in a fixed order.
+    pub layers: Vec<SandboxLayer>,
+    /// Every core layer of the platform is enforced (fully or partially). `false` is a
+    /// degraded sandbox; in `required` mode the analyzer refuses the job instead.
+    pub enforced: bool,
+}
+
+impl SandboxReport {
+    /// One line for logs: `enforced` or `DEGRADED`, then `name=state` per layer.
+    pub fn one_line(&self) -> String {
+        let layers: Vec<String> = self
+            .layers
+            .iter()
+            .map(|l| format!("{}={}", l.name, l.state))
+            .collect();
+        format!(
+            "{} ({} mode, {}): {}",
+            if self.enforced {
+                "enforced"
+            } else {
+                "DEGRADED"
+            },
+            self.mode,
+            self.platform,
+            layers.join(", ")
+        )
+    }
+
+    /// The layers that are not enforced (`partial` counts as enforced), as `name: detail`.
+    pub fn gaps(&self) -> Vec<String> {
+        self.layers
+            .iter()
+            .filter(|l| l.state != "enforced" && l.state != "partial")
+            .map(|l| format!("{}: {}", l.name, l.detail))
+            .collect()
+    }
 }
 
 /// A structured refusal: the job could not be analysed.
@@ -94,12 +169,27 @@ pub fn canonical<T: Serialize>(doc: &T) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Analyzer side: writes the output files into `<job>/out.tmp/`, syncs them and renames the
-/// folder to `<job>/out/`.
+/// Analyzer side, before the sandbox is applied: checks that `<job>/out/` does not exist and
+/// creates the empty `<job>/out.tmp/` (the only folder the sandboxed analyzer may write into).
+///
+/// # Errors
+/// I/O errors; an `out/` or `out.tmp/` that exists already.
+pub fn begin_output(job_dir: &Path) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(job_dir.join(OUT_DIR)).is_ok() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "out/ exists already",
+        ));
+    }
+    std::fs::create_dir(job_dir.join(OUT_TMP_DIR))
+}
+
+/// Analyzer side: writes the output files into the `<job>/out.tmp/` made by [`begin_output`],
+/// syncs them and renames the folder to `<job>/out/`.
 ///
 /// # Errors
 /// I/O errors; an `out/` that exists already.
-pub fn write_output(job_dir: &Path, files: &[(&str, &[u8])]) -> std::io::Result<()> {
+pub fn finish_output(job_dir: &Path, files: &[(&str, &[u8])]) -> std::io::Result<()> {
     let tmp = job_dir.join(OUT_TMP_DIR);
     let out = job_dir.join(OUT_DIR);
     if std::fs::symlink_metadata(&out).is_ok() {
@@ -108,7 +198,6 @@ pub fn write_output(job_dir: &Path, files: &[(&str, &[u8])]) -> std::io::Result<
             "out/ exists already",
         ));
     }
-    std::fs::create_dir(&tmp)?;
     for (name, bytes) in files {
         let mut f = std::fs::OpenOptions::new()
             .write(true)
@@ -118,6 +207,15 @@ pub fn write_output(job_dir: &Path, files: &[(&str, &[u8])]) -> std::io::Result<
         f.sync_all()?;
     }
     std::fs::rename(&tmp, &out)
+}
+
+/// [`begin_output`] and [`finish_output`] in one step (no sandbox in between).
+///
+/// # Errors
+/// As those two.
+pub fn write_output(job_dir: &Path, files: &[(&str, &[u8])]) -> std::io::Result<()> {
+    begin_output(job_dir)?;
+    finish_output(job_dir, files)
 }
 
 /// What the analyzer produced, checked.
@@ -272,6 +370,7 @@ pub fn read_output(
     if summary.job_sha256 != job_sha256 {
         return Err(invalid(format!("{SUMMARY_FILE}: names another job")));
     }
+    check_sandbox(&summary.sandbox)?;
     let binding_bytes = read_capped(&out, BINDING_FILE, cap)?;
     let bv = canonical_value(BINDING_FILE, &binding_bytes)?;
     let binding =
@@ -286,6 +385,23 @@ pub fn read_output(
         binding,
         summary,
     })))
+}
+
+/// The sandbox report is well-formed (the server decides what a degraded sandbox means).
+fn check_sandbox(r: &SandboxReport) -> Result<(), OutputError> {
+    let short = |s: &str| s.len() <= 1024 && !s.chars().any(char::is_control);
+    if r.schema != SANDBOX_SCHEMA
+        || !matches!(r.mode.as_str(), "required" | "best-effort")
+        || !short(&r.platform)
+        || r.layers.len() > 32
+        || r.layers.iter().any(|l| {
+            !LAYER_STATES.contains(&l.state.as_str()) || !short(&l.name) || !short(&l.detail)
+        })
+        || (r.enforced && r.layers.is_empty())
+    {
+        return Err(invalid(format!("{SUMMARY_FILE}: sandbox report")));
+    }
+    Ok(())
 }
 
 /// The binding names exactly the inputs the server captured.

@@ -133,6 +133,22 @@ e2e-check:
     pnpm --filter @logicproof/e2e lint
     pnpm --filter @logicproof/e2e typecheck
 
+# ---------------------------------------------------------------- Offline bundle (deploy/)
+
+# Needs cargo-cyclonedx and cargo-deny; makes no network connection of its own. key: release
+# private key (PEM) passed in at build time; empty = throwaway TEST key (dist/TEST-KEY.pub).
+# Offline single-host bundle in dist/ (deploy/README.md).
+[unix]
+bundle key="":
+    deploy/bundle/build-bundle.sh {{ if key == "" { "" } else { "--key " + quote(key) } }}
+
+# Unpacks, verifies, installs (twice), starts, runs a smoke journey, verifies the record and
+# uninstalls in a temp root, empty environment and network namespace; prints the wall time.
+# Fresh-install test of the newest dist/ bundle (M8 gate: < 30 min). Run `just bundle` first.
+[unix]
+fresh-install-test:
+    deploy/bundle/fresh-install-test.sh
+
 # ---------------------------------------------------------------- Aggregates
 
 # Fast checks for the pre-commit hook.

@@ -1,0 +1,68 @@
+# LogicProof server (lp-server) for a single on-premises host. Installed by install.sh
+# (deploy/README.md). lp-server listens on loopback only; put a TLS reverse proxy in front for
+# other machines. Every analysis runs in a separate lp-analyzer process that additionally
+# confines itself (Landlock, seccomp, resource limits; `analyzer.sandbox` = required).
+# Check with: systemd-analyze security logicproof.service
+[Unit]
+Description=LogicProof server (decision support for safety-related PLC change review)
+Documentation=file:/opt/logicproof/current/README.md
+After=network.target
+
+[Service]
+Type=simple
+User=logicproof
+Group=logicproof
+ExecStart=/opt/logicproof/current/bin/lp-server serve --config /etc/logicproof/server.json
+WorkingDirectory=/var/lib/logicproof
+# lp-server shuts down gracefully on SIGINT.
+KillSignal=SIGINT
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=5
+UMask=0077
+LimitCORE=0
+LimitNOFILE=4096
+
+# File system: everything read-only except the data folder; no home folders, private /tmp
+# and /dev. The input share and the configuration are only read.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/logicproof
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+
+# Privileges: none, and none can be gained.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RemoveIPC=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+
+# Network: lp-server needs TCP (its listening socket) and UNIX sockets (tokio's signal
+# handling); it makes no outbound connections. Only loopback addresses can be reached; a
+# reverse proxy on another host needs IPAddressAllow= extended (deploy/README.md).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+# System calls: the system-service set plus @sandbox (landlock_*, seccomp: lp-analyzer
+# applies its own sandbox); no privileged, mount, debug or module calls.
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @sandbox
+SystemCallFilter=~@privileged @mount @debug @cpu-emulation @obsolete @raw-io @reboot @swap @module @clock
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

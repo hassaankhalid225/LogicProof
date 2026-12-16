@@ -19,6 +19,7 @@
 //!   also the display name. [`verify_approval`] checks either against the record.
 //! - [`verify_record`] and [`check_files`]: the offline checks, each named ok/FAILED/skipped.
 //! - [`audit`]: the hash-chained log file and signed checkpoints (ADR-0010).
+//! - [`bundle`]: signed release-bundle manifests and their offline check (ADR-0012).
 //!
 //! A valid signature shows the integrity and origin of a record, not the correctness of the
 //! analysis ([`NOTICE`]). Decisions are in `DESIGN_NOTES.md` (EV-xx).
@@ -27,6 +28,7 @@
 mod approval;
 pub mod audit;
 mod base64;
+pub mod bundle;
 mod dsse;
 mod json;
 mod keys;

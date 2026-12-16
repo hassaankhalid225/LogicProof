@@ -380,3 +380,4 @@ error-analysis-output-invalid = The analysis result was refused because it did n
 error-job-not-found = The analysis job does not exist. Jobs are not kept when the server restarts.
 error-job-invalid = The analysis job could not be read by the analysis process.
 error-job-version = The analysis process is a different LogicProof version than the server. Ask the administrator to install matching versions.
+error-sandbox-unavailable = The analysis was not started: the required operating-system sandbox for the analysis process is not available on this server. Please contact the administrator.

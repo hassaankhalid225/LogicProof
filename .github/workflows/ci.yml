@@ -5,8 +5,8 @@
 #
 # Not yet in this pipeline (tracked for later milestones): gitleaks secret scan (SH-2;
 # TODO pick a runner that does not need a gitleaks-action licence), wording lint (FR-070),
-# Playwright E2E with egress blocked (NFR-030), OpenAPI diff, nightly long fuzzing, SBOM
-# dry-run, 100-run full-analysis determinism (needs the analyzer).
+# Playwright E2E with egress blocked (NFR-030), OpenAPI diff, nightly long fuzzing,
+# 100-run full-analysis determinism (needs the analyzer).
 name: CI
 
 on:
@@ -109,6 +109,37 @@ jobs:
       - run: just web-test
       - run: just web-licenses
       - run: just web-build
+
+  bundle:
+    name: Offline bundle + fresh-install test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: just,cargo-deny@0.22.3,cargo-cyclonedx@0.5.10
+      # The bundle build itself is offline: fill the pnpm store and the RustSec cache first.
+      - run: just web-install
+      - run: cargo deny fetch
+      # No release key in CI: build-bundle.sh signs with a throwaway test key in a temp folder.
+      - name: just bundle (test key)
+        run: just bundle
+      # Root for `unshare --net` (Ubuntu may restrict unprivileged user namespaces). The
+      # analyzer sandbox is required: if the runner kernel lacks Landlock this step fails
+      # (UNVERIFIED on GitHub-hosted runners until the first run).
+      - name: fresh-install test (offline namespace)
+        run: sudo --preserve-env=TMPDIR "$(command -v just)" fresh-install-test
 
   fuzz-smoke:
     name: Fuzz smoke (nightly, Linux)

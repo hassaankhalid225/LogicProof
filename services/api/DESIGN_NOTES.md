@@ -181,13 +181,18 @@ they are members of.
    equals the binding's) and maps the exit code: 0 + complete output = done, 3 + refusal =
    the refusal's code, anything else (signal, other code) = `analysis.crashed`;
 5. always deletes the job folder; at start-up the whole spool folder is emptied, and
-   `lp-analyzer --version` must answer the server's own version or the server does not start.
+   `lp-analyzer --version` must answer the server's own version or the server does not start;
+   `lp-analyzer sandbox-status --sandbox <analyzer.sandbox>` must report the sandbox enforced
+   in `required` mode or the server does not start (the status line is logged either way).
+   The server passes `--sandbox`, `--max-memory-mib` and `--max-output-mib` after the job
+   folder, so a launcher sees `$1` = program, `$2` = `run`, `$3` = job folder as before.
 
 Failure codes in the job (`JobError.code`, Fluent `error-<code>`): input errors from the
 analyzer (`input.register-invalid`, `input.hints-invalid`, `input.vendor-compare-invalid`,
 `input.folder`), `input.too-large` (capture over the intake ceilings), `analysis.timeout`,
 `analysis.memory`, `analysis.crashed`, `analysis.output-too-large`,
-`analysis.output-invalid`, `analysis.internal`, `job.invalid`, `job.version`. The analyzer's
+`analysis.output-invalid`, `analysis.internal`, `job.invalid`, `job.version`,
+`sandbox.unavailable` (M8 part B: the required analyzer sandbox could not be enforced). The analyzer's
 stderr goes only to the server's stderr log (first 2 KiB, control characters blanked), never to the client: it could name
 host paths.
 
@@ -204,8 +209,9 @@ the server enforces itself, without `unsafe` code or new dependencies:
 | Memory limit, kill above it | yes (`VmRSS` of the child, polled) | **no** (not measured; use the timeout and OS quotas) |
 | Output size cap and checked import | yes | yes |
 | No network by construction (no socket code in lp-analyzer, no network crate linked) | yes | yes |
-| Network namespace / no network at kernel level | with launcher `["/usr/bin/unshare", "--net", "--"]` (root) or `["/usr/bin/unshare", "--user", "--net", "--"]` (needs unprivileged user namespaces) | **no** (would need a Windows Firewall rule per program or AppContainer: operator, not built) |
-| Address-space / file-descriptor limits | with launcher `["/usr/bin/prlimit", "--as=…", "--nofile=…", "--"]` | **no** (Job Objects need Win32 API calls: `unsafe` or a new dependency; deferred) |
+| In-process sandbox (`analyzer.sandbox`, default `required`; lp-analyzer AZ-09) | Landlock: read only the job folder, write only `out.tmp/`, no exec, no TCP (ABI ≥ 4); seccomp: no sockets, exec, fork/clone, ptrace, namespaces, mounts, BPF, io_uring, signals to other processes; rlimits: no core dumps, 64 files, no processes, address space 2 × `memory_mib`, file size `max_output_mib`. The server refuses to start (and refuses degraded job reports) in `required` mode if a core layer is missing. | **no** (Job Objects need `unsafe` with `windows-sys`; `required` refuses, set `best-effort`) |
+| Network namespace (optional, on top) | launcher `["/usr/bin/unshare", "--net", "--"]` (root) or `["/usr/bin/unshare", "--user", "--net", "--"]` | **no** (Windows Firewall rule or AppContainer: operator) |
+| Address-space / file-descriptor limits | in-process (above); a `prlimit` launcher still works | **no** |
 | Read-only view of the rest of the file system, other user id | operator: separate service account, systemd sandboxing, or the container worker mode below | operator: separate account |
 
 The three Linux launchers above were run in the development container (Linux 6.18, as root)

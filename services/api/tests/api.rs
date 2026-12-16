@@ -110,6 +110,26 @@ fn logicproof_bin() -> PathBuf {
     bins().1.clone()
 }
 
+/// `required` where this system can enforce the analyzer sandbox (`lp-analyzer
+/// sandbox-status`), else `best-effort` (Windows, or a Linux kernel without Landlock).
+fn sandbox_mode() -> lp_server::config::SandboxMode {
+    static MODE: OnceLock<lp_server::config::SandboxMode> = OnceLock::new();
+    *MODE.get_or_init(|| {
+        let ok = Command::new(analyzer_bin())
+            .arg("sandbox-status")
+            .env_clear()
+            .output()
+            .unwrap()
+            .status
+            .success();
+        if ok {
+            lp_server::config::SandboxMode::Required
+        } else {
+            lp_server::config::SandboxMode::BestEffort
+        }
+    })
+}
+
 /// `logicproof impact --json --revalidation` on the harness inputs (with the vendor-compare
 /// list if given): the bytes the server must store (the CLI adds a newline).
 fn cli_impact(root: &Path, vendor: Option<&str>) -> Vec<u8> {
@@ -253,6 +273,7 @@ fn harness_with(
         behind_tls,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
+            sandbox: sandbox_mode(),
             ..lp_server::config::AnalyzerConfig::default()
         },
     };
@@ -706,6 +727,7 @@ async fn path_allowlist() {
     }
     let abs_outside = outside.to_string_lossy().into_owned();
     let abs_inside = root.join("press/old").to_string_lossy().into_owned();
+    #[cfg_attr(not(unix), allow(unused_mut, reason = "extended on Unix only"))]
     let mut cases: Vec<([&str; 3], &str)> = vec![
         (["../outside", PRESS[1], PRESS[2]], "path.invalid"),
         (["press/../press/old", PRESS[1], PRESS[2]], "path.invalid"),
@@ -1557,7 +1579,10 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         signing_key: h.dir.join("server.key"),
         web_dist: None,
         behind_tls: false,
-        analyzer: lp_server::config::AnalyzerConfig::default(),
+        analyzer: lp_server::config::AnalyzerConfig {
+            sandbox: sandbox_mode(),
+            ..lp_server::config::AnalyzerConfig::default()
+        },
     };
     let clock = FixedClock(AtomicU64::new(1_797_413_500));
     let log_path = h.state.data_dir().join("audit.log");
@@ -1730,6 +1755,104 @@ async fn oversized_or_tampered_output_is_refused() {
     // A result that claims success without writing anything.
     let e = failing_job("out-missing", "exit 0", |_| {}).await;
     assert_eq!(e["code"], "analysis.output-invalid", "{e}");
+}
+
+/// An analyzer stand-in that answers `--version` like the real one and reports a sandbox
+/// without Landlock (exit 3, as `lp-analyzer sandbox-status` does in required mode).
+#[cfg(unix)]
+fn degraded_analyzer(dir: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let report = r#"{"enforced":false,"layers":[{"detail":"the kernel has no Landlock","name":"landlock-fs","state":"unavailable"},{"detail":"EPERM for sockets","name":"seccomp","state":"enforced"}],"mode":"MODE","platform":"linux","schema":"logicproof.analyzer-sandbox/1"}"#;
+    let script = format!(
+        "#!/bin/sh\ncase \"$1\" in\n--version) echo 'lp-analyzer {}' ;;\n\
+         sandbox-status) if [ \"$3\" = best-effort ]; then echo '{}'; exit 0; else echo '{}'; exit 3; fi ;;\n\
+         *) exit 1 ;;\nesac\n",
+        env!("CARGO_PKG_VERSION"),
+        report.replace("MODE", "best-effort"),
+        report.replace("MODE", "required"),
+    );
+    std::fs::create_dir_all(dir).unwrap();
+    let p = dir.join("fake-lp-analyzer");
+    std::fs::write(&p, script).unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    p
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_server_does_not_start_without_the_required_sandbox() {
+    let h = harness("sandbox-start", false);
+    let fake = degraded_analyzer(&h.dir.join("fake"));
+    let config = |mode| lp_server::Config {
+        bind: lp_server::DEFAULT_BIND.to_owned(),
+        data_dir: h.state.data_dir().to_owned(),
+        input_root: h.dir.join("inputs"),
+        input_root_label: "test inputs".to_owned(),
+        signing_key: h.dir.join("server.key"),
+        web_dist: None,
+        behind_tls: false,
+        analyzer: lp_server::config::AnalyzerConfig {
+            program: Some(fake.clone()),
+            sandbox: mode,
+            ..lp_server::config::AnalyzerConfig::default()
+        },
+    };
+    let clock = || Arc::new(FixedClock(AtomicU64::new(1_797_413_600)));
+    let Err(e) =
+        lp_server::AppState::open(config(lp_server::config::SandboxMode::Required), clock())
+    else {
+        panic!("started without the required sandbox")
+    };
+    assert!(e.contains("sandbox") && e.contains("landlock-fs"), "{e}");
+    // Best effort starts (and logs the gaps).
+    assert!(
+        lp_server::AppState::open(config(lp_server::config::SandboxMode::BestEffort), clock())
+            .is_ok()
+    );
+}
+
+#[test]
+fn a_degraded_job_sandbox_is_refused_in_required_mode_only() {
+    use lp_server::analyzer::Analyzer;
+    use lp_server::config::SandboxMode;
+    use lp_spool::output::{SANDBOX_SCHEMA, SandboxLayer, SandboxReport};
+    let a = |sandbox| Analyzer {
+        program: PathBuf::from("lp-analyzer"),
+        launcher: Vec::new(),
+        timeout: std::time::Duration::from_secs(1),
+        memory_bytes: None,
+        max_output_bytes: 1,
+        spool: PathBuf::from("spool"),
+        sandbox,
+    };
+    let report = |enforced| SandboxReport {
+        schema: SANDBOX_SCHEMA.to_owned(),
+        platform: "linux".to_owned(),
+        mode: "best-effort".to_owned(),
+        layers: vec![SandboxLayer {
+            name: "landlock-fs".to_owned(),
+            state: if enforced { "enforced" } else { "unavailable" }.to_owned(),
+            detail: String::new(),
+        }],
+        enforced,
+    };
+    assert!(
+        a(SandboxMode::Required)
+            .check_job_sandbox(&report(true))
+            .is_ok()
+    );
+    assert_eq!(
+        a(SandboxMode::Required)
+            .check_job_sandbox(&report(false))
+            .unwrap_err()
+            .code(),
+        "analysis.output-invalid"
+    );
+    assert!(
+        a(SandboxMode::BestEffort)
+            .check_job_sandbox(&report(false))
+            .is_ok()
+    );
 }
 
 #[cfg(unix)]
