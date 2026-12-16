@@ -1,8 +1,59 @@
-//! Evidence manifests, DSSE envelopes, in-toto statements and verification logic.
+//! Evidence records, DSSE envelopes, in-toto statements, the audit-log chain and their offline
+//! verification (M6-lite: record + verify; PRD F-050, F-056; ADR-0009, ADR-0010).
 //!
-//! Shared by the server, the CLI and the offline verifier so that "what is hashed" has exactly
-//! one implementation.
+//! Shared by the CLI now and by the server and any verifier later, so that "what is hashed and
+//! signed" has exactly one implementation. The crate does no file or network I/O and reads no
+//! clock: times are supplied by the caller, keys are passed in as PEM text, and the only
+//! source of randomness is key generation ([`FileSigner::generate`]).
 //!
-//! Status: skeleton (Phase 3). Implementation is planned in the milestones; see
-//! `docs/architecture/ARCHITECTURE.md` §5 and `ADR-0009`, `ADR-0010`.
+//! - [`ChangeRecord`]: one change analysis bound by hash to its input files (per-file SHA-256
+//!   and snapshot ids), `project.sem` of both versions, register and hints hashes, tool and
+//!   analysis versions, options, change-set hash and impact report, plus a human decision; its
+//!   `record` hash (`IR_SPEC.md` §11) covers the binding, and the whole statement is signed.
+//! - [`Envelope`] / [`Statement`]: DSSE envelope over an in-toto Statement v1 (ADR-0009).
+//! - [`Signer`] / [`FileSigner`] / [`PublicKey`]: Ed25519 with RFC 8410 PEM key files; a
+//!   PKCS#11 or server signer can implement [`Signer`] later (ADR-0021 D-01, D-04).
+//! - [`verify_record`] and [`check_files`]: the offline checks, each named ok/FAILED/skipped.
+//! - [`audit`]: the hash-chained log file and signed checkpoints (ADR-0010).
+//!
+//! A valid signature shows the integrity and origin of a record, not the correctness of the
+//! analysis ([`NOTICE`]). Decisions are in `DESIGN_NOTES.md` (EV-xx).
 #![forbid(unsafe_code)]
+
+pub mod audit;
+mod base64;
+mod dsse;
+mod json;
+mod keys;
+mod record;
+mod statement;
+mod time;
+mod verify;
+
+pub use dsse::{Envelope, EnvelopeSignature, PAYLOAD_TYPE_IN_TOTO, pae};
+pub use keys::{FileSigner, PublicKey, Signer};
+pub use record::{
+    BINDING_SCHEMA, Binding, ChangeRecord, Decision, DecisionKind, FunctionVerdict, InputVersion,
+    MAX_REASON_CHARS, MAX_REVIEWER_CHARS, NOTICE, RECORD_SCHEMA, SUBJECT_HINTS, SUBJECT_REGISTER,
+    SUBJECT_REPORT, change_record_type, snapshot_of,
+};
+pub use statement::{PREDICATE_BASE, STATEMENT_TYPE, Statement, Subject};
+pub use time::check_rfc3339;
+pub use verify::{Check, Status, Verification, check_files, verify_record};
+
+/// Errors of this crate. Messages never contain key material.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EvidenceError {
+    /// A key file could not be used.
+    #[error("key: {0}")]
+    Key(String),
+    /// Signing failed.
+    #[error("signing failed: {0}")]
+    Sign(String),
+    /// A document is not in the expected form.
+    #[error("{0}")]
+    Format(String),
+    /// Values given for a new record or entry are invalid.
+    #[error("invalid: {}", .0.join("; "))]
+    Invalid(Vec<String>),
+}

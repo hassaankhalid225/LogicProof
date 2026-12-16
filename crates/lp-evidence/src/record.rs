@@ -1,0 +1,639 @@
+//! The change record (PRD F-050, M6-lite): one change analysis bound by hash to its inputs,
+//! tool versions, options, change set and impact report, plus the human decision, as an
+//! in-toto statement in a DSSE envelope (ADR-0009). Composition in `DESIGN_NOTES.md` EV-01..
+//! EV-04.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use lp_canon::{HashKind, Object, Sha256Digest, Value, hash_value};
+use lp_ir::{ArtefactPath, ToolVersions};
+
+use crate::EvidenceError;
+use crate::dsse::{Envelope, PAYLOAD_TYPE_IN_TOTO};
+use crate::json::Fields;
+use crate::keys::Signer;
+use crate::statement::{PREDICATE_BASE, Statement, Subject};
+use crate::time::check_rfc3339;
+
+/// `schema` of the predicate.
+pub const RECORD_SCHEMA: &str = "logicproof.change-record/1";
+/// `schema` of the binding document (what the `record` hash covers).
+pub const BINDING_SCHEMA: &str = "logicproof.record-binding/1";
+/// Subject name of the safety-function register file.
+pub const SUBJECT_REGISTER: &str = "register";
+/// Subject name of the hints file.
+pub const SUBJECT_HINTS: &str = "hints";
+/// Subject name of the impact report (canonical JSON bytes of `logicproof.impact/1`).
+pub const SUBJECT_REPORT: &str = "impact-report";
+
+/// What a valid signature on a record shows and what it does not (EV-12). Part of every
+/// signed record and of the `verify` output.
+pub const NOTICE: &str = "This record is evidence for a review by a qualified person. A valid signature shows that the record has not changed since it was signed and that it was signed with the named key. It does not show that the analysis is correct or complete, and it does not replace the vendor compare, the safety printout or the functional tests. LogicProof flags and suggests; people decide.";
+
+/// Maximum length of the reviewer field, in characters.
+pub const MAX_REVIEWER_CHARS: usize = 200;
+/// Maximum length of the reason field, in characters.
+pub const MAX_REASON_CHARS: usize = 4000;
+
+/// The predicate type of a change record.
+pub fn change_record_type() -> String {
+    format!("{PREDICATE_BASE}/change-record/v1")
+}
+
+/// One version of the project as analysed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputVersion {
+    /// Every file read, as (normalised relative path, plain SHA-256), sorted by path bytes.
+    pub files: Vec<(String, Sha256Digest)>,
+    /// The `snapshot` hash over `files` (FR-008).
+    pub snapshot_id: Sha256Digest,
+    /// The `project.sem` hash of the linked project.
+    pub project_sem: Sha256Digest,
+    /// `true` if intake or linking reported blocking diagnostics.
+    pub blocking: bool,
+}
+
+/// The verdict of one confirmed safety function.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionVerdict {
+    /// Safety-function id from the register.
+    pub id: String,
+    /// Verdict as spelled in the impact report.
+    pub verdict: String,
+}
+
+/// Everything the `record` hash covers (EV-02).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Binding {
+    /// Version of the `logicproof` tool that ran the analysis.
+    pub tool_version: String,
+    /// Versions of the IR, canonical form, catalogue, attribute table, hash and analysis.
+    pub tool_versions: ToolVersions,
+    /// Instruction catalogue version (e.g. `2026.12.1`).
+    pub catalogue_version: String,
+    /// Instruction catalogue `content_hash`.
+    pub catalogue_hash: Sha256Digest,
+    /// Slicing mode (`ci`, `is`, `ci+refine`).
+    pub mode: String,
+    /// Analysis option `analysis.kills`.
+    pub kills: bool,
+    /// The old version.
+    pub old: InputVersion,
+    /// The new version.
+    pub new: InputVersion,
+    /// Plain SHA-256 of the register file.
+    pub register_sha256: Sha256Digest,
+    /// `sf.register` hash of the parsed register (normalised content).
+    pub register_hash: Sha256Digest,
+    /// Plain SHA-256 of the hints file, if one was used.
+    pub hints_sha256: Option<Sha256Digest>,
+    /// Change-set hash (`logicproof.diff/1`).
+    pub diff_hash: Sha256Digest,
+    /// `schema` of the impact report.
+    pub impact_schema: String,
+    /// Plain SHA-256 of the canonical impact-report bytes.
+    pub impact_sha256: Sha256Digest,
+    /// `analysis` hash of the impact report (the analysis output hash, EP-13).
+    pub impact_hash: Sha256Digest,
+    /// Verdict per confirmed function, in report order.
+    pub functions: Vec<FunctionVerdict>,
+    /// Number of calls of unknown code that limit verdicts.
+    pub unresolved_calls: u64,
+}
+
+/// The human decision on the record (EV-04). Supplied by the caller; the CLI does not
+/// authenticate the reviewer, and the record says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DecisionKind {
+    /// The reviewer accepts the impact analysis as the basis for revalidation.
+    Approved,
+    /// The reviewer rejects the analysis (rework needed).
+    Rejected,
+    /// The reviewer needs more analysis before deciding.
+    NeedsAnalysis,
+}
+
+impl DecisionKind {
+    /// Every kind.
+    pub const ALL: [Self; 3] = [Self::Approved, Self::Rejected, Self::NeedsAnalysis];
+
+    /// Canonical spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+            Self::NeedsAnalysis => "needs-analysis",
+        }
+    }
+
+    /// Parses the canonical spelling.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+}
+
+/// The human decision section.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decision {
+    /// Reviewer identifier as given (a pseudonymous person id is recommended, ADR-0010).
+    pub reviewer: String,
+    /// The decision.
+    pub decision: DecisionKind,
+    /// The reason given.
+    pub reason: String,
+    /// When the decision was taken (RFC 3339, supplied by the caller).
+    pub at: String,
+}
+
+impl Decision {
+    /// Checks the fields.
+    ///
+    /// # Errors
+    /// Every problem, one message each.
+    pub fn check(&self) -> Result<(), Vec<String>> {
+        let mut errors = Vec::new();
+        text_field(
+            &mut errors,
+            "reviewer",
+            &self.reviewer,
+            MAX_REVIEWER_CHARS,
+            false,
+        );
+        text_field(&mut errors, "reason", &self.reason, MAX_REASON_CHARS, true);
+        if let Err(e) = check_rfc3339(&self.at) {
+            errors.push(format!("at: {e}"));
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+}
+
+fn text_field(errors: &mut Vec<String>, name: &str, v: &str, max: usize, newlines: bool) {
+    if v.trim().is_empty() {
+        errors.push(format!("{name}: must not be empty"));
+    }
+    if v.chars().count() > max {
+        errors.push(format!("{name}: longer than {max} characters"));
+    }
+    if v.chars()
+        .any(|c| c.is_control() && !(newlines && c == '\n'))
+    {
+        errors.push(format!("{name}: contains control characters"));
+    }
+}
+
+/// A change record: the binding plus the decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangeRecord {
+    /// What the record hash covers.
+    pub binding: Binding,
+    /// The decision.
+    pub decision: Decision,
+}
+
+fn digest_value(d: &Sha256Digest) -> Value {
+    Value::from(d.to_hex())
+}
+
+/// A count as a canonical integer (`null` if out of range; `Binding::check` refuses that).
+fn count<T>(n: T) -> Value
+where
+    lp_canon::Int: TryFrom<T>,
+{
+    lp_canon::Int::try_from(n).map_or(Value::Null, Value::Int)
+}
+
+fn tool_versions_value(t: &ToolVersions) -> Value {
+    let mut o = Object::new();
+    o.insert("lpir_schema", t.lpir_schema.as_str());
+    o.insert("canon", t.canon.as_str());
+    o.insert("catalogue", t.catalogue.as_str());
+    o.insert("attr_table", t.attr_table.as_str());
+    o.insert("hash_alg", t.hash_alg.as_str());
+    o.insert("analysis", t.analysis.as_str());
+    let mut c = Object::new();
+    for (k, v) in &t.components {
+        c.insert(k.as_str(), v.as_str());
+    }
+    o.insert("components", Value::Object(c));
+    Value::Object(o)
+}
+
+fn parse_tool_versions(v: &Value) -> Result<ToolVersions, EvidenceError> {
+    let mut f = Fields::new(v, "binding.tool_versions")?;
+    let mut components = BTreeMap::new();
+    let Value::Object(cs) = f.get("components")? else {
+        return Err(EvidenceError::Format(
+            "binding.tool_versions.components: expected an object".to_owned(),
+        ));
+    };
+    for (k, v) in cs.iter() {
+        let Value::String(s) = v else {
+            return Err(EvidenceError::Format(format!(
+                "binding.tool_versions.components.{k}: expected a string"
+            )));
+        };
+        components.insert(k.to_owned(), s.clone());
+    }
+    let t = ToolVersions {
+        lpir_schema: f.str("lpir_schema")?.to_owned(),
+        canon: f.str("canon")?.to_owned(),
+        catalogue: f.str("catalogue")?.to_owned(),
+        attr_table: f.str("attr_table")?.to_owned(),
+        hash_alg: f.str("hash_alg")?.to_owned(),
+        analysis: f.str("analysis")?.to_owned(),
+        components,
+    };
+    f.done()?;
+    Ok(t)
+}
+
+fn version_value(v: &InputVersion) -> Value {
+    let mut o = Object::new();
+    o.insert("snapshot_id", digest_value(&v.snapshot_id));
+    o.insert("project_sem", digest_value(&v.project_sem));
+    o.insert("files", count(v.files.len()));
+    o.insert("blocking", v.blocking);
+    Value::Object(o)
+}
+
+impl Binding {
+    /// The binding document (canonical JSON value). The `record` hash is taken over it.
+    pub fn to_value(&self) -> Value {
+        let mut o = Object::new();
+        o.insert("schema", BINDING_SCHEMA);
+        let mut tool = Object::new();
+        tool.insert("name", "logicproof");
+        tool.insert("version", self.tool_version.as_str());
+        o.insert("tool", Value::Object(tool));
+        o.insert("analysis_version", self.tool_versions.analysis.as_str());
+        o.insert("tool_versions", tool_versions_value(&self.tool_versions));
+        let mut cat = Object::new();
+        cat.insert("version", self.catalogue_version.as_str());
+        cat.insert("content_hash", digest_value(&self.catalogue_hash));
+        o.insert("catalogue", Value::Object(cat));
+        let mut opts = Object::new();
+        opts.insert("mode", self.mode.as_str());
+        opts.insert("kills", self.kills);
+        o.insert("options", Value::Object(opts));
+        let mut inputs = Object::new();
+        inputs.insert("old", version_value(&self.old));
+        inputs.insert("new", version_value(&self.new));
+        o.insert("inputs", Value::Object(inputs));
+        let mut reg = Object::new();
+        reg.insert("sha256", digest_value(&self.register_sha256));
+        reg.insert("sf_register_hash", digest_value(&self.register_hash));
+        o.insert("register", Value::Object(reg));
+        let mut hints = Object::new();
+        hints.insert("given", self.hints_sha256.is_some());
+        if let Some(h) = &self.hints_sha256 {
+            hints.insert("sha256", digest_value(h));
+        }
+        o.insert("hints", Value::Object(hints));
+        o.insert("diff_hash", digest_value(&self.diff_hash));
+        let mut imp = Object::new();
+        imp.insert("schema", self.impact_schema.as_str());
+        imp.insert("sha256", digest_value(&self.impact_sha256));
+        imp.insert("analysis_hash", digest_value(&self.impact_hash));
+        imp.insert(
+            "functions",
+            Value::Array(
+                self.functions
+                    .iter()
+                    .map(|f| {
+                        let mut x = Object::new();
+                        x.insert("id", f.id.as_str());
+                        x.insert("verdict", f.verdict.as_str());
+                        Value::Object(x)
+                    })
+                    .collect(),
+            ),
+        );
+        imp.insert("unresolved_calls", count(self.unresolved_calls));
+        o.insert("impact", Value::Object(imp));
+        Value::Object(o)
+    }
+
+    /// The `record` hash (`IR_SPEC.md` §11; ADR-0011): what a decision or approval binds to.
+    pub fn record_hash(&self) -> Sha256Digest {
+        hash_value(HashKind::Record, &self.to_value())
+    }
+
+    /// Checks the binding before it is signed.
+    ///
+    /// # Errors
+    /// Every problem, one message each.
+    pub fn check(&self) -> Result<(), Vec<String>> {
+        let mut errors = Vec::new();
+        for (side, v) in [("old", &self.old), ("new", &self.new)] {
+            match snapshot_of(&v.files) {
+                Ok(s) if s == v.snapshot_id => {}
+                Ok(_) => errors.push(format!(
+                    "inputs.{side}: snapshot id does not match the files"
+                )),
+                Err(e) => errors.push(format!("inputs.{side}: {e}")),
+            }
+        }
+        for (side, v) in [("old", &self.old), ("new", &self.new)] {
+            if v.files
+                .windows(2)
+                .any(|w| w[0].0.as_bytes() >= w[1].0.as_bytes())
+            {
+                errors.push(format!(
+                    "inputs.{side}: files must be sorted by path bytes without duplicates"
+                ));
+            }
+        }
+        if lp_canon::Int::try_from(self.unresolved_calls).is_err() {
+            errors.push("impact.unresolved_calls: out of range".to_owned());
+        }
+        let mut ids = BTreeSet::new();
+        for f in &self.functions {
+            if !ids.insert(f.id.as_str()) {
+                errors.push(format!("impact.functions: {} listed twice", f.id));
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+}
+
+/// The `snapshot` hash of a file list (`IR_SPEC.md` §11, `lp_ir::snapshot_id`).
+///
+/// # Errors
+/// A message for an invalid or duplicate path.
+pub fn snapshot_of(files: &[(String, Sha256Digest)]) -> Result<Sha256Digest, String> {
+    let paths: Vec<(ArtefactPath, Sha256Digest)> = files
+        .iter()
+        .map(|(p, h)| {
+            let ap = ArtefactPath::new(p).map_err(|e| e.to_string())?;
+            if ap.as_str() == p {
+                Ok((ap, *h))
+            } else {
+                Err(format!("{p:?} is not a normalised path"))
+            }
+        })
+        .collect::<Result<_, String>>()?;
+    lp_ir::snapshot_id(paths.iter().map(|(p, h)| (p, h))).map_err(|e| e.to_string())
+}
+
+impl ChangeRecord {
+    /// The subjects: input files (`old/…`, `new/…`), the register, the hints file (if any) and
+    /// the impact report, in that order.
+    pub fn subjects(&self) -> Vec<Subject> {
+        let b = &self.binding;
+        let mut out = Vec::new();
+        for (side, v) in [("old", &b.old), ("new", &b.new)] {
+            for (p, h) in &v.files {
+                out.push(Subject {
+                    name: format!("{side}/{p}"),
+                    sha256: *h,
+                });
+            }
+        }
+        out.push(Subject {
+            name: SUBJECT_REGISTER.to_owned(),
+            sha256: b.register_sha256,
+        });
+        if let Some(h) = b.hints_sha256 {
+            out.push(Subject {
+                name: SUBJECT_HINTS.to_owned(),
+                sha256: h,
+            });
+        }
+        out.push(Subject {
+            name: SUBJECT_REPORT.to_owned(),
+            sha256: b.impact_sha256,
+        });
+        out
+    }
+
+    /// The predicate.
+    pub fn predicate(&self) -> Value {
+        let mut o = Object::new();
+        o.insert("schema", RECORD_SCHEMA);
+        o.insert("binding", self.binding.to_value());
+        o.insert("record_hash", digest_value(&self.binding.record_hash()));
+        let d = &self.decision;
+        let mut x = Object::new();
+        x.insert("reviewer", d.reviewer.as_str());
+        x.insert("reviewer_authenticated", false);
+        x.insert("decision", d.decision.as_str());
+        x.insert("reason", d.reason.as_str());
+        x.insert("at", d.at.as_str());
+        o.insert("decision", Value::Object(x));
+        o.insert("notice", NOTICE);
+        Value::Object(o)
+    }
+
+    /// The in-toto statement.
+    pub fn statement(&self) -> Statement {
+        Statement {
+            subjects: self.subjects(),
+            predicate_type: change_record_type(),
+            predicate: self.predicate(),
+        }
+    }
+
+    /// Checks the record and signs it: the DSSE envelope file bytes. Deterministic: the same
+    /// record and key give the same bytes (Ed25519 signatures are deterministic, RFC 8032).
+    ///
+    /// # Errors
+    /// [`EvidenceError::Invalid`] for an invalid record, or the signer's error.
+    pub fn sign(&self, signer: &dyn Signer) -> Result<Vec<u8>, EvidenceError> {
+        let mut errors = Vec::new();
+        if let Err(e) = self.binding.check() {
+            errors.extend(e);
+        }
+        if let Err(e) = self.decision.check() {
+            errors.extend(e);
+        }
+        if !errors.is_empty() {
+            return Err(EvidenceError::Invalid(errors));
+        }
+        let env = Envelope::sign(PAYLOAD_TYPE_IN_TOTO, self.statement().to_bytes(), signer)?;
+        Ok(env.to_bytes())
+    }
+
+    /// Reads a record back from a statement. Returns the record and the `record_hash` as
+    /// stated in it (checked separately by `verify`).
+    ///
+    /// # Errors
+    /// [`EvidenceError::Format`] if the statement is not a change record of this schema.
+    pub fn from_statement(st: &Statement) -> Result<(Self, Sha256Digest), EvidenceError> {
+        let fmt = |m: String| EvidenceError::Format(m);
+        if st.predicate_type != change_record_type() {
+            return Err(fmt(format!(
+                "predicateType {:?}, expected {:?}",
+                st.predicate_type,
+                change_record_type()
+            )));
+        }
+        let mut p = Fields::new(&st.predicate, "predicate")?;
+        let schema = p.str("schema")?;
+        if schema != RECORD_SCHEMA {
+            return Err(fmt(format!(
+                "predicate.schema {schema:?}, expected {RECORD_SCHEMA:?}"
+            )));
+        }
+        let stated_hash = p.digest("record_hash")?;
+        let notice = p.str("notice")?;
+        if notice != NOTICE {
+            return Err(fmt("predicate.notice: not the expected text".to_owned()));
+        }
+        let mut d = Fields::new(p.get("decision")?, "predicate.decision")?;
+        if d.bool("reviewer_authenticated")? {
+            return Err(fmt(
+                "predicate.decision.reviewer_authenticated: this tool never authenticates reviewers"
+                    .to_owned(),
+            ));
+        }
+        let kind = d.str("decision")?;
+        let decision = Decision {
+            reviewer: d.str("reviewer")?.to_owned(),
+            decision: DecisionKind::parse(kind)
+                .ok_or_else(|| fmt(format!("predicate.decision.decision: unknown {kind:?}")))?,
+            reason: d.str("reason")?.to_owned(),
+            at: d.str("at")?.to_owned(),
+        };
+        d.done()?;
+        let binding = parse_binding(p.get("binding")?, &st.subjects)?;
+        p.done()?;
+        Ok((Self { binding, decision }, stated_hash))
+    }
+}
+
+fn parse_version(
+    v: &Value,
+    side: &str,
+    subjects: &[Subject],
+) -> Result<InputVersion, EvidenceError> {
+    let mut f = Fields::new(v, &format!("binding.inputs.{side}"))?;
+    let prefix = format!("{side}/");
+    let files: Vec<(String, Sha256Digest)> = subjects
+        .iter()
+        .filter_map(|s| {
+            s.name
+                .strip_prefix(&prefix)
+                .map(|p| (p.to_owned(), s.sha256))
+        })
+        .collect();
+    let count = f.uint("files")?;
+    if u64::try_from(files.len()).ok() != Some(count) {
+        return Err(EvidenceError::Format(format!(
+            "binding.inputs.{side}.files: {count} files recorded, {} subjects named {prefix}…",
+            files.len()
+        )));
+    }
+    let out = InputVersion {
+        files,
+        snapshot_id: f.digest("snapshot_id")?,
+        project_sem: f.digest("project_sem")?,
+        blocking: f.bool("blocking")?,
+    };
+    f.done()?;
+    Ok(out)
+}
+
+fn subject(subjects: &[Subject], name: &str) -> Option<Sha256Digest> {
+    subjects.iter().find(|s| s.name == name).map(|s| s.sha256)
+}
+
+fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceError> {
+    let fmt = |m: String| EvidenceError::Format(m);
+    let mut f = Fields::new(v, "binding")?;
+    let schema = f.str("schema")?;
+    if schema != BINDING_SCHEMA {
+        return Err(fmt(format!(
+            "binding.schema {schema:?}, expected {BINDING_SCHEMA:?}"
+        )));
+    }
+    let mut tool = Fields::new(f.get("tool")?, "binding.tool")?;
+    if tool.str("name")? != "logicproof" {
+        return Err(fmt("binding.tool.name: expected \"logicproof\"".to_owned()));
+    }
+    let tool_version = tool.str("version")?.to_owned();
+    tool.done()?;
+    let tool_versions = parse_tool_versions(f.get("tool_versions")?)?;
+    if f.str("analysis_version")? != tool_versions.analysis {
+        return Err(fmt(
+            "binding.analysis_version differs from tool_versions.analysis".to_owned(),
+        ));
+    }
+    let mut cat = Fields::new(f.get("catalogue")?, "binding.catalogue")?;
+    let catalogue_version = cat.str("version")?.to_owned();
+    let catalogue_hash = cat.digest("content_hash")?;
+    cat.done()?;
+    let mut opts = Fields::new(f.get("options")?, "binding.options")?;
+    let mode = opts.str("mode")?.to_owned();
+    let kills = opts.bool("kills")?;
+    opts.done()?;
+    let mut inputs = Fields::new(f.get("inputs")?, "binding.inputs")?;
+    let old = parse_version(inputs.get("old")?, "old", subjects)?;
+    let new = parse_version(inputs.get("new")?, "new", subjects)?;
+    inputs.done()?;
+    let mut reg = Fields::new(f.get("register")?, "binding.register")?;
+    let register_sha256 = reg.digest("sha256")?;
+    let register_hash = reg.digest("sf_register_hash")?;
+    reg.done()?;
+    let mut hints = Fields::new(f.get("hints")?, "binding.hints")?;
+    let hints_sha256 = if hints.bool("given")? {
+        Some(hints.digest("sha256")?)
+    } else {
+        None
+    };
+    hints.done()?;
+    let diff_hash = f.digest("diff_hash")?;
+    let mut imp = Fields::new(f.get("impact")?, "binding.impact")?;
+    let impact_schema = imp.str("schema")?.to_owned();
+    let impact_sha256 = imp.digest("sha256")?;
+    let impact_hash = imp.digest("analysis_hash")?;
+    let unresolved_calls = imp.uint("unresolved_calls")?;
+    let mut functions = Vec::new();
+    for (i, x) in imp.array("functions")?.iter().enumerate() {
+        let mut g = Fields::new(x, &format!("binding.impact.functions[{i}]"))?;
+        functions.push(FunctionVerdict {
+            id: g.str("id")?.to_owned(),
+            verdict: g.str("verdict")?.to_owned(),
+        });
+        g.done()?;
+    }
+    imp.done()?;
+    f.done()?;
+    // Subjects must be exactly what the binding implies (checked by re-serialisation in
+    // `verify`); here only the named subjects are cross-checked.
+    for (name, want) in [
+        (SUBJECT_REGISTER, Some(register_sha256)),
+        (SUBJECT_HINTS, hints_sha256),
+        (SUBJECT_REPORT, Some(impact_sha256)),
+    ] {
+        if subject(subjects, name) != want {
+            return Err(fmt(format!("subject {name:?} does not match the binding")));
+        }
+    }
+    Ok(Binding {
+        tool_version,
+        tool_versions,
+        catalogue_version,
+        catalogue_hash,
+        mode,
+        kills,
+        old,
+        new,
+        register_sha256,
+        register_hash,
+        hints_sha256,
+        diff_hash,
+        impact_schema,
+        impact_sha256,
+        impact_hash,
+        functions,
+        unresolved_calls,
+    })
+}
