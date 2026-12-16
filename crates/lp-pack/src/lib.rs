@@ -45,8 +45,13 @@ pub use model::{
     TestOutcome, TestRecord, VendorSignature,
 };
 
-/// Schema of the hashed release input the pack id is derived from.
-pub const PACK_INPUT_SCHEMA: &str = "logicproof.release-pack-input/1";
+/// Schema of the hashed release input the pack id is derived from. Version 2: the review
+/// history enters by the SHA-256 of its canonical JSON ([`REVIEW_HISTORY_SCHEMA`]), no longer
+/// of its Rust `Debug` form (version 1).
+pub const PACK_INPUT_SCHEMA: &str = "logicproof.release-pack-input/2";
+
+/// Schema of the canonical review-history form hashed into the pack id (PK-04).
+pub const REVIEW_HISTORY_SCHEMA: &str = "logicproof.review-history/1";
 
 /// Why there is no PDF in the pack (shown in EP-01 and on the cover page).
 pub const PDF_REASON: &str = "PDF output is not available in this version: the PDF libraries evaluated (Typst) do not pass the dependency licence and advisory gates (ADR-0035, docs/legal/OPEN_QUESTIONS.md L-46). The HTML pages of this pack can be printed to PDF.";
@@ -548,6 +553,51 @@ fn prepare<'a>(input: &'a PackInput, pack_key: &PublicKey) -> Result<Vec<Prepare
     }
 }
 
+/// The canonical form of a server review history (`logicproof.review-history/1`, PK-04):
+/// every field of [`Workflow`], absent optional fields as `null`, history in recorded order.
+pub fn review_history_value(w: &Workflow) -> Value {
+    let mut o = Object::new();
+    o.insert("schema", REVIEW_HISTORY_SCHEMA);
+    o.insert("title", w.title.as_str());
+    o.insert("status", w.status.as_str());
+    o.insert("author", w.author.as_str());
+    o.insert("created_at", w.created_at.as_str());
+    o.insert(
+        "history",
+        Value::Array(
+            w.history
+                .iter()
+                .map(|h| {
+                    let mut x = Object::new();
+                    x.insert("at", h.at.as_str());
+                    x.insert("actor", h.actor.as_str());
+                    x.insert("action", h.action.as_str());
+                    x.insert("role", h.role.as_deref());
+                    x.insert("status", h.status.as_str());
+                    x.insert("reason", h.reason.as_deref());
+                    Value::Object(x)
+                })
+                .collect(),
+        ),
+    );
+    o.insert(
+        "approval",
+        w.approval.as_ref().map(|a| {
+            let mut x = Object::new();
+            x.insert("approver", a.approver.as_str());
+            x.insert("role", a.role.as_str());
+            x.insert("at", a.at.as_str());
+            x.insert("reason", a.reason.as_str());
+            x.insert("record_hash", a.record_hash.as_str());
+            x.insert("key_id", a.key_id.as_str());
+            x.insert("policy", a.policy.as_str());
+            x.insert("approval_sha256", a.approval_sha256.as_deref());
+            Value::Object(x)
+        }),
+    );
+    Value::Object(o)
+}
+
 /// The canonical value the pack id is derived from: everything that goes into the pack, by
 /// hash.
 fn pack_input_value(input: &PackInput, events: &[&SerialEvent]) -> Value {
@@ -577,9 +627,9 @@ fn pack_input_value(input: &PackInput, events: &[&SerialEvent]) -> Value {
                     );
                     x.insert(
                         "workflow_sha256",
-                        c.workflow
-                            .as_ref()
-                            .map(|w| sha256(format!("{w:?}").as_bytes()).to_hex()),
+                        c.workflow.as_ref().map(|w| {
+                            sha256(&to_canonical_bytes(&review_history_value(w))).to_hex()
+                        }),
                     );
                     Value::Object(x)
                 })

@@ -194,6 +194,35 @@ pub(crate) fn release() -> ReleaseDef {
     }
 }
 
+/// The server review history of change 2 (names as the server resolves them).
+pub(crate) fn review_history() -> lp_report::Workflow {
+    lp_report::Workflow {
+        title: "Negated enable contact".to_owned(),
+        status: "approved".to_owned(),
+        author: "Anna Autor (p-author-02)".to_owned(),
+        created_at: "2026-12-16T09:00:00Z".to_owned(),
+        history: vec![
+            lp_report::HistoryStep {
+                at: "2026-12-16T09:00:00Z".to_owned(),
+                actor: "Anna Autor (p-author-02)".to_owned(),
+                action: "created".to_owned(),
+                role: None,
+                status: "draft".to_owned(),
+                reason: None,
+            },
+            lp_report::HistoryStep {
+                at: "2026-12-16T10:00:00Z".to_owned(),
+                actor: "Erika Muster (p-reviewer-01)".to_owned(),
+                action: "approve".to_owned(),
+                role: Some("safety-approver".to_owned()),
+                status: "approved".to_owned(),
+                reason: Some("Evidence path checked; VT-01 planned.".to_owned()),
+            },
+        ],
+        approval: None,
+    }
+}
+
 /// Two changes: the first recorded with the CLI (record decision approved, pack key), the
 /// second on a server (server key, signed approval).
 pub(crate) fn input() -> PackInput {
@@ -223,7 +252,7 @@ pub(crate) fn input() -> PackInput {
                 approval: Some(a2),
                 result: RESULT.to_vec(),
                 tests: Some(t2),
-                workflow: None,
+                workflow: Some(review_history()),
             },
         ],
         register: Some(REGISTER.to_vec()),
@@ -315,6 +344,56 @@ fn every_input_change_changes_the_pack_id() {
     assert_ne!(build_pack(&i, &pack_signer()).unwrap().pack_id, base);
     let mut i = input();
     i.serial_events[0].date = "2026-12-18".to_owned();
+    assert_ne!(build_pack(&i, &pack_signer()).unwrap().pack_id, base);
+}
+
+/// The review history enters the pack id as the SHA-256 of its canonical JSON
+/// (`logicproof.review-history/1`, PK-04), not of a Rust `Debug` form.
+const REVIEW_HISTORY_CANONICAL: &str = concat!(
+    r#"{"approval":null,"author":"Anna Autor (p-author-02)","created_at":"2026-12-16T09:00:00Z","#,
+    r#""history":[{"action":"created","actor":"Anna Autor (p-author-02)","at":"2026-12-16T09:00:00Z","reason":null,"role":null,"status":"draft"},"#,
+    r#"{"action":"approve","actor":"Erika Muster (p-reviewer-01)","at":"2026-12-16T10:00:00Z","reason":"Evidence path checked; VT-01 planned.","role":"safety-approver","status":"approved"}],"#,
+    r#""schema":"logicproof.review-history/1","status":"approved","title":"Negated enable contact"}"#
+);
+
+#[test]
+fn review_history_is_hashed_in_canonical_form() {
+    let i = input();
+    let events = serials::events_for_release(&i.serial_events, &i.release.release_id);
+    let v: serde_json::Value =
+        serde_json::from_slice(&to_canonical_bytes(&pack_input_value(&i, &events))).unwrap();
+    assert_eq!(v["schema"], "logicproof.release-pack-input/2");
+    assert_eq!(v["changes"][0]["workflow_sha256"], serde_json::Value::Null);
+    assert_eq!(
+        v["changes"][1]["workflow_sha256"],
+        sha256(REVIEW_HISTORY_CANONICAL.as_bytes()).to_hex()
+    );
+    // The same form with an approval: every field, absent optional fields as null.
+    let mut w = review_history();
+    w.approval = Some(lp_report::ServerApproval {
+        approver: "Erika Muster (p-reviewer-01)".to_owned(),
+        role: "safety-approver".to_owned(),
+        at: "2026-12-16T10:00:00Z".to_owned(),
+        reason: "Evidence path checked; VT-01 planned.".to_owned(),
+        record_hash: "ab".repeat(32),
+        key_id: "k1".to_owned(),
+        policy: "lp.four-eyes.default@1".to_owned(),
+        approval_sha256: None,
+    });
+    let text = String::from_utf8(to_canonical_bytes(&review_history_value(&w))).unwrap();
+    assert!(
+        text.starts_with(&format!(
+            r#"{{"approval":{{"approval_sha256":null,"approver":"Erika Muster (p-reviewer-01)","at":"2026-12-16T10:00:00Z","key_id":"k1","policy":"lp.four-eyes.default@1","reason":"Evidence path checked; VT-01 planned.","record_hash":"{}","role":"safety-approver"}},"author""#,
+            "ab".repeat(32)
+        )),
+        "{text}"
+    );
+    // Any change of the history changes the pack id.
+    let base = built().pack_id;
+    let mut i = input();
+    if let Some(w) = i.changes[1].workflow.as_mut() {
+        w.history[1].reason = Some("Evidence path checked again.".to_owned());
+    }
     assert_ne!(build_pack(&i, &pack_signer()).unwrap().pack_id, base);
 }
 
@@ -726,5 +805,5 @@ fn golden_pack() {
     );
 }
 
-const GOLDEN_PACK_ID: &str = "lp-pack-6e9538bff50efe84425d";
-const GOLDEN_OWN_SHA256: &str = "0ab3a3dccc01e760c281f95fd7071e970e4e4de4b818e1bdb4cc8b84ea922e04";
+const GOLDEN_PACK_ID: &str = "lp-pack-a75e8b64180f575e6d49";
+const GOLDEN_OWN_SHA256: &str = "27bf6f8c0805e87dd5a5ea970bca45033f032742a8d1a9c47eb128ebdf09ce61";
