@@ -1912,8 +1912,30 @@ impl<'a> Builder<'a> {
             self.frames.cloned_ops,
             fallbacks,
         );
+        let mut widened = BitSet::new(nodes.len());
+        let mut hubs = BitSet::new(nodes.len());
+        for (i, n) in nodes.iter().enumerate() {
+            if n.widened {
+                widened.insert(i);
+            }
+            if matches!(n.kind, NodeKind::Hub { .. }) {
+                hubs.insert(i);
+            }
+        }
+        let mut units: Vec<&Sik> = fr_infos.iter().map(|f| &f.unit).collect();
+        units.sort();
+        units.dedup();
+        let frame_unit: Vec<u32> = fr_infos
+            .iter()
+            .map(|f| u32of(units.binary_search(&&f.unit).unwrap_or(usize::MAX)))
+            .collect();
+        let units: Vec<Sik> = units.into_iter().cloned().collect();
         Ok(ScanDg {
             mode: self.opts.mode,
+            widened,
+            hubs,
+            units,
+            frame_unit,
             nodes,
             edges,
             fwd,

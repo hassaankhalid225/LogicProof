@@ -167,20 +167,23 @@ impl SliceReport {
                 counts.fine += 1;
             }
         }
-        // Ops (keyed by borrowed `(unit, network, op)`: the order of `OpRef`).
-        let mut ops: BTreeMap<(&lp_ir::Sik, u32, u32), (OpLine, BTreeSet<&str>)> = BTreeMap::new();
+        // Ops (keyed by `(unit rank, network, op)`: the order of `OpRef`).
+        let mut ops: BTreeMap<(u32, u32, u32), (OpLine, BTreeSet<&str>)> = BTreeMap::new();
         for n in nodes.iter() {
             let n32 = u32::try_from(n).unwrap_or(u32::MAX);
-            let Some(key) = g.op_key(n32) else { continue };
+            let Some(slot) = g.op_slot(n32) else { continue };
+            let Some(unit) = g.op_unit(slot.0) else {
+                continue;
+            };
             let tier = best[n].unwrap_or(Tier::All);
-            let (line, src) = ops.entry(key).or_insert_with(|| {
+            let (line, src) = ops.entry(slot).or_insert_with(|| {
                 let fr = g.frame_of(n32);
                 (
                     OpLine {
                         op: OpRef {
-                            unit: key.0.clone(),
-                            net: key.1,
-                            op: key.2,
+                            unit: unit.clone(),
+                            net: slot.1,
+                            op: slot.2,
                         },
                         unit_name: fr.map(|f| f.unit_name.clone()).unwrap_or_default(),
                         tier,

@@ -8,7 +8,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use lp_graph::{EdgeKind, NodeKind, ScanDg};
+use lp_graph::{EdgeKind, ScanDg};
 
 use crate::reach::{Direction, Seed};
 
@@ -26,39 +26,24 @@ fn add(a: &Cost, b: &Cost) -> Cost {
 }
 
 fn is_hub(g: &ScanDg, n: u32) -> bool {
-    matches!(g.node(n).map(|x| &x.kind), Some(NodeKind::Hub { .. }))
+    g.is_hub(n)
 }
 
-/// Per-graph tables for edge costs: flag classes per interned flag set, widened and hub
-/// nodes (looked up once instead of per edge relaxation).
+/// Per-graph table for edge costs: flag classes per interned flag set (looked up once
+/// instead of per edge relaxation); widened and hub nodes come from the graph's bitsets.
 struct EdgeCosts {
     /// Per flag set: `(w, m, k)` present.
     flags: Vec<(bool, bool, bool)>,
-    widened: lp_graph::BitSet,
-    hub: lp_graph::BitSet,
 }
 
 impl EdgeCosts {
     fn new(g: &ScanDg) -> Self {
-        let n = g.node_count();
-        let mut widened = lp_graph::BitSet::new(n);
-        let mut hub = lp_graph::BitSet::new(n);
-        for (i, x) in g.nodes().iter().enumerate() {
-            if x.widened {
-                widened.insert(i);
-            }
-            if matches!(x.kind, NodeKind::Hub { .. }) {
-                hub.insert(i);
-            }
-        }
         Self {
             flags: g
                 .flag_sets()
                 .iter()
                 .map(|f| (f.w != 0, f.m != 0, !f.k.is_empty()))
                 .collect(),
-            widened,
-            hub,
         }
     }
 
@@ -72,8 +57,8 @@ impl EdgeCosts {
                 let f = g.flags(edge.flags);
                 (f.w != 0, f.m != 0, !f.k.is_empty())
             });
-        let widened_dst = self.widened.contains(edge.dst as usize);
-        let hub_hop = self.hub.contains(edge.src as usize) && self.hub.contains(edge.dst as usize);
+        let widened_dst = g.is_widened(edge.dst);
+        let hub_hop = g.is_hub(edge.src) && g.is_hub(edge.dst);
         let kind = edge.kind;
         // `(w, x, ns, m, k, ext, hops)`, §g.5.
         [

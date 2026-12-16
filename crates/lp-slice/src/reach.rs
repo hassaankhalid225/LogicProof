@@ -92,7 +92,7 @@ pub fn edge_tier(g: &ScanDg, e: u32) -> Tier {
 
 /// The tier a node allows (widened nodes: `All`).
 pub fn node_tier(g: &ScanDg, n: u32) -> Tier {
-    if g.node(n).is_some_and(|x| x.widened) {
+    if g.is_widened(n) {
         Tier::All
     } else {
         Tier::Fine
