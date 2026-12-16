@@ -117,7 +117,7 @@ USAGE:
                      --object-id <id> --object-hash <sha256-hex> --at <time>
                      [--details <json-file>]
     logicproof audit verify <log> [--checkpoint <file>] [--anchor-from <approval>]
-                     [--pubkey <file>]
+                     [--pubkey <file>] [--expect-head <seq>:<entry_hash>]
     logicproof audit checkpoint <log> --key <file> --at <time> --out <file>
 
 A hash-chained, append-only audit log file: one canonical JSON entry per line, each with the
@@ -126,8 +126,12 @@ checks the whole chain first and refuses to extend a broken log; `verify` names 
 broken entry and, with a signed checkpoint (lp-server writes `audit.checkpoint` next to the
 log) or an approval statement that carries the log head (`--anchor-from`, lp-server
 approvals), also detects entries cut off the end or a rewritten log; both need --pubkey;
-`checkpoint` signs the current head. Actors should be pseudonymous ids, not names. Times are
-RFC 3339 and supplied by the caller.
+`checkpoint` signs the current head. `--expect-head` checks that the log still holds the
+entry with that sequence number and entry hash: take it from a place the server's account
+cannot rewrite, such as lp-server's `audit checkpoint: head seq ...` lines in the system
+journal, to detect a whole data folder put back to an older, consistent copy (M8 re-check
+N-05). Actors should be pseudonymous ids, not names. Times are RFC 3339 and supplied by the
+caller.
 
 Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
 release, export, reconciliation, role-change, checkpoint, restore, project-create,
@@ -983,10 +987,24 @@ fn audit_verify(args: &[String], io: &Io<'_>) -> Outcome {
             cmd,
             text,
             args,
-            &["--checkpoint", "--anchor-from", "--pubkey"],
+            &["--checkpoint", "--anchor-from", "--pubkey", "--expect-head"],
             &[],
         )?;
         let log = one_log(cmd, &o)?;
+        let expect = match o.get("--expect-head") {
+            None => None,
+            Some(x) => Some(
+                x.split_once(':')
+                    .and_then(|(seq, h)| Some((seq.parse::<u64>().ok()?, hex(h).ok()?)))
+                    .ok_or_else(|| {
+                        usage(
+                            cmd,
+                            text,
+                            "--expect-head: expected <seq>:<entry_hash> (decimal, 64 hex digits)",
+                        )
+                    })?,
+            ),
+        };
         let bytes = read(io, cmd, text, &log)?;
         let key = match (
             o.get("--checkpoint").or(o.get("--anchor-from")),
@@ -1011,6 +1029,9 @@ fn audit_verify(args: &[String], io: &Io<'_>) -> Outcome {
             let approval = read(io, cmd, text, a)?;
             audit::verify_anchor_from_approval(&bytes, &approval, k, &mut v);
         }
+        if let Some((seq, hash)) = expect {
+            expected_head(&bytes, seq, hash, &mut v);
+        }
         let out = v.render_text();
         Ok(if v.passed() {
             Outcome::Stdout(out)
@@ -1019,6 +1040,39 @@ fn audit_verify(args: &[String], io: &Io<'_>) -> Outcome {
         })
     })();
     r.unwrap_or_else(|e| e)
+}
+
+/// `--expect-head`: the log still holds entry `seq` with entry hash `hash` (a head recorded
+/// outside the data folder, e.g. in the system journal; M8 re-check N-05).
+fn expected_head(log: &[u8], seq: u64, hash: Sha256Digest, v: &mut Verification) {
+    let name = "audit.expected-head";
+    let Ok(entries) = audit::verify_chain(log) else {
+        v.failed(
+            name,
+            "the chain does not verify, so the expected head cannot be checked",
+        );
+        return;
+    };
+    match usize::try_from(seq).ok().and_then(|i| entries.get(i)) {
+        Some(e) if e.entry_hash == hash => v.ok(
+            name,
+            format!(
+                "entry {seq} has the expected hash; the log goes on to seq {}",
+                entries.len().saturating_sub(1)
+            ),
+        ),
+        Some(_) => v.failed(
+            name,
+            format!("entry {seq} differs from the expected one: the log was rewritten or replaced by another copy"),
+        ),
+        None => v.failed(
+            name,
+            format!(
+                "the log ends at seq {}, before the expected head {seq}: it was cut, or the data folder was put back to an older copy",
+                entries.len().saturating_sub(1)
+            ),
+        ),
+    }
 }
 
 fn audit_checkpoint(args: &[String], io: &Io<'_>) -> Outcome {

@@ -434,6 +434,95 @@ fn audit_log_append_verify_checkpoint_and_tampering() {
     assert_eq!(bad.status.code(), Some(2));
 }
 
+/// `--expect-head <seq>:<entry_hash>` (M8 re-check N-05): a head recorded outside the data
+/// folder detects a log that was cut back or swapped for another consistent copy, which a
+/// checkpoint kept next to the log cannot.
+#[test]
+fn audit_verify_checks_an_expected_head() {
+    let d = Dir::project("expect-head");
+    let log = d.p("audit.log");
+    let init = |p: &str| {
+        let o = run(&[
+            "audit",
+            "init",
+            p,
+            "--pubkey",
+            &d.p("k.pub"),
+            "--actor",
+            "admin-1",
+            "--at",
+            AT,
+        ]);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    };
+    let append = |p: &str, who: &str| {
+        let o = run(&[
+            "audit",
+            "append",
+            p,
+            "--actor",
+            who,
+            "--action",
+            "record",
+            "--object-type",
+            "change-record",
+            "--object-id",
+            "CR-1",
+            "--object-hash",
+            &"a".repeat(64),
+            "--at",
+            AT,
+        ]);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    };
+    init(&log);
+    append(&log, "person-1");
+    append(&log, "person-2");
+    let text = std::fs::read_to_string(&log).unwrap();
+    let hash_of = |line: &str| {
+        let at = line.find("\"entry_hash\":\"").unwrap() + "\"entry_hash\":\"".len();
+        line[at..at + 64].to_owned()
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    let head = format!("2:{}", hash_of(lines[2]));
+    let verify = |p: &str, expect: &str| run(&["audit", "verify", p, "--expect-head", expect]);
+
+    let ok = verify(&log, &head);
+    assert_eq!(ok.status.code(), Some(0), "{}", stdout(&ok));
+    assert!(
+        stdout(&ok).contains("audit.expected-head"),
+        "{}",
+        stdout(&ok)
+    );
+    // An older head is still in the log: fine (the log only grew).
+    let ok = verify(&log, &format!("1:{}", hash_of(lines[1])));
+    assert_eq!(ok.status.code(), Some(0), "{}", stdout(&ok));
+
+    // Cut back to an earlier, internally consistent state: refused.
+    std::fs::write(&log, format!("{}\n{}\n", lines[0], lines[1])).unwrap();
+    let cut = verify(&log, &head);
+    assert_eq!(cut.status.code(), Some(1), "{}", stdout(&cut));
+    assert!(
+        stdout(&cut).contains("before the expected head"),
+        "{}",
+        stdout(&cut)
+    );
+
+    // Swapped for another consistent log of the same length: refused.
+    let other = d.p("other.log");
+    init(&other);
+    append(&other, "person-1");
+    append(&other, "person-3");
+    let swap = verify(&other, &head);
+    assert_eq!(swap.status.code(), Some(1), "{}", stdout(&swap));
+    assert!(stdout(&swap).contains("differs"), "{}", stdout(&swap));
+
+    // A malformed value is a usage error.
+    for bad in ["2", "x:00", &format!("2:{}", "z".repeat(64))] {
+        assert_eq!(verify(&other, bad).status.code(), Some(2), "{bad}");
+    }
+}
+
 /// A `logicproof.vendor-compare/1` list for the fixture (the person states that `Main` was
 /// shown as changed by the vendor compare, filter `all`).
 const VENDOR: &str = r#"{"schema":"logicproof.vendor-compare/1","filter":"all","source":"typed from the compare editor (test)","changed":[{"name":"Main"}]}"#;
