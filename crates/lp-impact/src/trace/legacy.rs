@@ -1,184 +1,55 @@
-//! Safety-function traceability graph (PRD FR-055, F-044; master prompt §10; ADR-0039;
-//! `DESIGN_NOTES.md` IM-23).
-//!
-//! One graph per analysed safety function: **inputs** (sensors, external writes, start values,
-//! clock) → **logic** (program blocks / POUs) → **actuators** (the register outputs). It is a
-//! contraction of the function's backward slice (`Back_v(SF)`, every tier) in the graph the
-//! verdict used, for each version, merged over both versions by stable keys (unit SIK and
-//! canonical location, old names mapped through the matched renames):
-//!
-//! - every slice node that stands for code, or for a formal parameter of a frame, belongs to its
-//!   unit; process-image inputs, external writers, start values, the clock, undefined
-//!   temporaries and the `Top` hubs (unknown code) are input or logic elements; the end-of-scan
-//!   value and process-image output of a register output belong to its actuator, the
-//!   start-of-activation value of a register input to its sensor;
-//! - every other node (start/end-of-activation values, cross-task hubs) is transparent: an
-//!   edge `A → B` exists when a slice path leads from a node of `A` to a node of `B` through
-//!   transparent nodes only. Edges carry the ScanDG edge kinds on that path (`ANALYSIS_SPEC.md`
-//!   §b.2) and the locations they are about;
-//! - impact marks come from the chop of the version's changes with the function's slice
-//!   (`ANALYSIS_SPEC.md` §g.4): *affected* where a node is in `Fwd(Δ) ∩ Back(SF)` without
-//!   widened paths, *unknown* where it is only in the widened chop, and (rule V4) where an
-//!   invisible-content unit is in the slice. Unknown is never shown as "none" for an element on a
-//!   widened change path;
-//! - the explanation path of the report (and each "unchanged but affected" path) is mapped
-//!   onto the graph line by line, so every hop of the report's path appears in the graph;
-//! - chains of at least [`COLLAPSE_MIN`] plain logic elements (one predecessor, one successor,
-//!   not on any change path, not changed) are collapsed into one "n elements" node that lists
-//!   its members.
-//!
-//! Pure function of the analysis: no clock, no host data, sorted output. The graph is a view
-//! of the evidence: it flags and explains, it decides nothing and changes no verdict.
+//! The first version's traceability builder (`logicproof.trace/1`, ADR-0039), kept verbatim
+//! as the test oracle of the faster builder (ADR-0045, `build.rs`). Unit tests only: when
+//! recording is on, [`record`] builds every function's graph with this code as well, and the
+//! oracle tests compare its JSON with the expanded `logicproof.trace/2` function.
+#![allow(
+    clippy::too_many_lines,
+    reason = "verbatim copy of the first version, kept as an oracle"
+)]
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use lp_canon::{HashKind, Object, Value, hash_value};
-use lp_diff::{ChangeSet, Renames};
-use lp_graph::{BitSet, EdgeKind, ExtClass, FrameInfo, NodeKind, ScanDg};
-use lp_ir::{Body, ContentStatus, Form, Location, Sik, ToCanonical};
+use std::cell::RefCell;
+
+use lp_canon::{Object, Value};
+use lp_diff::Renames;
+use lp_graph::{EdgeKind, ExtClass, FrameInfo, NodeKind, ScanDg};
+use lp_ir::{Body, ContentStatus, Form, Location, ToCanonical};
 use lp_model::ProjectModel;
 use lp_safety::refs::Resolver;
 use lp_safety::register::SafetyFunction;
-use lp_slice::Hop;
 
-use crate::map::SeedMap;
-use crate::{FunctionImpact, Side, Verdict};
+use super::{
+    Basis, COLLAPSE_MIN, ElementKind, FunctionInput, Impact, PathStep, ReportPath, SideInput,
+    TracePath, UnchangedPath, VIA_MAX,
+};
+use crate::{Side, Verdict};
 
-/// Schema identifier of the traceability JSON.
-pub const TRACE_SCHEMA: &str = "logicproof.trace/1";
-
-/// Shortest chain of plain logic elements that is collapsed into one node.
-pub const COLLAPSE_MIN: usize = 3;
-
-/// Locations listed per edge; the rest are counted (`via_total`).
-pub const VIA_MAX: usize = 8;
-
-/// The column an element is drawn in (sensor → logic → actuator).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Role {
-    /// Sensors and other value sources.
-    Input,
-    /// Program blocks.
-    Logic,
-    /// Actuators (register outputs).
-    Output,
+thread_local! {
+    static RECORDING: RefCell<Option<Vec<Value>>> = const { RefCell::new(None) };
 }
 
-impl Role {
-    /// The canonical spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Input => "input",
-            Self::Logic => "logic",
-            Self::Output => "output",
-        }
-    }
+/// Starts recording the oracle's graphs on this thread (clears earlier ones).
+pub(crate) fn start() {
+    RECORDING.with(|r| *r.borrow_mut() = Some(Vec::new()));
 }
 
-/// What an element is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum ElementKind {
-    /// A process-image input or a register input.
-    Sensor,
-    /// An external writer (HMI, communication) of a location.
-    ExternalWrite,
-    /// Start / retained values at restart (one element per graph; members listed).
-    StartValues,
-    /// The system clock.
-    Clock,
-    /// Undefined temporary values.
-    UndefinedValues,
-    /// An F-unit (safety program block).
-    FBlock,
-    /// A standard program block.
-    StandardBlock,
-    /// A block whose body is not modelled (know-how protected, encoded, STL ...).
-    OpaqueBlock,
-    /// Unknown code (`Top`: unresolved calls, invisible bodies).
-    UnknownCode,
-    /// A collapsed chain of plain logic elements.
-    Collapsed,
-    /// A register output.
-    Actuator,
+/// Stops recording and returns the oracle's graphs (`logicproof.trace/1` functions) in build
+/// order.
+pub(crate) fn take() -> Vec<Value> {
+    RECORDING.with(|r| r.borrow_mut().take().unwrap_or_default())
 }
 
-impl ElementKind {
-    /// The canonical spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Sensor => "sensor",
-            Self::ExternalWrite => "external-write",
-            Self::StartValues => "start-values",
-            Self::Clock => "clock",
-            Self::UndefinedValues => "undefined-values",
-            Self::FBlock => "f-block",
-            Self::StandardBlock => "standard-block",
-            Self::OpaqueBlock => "opaque-block",
-            Self::UnknownCode => "unknown-code",
-            Self::Collapsed => "collapsed",
-            Self::Actuator => "actuator",
-        }
-    }
-
-    /// The column.
-    pub const fn role(self) -> Role {
-        match self {
-            Self::Sensor
-            | Self::ExternalWrite
-            | Self::StartValues
-            | Self::Clock
-            | Self::UndefinedValues => Role::Input,
-            Self::FBlock
-            | Self::StandardBlock
-            | Self::OpaqueBlock
-            | Self::UnknownCode
-            | Self::Collapsed => Role::Logic,
-            Self::Actuator => Role::Output,
-        }
-    }
-}
-
-/// Impact state of an element or edge. Ordered: `None < Unknown < Affected`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Impact {
-    /// No change of this analysis reaches the function through it.
-    None,
-    /// Only on widened change paths, or content not visible (rule V4).
-    Unknown,
-    /// On a change path that is not widened.
-    Affected,
-}
-
-impl Impact {
-    /// The canonical spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Unknown => "unknown",
-            Self::Affected => "affected",
-        }
-    }
-}
-
-/// Why an element or edge carries its impact state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Basis {
-    /// In the chop of the changes and the function's slice, not widened (§g.4).
-    ChangePath,
-    /// Only in the widened chop (§g.3 V3).
-    WidenedChangePath,
-    /// Invisible content whose unchanged status is not established (§g.3 V4).
-    ContentNotVisible,
-}
-
-impl Basis {
-    /// The canonical spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::ChangePath => "change-path",
-            Self::WidenedChangePath => "widened-change-path",
-            Self::ContentNotVisible => "content-not-visible",
-        }
+/// Builds the oracle's graph of `f` when recording is on.
+pub(crate) fn record(f: &FunctionInput<'_>) {
+    let on = RECORDING.with(|r| r.borrow().is_some());
+    if on {
+        let v = function_trace(f).to_value();
+        RECORDING.with(|r| {
+            if let Some(x) = r.borrow_mut().as_mut() {
+                x.push(v);
+            }
+        });
     }
 }
 
@@ -188,178 +59,84 @@ impl Basis {
     clippy::struct_excessive_bools,
     reason = "independent JSON flags of the schema"
 )]
-pub struct TraceNode {
+struct TraceNode {
     /// Stable id (`unit:<SIK>`, `in:<location>`, `out:<location>`, ...).
-    pub id: String,
+    id: String,
     /// Kind (and so column).
-    pub kind: ElementKind,
+    kind: ElementKind,
     /// Display label (block name, register reference, location).
-    pub label: String,
+    label: String,
     /// Extra text: unit kind, location, writability, content status.
-    pub detail: Option<String>,
+    detail: Option<String>,
     /// Versions the element is in.
-    pub versions: BTreeSet<Side>,
+    versions: BTreeSet<Side>,
     /// Ids of the change records whose seeds lie in the element (and in the slice).
-    pub changes: BTreeSet<String>,
+    changes: BTreeSet<String>,
     /// Impact state.
-    pub impact: Impact,
+    impact: Impact,
     /// Why (present unless the impact is `None`).
-    pub basis: Option<Basis>,
+    basis: Option<Basis>,
     /// On the report's explanation path.
-    pub on_path: bool,
+    on_path: bool,
     /// Listed under "unchanged but affected" for this function (§g.4, FR-037).
-    pub unchanged_affected: bool,
+    unchanged_affected: bool,
     /// A register input or output of the function.
-    pub declared: bool,
+    declared: bool,
     /// Some node of the element is widened (opaque op, unresolved call, `Top`).
-    pub widened: bool,
+    widened: bool,
     /// Members: start-value locations, or the labels of a collapsed chain in order.
-    pub members: Vec<String>,
+    members: Vec<String>,
 }
 
 /// One edge of a traceability graph.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TraceEdge {
+struct TraceEdge {
     /// Source element id.
-    pub from: String,
+    from: String,
     /// Target element id.
-    pub to: String,
+    to: String,
     /// ScanDG edge kinds on the contracted paths.
-    pub kinds: BTreeSet<EdgeKind>,
+    kinds: BTreeSet<EdgeKind>,
     /// Locations the dependences are about (display form).
-    pub via: BTreeSet<String>,
+    via: BTreeSet<String>,
     /// The source block calls the target block (a resolved call in the slice). An edge with
     /// no kinds is a call only, without a dependence path between the two blocks.
-    pub call: bool,
+    call: bool,
     /// Versions the edge is in.
-    pub versions: BTreeSet<Side>,
+    versions: BTreeSet<Side>,
     /// Impact state.
-    pub impact: Impact,
+    impact: Impact,
     /// Why (present unless the impact is `None`).
-    pub basis: Option<Basis>,
+    basis: Option<Basis>,
     /// On the report's explanation path.
-    pub on_path: bool,
-}
-
-/// One step of a mapped path: an element and the report's path lines it covers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PathStep {
-    /// Element id.
-    pub node: String,
-    /// Indices into the report's rendered path lines.
-    pub lines: Vec<usize>,
-}
-
-/// A report path mapped onto the graph.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TracePath {
-    /// Version of the path.
-    pub version: Side,
-    /// Steps in data-flow order (change first, output last).
-    pub steps: Vec<PathStep>,
-    /// The report's rendered lines (as in the impact report).
-    pub hops: Vec<String>,
-}
-
-/// An "unchanged but affected" path (§g.4) mapped onto the graph of the function it was
-/// computed for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnchangedPath {
-    /// Element id of the unchanged unit.
-    pub node: String,
-    /// The unit name.
-    pub name: String,
-    /// The path.
-    pub path: TracePath,
+    on_path: bool,
 }
 
 /// The traceability graph of one safety function.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FunctionTrace {
+struct FunctionTrace {
     /// Function id.
-    pub id: String,
+    id: String,
     /// Function name.
-    pub name: String,
+    name: String,
     /// Verdict (copied from the report).
-    pub verdict: Verdict,
+    verdict: Verdict,
     /// Rule (copied from the report).
-    pub rule: String,
+    rule: String,
     /// Reason (copied from the report).
-    pub reason: String,
+    reason: String,
     /// Graph mode per version.
-    pub modes: BTreeMap<Side, &'static str>,
+    modes: BTreeMap<Side, &'static str>,
     /// Elements, sorted by column, kind, label and id.
-    pub nodes: Vec<TraceNode>,
+    nodes: Vec<TraceNode>,
     /// Edges, sorted by source and target id.
-    pub edges: Vec<TraceEdge>,
+    edges: Vec<TraceEdge>,
     /// The report's explanation path, mapped.
-    pub path: Option<TracePath>,
+    path: Option<TracePath>,
     /// "Unchanged but affected" paths computed for this function, mapped.
-    pub unchanged_paths: Vec<UnchangedPath>,
+    unchanged_paths: Vec<UnchangedPath>,
     /// Notes (why there is no graph, mapping gaps).
-    pub notes: Vec<String>,
-}
-
-/// The traceability graphs of all analysed functions.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct TraceSet {
-    /// One per confirmed function, by id.
-    pub functions: Vec<FunctionTrace>,
-}
-
-/// The node each line of `lp_slice::render(g, start, hops)` stands for: the start, then the
-/// target of every hop whose target is not a hub (render shows hub paths as one hop).
-pub fn line_nodes(g: &ScanDg, start: u32, hops: &[Hop]) -> Vec<u32> {
-    std::iter::once(start)
-        .chain(hops.iter().filter(|h| !g.is_hub(h.dst)).map(|h| h.dst))
-        .collect()
-}
-
-// ---------------------------------------------------------------- building
-
-/// One version of one function, as the verdict saw it.
-pub(crate) struct SideInput<'a> {
-    pub side: Side,
-    pub g: &'a ScanDg,
-    pub model: &'a ProjectModel,
-    pub seeds: &'a SeedMap,
-    /// `Back_v(SF)` at every tier.
-    pub back_all: &'a BitSet,
-    /// `Back_v(SF)` without widened paths.
-    pub back_unwidened: &'a BitSet,
-    /// `Fwd_v(Δ)` without widened paths.
-    pub fwd_unwidened: &'a BitSet,
-    /// `Fwd_v(Δ)` at every tier.
-    pub fwd_all: &'a BitSet,
-    /// Invisible units in the slice whose unchanged status is not established (V4).
-    pub invisible: &'a BTreeSet<Sik>,
-    /// Old → new renames (old version only).
-    pub renames: Option<&'a Renames>,
-}
-
-/// A path of the report: version, the node of each rendered line, the lines.
-pub(crate) struct ReportPath {
-    pub side: Side,
-    pub line_nodes: Vec<u32>,
-    pub lines: Vec<String>,
-}
-
-/// An unchanged-but-affected path of the report.
-pub(crate) struct ReportUaPath {
-    pub unit: Sik,
-    pub name: String,
-    pub path: ReportPath,
-}
-
-/// What the graph of one function is built from.
-pub(crate) struct FunctionInput<'a> {
-    pub sf: &'a SafetyFunction,
-    pub impact: &'a FunctionImpact,
-    pub sides: Vec<SideInput<'a>>,
-    pub path: Option<ReportPath>,
-    pub ua_units: BTreeSet<Sik>,
-    pub ua_paths: Vec<ReportUaPath>,
-    pub changes: &'a ChangeSet,
+    notes: Vec<String>,
 }
 
 /// An element as one version sees it.
@@ -1087,7 +864,7 @@ fn collapse(acc: &mut Acc) {
 }
 
 /// Builds the graph of one function.
-pub(crate) fn function_trace(f: &FunctionInput<'_>) -> FunctionTrace {
+fn function_trace(f: &FunctionInput<'_>) -> FunctionTrace {
     let mut acc = Acc::default();
     let mut mappers: BTreeMap<Side, Mapper<'_>> = BTreeMap::new();
     for s in &f.sides {
@@ -1214,35 +991,9 @@ impl TraceEdge {
     }
 }
 
-impl TracePath {
-    fn to_value(&self) -> Value {
-        let mut o = Object::new();
-        o.insert("version", self.version.as_str());
-        o.insert(
-            "steps",
-            Value::Array(
-                self.steps
-                    .iter()
-                    .map(|s| {
-                        let mut x = Object::new();
-                        x.insert("node", s.node.as_str());
-                        x.insert(
-                            "lines",
-                            Value::Array(s.lines.iter().map(|i| count(*i)).collect()),
-                        );
-                        Value::Object(x)
-                    })
-                    .collect(),
-            ),
-        );
-        o.insert("hops", strs(&self.hops));
-        Value::Object(o)
-    }
-}
-
 impl FunctionTrace {
     /// Canonical JSON form.
-    pub fn to_value(&self) -> Value {
+    fn to_value(&self) -> Value {
         let mut o = Object::new();
         o.insert("id", self.id.as_str());
         o.insert("name", self.name.as_str());
@@ -1282,41 +1033,5 @@ impl FunctionTrace {
         );
         o.insert("notes", strs(&self.notes));
         Value::Object(o)
-    }
-
-    /// The element with id `id`.
-    pub fn node(&self, id: &str) -> Option<&TraceNode> {
-        self.nodes.iter().find(|n| n.id == id)
-    }
-
-    /// The edge `from → to`.
-    pub fn edge(&self, from: &str, to: &str) -> Option<&TraceEdge> {
-        self.edges.iter().find(|e| e.from == from && e.to == to)
-    }
-}
-
-impl TraceSet {
-    /// Canonical JSON form (`logicproof.trace/1`): the schema, the analysis version, the hash
-    /// of the impact report the graphs were derived from, and one graph per function.
-    pub fn to_value(&self, impact_hash: &str) -> Value {
-        let mut o = Object::new();
-        o.insert("schema", TRACE_SCHEMA);
-        o.insert("analysis_version", lp_ir::ANALYSIS_VERSION);
-        o.insert("impact_hash", impact_hash);
-        o.insert(
-            "functions",
-            Value::Array(self.functions.iter().map(FunctionTrace::to_value).collect()),
-        );
-        Value::Object(o)
-    }
-
-    /// The analysis hash of [`TraceSet::to_value`] (hex).
-    pub fn hash(&self, impact_hash: &str) -> String {
-        hash_value(HashKind::Analysis, &self.to_value(impact_hash)).to_hex()
-    }
-
-    /// The graph of function `id`.
-    pub fn function(&self, id: &str) -> Option<&FunctionTrace> {
-        self.functions.iter().find(|f| f.id == id)
     }
 }
