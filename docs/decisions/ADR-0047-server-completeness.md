@@ -167,6 +167,20 @@ Four gaps remained in lp-server after ADR-0044 and ADR-0045:
    `store-import` and `store-migration` (nor some older actions). Not changed here because
    the CLI help text belongs to the CLI localisation work (ADR-0048).
 
+## Lead decisions on the open questions (2026-12-16, founder's delegation, ADR-0021)
+
+1. **`server-rendered` as an additive enum value inside `pack-element/1`: accepted, once.** The
+   element schemas were first published on the same day and no pack has left a test system,
+   so no verifier in the field can reject it. From the first pilot release on, the published
+   element schemas are frozen: any new enum value or member is a new element version
+   (`pack-element/2`), and verifiers keep accepting every earlier one.
+2. **`drawings.json` against `max_output_mib`:** measure on S-03 inputs (600 and 2,000
+   POUs) before the first pilot; until then a release that hits the cap fails with
+   `500 release.drawings` and records nothing, which is the safe direction. Follow-up.
+3. **ADR-0044 F-6:** marked done there.
+4. **Stale action list in `logicproof audit --help`:** fixed by the lead after the merge, with a
+   test that compares the EN and DE lists with `lp_evidence::audit::ACTIONS`.
+
 ## Residual risks
 
 - The SVG allow-list trusts `lp-render`'s output shape. A future `lp-render` change that

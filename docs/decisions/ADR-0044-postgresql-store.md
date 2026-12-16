@@ -250,7 +250,7 @@ Requirements for this step:
 - F-6: audit entries for `store-import` and migrations (lead decision 1), before any
   PostgreSQL pilot.
 - F-5: `just test-pg` and `just e2e-pg` in CI, once a runner with PostgreSQL is
-  available.
+  available. **Done 2026-12-16 (ADR-0047)**: audit actions `store-import` and `store-migration`; a migration not yet in the log is audited at the next start.
 
 ## Sources (accessed 2026-12-16)
 
