@@ -51,6 +51,12 @@ seed() {
     local t="$1" dir="$here/corpus/$1" spec roots pats f n=0
     mkdir -p "$dir"
     spec="$(seed_globs "$t")"; roots="${spec%%|*}"; pats="${spec#*|}"
+    case "$t" in
+        oidc_*)
+            n="$(python3 -I "$here/oidc-seeds.py" "$t" "$dir")"
+            echo "seeded $t with $n generated synthetic file(s)"
+            return 0 ;;
+    esac
     [ -n "$roots" ] || return 0
     for r in $roots; do
         [ -d "$repo/$r" ] || continue

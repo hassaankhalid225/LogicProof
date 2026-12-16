@@ -44,7 +44,7 @@ secret scan in CI (SH-2), no end-to-end 100-run determinism check on Linux and W
    fresh database (cargo-deny), the npm gate and the history secret scan, so a new advisory
    against unchanged lockfiles shows without a push. **Long fuzzing runs weekly** (and on
    demand), 30 minutes per target as parallel jobs. This departs from ADR-0014 ("nightly"):
-   8 targets × 30 min = 4 runner hours per run, which a private repository pays for. The lead
+   12 targets × 30 min = 6 runner hours per run, which a private repository pays for. The lead
    may switch the cron to daily.
 4. **FR-042 end to end.** `tools/determinism/analysis-hashes.py` runs the CLI over 12
    SYNTHETIC projects from the repository (lp-safety press, lp-eval corpus and holdout2, lp-l5x
@@ -83,7 +83,14 @@ secret scan in CI (SH-2), no end-to-end 100-run determinism check on Linux and W
    1,000 concurrent audited writes and restores onto a second install root with its own key.
 7. **Fuzzing hours** are run with `just fuzz-campaign` (`fuzz/campaign.sh`: one target at a
    time, `nice 19`, corpus seeded from the repository's fixtures, one TSV line per run) and
-   recorded in `docs/security/FUZZING.md`.
+   recorded in `docs/security/FUZZING.md`. The SSO relying party (`lp-oidc`, ADR-0041) parses
+   network input with its own code, so it gets four targets (lead addition): `oidc_http_response`
+   (HTTP/1.1 head, Content-Length and chunked bodies), `oidc_jws` (compact JWS, header JSON,
+   algorithm allow-list, ID-token claim check), `oidc_jwks` (JWK set, then ring signature check
+   with each key) and `oidc_discovery` (response, JSON, every endpoint through the `Url` parser;
+   `OidcClient::discover` itself is private and async, so the target repeats its parsing steps
+   through the public API). Their seeds are generated at run time by `fuzz/oidc-seeds.py`
+   (JWT-shaped seeds would trip the secret scan if committed).
 
 ## Consequences
 

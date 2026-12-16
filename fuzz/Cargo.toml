@@ -27,6 +27,8 @@ lp-sd = { path = "../crates/lp-sd" }
 lp-simaticml = { path = "../crates/lp-simaticml" }
 lp-intake = { path = "../crates/lp-intake" }
 lp-l5x = { path = "../crates/lp-l5x" }
+lp-oidc = { path = "../services/api/crates/lp-oidc" }
+serde_json = "1"
 
 [workspace]
 members = ["."]
@@ -83,6 +85,34 @@ bench = false
 [[bin]]
 name = "l5x_reader"
 path = "fuzz_targets/l5x_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "oidc_http_response"
+path = "fuzz_targets/oidc_http_response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "oidc_jws"
+path = "fuzz_targets/oidc_jws.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "oidc_jwks"
+path = "fuzz_targets/oidc_jwks.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "oidc_discovery"
+path = "fuzz_targets/oidc_discovery.rs"
 test = false
 doc = false
 bench = false

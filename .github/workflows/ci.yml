@@ -298,3 +298,11 @@ jobs:
         run: just fuzz-secs=60 fuzz intake_link
       - name: l5x_reader (60 s)
         run: just fuzz-secs=60 fuzz l5x_reader
+      - name: oidc_http_response (60 s)
+        run: just fuzz-secs=60 fuzz oidc_http_response
+      - name: oidc_jws (60 s)
+        run: just fuzz-secs=60 fuzz oidc_jws
+      - name: oidc_jwks (60 s)
+        run: just fuzz-secs=60 fuzz oidc_jwks
+      - name: oidc_discovery (60 s)
+        run: just fuzz-secs=60 fuzz oidc_discovery
