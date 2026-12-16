@@ -11,6 +11,8 @@ apps/web/dist/
 apps/web/coverage/
 *.tsbuildinfo
 .vite/
+tests/e2e/test-results/
+tests/e2e/playwright-report/
 
 # SBOM and local build outputs
 /sbom/
