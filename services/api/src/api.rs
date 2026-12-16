@@ -452,11 +452,16 @@ fn audit(
             details,
         })
         .map_err(|e| internal(e.to_string()))?;
+    if e.seq % crate::integrity::CHECKPOINT_EVERY == 0
+        && let Err(err) = s.write_checkpoint(inner)
+    {
+        crate::log_line(&format!("periodic audit checkpoint: {err}"));
+    }
     Ok(e.seq)
 }
 
-fn save(s: &AppState, inner: &Inner) -> ApiResult<()> {
-    inner.state.save(&s.config.data_dir).map_err(internal)
+fn save(s: &AppState, inner: &mut Inner) -> ApiResult<()> {
+    s.persist(inner).map_err(internal)
 }
 
 // ---------------------------------------------------------------- projects
@@ -546,7 +551,7 @@ async fn create_project(
     )?;
     inner.state.next_project += 1;
     inner.state.projects.insert(id, p.clone());
-    save(&s, &inner)?;
+    save(&s, &mut inner)?;
     let body = project_summary(&inner, &p, &c.actor_id);
     Ok((StatusCode::CREATED, Json(body)).into_response())
 }
@@ -670,7 +675,7 @@ async fn set_member(
             p.members.insert(target, roles);
         }
     }
-    save(&s, &inner)?;
+    save(&s, &mut inner)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -780,7 +785,7 @@ async fn create_user(
     };
     let body = user_info_of(&user);
     inner.state.users.insert(actor_id, user);
-    save(&s, &inner)?;
+    save(&s, &mut inner)?;
     Ok((StatusCode::CREATED, Json(body)).into_response())
 }
 
@@ -1597,6 +1602,11 @@ async fn decide(
             policy_version: u64::from(s.policy.version),
             reason: reason.clone().unwrap_or_default(),
             at: at.clone(),
+            // The audit-log head now (F-07): the approval's own entry follows it.
+            audit_anchor: Some(lp_evidence::AuditAnchor {
+                seq: inner.audit.head().seq,
+                entry_hash: inner.audit.head().entry_hash,
+            }),
         }
         .sign(&s.signer)
         .map_err(|e| internal(e.to_string()))?;
@@ -1646,7 +1656,7 @@ async fn decide(
             x.approval = approval;
         }
     }
-    save(&s, &inner)?;
+    save(&s, &mut inner)?;
     let a = analysis_of(&inner, &pid, &aid)?;
     Ok(Json(detail(&s, &inner, &c, &roles, a)?))
 }

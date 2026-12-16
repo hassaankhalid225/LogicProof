@@ -36,6 +36,11 @@ pub struct Config {
     /// The analysis worker process and its limits (ADR-0006; `DESIGN_NOTES.md` API-14).
     #[serde(default)]
     pub analyzer: AnalyzerConfig,
+    /// A second folder for the signed audit checkpoint (`audit.checkpoint`), ideally on
+    /// another disk or a share the host owner controls (M8 review F-07, SR-040). At start-up
+    /// the log must match every checkpoint found. None: the data folder only.
+    #[serde(default)]
+    pub audit_checkpoint_copy: Option<PathBuf>,
 }
 
 /// The `analyzer` section: how lp-server starts `lp-analyzer` for each analysis.
@@ -186,6 +191,11 @@ impl Config {
         {
             *p = base.join(&*p);
         }
+        if let Some(p) = &mut c.audit_checkpoint_copy
+            && p.is_relative()
+        {
+            *p = base.join(&*p);
+        }
         c.check()?;
         Ok(c)
     }
@@ -232,6 +242,7 @@ mod tests {
             web_dist: None,
             behind_tls: tls,
             analyzer: AnalyzerConfig::default(),
+            audit_checkpoint_copy: None,
         }
     }
 

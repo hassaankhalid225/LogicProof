@@ -118,6 +118,79 @@ impl AuditLog {
         }
     }
 
+    /// Opens a log that must exist (the server has state, so it has written a log before):
+    /// a missing file is [`AuditError::Broken`], never a fresh genesis (M8 review F-07:
+    /// deleting `audit.log` must not silently restart the trail).
+    ///
+    /// # Errors
+    /// [`AuditError::Broken`] for a missing or broken log; [`AuditError::Io`].
+    pub fn open_existing(
+        path: &Path,
+        key: &PublicKey,
+        tool_version: &str,
+        actor_id: &str,
+        ts: &str,
+    ) -> Result<Self, AuditError> {
+        match std::fs::symlink_metadata(path) {
+            Ok(_) => Self::open(path, key, tool_version, actor_id, ts),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(AuditError::Broken(
+                "the audit log is missing although the server has state: it was deleted or \
+                 moved; restore it from the backup (the server does not start a new trail)"
+                    .to_owned(),
+            )),
+            Err(e) => Err(io(path, &e)),
+        }
+    }
+
+    /// The log file as written by this process (checked against the length it wrote).
+    fn bytes(&self) -> Result<Vec<u8>, AuditError> {
+        let b = std::fs::read(&self.path).map_err(|e| io(&self.path, &e))?;
+        if u64::try_from(b.len()).ok() != Some(self.len) {
+            return Err(AuditError::ChangedOutside);
+        }
+        Ok(b)
+    }
+
+    /// Signs a checkpoint of the whole log (ADR-0010 decision 4; `lp_evidence::audit`
+    /// checkpoint format): sequence number and entry hash of the head, and the SHA-256 of the
+    /// log up to it.
+    ///
+    /// # Errors
+    /// [`AuditError::ChangedOutside`], [`AuditError::Invalid`] (signing), [`AuditError::Io`].
+    pub fn sign_checkpoint(
+        &self,
+        signer: &dyn lp_evidence::Signer,
+        ts: &str,
+    ) -> Result<Vec<u8>, AuditError> {
+        let b = self.bytes()?;
+        lp_evidence::audit::sign_checkpoint(&b, ts, signer)
+            .map_err(|e| AuditError::Invalid(e.to_string()))
+    }
+
+    /// Checks the log against a signed checkpoint: signature by `key`, the checkpointed entry
+    /// still present with the same hash, the same bytes before it (detects a cut or rewritten
+    /// log, M8 review F-07).
+    ///
+    /// # Errors
+    /// [`AuditError::Broken`] naming the failed checks; [`AuditError::Io`].
+    pub fn check_checkpoint(&self, checkpoint: &[u8], key: &PublicKey) -> Result<(), AuditError> {
+        let b = std::fs::read(&self.path).map_err(|e| io(&self.path, &e))?;
+        let v = lp_evidence::audit::verify_log(&b, Some((checkpoint, key)));
+        if v.passed() {
+            Ok(())
+        } else {
+            Err(AuditError::Broken(format!(
+                "does not match its signed checkpoint: {}",
+                v.checks
+                    .iter()
+                    .filter(|c| c.status == lp_evidence::Status::Failed)
+                    .map(|c| format!("{}: {}", c.name, c.detail))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )))
+        }
+    }
+
     /// Appends one entry and syncs it to disk.
     ///
     /// # Errors
@@ -241,6 +314,43 @@ mod tests {
         assert!(!again.status().intact);
         assert!(matches!(
             AuditLog::open(&p, &key, "0.1.0", "lp-server", "2026-12-16T09:00:00Z"),
+            Err(AuditError::Broken(_))
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn checkpoints_detect_a_cut_log_and_a_missing_log_is_refused() {
+        let d = dir("checkpoint");
+        let p = d.join("audit.log");
+        let signer = FileSigner::from_seed(&[9; 32]);
+        let key = signer.public_key();
+        let ts = "2026-12-16T09:00:00Z";
+        assert!(matches!(
+            AuditLog::open_existing(&p, &key, "0.1.0", "lp-server", ts),
+            Err(AuditError::Broken(_))
+        ));
+        let mut log = AuditLog::open(&p, &key, "0.1.0", "lp-server", ts).unwrap();
+        for n in 1..=4 {
+            log.append(input(n)).unwrap();
+        }
+        let cp = log.sign_checkpoint(&signer, ts).unwrap();
+        log.check_checkpoint(&cp, &key).unwrap();
+        // Later entries keep the checkpoint valid.
+        log.append(input(5)).unwrap();
+        log.check_checkpoint(&cp, &key).unwrap();
+        // A log cut back below the checkpoint is refused.
+        let bytes = std::fs::read(&p).unwrap();
+        let cut: Vec<u8> = bytes
+            .split_inclusive(|b| *b == b'\n')
+            .take(3)
+            .flatten()
+            .copied()
+            .collect();
+        std::fs::write(&p, cut).unwrap();
+        let again = AuditLog::open_existing(&p, &key, "0.1.0", "lp-server", ts).unwrap();
+        assert!(matches!(
+            again.check_checkpoint(&cp, &key),
             Err(AuditError::Broken(_))
         ));
         let _ = std::fs::remove_dir_all(&d);

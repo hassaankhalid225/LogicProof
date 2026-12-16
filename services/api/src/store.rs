@@ -223,13 +223,12 @@ impl State {
         }
     }
 
-    /// Writes `state.json` atomically.
+    /// The bytes of `state.json`.
     ///
     /// # Errors
-    /// I/O errors.
-    pub fn save(&self, dir: &Path) -> Result<(), String> {
-        let bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        write_atomic(&dir.join("state.json"), &bytes)
+    /// Serialisation errors.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
+        serde_json::to_vec_pretty(self).map_err(|e| e.to_string())
     }
 
     /// The user with this login name (case-insensitive).

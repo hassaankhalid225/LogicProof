@@ -271,6 +271,7 @@ fn harness_with(
         signing_key: key_path,
         web_dist: None,
         behind_tls,
+        audit_checkpoint_copy: None,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -1049,6 +1050,19 @@ async fn four_eyes_and_signed_record() {
     assert_eq!(st.reauthentication, "password");
     assert_eq!(st.reason, REASON);
     assert_eq!(st.record_hash, rec.binding.record_hash());
+    // The approval carries the audit-log head (F-07): the log verifies against it, and a log
+    // cut below it does not.
+    let anchor = st.audit_anchor.expect("audit anchor");
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let mut anchored = lp_evidence::Verification::default();
+    lp_evidence::audit::verify_anchor_from_approval(&log, &r.body, &h.key, &mut anchored);
+    assert!(anchored.passed(), "{}", anchored.render_text());
+    let lines: Vec<&[u8]> = log.split_inclusive(|b| *b == b'\n').collect();
+    let keep = usize::try_from(anchor.seq).unwrap() - 1;
+    let short: Vec<u8> = lines[..keep].concat();
+    let mut cut = lp_evidence::Verification::default();
+    lp_evidence::audit::verify_anchor_from_approval(&short, &r.body, &h.key, &mut cut);
+    assert!(!cut.passed(), "{}", cut.render_text());
     // Not approved: no approval statement.
     let other = h.create(&pid, &alice, PRESS).await.json()["summary"]["id"]
         .as_str()
@@ -1579,6 +1593,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         signing_key: h.dir.join("server.key"),
         web_dist: None,
         behind_tls: false,
+        audit_checkpoint_copy: None,
         analyzer: lp_server::config::AnalyzerConfig {
             sandbox: sandbox_mode(),
             ..lp_server::config::AnalyzerConfig::default()
@@ -1611,6 +1626,107 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
     assert!(e.contains("audit"), "{e}");
     let state = std::fs::read_to_string(h.state.data_dir().join("state.json")).unwrap();
     assert!(!state.contains("paula"));
+}
+
+/// The configuration of a harness, rebuilt (for offline commands and restarts).
+fn offline_config(h: &H) -> lp_server::Config {
+    lp_server::Config {
+        bind: lp_server::DEFAULT_BIND.to_owned(),
+        data_dir: h.state.data_dir().to_owned(),
+        input_root: h.dir.join("inputs"),
+        input_root_label: "test inputs".to_owned(),
+        signing_key: h.dir.join("server.key"),
+        web_dist: None,
+        behind_tls: false,
+        audit_checkpoint_copy: None,
+        analyzer: lp_server::config::AnalyzerConfig {
+            program: Some(analyzer_bin()),
+            sandbox: sandbox_mode(),
+            ..lp_server::config::AnalyzerConfig::default()
+        },
+    }
+}
+
+/// M8 review F-07: the server refuses a data folder whose audit log was deleted or cut below
+/// its signed checkpoint, or whose state was edited outside it; `reseal` is audited.
+#[tokio::test]
+async fn a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up() {
+    let h = harness("integrity", false);
+    h.login("alice").await;
+    h.state.checkpoint_now();
+    let dir = h.state.data_dir().to_owned();
+    let log_path = dir.join("audit.log");
+    let state_path = dir.join("state.json");
+    let log = std::fs::read(&log_path).unwrap();
+    let state = std::fs::read(&state_path).unwrap();
+    let mut config = offline_config(&h);
+    let clock = || Arc::new(FixedClock(AtomicU64::new(1_797_413_600)));
+    let open = |c: &lp_server::Config| lp_server::AppState::open(c.clone(), clock()).map(|_| ());
+    open(&config).unwrap();
+    let log = {
+        // The restart above appended its own start-up entry and checkpoint.
+        let now = std::fs::read(&log_path).unwrap();
+        assert!(now.len() >= log.len());
+        now
+    };
+
+    // The last entries cut away: shorter than the checkpoint.
+    let lines: Vec<&[u8]> = log.split_inclusive(|b| *b == b'\n').collect();
+    std::fs::write(&log_path, lines[..lines.len() - 2].concat()).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("checkpoint"), "{e}");
+    // Deleted.
+    std::fs::remove_file(&log_path).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("audit.log"), "{e}");
+    let e = lp_server::add_user(&config, clock().as_ref(), "otto", "Otto", PW, false).unwrap_err();
+    assert!(e.contains("audit.log"), "{e}");
+    std::fs::write(&log_path, &log).unwrap();
+    open(&config).unwrap();
+
+    // A copy folder: the checkpoint there catches a log and data-folder checkpoint cut together.
+    let copy = h.dir.join("checkpoint-copy");
+    std::fs::create_dir_all(&copy).unwrap();
+    config.audit_checkpoint_copy = Some(copy.clone());
+    open(&config).unwrap();
+    assert!(copy.join("audit.checkpoint").exists());
+    let log = std::fs::read(&log_path).unwrap();
+    let cp = std::fs::read(dir.join("audit.checkpoint")).unwrap();
+    let lines: Vec<&[u8]> = log.split_inclusive(|b| *b == b'\n').collect();
+    std::fs::write(&log_path, lines[..lines.len() - 1].concat()).unwrap();
+    std::fs::remove_file(dir.join("audit.checkpoint")).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("checkpoint-copy"), "{e}");
+    std::fs::write(&log_path, &log).unwrap();
+    std::fs::write(dir.join("audit.checkpoint"), &cp).unwrap();
+
+    // state.json edited outside the server (an extra admin flag).
+    let edited = String::from_utf8(state.clone()).unwrap().replacen(
+        "\"admin\": false",
+        "\"admin\": true",
+        1,
+    );
+    assert_ne!(edited.as_bytes(), state.as_slice());
+    let sealed = std::fs::read(&state_path).unwrap();
+    std::fs::write(&state_path, edited).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("seal"), "{e}");
+    std::fs::write(&state_path, &sealed).unwrap();
+    open(&config).unwrap();
+
+    // No seal (a data folder of an older server): refused until an operator reseals.
+    std::fs::remove_file(dir.join("state.seal")).unwrap();
+    let e = open(&config).unwrap_err();
+    assert!(e.contains("reseal"), "{e}");
+    let digest = lp_server::reseal(&config, clock().as_ref()).unwrap();
+    assert_eq!(digest, lp_canon::sha256(&sealed).to_hex());
+    let entries = lp_evidence::audit::verify_chain(&std::fs::read(&log_path).unwrap()).unwrap();
+    let last = entries.last().unwrap();
+    assert_eq!(
+        (last.input.action.as_str(), last.input.actor_id.as_str()),
+        ("restore", lp_server::LOCAL_OPERATOR)
+    );
+    open(&config).unwrap();
 }
 
 /// The spool folder holds no job folders (they are removed after every job).
@@ -1791,6 +1907,7 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         signing_key: h.dir.join("server.key"),
         web_dist: None,
         behind_tls: false,
+        audit_checkpoint_copy: None,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(fake.clone()),
             sandbox: mode,
