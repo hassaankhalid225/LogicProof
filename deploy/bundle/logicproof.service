@@ -61,10 +61,13 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 IPAddressDeny=any
 IPAddressAllow=localhost
 
-# System calls: the system-service set plus @sandbox (landlock_*, seccomp: lp-analyzer
-# applies its own sandbox); no privileged, mount, debug or module calls.
+# System calls: the system-service set plus the four calls lp-analyzer needs to apply its own
+# sandbox (landlock_*, seccomp: the @sandbox group of systemd 255, listed by name because
+# systemd 252 on Debian 12 and RHEL 9 does not know that group and would drop them, so the
+# server refuses to start with the sandbox required); no privileged, mount, debug or module
+# calls.
 SystemCallArchitectures=native
-SystemCallFilter=@system-service @sandbox
+SystemCallFilter=@system-service landlock_create_ruleset landlock_add_rule landlock_restrict_self seccomp
 SystemCallFilter=~@privileged @mount @debug @cpu-emulation @obsolete @raw-io @reboot @swap @module @clock
 SystemCallErrorNumber=EPERM
 

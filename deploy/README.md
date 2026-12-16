@@ -38,9 +38,17 @@ on this host.
 | `MANIFEST.dsse.json` | Ed25519-signed manifest (DSSE envelope, in-toto Statement v1) |
 
 Prerequisites on the host: Linux x86-64 with glibc, systemd (optional), coreutils
-(`sha256sum`), `useradd`. The analyzer sandbox needs Landlock (kernel 5.13 or later with
-Landlock enabled; full file-system coverage needs ABI 3, kernel 6.2 or later) and seccomp.
-See [Sandbox status](#sandbox-status).
+(`sha256sum`), `useradd`, `bash` (for the commands below). The analyzer sandbox needs Landlock
+(kernel 5.13 or later with Landlock enabled; full file-system coverage needs ABI 3, kernel 6.2
+or later) and seccomp. See [Sandbox status](#sandbox-status).
+
+The binaries need the glibc version the bundle was built for, or later: `VERSION` names it
+(`glibc_min=`), and `install.sh` refuses an older host before it changes anything. Check the
+host with `getconf GNU_LIBC_VERSION`. Bundles built with the glibc 2.34 baseline (see
+[Building a bundle](#building-a-bundle)) passed install tests with systemd as PID 1 on
+Rocky Linux 9 (glibc 2.34, the RHEL 9 family), Debian 12 (2.36) and Ubuntu 24.04 (2.39), in
+containers (`deploy/CLEAN_VM_RUNBOOK.md`); Ubuntu 22.04 (2.35) is not tested, and a test on a
+real VM is still open. A bundle built on Ubuntu 24.04 without the baseline needs glibc 2.39.
 
 ## Install
 
@@ -48,19 +56,23 @@ See [Sandbox status](#sandbox-status).
    public key through a different channel than the archive (for example from the supplier's
    documentation or by phone-confirmed key id).
 2. **Check the signature** with a `logicproof` binary you already trust, for example the one
-   from the previous version or one you built from source:
+   from the previous version or one you built from source. Unpack as root (or as the user
+   who runs `sudo`) into a folder nobody else can write, not a shared `/tmp`:
 
    ```sh
    sha256sum -c logicproof-<version>-<target>.tar.gz.sha256
    tar -xzf logicproof-<version>-<target>.tar.gz
+   # upgrade: the installed, trusted binary
    /opt/logicproof/current/bin/logicproof verify-bundle --pubkey release.pub logicproof-<version>-<target>
+   # first install (no trusted binary yet): the bundled one
+   ./logicproof-<version>-<target>/bin/logicproof verify-bundle --pubkey release.pub logicproof-<version>-<target>
    ```
 
    `verify-bundle` checks the signature, the hash and size of every file, the executable
    bits, and that no file was added or removed. Exit 0 means every check passed; exit 1
    means do not install. On a first install with no trusted binary, the bundled
    `bin/logicproof` can only show that the bundle is internally consistent; it cannot
-   vouch for itself. Compare the key id it prints with the one you were given.
+   vouch for itself. Compare the `key id` line it prints with the key id you were given.
 3. **Install** as root:
 
    ```sh
@@ -68,11 +80,11 @@ See [Sandbox status](#sandbox-status).
    sudo ./install.sh                     # or: --verify-with <trusted logicproof> --pubkey release.pub
    ```
 
-   Unpack the bundle as root (or as the user who runs `sudo`) into a folder nobody else
-   can write, not a shared `/tmp`. The installer refuses a bundle folder with files writable
-   by others or owned by another user.
+   The installer refuses a bundle folder with files writable by others or owned by another
+   user.
 
    The installer:
+   - refuses a host whose glibc is older than the bundle needs (`VERSION`, `glibc_min=`);
    - checks every file against `SHA256SUMS` and refuses extra files or symbolic links; it
      reads `SHA256SUMS` once, checks the copy in `/opt` against that same list (and, with
      `--verify-with`, checks the copy's signature again) before activating it;
@@ -112,15 +124,21 @@ without root (the fresh-install test uses this).
 
 Create accounts while the server is **stopped**, as the service user, so the data folder
 keeps its owner. The password is read from the first line of standard input. Do not put it
-on the command line or in the shell history.
+on the command line or in the shell history. The command prompts for it without echo
+(`bash`: `read -s` is not available in `sh` on Debian and Ubuntu, where `sh` is `dash`):
 
 ```sh
 sudo systemctl stop logicproof
-sudo -u logicproof sh -c 'IFS= read -rs PW && printf "%s\n" "$PW" | \
+sudo -u logicproof bash -c 'IFS= read -rsp "New password for admin: " PW && echo && printf "%s\n" "$PW" | \
   /opt/logicproof/current/bin/lp-server user-add --config /etc/logicproof/server.json \
   --username admin --display-name "Site admin" --admin'
 sudo systemctl enable --now logicproof
+curl -s http://127.0.0.1:8080/healthz          # {"status":"ok"}
 ```
+
+Without `sudo` (a root shell), use `runuser -u logicproof -- bash -c '...'` with the same
+command. The first start logs the sandbox state; check it as described in
+[Sandbox status](#sandbox-status).
 
 Each creation is written to the audit log (action `user-create`). Further users, project
 membership and roles (author, safety approver, auditor) are then managed in the web app.
@@ -210,8 +228,13 @@ Two layers confine the server and the analysis.
 1. **systemd unit** (whole server): read-only file system except the data folder, no
    capabilities, `NoNewPrivileges`, private `/tmp` and `/dev`, only loopback addresses,
    a system-call filter. Check it with
-   `systemd-analyze security logicproof.service`. The bundled unit scores 1.2 ("OK") in an
-   offline check with systemd 255.
+   `systemd-analyze security logicproof.service`. The bundled unit scores 1.2 ("OK") with
+   systemd 252 (Debian 12, Rocky Linux 9) and 255 (Ubuntu 24.04), checked on the running
+   service. The unit lists the four system calls the analyzer needs for its own sandbox
+   (`landlock_*`, `seccomp`) by name: systemd 252 does not know the `@sandbox` group, and
+   without them the server refuses to start with the sandbox required. If you edit the
+   unit, keep them, and check `journalctl -u logicproof` for lines such as
+   `logicproof.service:67: Unknown system call group, ignoring`.
 2. **lp-analyzer** (each analysis) confines itself before it reads any input:
    - Landlock: it can read only the job folder and write only its output folder, with no
      network (Landlock ABI 4, kernel 6.7 or later) and no signals or abstract sockets
@@ -451,19 +474,39 @@ vulnerabilities in the operating system, which are the host owner's responsibili
 From a source checkout on Linux (no network needed once dependencies are cached):
 
 ```sh
-just bundle key=/secure/path/release.key    # Ed25519 PKCS#8 PEM from `logicproof keygen`, mode 0600
+just bundle-build-image                     # once, needs Docker and network: Rocky Linux 9 + gcc
+just bundle key=/secure/path/release.key image=logicproof-build:el9
 ```
 
-Without `key=`, the manifest is signed with a throwaway **test** key generated in a temporary
-folder. Its public key lands in `dist/TEST-KEY.pub` and the build warns. Such bundles are
-for testing only. Keys are never written into the repository. `dist/` is git-ignored.
+`key=` is an Ed25519 PKCS#8 PEM from `logicproof keygen`, mode 0600. Without `key=`, the
+manifest is signed with a throwaway **test** key generated in a temporary folder. Its public
+key lands in `dist/TEST-KEY.pub` and the build warns. Such bundles are for testing only. Keys
+are never written into the repository. `dist/` is git-ignored.
+
+`image=` builds the three Rust binaries inside that container image (offline,
+`--network none`; the source, cargo and rustup folders are mounted at their own paths), so
+they link against its glibc 2.34 and run on RHEL 9, Debian 12 and Ubuntu 24.04; the build
+fails if they need more (`--max-glibc 2.34`). The web app, SBOMs, VEX and signature are
+made on the host as before. Without `image=`, the binaries need the build host's glibc
+(Rust's standard library references `pidfd_spawnp@GLIBC_2.39` when built on glibc 2.39), and
+`VERSION` says so (`glibc_min=`); `install.sh` refuses older hosts.
 
 Reproducibility: `SOURCE_DATE_EPOCH` defaults to the last commit time. File order, owners,
 modes and mtimes in the archive are normalised, gzip carries no timestamp, and build paths
-are remapped. Two builds of the same commit, toolchain and lockfile on the same machine
-produce the same archive. Builds on different machines have not been compared yet.
-`just fresh-install-test` installs a bundle into a clean temporary root without network
-and runs a full review journey (see `deploy/bundle/fresh-install-test.sh`).
+are remapped. Checked on 2026-12-16 with one fixed key: two builds from empty `target/`
+folders and a third from a second checkout under a different absolute path gave the same
+archive SHA-256, and so did two `image=` builds from the two checkouts (a different archive
+from the host build, as the binaries differ); no build path appears in any file. Same
+machine, toolchain, lockfile, cargo and pnpm caches and RustSec database each time: builds
+on different machines have not been compared, and a newer advisory database changes the VEX
+file and with it the archive. The signature is deterministic (Ed25519), so the same key gives
+the same `MANIFEST.dsse.json`; a test-key build differs every time.
+
+Install tests: `just fresh-install-test` installs a bundle into a clean temporary root
+without network and runs a full review journey (`deploy/bundle/fresh-install-test.sh`).
+`just clean-vm-kit` and `just container-install-test <debian12|ubuntu2404|rocky9>` repeat the
+install as an operator on a stock distribution image with systemd as PID 1, and
+[`CLEAN_VM_RUNBOOK.md`](CLEAN_VM_RUNBOOK.md) describes the same on a real VM.
 
 ## Windows (manual steps)
 
