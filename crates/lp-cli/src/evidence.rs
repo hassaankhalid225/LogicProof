@@ -87,9 +87,10 @@ trusted public key, the record hash, and every hash that can be recomputed from 
 given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
 analysis with the recorded options and compares project.sem, the change-set hash and the
 impact-report hash (with --vendor-compare too if the record used a vendor-compare list).
-With --approval it also checks an approval statement (approval/v2 or approval/v1, from
+With --approval it also checks an approval statement (approval/v3, /v2 or /v1, from
 lp-server) against the record: signature, the record file it names, the record hash and the
-decision.
+decision; for approval/v3 with a re-run, also that every finding of the re-run analysis has
+the disposition the approval binds (ADR-0034).
 A valid signature shows that the record is unchanged since signing and who signed it;
 it does not show that the analysis is correct.
 
@@ -736,7 +737,7 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
         },
     }
     // Re-run.
-    rerun(
+    let rerun_result = rerun(
         &mut checks,
         io,
         &opts,
@@ -748,10 +749,27 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
         },
         reg_text.is_some(),
     );
-    // Approval statement (approval/v2 or approval/v1), if given.
+    // Approval statement (approval/v3, /v2 or /v1), if given; for v3 the dispositions it
+    // binds are compared with the findings of the re-run (ADR-0034).
     if let Some(ab) = &approval {
-        let (av, _) = verify_approval(ab, &key, &bytes, Some(&rec));
+        let (av, ap) = verify_approval(ab, &key, &bytes, Some(&rec));
         checks.checks.extend(av.checks);
+        if let Some(ap) = ap {
+            match (&rerun_result, &ap.dispositions) {
+                (Some(result), _) => {
+                    lp_evidence::check_dispositions(
+                        &mut checks,
+                        ap.dispositions.as_deref(),
+                        result,
+                    );
+                }
+                (None, Some(_)) => checks.skipped(
+                    "approval.dispositions-complete",
+                    "needs the analysis re-run (--old, --new, --register) to derive the findings",
+                ),
+                (None, None) => {}
+            }
+        }
     }
     let text_out = checks.render_text();
     if checks.passed() {
@@ -761,6 +779,10 @@ pub(crate) fn verify(args: &[String], io: &Io<'_>) -> Outcome {
     }
 }
 
+/// Re-runs the analysis and compares it with the record; answers the re-run's result document
+/// (as `logicproof impact --json`, without the revalidation scope) when it ran and matched the
+/// recorded impact hash, for the approval's disposition check.
+#[allow(clippy::too_many_lines, reason = "one block per check, in order")]
 fn rerun(
     v: &mut Verification,
     io: &Io<'_>,
@@ -768,23 +790,23 @@ fn rerun(
     rec: &ChangeRecord,
     files: &AnalysisFiles<'_>,
     have_register: bool,
-) {
+) -> Option<Value> {
     let b = &rec.binding;
     let name = "analysis.rerun";
     let (Some(old), Some(new), true) = (o.get("--old"), o.get("--new"), have_register) else {
         v.skipped(name, "needs --old, --new and --register");
-        return;
+        return None;
     };
     if b.hints_sha256.is_some() && files.hints.is_none() {
         v.skipped(name, "the record used hints; needs --hints");
-        return;
+        return None;
     }
     if b.vendor_compare.is_some() && files.vendor_compare.is_none() {
         v.skipped(
             name,
             "the record used a vendor-compare list; needs --vendor-compare",
         );
-        return;
+        return None;
     }
     let catalogue = lp_catalog::Catalogue::builtin().ok();
     let comparable = b.tool_versions.analysis == lp_ir::ANALYSIS_VERSION
@@ -801,11 +823,11 @@ fn rerun(
                 catalogue.map_or("none", |c| c.version())
             ),
         );
-        return;
+        return None;
     }
     let Some(mode) = SliceMode::parse(&b.mode) else {
         v.failed(name, format!("unknown recorded mode {:?}", b.mode));
-        return;
+        return None;
     };
     let run = match analyse(
         "verify",
@@ -821,9 +843,9 @@ fn rerun(
         Ok(r) => r,
         Err(Outcome::Usage(e) | Outcome::Stdout(e) | Outcome::Findings(e)) => {
             v.failed(name, e.lines().next().unwrap_or_default().to_owned());
-            return;
+            return None;
         }
-        Err(Outcome::Written { .. }) => return,
+        Err(Outcome::Written { .. }) => return None,
     };
     if run.pair.old.tool_versions != b.tool_versions
         || run.pair.new.tool_versions != b.tool_versions
@@ -832,7 +854,7 @@ fn rerun(
             name,
             "tool versions differ from the record; results are not comparable",
         );
-        return;
+        return None;
     }
     v.ok(
         name,
@@ -860,11 +882,18 @@ fn rerun(
         Err(e) => v.failed("analysis.diff-hash", e),
     }
     let rb = run.report_bytes();
-    v.compare(
-        "analysis.impact-hash",
-        &b.impact_hash,
-        &semantic_hash(HashKind::Analysis, &rb),
-    );
+    let impact = semantic_hash(HashKind::Analysis, &rb);
+    v.compare("analysis.impact-hash", &b.impact_hash, &impact);
+    if impact != b.impact_hash {
+        return None;
+    }
+    match run.result_value(None) {
+        Ok(r) => Some(r),
+        Err(e) => {
+            v.failed("analysis.result", e.to_string());
+            None
+        }
+    }
 }
 
 // ---------------------------------------------------------------- audit

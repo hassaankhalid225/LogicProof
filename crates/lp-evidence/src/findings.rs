@@ -353,7 +353,7 @@ pub fn check_dispositions(
                 problems.push(format!(
                     "disposition for {} states another source or kind",
                     d.finding_id
-                ))
+                ));
             }
             Some(_) => {}
         }
