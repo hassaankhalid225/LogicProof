@@ -191,6 +191,10 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
         })}
       </p>
 
+      <p>
+        <a href={href({ name: "releases", pid })}>{t("releases-link")}</a>
+      </p>
+
       <Members project={project} admin={user.admin} onChange={load} />
 
       <section className="lp-card" aria-labelledby="analyses-title">

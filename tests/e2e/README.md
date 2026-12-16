@@ -35,6 +35,13 @@ loopback port.
    an approval against the other record fails.
 9. Reflow at 320 CSS px (400 % zoom): no horizontal scrolling on the main pages.
 
+`release.spec.ts` is the release evidence pack journey (ADR-0040; PRD J5, J6): with its own
+accounts and an approved analysis, the safety reviewer records test results on the Releases
+page; the release manager is first refused with the list of missing items, then creates a
+release, downloads the pack, and `logicproof verify-pack` checks it offline (one changed byte
+in `EP-07` fails and is named); serial numbers are assigned and the serial timeline opens;
+axe WCAG 2.2 A/AA on both pages in EN and DE, and reflow at 320 CSS px.
+
 `wcag22.spec.ts` is the scripted WCAG 2.2 AA pass and the vendor reconciliation check
 (ADR-0027 conditions 1 and 6). It creates its own accounts, project and analyses through the
 API, then checks:
