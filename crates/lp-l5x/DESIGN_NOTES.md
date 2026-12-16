@@ -188,9 +188,24 @@ source (UNVERIFIED).
 ## L5-14 Enumeration names and AOI operand binding (UNVERIFIED)
 
 In a complete controller export (`TargetType="Controller"`), a bare operand that is no tag,
-parameter or module tag is taken as an enumeration value (for example the safety-instruction
-keywords research/08 §3 lists). It becomes a raw literal constant. In partial exports, it stays
-unresolved and widens. AOI call operands bind, after the instance, to the AOI's
+parameter or module tag is taken as an enumeration value **only** when it is an operand of an
+instruction whose catalogue entry declares enumerated configuration arguments and it is not a
+definite write (an output pin or an instance operand). Those entries are the GuardLogix safety
+instructions (`safety_op`: `ESTOP`, `RIN`, `DCS`, `LC`, `ROUT`, `CROUT`; their entries say
+"Enumerated configuration arguments (e.g. `Equivalent - Active High`) are constants", from the
+`DCS(…)` and `HIGH`/`LOW` operands research/08 §3 shows; test
+`safety_ops_declare_enumerated_arguments` keeps the two in step). Such an operand becomes a raw
+literal constant (`Stats::enums`). Everywhere else (a write, any other instruction, an index, an
+AOI or `JSR` operand, a partial export) an undeclared name stays **unresolved** and widens
+(`<unresolved:X>`, rule `V3`): treating it as a constant would drop the write, or lose the
+dependence between a write and a read of the same undeclared name. A name reached through an
+alias is never an enumeration value: an alias names a tag (L5-21). Measured on a local copy of
+the public samples of `M3_VERIFICATION.md` (2026-12-16, 290 bare words read as enumeration
+values before the change): the constants kept are the `DCS`/`ESTOP`/`RIN` configuration words
+(`AUTOMATIC`, `MANUAL`, `EQUIVALENT`, `ACTIVE`, `HIGH`, …); the names now widened are mostly
+names not declared in the export used as operands of `XIC`/`XIO`/`MOV`/`CPT`/`SUB`/`CMP`, and
+`GSV`/`PCMD` keywords, for which no source was read
+(`lp-analysis/4`; ST already widened undeclared names). AOI call operands bind, after the instance, to the AOI's
 `Required="true"` parameters other than `EnableIn`/`EnableOut`, in definition order. This holds
 on every public AOI call checked (V07 in `M3_VERIFICATION.md`), but is not confirmed in a
 Rockwell source. A count mismatch gives Warning `l5x.aoi-operands`, and the extra or missing
@@ -268,11 +283,15 @@ attribute is not part of `unit.sem` (test `alias_uses_are_recorded_as_presentati
 hashes, slices and verdicts do not change. Alias declarations keep `l5x.AliasFor` and
 `l5x.TagType` (semantic) and their own `Class`; lp-safety resolves the chain itself.
 
-Known gap found with it: in a controller export, an alias whose base is not declared is
-rewritten to the bare base name, which L5-14 then reads as an enumeration constant (a write to
-it is lost rather than widened). lp-safety flags every network that names such an alias
-(CL-09); changing the reader to widen instead would change lowering (`ANALYSIS_VERSION`), left
-to the lead.
+Gap found with it, fixed in `lp-analysis/4`: in a controller export, an alias whose base is
+not declared was rewritten to the bare base name, which L5-14 then read as an enumeration
+constant, so a write through it was dropped (`graph.write-to-constant`) and a change of that
+rung gave "not affected". The reader now never reads a name reached through an alias as an
+enumeration value: the access is `<unresolved:Base>` (widened; a write may write any location,
+so the unit is listed by lp-safety CL-03 and dependences through it give `unknown`). lp-safety
+still flags every network that names such an alias (CL-09). Tests: `read.rs`
+`undeclared_names_are_widened_not_dropped`, lp-cli
+`a_write_through_an_alias_without_a_base_is_widened` (`not affected` before, `unknown` after).
 
 ## UNVERIFIED vendor facts relied on
 
@@ -291,9 +310,10 @@ insensitivity, the program class default, and `MCR` zone behaviour.
   Answered for flagging (2026-12-16): lp-safety flags it (CL-01..CL-09, lp-safety SB-13); the
   vendor behaviour stays UNVERIFIED and is never used to drop dependences (ANALYSIS_SPEC AL-11).
 - An alias with an undeclared base becomes an enumeration constant in controller exports
-  (L5-21): should the reader widen it instead?
+  (L5-21): should the reader widen it instead? **Answered (2026-12-16, `lp-analysis/4`):** yes,
+  and every undeclared name outside a safety instruction's operands is widened (L5-14).
 - Safety instruction operand directions (`ESTOP`, `DCS`, `ROUT`) come from the catalogue's
   `direction-unknown` pins (InOut); they need 1756-RM003 or the safety reference manual.
 - `alias_of` is recorded but not yet used by lp-safety for SF anchoring through aliases.
-  lp-safety now classifies aliases by their base and flags register references to aliases
-  (CL-10, lp-safety SB-15); rewriting them in the resolver is open.
+  **Answered (2026-12-16):** lp-safety resolves `l5x.AliasFor` itself and rewrites register
+  references to aliases to their base (lp-safety SB-15, `lp-analysis/4`).

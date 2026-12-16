@@ -19,6 +19,7 @@ read tag "Mode" class=standard
 write "Std_Out"
   at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (parameter Out)
   at dev:cpu0/prog:safetyprogram/routine:main/n4/o0 (assign)
+standard-top-writer dev:cpu0/prog:mainprogram/routine:mainroutine
 # class isolation (safety/standard tag classes; flags only, vendor behaviour UNVERIFIED)
 alias P_Stop -> Safe_Cmd.Stop resolved class=safety declared=standard
 alias Door_Ch2 -> Door_Closed -> SafeIO:SI.Pt00Data resolved class=safety declared=safety
@@ -34,6 +35,7 @@ CL-01 warning "SF_Enable" at dev:cpu0/prog:mainprogram/routine:calc/n1/o1 (assig
 CL-01 warning "SF_Enable" at dev:cpu0/prog:mainprogram/routine:mainroutine/n1/o0 (assign); rung 0; unit class standard; tag class safety
 CL-02 warning "SafeIO:SI".Pt00Data at dev:cpu0/prog:mainprogram/routine:mainroutine/n3/o0 (assign); rung 2; unit class standard; tag class safety; alias chain Door_Ch2 -> Door_Closed -> SafeIO:SI.Pt00Data
 CL-02 warning "SafeIO:SO".Pt01Data at dev:cpu0/prog:mainprogram/routine:mainroutine/n4/o0 (assign); rung 3; unit class standard; tag class safety
+CL-03 warning 1 unit not flagged as safety code units: MainProgram/MainRoutine (unresolved-or-opaque-write, class standard)
 CL-04 warning "Std_Out" at dev:cpu0/prog:safetyprogram/routine:main/n4/o0 (assign); rung 3; unit class safety; tag class standard
 CL-05 info "Mode" at dev:cpu0/prog:safetyprogram/routine:main/n2/o0 (assign); rung 1; unit class safety; tag class standard
 CL-06 warning TwoOfTwo at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (call); rung 5; unit class standard; tag class standard; instance "TwoOfTwo_X"
@@ -54,6 +56,7 @@ warning boundary.standard-writes-safety-tag CL-01 "Safe_Cmd".Run: standard code 
 warning boundary.standard-writes-safety-tag CL-01 "Safe_Cmd".Stop: standard code writes a safety-class tag (RC-03); GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n8/o0 (assign))
 warning boundary.standard-writes-safety-io CL-02 "SafeIO:SI".Pt00Data: standard code writes a connection tag of a safety I/O module (RC-03); GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n3/o0 (assign))
 warning boundary.standard-writes-safety-io CL-02 "SafeIO:SO".Pt01Data: standard code writes a connection tag of a safety I/O module (RC-03); GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n4/o0 (assign))
+warning boundary.standard-may-write-safety-tag CL-03 1 unit not flagged as safety code: code not flagged as safety code may write any location (unresolved, opaque or source-protected accesses), so possibly a safety-class tag; GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000); the analysis keeps treating it as a possible writer (AL-11) (units: MainProgram/MainRoutine (unresolved-or-opaque-write, class standard))
 warning boundary.safety-writes-standard-tag CL-04 "Std_Out": safety code writes a standard-class tag; GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:safetyprogram/routine:main/n4/o0 (assign))
 info boundary.safety-reads-standard-tag CL-05 "Mode": safety code reads a standard-class tag directly; safety tag mapping is not modelled, so every such read is listed (whether GuardLogix permits it is UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:safetyprogram/routine:main/n2/o0 (assign))
 warning boundary.safety-aoi-in-standard-code CL-06 TwoOfTwo: standard code calls an Add-On Instruction of class safety; GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (call))

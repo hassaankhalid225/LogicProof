@@ -26,8 +26,13 @@ pub const CANON_VERSION: &str = "lpir-canon/1";
 /// startup code `restart-only`, task moves, moved statements, catalogue 2026.12.3);
 /// `lp-analysis/3` (2026-12-16) = SIMATIC SD LAD/FBD networks in the documented subset
 /// (contacts, coils, A/O/NOT, branches, TON; `lp-sd` SD-19) are folded precisely instead of
-/// one provisional opaque op.
-pub const ANALYSIS_VERSION: &str = "lp-analysis/3";
+/// one provisional opaque op;
+/// `lp-analysis/4` (2026-12-16) = L5X aliases and undeclared names: register references to
+/// alias tags are rewritten to the alias's base (lp-safety SB-15; unresolvable aliases give
+/// no criterion and verdict unknown), and in controller exports an undeclared name is an
+/// enumeration constant only as a non-output operand of a safety instruction, otherwise
+/// unresolved and widened (lp-l5x L5-14, L5-21).
+pub const ANALYSIS_VERSION: &str = "lp-analysis/4";
 
 /// Hash algorithm name, spelled as the manifest `alg` field (ADR-0005).
 pub const HASH_ALG: &str = "sha256";

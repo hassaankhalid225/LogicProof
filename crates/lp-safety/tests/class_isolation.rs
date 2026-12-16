@@ -10,6 +10,7 @@
 )]
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use lp_canon::to_canonical_string;
@@ -99,8 +100,10 @@ fn every_rule_fires_on_the_fixtures() {
     let ing = ingest_dir(&fixture("isolation"));
     let b = Boundary::compute(&ing.model, &Hints::none());
     let r = Resolver::new(&ing.model);
+    // CL-03: the write through `Ghost` (undeclared base) is unresolved (lp-l5x L5-14), so
+    // MainRoutine may write any location.
     let expected: BTreeSet<&str> = [
-        "CL-01", "CL-02", "CL-04", "CL-05", "CL-06", "CL-07", "CL-08", "CL-09",
+        "CL-01", "CL-02", "CL-03", "CL-04", "CL-05", "CL-06", "CL-07", "CL-08", "CL-09",
     ]
     .into();
     assert_eq!(rules(&b), expected);
@@ -111,9 +114,19 @@ fn every_rule_fires_on_the_fixtures() {
         .filter(|f| f.rule.as_deref() == Some("CL-10"))
         .collect();
     assert_eq!(cl10.len(), 1, "{:#?}", report.findings);
-    // A confirmed function naming an alias fails closed in the check.
-    assert_eq!(cl10[0].severity, Severity::Blocking);
+    // A confirmed function naming a resolvable alias is rewritten to the base (SB-15): a
+    // warning, and the criterion is on the base.
+    assert_eq!(cl10[0].severity, Severity::Warning);
     assert_eq!(cl10[0].reference.as_deref(), Some("\"Door_Closed\""));
+    assert!(
+        report
+            .criteria
+            .iter()
+            .flat_map(|c| &c.locations)
+            .any(|l| r.display_or_fmt(l) == "\"SafeIO:SI\".Pt00Data"),
+        "{:#?}",
+        report.criteria
+    );
     // Every class finding reaches the check report with its rule id.
     let in_check: BTreeSet<&str> = report
         .findings
@@ -123,22 +136,36 @@ fn every_rule_fires_on_the_fixtures() {
     assert!(expected.is_subset(&in_check), "{in_check:?}");
 
     // CL-03 needs code that may write anything: the cell fixture's protected, SFC and
-    // source-protected AOI units.
+    // source-protected AOI units. One summary finding per project (open question 10).
     let ing = ingest_dir(&fixture("cell"));
     let b = Boundary::compute(&ing.model, &Hints::none());
     let r = Resolver::new(&ing.model);
-    let cl03: BTreeSet<String> = b
+    let cl03: Vec<_> = b
         .class_findings
         .iter()
         .filter(|f| f.rule == ClassRule::StandardMayWriteSafetyTag)
-        .map(|f| f.subject(&r))
+        .collect();
+    assert_eq!(cl03.len(), 1, "{cl03:#?}");
+    assert_eq!(cl03[0].subject(&r), "3 units not flagged as safety code");
+    let names: Vec<(&str, &str)> = cl03[0]
+        .units
+        .iter()
+        .map(|u| (u.name.as_str(), u.reason.as_str()))
         .collect();
     assert_eq!(
-        cl03,
-        ["Secret", "Seq", "VendorBlock"]
-            .into_iter()
-            .map(str::to_owned)
-            .collect()
+        names,
+        [
+            ("MainProgram/Secret", "content-not-visible"),
+            ("MainProgram/Seq", "opaque:sfc"),
+            ("VendorBlock", "content-not-visible")
+        ]
+    );
+    assert_eq!(
+        cl03[0].detail.as_deref(),
+        Some(
+            "units: MainProgram/Secret (content-not-visible, class standard), MainProgram/Seq \
+             (opaque:sfc, class standard), VendorBlock (content-not-visible, class standard)"
+        )
     );
     assert!(
         b.diagnostics
@@ -296,4 +323,116 @@ fn siemens_projects_get_no_class_findings() {
     let b = Boundary::compute(&ing.model, &Hints::none());
     assert!(b.class_findings.is_empty());
     assert!(b.aliases.is_empty());
+}
+
+/// CL-03 (open question 10): one summary per project; the text names at most
+/// `CL03_TEXT_UNITS` units with a count, the JSON lists every unit (SYNTHETIC export with
+/// twelve SFC routines in a standard program).
+#[test]
+fn cl03_is_one_capped_summary_with_every_unit_in_json() {
+    let mut routines = String::new();
+    let mut jsrs = String::new();
+    for i in 1..=12 {
+        let _ = write!(
+            routines,
+            "<Routine Name=\"Seq{i:02}\" Type=\"SFC\"><SFCContent><Step ID=\"0\" X=\"1\" \
+             Y=\"1\" Operand=\"S{i}\" InitialStep=\"true\"/></SFCContent></Routine>"
+        );
+        let _ = write!(
+            jsrs,
+            "<Rung Number=\"{i}\" Type=\"N\"><Text>JSR(Seq{i:02},0);</Text></Rung>"
+        );
+    }
+    let l5x = format!(
+        "<?xml version=\"1.0\"?>\n<!-- SYNTHETIC -->\n<RSLogix5000Content SchemaRevision=\"1.0\" \
+         TargetName=\"C\" TargetType=\"Controller\"><Controller Name=\"C\"><SafetyInfo/>\
+         <Tags><Tag Name=\"Safe_Bit\" TagType=\"Base\" DataType=\"BOOL\" Class=\"Safety\"/>\
+         </Tags><Programs><Program Name=\"Std\" MainRoutineName=\"Main\"><Routines>\
+         <Routine Name=\"Main\" Type=\"RLL\"><RLLContent>{jsrs}</RLLContent></Routine>\
+         {routines}</Routines></Program></Programs></Controller></RSLogix5000Content>"
+    );
+    let mut mem = MemSource::new();
+    mem.file("Many.L5X", l5x.into_bytes());
+    let ing = ingest(&mem, &IngestOptions::default());
+    let b = Boundary::compute(&ing.model, &Hints::none());
+    let r = Resolver::new(&ing.model);
+    let cl03: Vec<_> = b
+        .class_findings
+        .iter()
+        .filter(|f| f.rule == ClassRule::StandardMayWriteSafetyTag)
+        .collect();
+    assert_eq!(cl03.len(), 1, "{cl03:#?}");
+    let f = cl03[0];
+    assert_eq!(f.subject(&r), "12 units not flagged as safety code");
+    assert_eq!(f.units.len(), 12);
+    let detail = f.detail.as_deref().unwrap();
+    assert!(
+        detail.contains("Std/Seq10 (opaque:sfc, class standard)"),
+        "{detail}"
+    );
+    assert!(!detail.contains("Seq11"), "{detail}");
+    assert!(
+        detail.ends_with("and 2 more (every unit is listed in the JSON output)"),
+        "{detail}"
+    );
+    let json = to_canonical_string(&b.to_value(&r));
+    for i in 1..=12 {
+        assert!(json.contains(&format!("\"name\":\"Std/Seq{i:02}\"")), "{i}");
+    }
+    // One diagnostic, one check finding.
+    assert_eq!(
+        b.diagnostics
+            .iter()
+            .filter(|d| d.code == "boundary.standard-may-write-safety-tag")
+            .count(),
+        1
+    );
+}
+
+/// SB-15 (open question 8): the resolver rewrites a reference to an alias to the alias's
+/// ultimate base (chains, member aliases, program-scope aliases, module tags), stops the path
+/// before a bit number, and fails closed when the chain does not resolve.
+#[test]
+fn register_references_to_aliases_resolve_to_the_base() {
+    let text = std::fs::read_to_string(fixture("isolation").join("Isolation.L5X"))
+        .unwrap()
+        .replacen(
+            "<Tags>\n",
+            "<Tags>\n<Tag Name=\"Bit_Alias\" TagType=\"Alias\" AliasFor=\"Door_Ch2.3\"/>\n\
+             <Tag Name=\"Deep\" TagType=\"Alias\" AliasFor=\"Safe_Cmd\"/>\n",
+            1,
+        );
+    let mut mem = MemSource::new();
+    mem.file("Isolation.L5X", text.into_bytes());
+    let ing = ingest(&mem, &IngestOptions::default());
+    let r = Resolver::new(&ing.model);
+    let ok = |t: &str| {
+        let res = r.resolve_text(t).unwrap_or_else(|e| panic!("{t}: {e:?}"));
+        assert!(res.alias_chain.is_some(), "{t}");
+        r.display_or_fmt(&res.location)
+    };
+    assert_eq!(ok("\"Door_Closed\""), "\"SafeIO:SI\".Pt00Data");
+    assert_eq!(ok("\"Door_Ch2\""), "\"SafeIO:SI\".Pt00Data");
+    assert_eq!(ok("\"Safe_Run\""), "\"Safe_Cmd\".Run");
+    assert_eq!(ok("\"P_Stop\""), "\"Safe_Cmd\".Stop");
+    assert_eq!(ok("\"Deep\".Run"), "\"Safe_Cmd\".Run");
+    // A bit through an alias: the whole word (overlaps both bit spellings).
+    assert_eq!(ok("\"Bit_Alias\""), "\"SafeIO:SI\".Pt00Data");
+    // A member that the base type does not have is still an error.
+    assert!(matches!(
+        r.resolve_text("\"Deep\".Nope"),
+        Err(lp_safety::refs::RefError::UnknownMember(_))
+    ));
+    for t in ["\"Ghost\"", "\"Loop_A\"", "\"Loop_B\""] {
+        match r.resolve_text(t) {
+            Err(lp_safety::refs::RefError::AliasUnresolved(m)) => {
+                assert!(m.contains("alias chain"), "{m}");
+            }
+            other => panic!("{t}: {other:?}"),
+        }
+    }
+    // Not an alias: unchanged.
+    let res = r.resolve_text("\"SF_Enable\"").unwrap();
+    assert!(res.alias_chain.is_none());
+    assert_eq!(r.display_or_fmt(&res.location), "\"SF_Enable\"");
 }

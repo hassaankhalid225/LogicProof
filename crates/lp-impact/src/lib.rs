@@ -32,7 +32,7 @@ use lp_graph::{BitSet, GraphError, GraphOptions, Mode, NodeKind, ScanDg};
 use lp_ir::{Body, ContentStatus, Location, Root, Sik};
 use lp_model::ProjectModel;
 use lp_model::calls::Target;
-use lp_safety::refs::Resolver;
+use lp_safety::refs::{RefError, Resolver};
 use lp_safety::register::{Register, Status};
 use lp_slice::{ContributorKind, Criterion, CriterionKind, Incompleteness, SliceMode, WitnessTree};
 
@@ -237,13 +237,16 @@ pub struct ImpactReport {
     pub unchanged_status: Vec<UnchangedStatus>,
 }
 
-/// Resolution of one function's outputs in one version.
-fn resolve(
-    register: &Register,
-    model: &ProjectModel,
-) -> BTreeMap<String, Result<Vec<Location>, String>> {
+/// Output locations (or the resolution error) per function id.
+type Resolved = BTreeMap<String, Result<Vec<Location>, String>>;
+
+/// Resolution of one function's outputs in one version, and the functions with an output
+/// that names an alias whose base cannot be resolved (lp-safety SB-15). Those stay
+/// unresolved (V1): they are never mapped from the other version.
+fn resolve(register: &Register, model: &ProjectModel) -> (Resolved, BTreeSet<String>) {
     let r = Resolver::new(model);
     let mut out = BTreeMap::new();
+    let mut alias_unresolved = BTreeSet::new();
     for sf in register
         .safety_functions
         .iter()
@@ -256,7 +259,12 @@ fn resolve(
                 Ok(x) => {
                     locs.insert(x.location);
                 }
-                Err(e) => errors.push(format!("{} ({})", s.reference, e.message())),
+                Err(e) => {
+                    if matches!(e, RefError::AliasUnresolved(_)) {
+                        alias_unresolved.insert(sf.id.clone());
+                    }
+                    errors.push(format!("{} ({})", s.reference, e.message()));
+                }
             }
         }
         let v = if !errors.is_empty() {
@@ -268,7 +276,7 @@ fn resolve(
         };
         out.insert(sf.id.clone(), v);
     }
-    out
+    (out, alias_unresolved)
 }
 
 /// Maps an old location to the new version's names (renames), and back.
@@ -585,13 +593,16 @@ pub fn impact(
 ) -> Result<ImpactReport, ImpactError> {
     // Criteria per version; an unresolved output is mapped from the other version through
     // the matched renames (§g.1).
-    let mut res_old = resolve(register, old);
-    let mut res_new = resolve(register, new);
+    let (mut res_old, fixed_old) = resolve(register, old);
+    let (mut res_new, fixed_new) = resolve(register, new);
     let inv = inverse(&changes.renames);
     for (id, ro) in &mut res_old {
         let Some(rn) = res_new.get_mut(id) else {
             continue;
         };
+        if fixed_old.contains(id) || fixed_new.contains(id) {
+            continue;
+        }
         match (&*ro, &*rn) {
             (Err(_), Ok(n)) => {
                 let mapped: Vec<Location> = n.iter().map(|l| inv.loc(l, None)).collect();

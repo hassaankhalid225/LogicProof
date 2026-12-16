@@ -95,9 +95,9 @@ fn impact_json_and_hash_are_stable() {
 
 /// Hash of the impact report of this scenario (`analysis` kind over the canonical JSON).
 /// Re-pinned for ADR-0025 condition 8 (`analysis_version`) and IM-16 (`not_called`), and for
-/// `lp-analysis/2` (holdout2 fixes) and `lp-analysis/3` (SD documented subset folded, SD-19);
-/// both times only the `analysis_version` field differs.
-const PINNED: &str = "204ad31f89d32d43ac649e63c78a25260e69e2eef1da5e84c36fc14fe7804732";
+/// `lp-analysis/2` (holdout2 fixes), `lp-analysis/3` (SD documented subset folded, SD-19) and
+/// `lp-analysis/4` (L5X aliases); each time only the `analysis_version` field differs.
+const PINNED: &str = "628f7d95626958fc2f2151118b6859964bc4abfcae607fedffcde912d03f46f5";
 
 #[derive(Debug, Clone)]
 enum Stmt {

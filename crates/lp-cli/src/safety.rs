@@ -22,14 +22,17 @@ boundary  Lists the safety boundary of a folder of exports linked into one proje
           give the evidence. With safety/standard tag classes (Rockwell GuardLogix-style
           `Class`), it also lists alias tags resolved to their base and flags accesses across
           the class boundary (rules CL-01..CL-09: e.g. standard code writing a safety tag or a
-          safety module's :SI/:SO tag). These are flags for review; the vendor behaviour they
-          refer to is UNVERIFIED, and they never change slices or verdicts.
+          safety module's :SI/:SO tag; CL-03 is one summary per project naming the units that
+          may write any location, all of them in --json). These are flags for review; the
+          vendor behaviour they refer to is UNVERIFIED, and they never change slices or
+          verdicts.
 suggest   Prints a register (JSON) with draft safety functions suggested by fixed rules, each
           with rule id, confidence and rationale. Drafts are never used for analysis until a
           person sets status to confirmed. With --register, the existing functions are kept
           and only safety outputs that no function lists get suggestions.
 check     Checks a register against the project: unknown references, references naming an
-          alias tag (CL-10), safety outputs in no confirmed function, functions without
+          alias tag (CL-10: analysed as the alias's base; blocking if the alias does not
+          resolve), safety outputs in no confirmed function, functions without
           outputs or tests, unconfirmed F-runtime groups, and the class-isolation flags of
           boundary (CL-01..CL-09, with unit, rung or line, classes and alias chain). Prints
           the register hash and the slicing criteria of confirmed functions.

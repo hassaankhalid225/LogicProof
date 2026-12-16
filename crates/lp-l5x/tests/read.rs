@@ -435,3 +435,65 @@ fn alias_uses_are_recorded_as_presentation() {
             .is_none()
     );
 }
+
+/// A SYNTHETIC complete controller export (`TargetType="Controller"`) with one routine.
+fn controller(tags: &str, rungs: &str) -> Vec<u8> {
+    format!(
+        "<?xml version=\"1.0\"?>\n<RSLogix5000Content SchemaRevision=\"1.0\" \
+         TargetType=\"Controller\"><Controller Name=\"C\"><Tags>{tags}</Tags><Programs>\
+         <Program Name=\"P\" MainRoutineName=\"R\"><Routines><Routine Name=\"R\" Type=\"RLL\">\
+         <RLLContent>{rungs}</RLLContent></Routine></Routines></Program></Programs>\
+         </Controller></RSLogix5000Content>"
+    )
+    .into_bytes()
+}
+
+/// L5-14 / L5-21: in a controller export an undeclared name is an enumeration constant only
+/// as a non-output operand of an instruction whose catalogue entry declares enumerated
+/// arguments (the safety instructions). A write through an alias whose base is undeclared, a
+/// direct write or read of an undeclared name, and an undeclared name read by any other
+/// instruction stay unresolved, i.e. widened (before `lp-analysis/4` the alias write was a
+/// constant: the op was dropped with `graph.write-to-constant`).
+#[test]
+fn undeclared_names_are_widened_not_dropped() {
+    let tags = "<Tag Name=\"Mode\" TagType=\"Base\" DataType=\"BOOL\"/>\
+                <Tag Name=\"Lamp\" TagType=\"Base\" DataType=\"BOOL\"/>\
+                <Tag Name=\"ChA\" TagType=\"Base\" DataType=\"BOOL\"/>\
+                <Tag Name=\"Dcs1\" TagType=\"Base\" DataType=\"DCS\"/>\
+                <Tag Name=\"Ghost\" TagType=\"Alias\" AliasFor=\"Missing_Tag\"/>";
+    let rung = |n: u32, t: &str| format!("<Rung Number=\"{n}\" Type=\"N\"><Text>{t}</Text></Rung>");
+    let rungs = [
+        rung(0, "XIC(Mode)OTE(Ghost);"),
+        rung(1, "XIC(Ghost)OTE(Lamp);"),
+        rung(2, "XIC(Mode)OTE(Undecl_W);"),
+        rung(3, "XIC(Undecl_R)OTE(Lamp);"),
+        rung(4, "MOV(Mode,Undecl_D);"),
+        rung(5, "DCS(Dcs1,MANUAL,ChA);"),
+    ]
+    .concat();
+    let f = read_default(&controller(tags, &rungs), "c.L5X");
+    let o = ops(&f, "dev:cpu0/prog:p/routine:r");
+    let net = |n: usize| {
+        o.get(n)
+            .unwrap_or_else(|| panic!("network {n} has no op: {o:#?}"))
+            .as_str()
+    };
+    assert!(
+        net(0).starts_with("op0: <unresolved:Missing_Tag> := tag[dev:cpu0/tag:mode]"),
+        "{o:#?}"
+    );
+    assert!(net(1).contains(":= <unresolved:Missing_Tag>"), "{o:#?}");
+    assert!(
+        net(2).starts_with("op0: <unresolved:Undecl_W> :="),
+        "{o:#?}"
+    );
+    assert!(net(3).contains("<unresolved:Undecl_R>"), "{o:#?}");
+    assert!(net(4).contains("<unresolved:Undecl_D>"), "{o:#?}");
+    for (c, _) in codes(&f) {
+        assert_ne!(c, "graph.write-to-constant", "{:?}", codes(&f));
+    }
+    // The safety instruction's configuration word stays an enumeration constant.
+    assert!(f.stats.enums.contains("MANUAL"), "{:?}", f.stats.enums);
+    assert!(!net(5).contains("unresolved"), "{o:#?}");
+    assert_eq!(f.stats.enums.len(), 1, "{:?}", f.stats.enums);
+}

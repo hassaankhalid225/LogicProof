@@ -6,12 +6,20 @@
 //! with that name or a data block with that (namespace-qualified) name; both, or neither, is an
 //! error, never a guess. References are matched exactly (IR-05: Siemens names are
 //! case-sensitive).
+//!
+//! A reference that names an L5X alias tag is rewritten to the alias's ultimate base
+//! (`DESIGN_NOTES.md` SB-15, [`crate::class::AliasTable`]): the logic is read with aliases
+//! replaced by their base, so only the base location is ever accessed. An alias whose chain
+//! does not resolve gives [`RefError::AliasUnresolved`] (fail closed: no criterion, verdict
+//! `unknown`).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use lp_ir::{Location, Root, Sel, Sik, Type, UnitKind};
 use lp_model::ProjectModel;
+
+use crate::class::AliasTable;
 
 /// Maximum length of a reference, in bytes.
 pub const MAX_REF_BYTES: usize = 1024;
@@ -214,6 +222,9 @@ pub enum RefError {
     Ambiguous(String),
     /// The member path does not exist in the declared type.
     UnknownMember(String),
+    /// The name is an alias tag whose chain does not resolve (cycle, too long, undeclared
+    /// base; SB-15).
+    AliasUnresolved(String),
 }
 
 impl RefError {
@@ -224,13 +235,18 @@ impl RefError {
             Self::Unknown(_) => "unknown-name",
             Self::Ambiguous(_) => "ambiguous-name",
             Self::UnknownMember(_) => "unknown-member",
+            Self::AliasUnresolved(_) => "alias-unresolved",
         }
     }
 
     /// The message.
     pub fn message(&self) -> &str {
         match self {
-            Self::Syntax(m) | Self::Unknown(m) | Self::Ambiguous(m) | Self::UnknownMember(m) => m,
+            Self::Syntax(m)
+            | Self::Unknown(m)
+            | Self::Ambiguous(m)
+            | Self::UnknownMember(m)
+            | Self::AliasUnresolved(m) => m,
         }
     }
 }
@@ -243,6 +259,9 @@ pub struct Resolution {
     /// Set when the member path could not be checked against a type (opaque or missing
     /// type); the location is kept as written.
     pub unchecked: Option<String>,
+    /// Set when the reference named an alias tag and was rewritten to its base: the alias
+    /// chain as written (`Door_Closed`, `SafeIO:SI.Pt00Data`; SB-15).
+    pub alias_chain: Option<Vec<String>>,
 }
 
 /// Resolves references against a linked project, and writes locations back as references.
@@ -251,6 +270,7 @@ pub struct Resolver<'a> {
     model: &'a ProjectModel,
     tags: BTreeMap<String, Sik>,
     dbs: BTreeMap<String, Sik>,
+    aliases: AliasTable,
 }
 
 /// The namespace-qualified name of a unit (`N.X`, `lp-model` LM-16).
@@ -266,7 +286,9 @@ impl<'a> Resolver<'a> {
     pub fn new(model: &'a ProjectModel) -> Self {
         let mut tags = BTreeMap::new();
         let mut dbs = BTreeMap::new();
+        let mut aliases = AliasTable::default();
         if let Some(dev) = model.project.devices.get(&model.device) {
+            aliases = AliasTable::new(dev);
             for (sik, d) in &dev.tags {
                 tags.insert(d.name.clone(), sik.clone());
             }
@@ -276,7 +298,12 @@ impl<'a> Resolver<'a> {
                 }
             }
         }
-        Self { model, tags, dbs }
+        Self {
+            model,
+            tags,
+            dbs,
+            aliases,
+        }
     }
 
     /// The model.
@@ -310,6 +337,33 @@ impl<'a> Resolver<'a> {
                 r.base
             ))),
             (Some(tag), None) => {
+                if let Some(alias) = self.aliases.aliases.get(tag) {
+                    let Some(location) = alias.base_location(&r.path) else {
+                        return Err(RefError::AliasUnresolved(format!(
+                            "\"{}\" is an alias tag whose base cannot be resolved ({}; alias \
+                             chain {}): accesses through it are widened, so no criterion is \
+                             produced and the function's verdict is unknown",
+                            r.base,
+                            alias.base.detail(),
+                            alias.chain_text()
+                        )));
+                    };
+                    let Root::Decl { sik } = &location.root else {
+                        return Err(RefError::AliasUnresolved(format!(
+                            "\"{}\": alias base is not a tag",
+                            r.base
+                        )));
+                    };
+                    let unchecked = match dev.and_then(|d| d.tags.get(sik)) {
+                        Some(d) => self.check_path(&d.ty, &location.path)?,
+                        None => Some("tag-not-found".to_owned()),
+                    };
+                    return Ok(Resolution {
+                        location,
+                        unchecked,
+                        alias_chain: Some(alias.chain.clone()),
+                    });
+                }
                 let decl = dev.and_then(|d| d.tags.get(tag));
                 let unchecked = match decl {
                     Some(d) => self.check_path(&d.ty, &r.path)?,
@@ -321,6 +375,7 @@ impl<'a> Resolver<'a> {
                         path: r.path.clone(),
                     },
                     unchecked,
+                    alias_chain: None,
                 })
             }
             (None, Some(db)) => {
@@ -331,6 +386,7 @@ impl<'a> Resolver<'a> {
                         path: r.path.clone(),
                     },
                     unchecked,
+                    alias_chain: None,
                 })
             }
         }
