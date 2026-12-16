@@ -806,7 +806,7 @@ fn golden_pack() {
 }
 
 const GOLDEN_PACK_ID: &str = "lp-pack-a75e8b64180f575e6d49";
-const GOLDEN_OWN_SHA256: &str = "27bf6f8c0805e87dd5a5ea970bca45033f032742a8d1a9c47eb128ebdf09ce61";
+const GOLDEN_OWN_SHA256: &str = "1d02c42bc00e25a931964f9168e04aa7f8a36af657b5d4463d264428d0800c9f";
 
 /// Packs that cover the variants of every element: the golden pack (first release, CLI
 /// drawings, English); a following release (EP-03 names the previous pack); a German server
@@ -965,4 +965,101 @@ fn element_files_validate_against_published_schemas() {
         let one = serde_json::json!({ label.clone(): doc });
         assert!(check_elements(&one).is_err(), "{label} was not refused");
     }
+}
+
+/// The OpenSSL commands in the pack's `VERIFY.md` check the signature of the golden pack as
+/// written, and refuse a changed byte, an added file and a wrong key. The commands are taken
+/// from the generated `VERIFY.md` itself. Skipped (with the reason) when `sh`, `openssl` 3,
+/// `jq`, `base64` or `sha256sum` is missing.
+#[test]
+fn verify_md_openssl_commands_check_the_signature() {
+    use std::process::Command;
+    for (tool, arg) in [
+        ("openssl", "version"),
+        ("jq", "--version"),
+        ("base64", "--version"),
+        ("sha256sum", "--version"),
+        ("sh", "-c true"),
+    ] {
+        let mut c = Command::new(tool);
+        c.args(arg.split(' '));
+        if !c.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("skipped: {tool} is not available");
+            return;
+        }
+    }
+    let v = Command::new("openssl").arg("version").output().unwrap();
+    if String::from_utf8_lossy(&v.stdout).starts_with("OpenSSL 1.") {
+        eprintln!("skipped: OpenSSL 1.x has no pkeyutl -rawin for Ed25519");
+        return;
+    }
+    let p = built();
+    let md = String::from_utf8(p.files["VERIFY.md"].clone()).unwrap();
+    let start = md.find("```sh\n").expect("VERIFY.md has the OpenSSL block") + 6;
+    let block = &md[start..start + md[start..].find("```").unwrap()];
+    assert_eq!(block, elements::OPENSSL_CHECK);
+    let root = std::env::temp_dir().join(format!(
+        "lp-pack-openssl-{}-{}",
+        std::process::id(),
+        p.pack_id
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let write_pack = |files: &BTreeMap<String, Vec<u8>>| {
+        let dir = root.join(&p.pack_id);
+        let _ = std::fs::remove_dir_all(&dir);
+        for (k, v) in files {
+            let f = dir.join(k);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, v).unwrap();
+        }
+        dir
+    };
+    let good_key = root.join("pack.pub.pem");
+    let other_key = root.join("other.pub.pem");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(&good_key, pack_signer().public_key().to_pem()).unwrap();
+    std::fs::write(&other_key, server_signer().public_key().to_pem()).unwrap();
+    let run = |dir: &std::path::Path, key: &std::path::Path| {
+        let script = block.replacen(
+            "KEY=/path/to/pack-public-key.pem",
+            &format!("KEY='{}'", key.display()),
+            1,
+        );
+        let out = Command::new("sh")
+            .args(["-c", &format!("set -e\n{script}")])
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let dir = write_pack(&p.files);
+    let (ok, out) = run(&dir, &good_key);
+    assert!(ok, "{out}");
+    assert!(out.contains("Signature Verified Successfully"), "{out}");
+    assert!(out.contains("manifest.json: OK"), "{out}");
+    // A wrong key, a changed byte and an added file are each refused.
+    let (ok, out) = run(&dir, &other_key);
+    assert!(!ok, "wrong key accepted: {out}");
+    let mut changed = p.files.clone();
+    changed.get_mut("elements/EP-02-inputs.json").unwrap()[3] ^= 1;
+    let (ok, out) = run(&write_pack(&changed), &good_key);
+    assert!(
+        !ok && out.contains("FAILED"),
+        "changed byte accepted: {out}"
+    );
+    let mut added = p.files.clone();
+    added.insert("extra.txt".to_owned(), b"not signed".to_vec());
+    let (ok, out) = run(&write_pack(&added), &good_key);
+    assert!(
+        !ok && out.contains("extra.txt"),
+        "added file accepted: {out}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }
