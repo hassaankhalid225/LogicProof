@@ -884,11 +884,12 @@ impl Rd<'_, '_> {
             .into_iter()
             .flat_map(|r| r.children("Routine"))
             .collect();
-        let mut extra: Vec<(String, Vec<Network>)> = Vec::new();
+        let mut extra: Vec<(String, Vec<Network>, lp_ir::SourceRef)> = Vec::new();
         let mut language = Fact::not_recorded();
         for r in &routines {
             let rname = attr(r, "Name").unwrap_or_default();
             let (lang, body) = self.routine_body(r, &u, &names, &BTreeSet::new(), &mut diags);
+            let at = self.src.sref(r.start, r.end, None, None, VendorKey::None);
             if rname == "Logic" {
                 language = lang;
                 match body {
@@ -898,7 +899,7 @@ impl Rd<'_, '_> {
                     }
                 }
             } else if let Body::Networks(n) = body {
-                extra.push((rname.to_owned(), n));
+                extra.push((rname.to_owned(), n, at));
             } else if let Body::Opaque(o) = body {
                 u.diagnostics.push(diag(
                     "l5x.aoi-routine-opaque",
@@ -910,7 +911,11 @@ impl Rd<'_, '_> {
                     ),
                     self.src.at(r.start),
                 ));
-                extra.push((rname.to_owned(), vec![top_network(rname, o.content_digest)]));
+                extra.push((
+                    rname.to_owned(),
+                    vec![top_network(rname, o.content_digest, at.clone())],
+                    at,
+                ));
             }
         }
         u.language = language;
@@ -919,9 +924,9 @@ impl Rd<'_, '_> {
             // Prescan / Postscan / EnableInFalse routines run under other conditions than
             // Logic: each is one opaque network that may write what it writes (L5-16).
             let mut ord = u32::try_from(networks.len()).unwrap_or(u32::MAX);
-            for (rname, nets) in extra {
+            for (rname, nets, at) in extra {
                 ord = ord.saturating_add(1);
-                networks.push(summary_network(ord, &rname, &nets));
+                networks.push(summary_network(ord, &rname, &nets, at));
             }
             u.body = Some(Body::Networks(networks));
         }
@@ -1400,8 +1405,7 @@ impl Rd<'_, '_> {
                 )),
             }
         }
-        let mut body = program_network(&calls);
-        body.provenance.clone_from(&pu.provenance);
+        let body = program_network(&calls, &pu.provenance);
         pu.body = Some(Body::Networks(vec![body]));
 
         for (sik, d) in ptags {
@@ -1499,7 +1503,8 @@ fn collect_rung_roots(elems: &[crate::rung::Elem], out: &mut BTreeSet<String>) {
 
 /// The program body: calls of the main routine (always) and of the fault routine (under an
 /// opaque condition), in this order.
-fn program_network(calls: &[(Sik, bool)]) -> Network {
+/// Every op and the network carry the program element's provenance.
+fn program_network(calls: &[(Sik, bool)], provenance: &[lp_ir::SourceRef]) -> Network {
     let mut pool = ExprPool::new();
     let t = pool.true_().unwrap_or(ExprId(0));
     let mut ops = Vec::new();
@@ -1513,7 +1518,7 @@ fn program_network(calls: &[(Sik, bool)]) -> Network {
         } else {
             t
         };
-        ops.push(Op::new(
+        let mut op = Op::new(
             OpKind::Call {
                 callee: Callee::Unit(sik.clone()),
                 instance: None,
@@ -1523,9 +1528,11 @@ fn program_network(calls: &[(Sik, bool)]) -> Network {
                 en,
             },
             t,
-        ));
+        );
+        op.provenance = provenance.to_vec();
+        ops.push(op);
     }
-    Network::new(
+    let mut n = Network::new(
         1,
         Fact::known(Language::Mixed, FactSource::Inferred),
         NetworkContent::Empty,
@@ -1534,28 +1541,27 @@ fn program_network(calls: &[(Sik, bool)]) -> Network {
             ops,
             order: OpOrder::Sequential,
         },
-    )
+    );
+    n.provenance = provenance.to_vec();
+    n
 }
 
 /// A network that reads and may-writes `Top` (an AOI routine that is not modelled).
-fn top_network(name: &str, digest: Option<Sha256Digest>) -> Network {
+fn top_network(name: &str, digest: Option<Sha256Digest>, at: lp_ir::SourceRef) -> Network {
     let d = digest.map_or_else(|| name.to_owned(), |d| d.to_hex());
     crate::rll::opaque_network(
         1,
         Language::Other("l5x-aoi-routine".to_owned()),
         OpaqueReason::Other("l5x-aoi-routine".to_owned()),
         &d,
-        lp_ir::SourceRef::artefact(
-            sha256(name.as_bytes()),
-            String::new(),
-            lp_ir::ArtefactFormat::L5x,
-        ),
+        at,
     )
 }
 
 /// One opaque op that reads and may-writes every location `nets` read or write, with fresh
-/// state keyed by their content (L5-16).
-fn summary_network(ordinal: u32, name: &str, nets: &[Network]) -> Network {
+/// state keyed by their content (L5-16). Provenance: the ops' sources, or the routine element
+/// `at` when the routine has no ops.
+fn summary_network(ordinal: u32, name: &str, nets: &[Network], at: lp_ir::SourceRef) -> Network {
     let mut reads = BTreeSet::new();
     let mut writes = BTreeSet::new();
     let mut provenance = Vec::new();
@@ -1595,6 +1601,9 @@ fn summary_network(ordinal: u32, name: &str, nets: &[Network]) -> Network {
     );
     provenance.sort();
     provenance.dedup();
+    if provenance.is_empty() {
+        provenance.push(at);
+    }
     op.provenance.clone_from(&provenance);
     let mut n = Network::new(
         ordinal,

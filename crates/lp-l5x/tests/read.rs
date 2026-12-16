@@ -280,6 +280,50 @@ fn reading_is_deterministic() {
     }
 }
 
+/// Every op and network carries provenance (found by the `l5x_reader` fuzz target: program
+/// bodies and AOI routines without ops had none).
+#[test]
+fn every_op_has_provenance() {
+    let aoi = "<?xml version=\"1.0\"?>\n<RSLogix5000Content SchemaRevision=\"1.0\">\
+         <Controller Name=\"C\"><AddOnInstructionDefinitions>\
+         <AddOnInstructionDefinition Name=\"A\"><Routines>\
+         <Routine Name=\"Logic\" Type=\"RLL\"><RLLContent/></Routine>\
+         <Routine Name=\"Prescan\" Type=\"RLL\"><RLLContent/></Routine>\
+         <Routine Name=\"Postscan\" Type=\"FBD\"><FBDContent/></Routine>\
+         </Routines></AddOnInstructionDefinition></AddOnInstructionDefinitions>\
+         </Controller></RSLogix5000Content>";
+    for f in [
+        cell(),
+        read_default(
+            &wrap("<Rung Number=\"0\" Type=\"N\"><Text><![CDATA[XIC(a)OTE(b);]]></Text></Rung>"),
+            "w.L5X",
+        ),
+        read_default(aoi.as_bytes(), "a.L5X"),
+    ] {
+        assert!(!f.lowered.units.is_empty());
+        for u in &f.lowered.units {
+            if let Some(Body::Networks(nets)) = &u.body {
+                for n in nets {
+                    assert!(
+                        !n.provenance.is_empty(),
+                        "{} network {}",
+                        u.sik.as_str(),
+                        n.ordinal
+                    );
+                    for op in &n.ops.ops {
+                        assert!(
+                            !op.provenance.is_empty(),
+                            "{} network {}",
+                            u.sik.as_str(),
+                            n.ordinal
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn wrap(body: &str) -> Vec<u8> {
     format!(
         "<?xml version=\"1.0\"?>\n<RSLogix5000Content SchemaRevision=\"1.0\" TargetType=\"Routine\">\
