@@ -145,14 +145,6 @@ def main():
     step(f"author: {n} dispositions", t)
 
     t = time.monotonic()
-    # Every blocking finding needs a disposition before submit (ADR-0034, review workflow).
-    for f in d.get("findings", []):
-        kind = "confirmed" if "confirmed" in f["allowed"] else "not-relevant"
-        body = {"kind": kind}
-        if kind in f.get("justification_required", []):
-            body["justification"] = "Smoke test: checked against the evidence path."
-        st, b = alice.call("PUT", f"/api/v1/projects/{pid}/analyses/{aid}/findings/{f['id']}/disposition", body)
-        expect(st == 200, f"disposition {f['id']}: {st} {b}")
     st, b = alice.call("POST", f"/api/v1/projects/{pid}/analyses/{aid}/decisions", {"action": "submit"})
     expect(st == 200, f"submit: {st} {b}")
     bob = Client(a.base)
