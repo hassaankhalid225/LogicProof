@@ -17,6 +17,8 @@ lp-ir = { workspace = true }
 lp-model = { workspace = true }
 lp-safety = { workspace = true }
 lp-slice = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 lp-intake = { workspace = true }
