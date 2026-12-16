@@ -43,11 +43,15 @@ pub enum HashKind {
     /// version), so every output can name the exact catalogue content used (FR-015, IR-35).
     /// Added by `lp-catalog` (M2); not yet listed in `IR_SPEC.md` §11 (proposal).
     Catalogue,
+    /// Canonical form of a safety-function register (`lp-safety`): what a mapping version
+    /// is (PRD FR-024, EP-04), so approvals can bind to it. Added by `lp-safety` (M4); not yet
+    /// listed in `IR_SPEC.md` §11 (proposal).
+    SfRegister,
 }
 
 impl HashKind {
     /// Every kind, in declaration order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Snapshot,
         Self::Op,
         Self::NetworkSem,
@@ -58,6 +62,7 @@ impl HashKind {
         Self::Record,
         Self::AuditEntry,
         Self::Catalogue,
+        Self::SfRegister,
     ];
 
     /// The kind string used inside the hash input. Never contains a NUL byte.
@@ -73,6 +78,7 @@ impl HashKind {
             Self::Record => "record",
             Self::AuditEntry => "audit.entry",
             Self::Catalogue => "catalogue",
+            Self::SfRegister => "sf.register",
         }
     }
 }
@@ -228,6 +234,10 @@ mod tests {
             hex(semantic_hash(HashKind::Catalogue, b"{}")),
             "895b21f7b27f9f9505a021a033c9ac4322289affc34bb5ab5915d3b2ba41fdea"
         );
+        assert_eq!(
+            hex(semantic_hash(HashKind::SfRegister, b"{}")),
+            "216ed50cbd61f4ea35529f4daabc986f0dd00e62beea6779809d9ee1684e6dfb"
+        );
     }
 
     /// The kind strings are part of every hash; this pins them to `IR_SPEC.md` §11.
@@ -247,6 +257,7 @@ mod tests {
                 "record",
                 "audit.entry",
                 "catalogue",
+                "sf.register",
             ]
         );
     }
