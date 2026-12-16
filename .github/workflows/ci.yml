@@ -58,6 +58,17 @@ jobs:
         run: just fmt-check
       - name: clippy (-D warnings)
         run: just clippy
+      # lp-pack validates pack elements and the SBOM with Python jsonschema and skips without
+      # it; on Linux CI the package is installed from hash-pinned wheels into a venv first on
+      # PATH, and LP_REQUIRE_JSONSCHEMA=1 turns a skip into a failure. Windows keeps the skip
+      # (the tests call `python3`, which the Windows image may not provide; UNVERIFIED).
+      - name: jsonschema for the lp-pack schema tests (pinned, hashes)
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/jsonschema"
+          "$RUNNER_TEMP/jsonschema/bin/python" -m pip install --require-hashes --only-binary :all: -r tools/ci/requirements-jsonschema.txt
+          echo "$RUNNER_TEMP/jsonschema/bin" >> "$GITHUB_PATH"
+          echo "LP_REQUIRE_JSONSCHEMA=1" >> "$GITHUB_ENV"
       - name: tests
         run: just test-rust
 
