@@ -685,10 +685,25 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "http-body-util",
+ "lp-api-types",
+ "lp-audit",
+ "lp-auth",
+ "lp-canon",
+ "lp-catalog",
+ "lp-diff",
+ "lp-evidence",
+ "lp-graph",
+ "lp-impact",
+ "lp-intake",
+ "lp-ir",
+ "lp-safety",
+ "lp-slice",
+ "lp-workflow",
  "serde",
  "serde_json",
  "tokio",
  "tower",
+ "zeroize",
 ]
 
 [[package]]

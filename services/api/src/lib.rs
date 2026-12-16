@@ -4,20 +4,45 @@
 //! (ARCHITECTURE §13). Rules that apply from the first line of code (ADR-0006, NFR-022,
 //! NFR-030):
 //!
-//! - The server **never parses vendor XML, ZIP, YAML, CSV or XLSX**. Uploads go to the
-//!   content-addressed store and are handed to the isolated `lp-analyzer` worker.
 //! - **No outbound network.** The server contains no HTTP client; `deny.toml` bans client
-//!   crates. There is no telemetry.
-//! - Binds to loopback by default; exposing it on the LAN is an explicit admin decision.
+//!   crates. There is no telemetry. Single sign-on is a stub ([`lp_auth::OidcStub`]).
+//! - Binds to loopback by default; a non-loopback bind needs TLS in front (`behind_tls`).
+//! - Analyses read only folders and files under the configured input root
+//!   ([`paths`]); folders are walked with `lp-intake`'s safe walk.
 //!
-//! Status: skeleton (Phase 3). Only `GET /healthz` exists.
+//! First M7 slice (`services/api/DESIGN_NOTES.md`): local accounts, sessions with CSRF
+//! tokens, per-project roles, change analyses run in-process through the library APIs,
+//! review workflow with the four-eyes policy of `lp-workflow`, signed change records
+//! (`lp-evidence`) on approval, and the hash-chained audit log (`lp-audit`).
 #![forbid(unsafe_code)]
 
+pub mod analysis;
+mod api;
+pub mod clock;
+pub mod config;
+pub mod paths;
+pub mod store;
+mod web;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+
 use axum::{Json, Router, routing::get};
+use lp_audit::AuditLog;
+use lp_auth::{Argon2idHasher, Lockout, PasswordHasher, SessionStore};
+use lp_evidence::{FileSigner, PublicKey, Signer as _};
+use lp_workflow::Policy;
 use serde::Serialize;
+
+pub use clock::{Clock, SystemClock};
+pub use config::Config;
+use store::{Objects, State};
 
 /// Default bind address: loopback only (secure default, `SECURE_DEVELOPMENT.md` §15.1).
 pub const DEFAULT_BIND: &str = "127.0.0.1:8080";
+
+/// Actor id of the server itself in the audit log (genesis entry).
+pub const SERVER_ACTOR: &str = "lp-server";
 
 /// Body of `GET /healthz`. Deliberately reveals no version, host or configuration details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -30,7 +55,196 @@ async fn healthz() -> Json<Health> {
     Json(Health { status: "ok" })
 }
 
-/// Builds the application router.
-pub fn app() -> Router {
+/// The health route alone (no state needed).
+pub fn health_router() -> Router {
     Router::new().route("/healthz", get(healthz))
+}
+
+/// Mutable server state behind one lock.
+pub(crate) struct Inner {
+    pub(crate) state: State,
+    pub(crate) sessions: SessionStore,
+    pub(crate) lockout: Lockout,
+    pub(crate) audit: AuditLog,
+}
+
+/// Everything the handlers share.
+pub struct AppState {
+    pub(crate) config: Config,
+    /// Canonical input root.
+    pub(crate) input_root: PathBuf,
+    pub(crate) objects: Objects,
+    pub(crate) signer: FileSigner,
+    pub(crate) public_key: PublicKey,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) hasher: Arc<dyn PasswordHasher>,
+    pub(crate) policy: Policy,
+    /// A valid hash of a random password, verified when a login names an unknown user so
+    /// that response time does not reveal which names exist.
+    pub(crate) dummy_hash: String,
+    inner: Mutex<Inner>,
+}
+
+impl std::fmt::Debug for AppState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppState")
+            .field("bind", &self.config.bind)
+            .field("key_id", &self.public_key.key_id())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Reads the signing key. On Unix the file must not be accessible by group or others.
+///
+/// # Errors
+/// A message naming the problem.
+pub fn read_signing_key(path: &Path) -> Result<FileSigner, String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let m = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mode = m.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            return Err(format!(
+                "{}: signing key is accessible by other users (mode {mode:o}); run `chmod 600` on it",
+                path.display()
+            ));
+        }
+    }
+    let text = zeroize::Zeroizing::new(
+        std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?,
+    );
+    FileSigner::from_pem(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+impl AppState {
+    /// Opens the server: creates the data folder, loads the state, verifies the audit chain
+    /// (refusing to start on a broken chain, ADR-0010) and reads the signing key.
+    ///
+    /// # Errors
+    /// A message naming the problem.
+    pub fn open(config: Config, clock: Arc<dyn Clock>) -> Result<Arc<Self>, String> {
+        std::fs::create_dir_all(&config.data_dir)
+            .map_err(|e| format!("{}: {e}", config.data_dir.display()))?;
+        let input_root = config
+            .input_root
+            .canonicalize()
+            .map_err(|e| format!("input_root {}: {e}", config.input_root.display()))?;
+        if !input_root.is_dir() {
+            return Err(format!("input_root {}: not a folder", input_root.display()));
+        }
+        let signer = read_signing_key(&config.signing_key)?;
+        let public_key = signer.public_key();
+        let state = State::load(&config.data_dir)?;
+        let objects = Objects::open(&config.data_dir)?;
+        let audit = AuditLog::open(
+            &config.data_dir.join("audit.log"),
+            &public_key,
+            env!("CARGO_PKG_VERSION"),
+            SERVER_ACTOR,
+            &clock::rfc3339(clock.now()),
+        )
+        .map_err(|e| e.to_string())?;
+        let hasher: Arc<dyn PasswordHasher> = Arc::new(Argon2idHasher);
+        let dummy_hash = hasher
+            .hash(&lp_auth::random_token().map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        Ok(Arc::new(Self {
+            config,
+            input_root,
+            objects,
+            signer,
+            public_key,
+            clock,
+            hasher,
+            policy: Policy::default_policy(),
+            dummy_hash,
+            inner: Mutex::new(Inner {
+                state,
+                sessions: SessionStore::new(),
+                lockout: Lockout::new(),
+                audit,
+            }),
+        }))
+    }
+
+    /// Locks the mutable state. A poisoned lock (a handler panicked) is recovered: every
+    /// mutation is persisted before the lock is released, so the in-memory state is whole.
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Current time in seconds.
+    pub(crate) fn now(&self) -> u64 {
+        self.clock.now()
+    }
+
+    /// Key id of the signing key.
+    pub fn key_id(&self) -> String {
+        self.public_key.key_id()
+    }
+
+    /// The data folder.
+    pub fn data_dir(&self) -> &Path {
+        &self.config.data_dir
+    }
+}
+
+/// Adds a local account to the state file of `data_dir` (CLI `lp-server user-add`; run it
+/// while the server is stopped). Returns the new person id.
+///
+/// # Errors
+/// Invalid name or password, duplicate name, I/O.
+pub fn add_user(
+    data_dir: &Path,
+    username: &str,
+    display_name: &str,
+    password: &str,
+    admin: bool,
+) -> Result<String, String> {
+    let name_ok = !username.is_empty()
+        && username.len() <= 64
+        && username
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if !name_ok {
+        return Err("username: 1 to 64 characters a-z, A-Z, 0-9, '.', '_', '-'".to_owned());
+    }
+    let dn = display_name.trim();
+    if dn.is_empty() || dn.chars().count() > 120 || dn.chars().any(char::is_control) {
+        return Err("display name: 1 to 120 characters without control characters".to_owned());
+    }
+    lp_auth::check_new_password(username, password).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
+    let mut state = State::load(data_dir)?;
+    if state.user_by_name(username).is_some() {
+        return Err(format!("user {username:?} exists already"));
+    }
+    let actor_id = lp_auth::new_actor_id().map_err(|e| e.to_string())?;
+    let password_hash = Argon2idHasher.hash(password).map_err(|e| e.to_string())?;
+    state.users.insert(
+        actor_id.clone(),
+        store::User {
+            username: username.to_owned(),
+            actor_id: actor_id.clone(),
+            display_name: dn.to_owned(),
+            password_hash,
+            admin,
+        },
+    );
+    state.save(data_dir)?;
+    Ok(actor_id)
+}
+
+/// Builds the application router: `/healthz`, `/api/v1/…` and, if configured, the web app.
+pub fn app(state: Arc<AppState>) -> Router {
+    let web = state.config.web_dist.clone();
+    let router = health_router().merge(api::router(state));
+    let router = match web {
+        Some(dist) => router.fallback(move |uri: axum::http::Uri| web::serve(dist.clone(), uri)),
+        None => router,
+    };
+    router.layer(axum::middleware::from_fn(web::security_headers))
 }

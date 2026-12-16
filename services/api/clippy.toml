@@ -6,7 +6,7 @@ allow-panic-in-tests = true
 allow-dbg-in-tests = true
 
 # Product and vendor names that are not code identifiers ("..": keep clippy's defaults).
-doc-valid-idents = ["LogicProof", "SimaticML", "PLCopen", "TwinCAT", "GuardLogix", "OpenAPI", "WebAssembly", "ScanDG", ".."]
+doc-valid-idents = ["LogicProof", "SimaticML", "PLCopen", "TwinCAT", "GuardLogix", "OpenAPI", "WebAssembly", "ScanDG", "PostgreSQL", ".."]
 
 disallowed-types = [
     { path = "std::collections::HashMap", reason = "iteration order is random; use BTreeMap or sort before output (determinism, ARCHITECTURE §17)" },

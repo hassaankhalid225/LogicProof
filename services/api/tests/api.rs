@@ -1,0 +1,861 @@
+//! API tests of the first M7 slice, on SYNTHETIC fixtures (the lp-safety `press` project, a
+//! self-authored test project, copied into a temp folder with one logic edit). Keys are
+//! throwaway keys generated in the cargo temp folder; nothing is written into the source tree.
+//!
+//! Covered: sessions and cookie flags, CSRF, lockout, RBAC denials, the path allowlist
+//! (`..`, absolute, symbolic links), four-eyes rules enforced on the server (the author cannot
+//! approve, D-12), the signed record verifying with `lp-evidence`, the audit chain, staleness
+//! (FR-054) and determinism of stored results.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    reason = "integration tests"
+)]
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use http_body_util::BodyExt as _;
+use lp_evidence::{FileSigner, Signer as _};
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+
+const PW: &str = "correct horse battery staple";
+
+struct FixedClock(AtomicU64);
+
+impl lp_server::Clock for FixedClock {
+    fn now(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let t = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &t);
+        } else {
+            std::fs::copy(e.path(), t).unwrap();
+        }
+    }
+}
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+struct H {
+    app: Router,
+    dir: PathBuf,
+    state: Arc<lp_server::AppState>,
+    key: lp_evidence::PublicKey,
+}
+
+struct Who {
+    cookie: String,
+    csrf: String,
+}
+
+/// A fresh server: input root with `press/old`, `press/new` (AND → OR in SF-03's network),
+/// register and hints; users admin, alice (author + safety approver), bob (safety approver),
+/// rita (safety reviewer), vera (viewer), olga (no project).
+fn harness(name: &str, behind_tls: bool) -> H {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lp-server-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = dir.join("inputs");
+    let press = repo().join("crates/lp-safety/tests/projects/press");
+    copy_dir(&press, &root.join("press/old"));
+    copy_dir(&press, &root.join("press/new"));
+    let f = root.join("press/new/safety/SafetyMain.s7dcl");
+    let t = std::fs::read_to_string(&f).unwrap();
+    let edited = t.replace(
+        "\"SafeData\".out := #Enable AND \"SafeData\".release;",
+        "\"SafeData\".out := #Enable OR \"SafeData\".release;",
+    );
+    assert_ne!(t, edited);
+    std::fs::write(&f, edited).unwrap();
+    let data = repo().join("crates/lp-safety/tests/data");
+    std::fs::copy(
+        data.join("press-register.json"),
+        root.join("press/register.json"),
+    )
+    .unwrap();
+    std::fs::copy(data.join("press-hints.json"), root.join("press/hints.json")).unwrap();
+    // Throwaway key, mode 0600.
+    let signer = FileSigner::from_seed(&[42; 32]);
+    let key_path = dir.join("server.key");
+    std::fs::write(&key_path, signer.to_pem().as_bytes()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let data_dir = dir.join("data");
+    for (u, admin) in [
+        ("admin", true),
+        ("alice", false),
+        ("bob", false),
+        ("rita", false),
+        ("vera", false),
+        ("olga", false),
+    ] {
+        lp_server::add_user(&data_dir, u, &format!("{u} Example"), PW, admin).unwrap();
+    }
+    let config = lp_server::Config {
+        bind: lp_server::DEFAULT_BIND.to_owned(),
+        data_dir,
+        input_root: root,
+        input_root_label: "test inputs".to_owned(),
+        signing_key: key_path,
+        web_dist: None,
+        behind_tls,
+    };
+    let state =
+        lp_server::AppState::open(config, Arc::new(FixedClock(AtomicU64::new(1_797_413_400))))
+            .unwrap();
+    H {
+        app: lp_server::app(Arc::clone(&state)),
+        dir,
+        state,
+        key: signer.public_key(),
+    }
+}
+
+struct Res {
+    status: StatusCode,
+    headers: axum::http::HeaderMap,
+    body: Vec<u8>,
+}
+
+impl Res {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
+    }
+
+    fn code(&self) -> String {
+        self.json()["code"].as_str().unwrap_or("").to_owned()
+    }
+}
+
+impl H {
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        who: Option<&Who>,
+        csrf: bool,
+        body: Option<Value>,
+    ) -> Res {
+        let mut b = Request::builder().method(method).uri(path);
+        if let Some(w) = who {
+            b = b.header(header::COOKIE, &w.cookie);
+            if csrf {
+                b = b.header("x-csrf-token", &w.csrf);
+            }
+        }
+        let req = match body {
+            Some(v) => b
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&v).unwrap()))
+                .unwrap(),
+            None => b.body(Body::empty()).unwrap(),
+        };
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        Res {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    async fn login(&self, user: &str) -> Who {
+        let r = self
+            .call(
+                Method::POST,
+                "/api/v1/session",
+                None,
+                false,
+                Some(json!({"username": user, "password": PW})),
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&r.body)
+        );
+        let set = r.headers[header::SET_COOKIE].to_str().unwrap().to_owned();
+        let cookie = set.split(';').next().unwrap().to_owned();
+        Who {
+            cookie,
+            csrf: r.json()["csrf_token"].as_str().unwrap().to_owned(),
+        }
+    }
+
+    async fn post(&self, path: &str, who: &Who, body: Value) -> Res {
+        self.call(Method::POST, path, Some(who), true, Some(body))
+            .await
+    }
+
+    async fn get(&self, path: &str, who: &Who) -> Res {
+        self.call(Method::GET, path, Some(who), false, None).await
+    }
+
+    /// Admin creates project P-0001 and assigns roles.
+    async fn setup_project(&self) -> String {
+        let admin = self.login("admin").await;
+        let r = self
+            .post("/api/v1/projects", &admin, json!({"name": "Press line"}))
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        let pid = r.json()["id"].as_str().unwrap().to_owned();
+        for (u, roles) in [
+            ("alice", json!(["author", "safety-approver"])),
+            ("bob", json!(["safety-approver"])),
+            ("rita", json!(["safety-reviewer"])),
+            ("vera", json!(["viewer"])),
+        ] {
+            let r = self
+                .call(
+                    Method::PUT,
+                    &format!("/api/v1/projects/{pid}/members/{u}"),
+                    Some(&admin),
+                    true,
+                    Some(json!({ "roles": roles })),
+                )
+                .await;
+            assert_eq!(r.status, StatusCode::NO_CONTENT, "{u}");
+        }
+        pid
+    }
+
+    async fn create(&self, pid: &str, who: &Who, paths: [&str; 3]) -> Res {
+        self.post(
+            &format!("/api/v1/projects/{pid}/analyses"),
+            who,
+            json!({
+                "title": "Release logic edit",
+                "old_path": paths[0],
+                "new_path": paths[1],
+                "register_path": paths[2],
+                "hints_path": "press/hints.json"
+            }),
+        )
+        .await
+    }
+
+    async fn decide(&self, pid: &str, aid: &str, who: &Who, body: Value) -> Res {
+        self.post(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/decisions"),
+            who,
+            body,
+        )
+        .await
+    }
+}
+
+const PRESS: [&str; 3] = ["press/old", "press/new", "press/register.json"];
+
+fn approve_body(reason: &str, password: &str, statement: bool) -> Value {
+    json!({"action": "approve", "reason": reason, "password": password, "statement_confirmed": statement})
+}
+
+const REASON: &str = "Reviewed the path to SF-03 and the suggested re-test VT-03.";
+
+#[tokio::test]
+async fn sessions_cookies_and_csrf() {
+    let h = harness("session", false);
+    let pid = h.setup_project().await;
+    // Wrong password, unknown user: same answer.
+    for (u, p) in [("alice", "wrong password here"), ("nobody", PW)] {
+        let r = h
+            .call(
+                Method::POST,
+                "/api/v1/session",
+                None,
+                false,
+                Some(json!({"username": u, "password": p})),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(r.code(), "auth.invalid");
+    }
+    // A form post (no JSON) is refused: login CSRF needs a JSON body.
+    let req = Request::post("/api/v1/session")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from("username=alice&password=x"))
+        .unwrap();
+    let r = h.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(r.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    // Cookie flags.
+    let r = h
+        .call(
+            Method::POST,
+            "/api/v1/session",
+            None,
+            false,
+            Some(json!({"username": "alice", "password": PW})),
+        )
+        .await;
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+    assert!(
+        set.contains("HttpOnly") && set.contains("SameSite=Strict"),
+        "{set}"
+    );
+    assert!(
+        !set.contains("Secure"),
+        "plain loopback HTTP: no Secure flag"
+    );
+    assert_eq!(r.headers["cache-control"], "no-store");
+    assert!(r.headers.contains_key("content-security-policy"));
+    let alice = h.login("alice").await;
+    // No session.
+    let r = h
+        .call(Method::GET, "/api/v1/projects", None, false, None)
+        .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.code(), "auth.required");
+    // CSRF: missing, wrong, other session's token.
+    let bob = h.login("bob").await;
+    let path = format!("/api/v1/projects/{pid}/analyses");
+    let body = json!({"title": "t", "old_path": PRESS[0], "new_path": PRESS[1], "register_path": PRESS[2]});
+    let r = h
+        .call(Method::POST, &path, Some(&alice), false, Some(body.clone()))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "csrf.invalid")
+    );
+    let forged = Who {
+        cookie: alice.cookie.clone(),
+        csrf: bob.csrf.clone(),
+    };
+    let r = h.post(&path, &forged, body.clone()).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "csrf.invalid")
+    );
+    let r = h.post(&path, &alice, body).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    // Session info carries the same CSRF token; logout ends the session.
+    let r = h.get("/api/v1/session", &alice).await;
+    assert_eq!(r.json()["csrf_token"], alice.csrf);
+    assert_eq!(r.json()["user"]["username"], "alice");
+    let r = h
+        .call(Method::DELETE, "/api/v1/session", Some(&alice), true, None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = h.get("/api/v1/session", &alice).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn secure_cookie_behind_tls_and_lockout() {
+    let h = harness("tls", true);
+    let r = h
+        .call(
+            Method::POST,
+            "/api/v1/session",
+            None,
+            false,
+            Some(json!({"username": "vera", "password": PW})),
+        )
+        .await;
+    assert!(
+        r.headers[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .contains("; Secure")
+    );
+    for _ in 0..lp_auth::LOCKOUT_THRESHOLD {
+        let r = h
+            .call(
+                Method::POST,
+                "/api/v1/session",
+                None,
+                false,
+                Some(json!({"username": "vera", "password": "not the password"})),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    let r = h
+        .call(
+            Method::POST,
+            "/api/v1/session",
+            None,
+            false,
+            Some(json!({"username": "vera", "password": PW})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, "auth.locked")
+    );
+}
+
+#[tokio::test]
+async fn rbac_denials() {
+    let h = harness("rbac", false);
+    let pid = h.setup_project().await;
+    let (vera, olga, admin, rita) = (
+        h.login("vera").await,
+        h.login("olga").await,
+        h.login("admin").await,
+        h.login("rita").await,
+    );
+    // Only admins create projects and assign roles.
+    let r = h
+        .post("/api/v1/projects", &vera, json!({"name": "x"}))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "rbac.admin-only")
+    );
+    let r = h
+        .call(
+            Method::PUT,
+            &format!("/api/v1/projects/{pid}/members/vera"),
+            Some(&vera),
+            true,
+            Some(json!({"roles": ["safety-approver"]})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    // Non-members do not see the project.
+    let r = h.get(&format!("/api/v1/projects/{pid}"), &olga).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = h.get("/api/v1/projects", &olga).await;
+    assert_eq!(r.json(), json!([]));
+    // Viewer, reviewer and admin cannot create analyses.
+    for (who, code) in [
+        (&vera, "rbac.role"),
+        (&rita, "rbac.role"),
+        (&admin, "rbac.admin"),
+    ] {
+        let r = h.create(&pid, who, PRESS).await;
+        assert_eq!((r.status, r.code().as_str()), (StatusCode::FORBIDDEN, code));
+    }
+    let r = h.get(&format!("/api/v1/projects/{pid}"), &vera).await;
+    assert_eq!(r.json()["can_create_analysis"], false);
+    // Audit status: admin yes, viewer no.
+    assert_eq!(
+        h.get("/api/v1/audit/status", &admin).await.json()["intact"],
+        true
+    );
+    assert_eq!(
+        h.get("/api/v1/audit/status", &vera).await.status,
+        StatusCode::FORBIDDEN
+    );
+    // Unknown API path.
+    assert_eq!(h.get("/api/v1/nope", &vera).await.code(), "api.not-found");
+}
+
+#[tokio::test]
+async fn path_allowlist() {
+    let h = harness("paths", false);
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let root = h.dir.join("inputs");
+    let outside = h.dir.join("outside");
+    copy_dir(&root.join("press/old"), &outside);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, root.join("link-out")).unwrap();
+        std::os::unix::fs::symlink(root.join("press/old"), root.join("link-in")).unwrap();
+        std::os::unix::fs::symlink(root.join("press"), root.join("dirlink")).unwrap();
+        std::os::unix::fs::symlink(root.join("press/register.json"), root.join("reg-link.json"))
+            .unwrap();
+    }
+    let abs_outside = outside.to_string_lossy().into_owned();
+    let abs_inside = root.join("press/old").to_string_lossy().into_owned();
+    let mut cases: Vec<([&str; 3], &str)> = vec![
+        (["../outside", PRESS[1], PRESS[2]], "path.invalid"),
+        (["press/../press/old", PRESS[1], PRESS[2]], "path.invalid"),
+        ([&abs_outside, PRESS[1], PRESS[2]], "path.invalid"),
+        ([&abs_inside, PRESS[1], PRESS[2]], "path.invalid"),
+        (["press\\old", PRESS[1], PRESS[2]], "path.invalid"),
+        (["./press/old", PRESS[1], PRESS[2]], "path.invalid"),
+        ([PRESS[0], PRESS[1], "../../etc/passwd"], "path.invalid"),
+        (["press/missing", PRESS[1], PRESS[2]], "path.not-found"),
+        (["press/register.json", PRESS[1], PRESS[2]], "path.kind"),
+        ([PRESS[0], PRESS[1], "press/old"], "path.kind"),
+    ];
+    #[cfg(unix)]
+    cases.extend([
+        (["link-out", PRESS[1], PRESS[2]], "path.symlink"),
+        (["link-in", PRESS[1], PRESS[2]], "path.symlink"),
+        (["dirlink/old", PRESS[1], PRESS[2]], "path.symlink"),
+        ([PRESS[0], PRESS[1], "reg-link.json"], "path.symlink"),
+    ]);
+    for (paths, code) in cases {
+        let r = h.create(&pid, &alice, paths).await;
+        assert_eq!(
+            (r.status, r.code()),
+            (StatusCode::UNPROCESSABLE_ENTITY, code.to_owned()),
+            "{paths:?}"
+        );
+        // The absolute root is never echoed.
+        let text = String::from_utf8_lossy(&r.body);
+        assert!(!text.contains(&*root.to_string_lossy()), "{text}");
+    }
+    // A link inside an analysed folder is refused by lp-intake's walk (reported, not followed).
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, root.join("press/new/sneaky")).unwrap();
+        let r = h.create(&pid, &alice, PRESS).await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        assert_eq!(r.json()["inputs"]["new_blocking"], true);
+        std::fs::remove_file(root.join("press/new/sneaky")).unwrap();
+    }
+    // Invalid register content.
+    std::fs::write(root.join("bad.json"), "{\"schema\":\"nope\"}").unwrap();
+    let r = h
+        .create(&pid, &alice, [PRESS[0], PRESS[1], "bad.json"])
+        .await;
+    assert_eq!(r.code(), "input.register-invalid");
+}
+
+#[tokio::test]
+async fn four_eyes_and_signed_record() {
+    let h = harness("foureyes", false);
+    let pid = h.setup_project().await;
+    let (alice, bob, rita, vera) = (
+        h.login("alice").await,
+        h.login("bob").await,
+        h.login("rita").await,
+        h.login("vera").await,
+    );
+    let r = h.create(&pid, &alice, PRESS).await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let d = r.json();
+    let aid = d["summary"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(d["summary"]["status"], "draft");
+    assert_eq!(
+        d["summary"]["counts"],
+        json!({"affected": 1, "not_affected": 1, "unknown": 0})
+    );
+    let fs = d["result"]["impact"]["functions"].as_array().unwrap();
+    let verdict = |id: &str| {
+        fs.iter()
+            .find(|f| f["id"] == id)
+            .map(|f| f["verdict"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(verdict("SF-03").as_deref(), Some("affected"));
+    assert_eq!(verdict("SF-01").as_deref(), Some("not affected"));
+    assert_eq!(d["actions"]["submit"]["allowed"], true);
+    assert_eq!(d["actions"]["approve"]["reason"], "workflow.status");
+
+    // Approve before submission: status conflict.
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "workflow.status")
+    );
+    // Only the author submits.
+    let r = h
+        .decide(&pid, &aid, &bob, json!({"action": "submit"}))
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = h
+        .decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["summary"]["status"], "in-review");
+
+    // D-12: the author cannot approve, even holding the Safety approver role and with a
+    // correct password, reason and statement. The UI mirrors this, but the server decides.
+    let r = h
+        .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), &alice)
+        .await;
+    assert_eq!(r.json()["actions"]["approve"]["reason"], "four-eyes.author");
+    let r = h
+        .decide(&pid, &aid, &alice, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.author")
+    );
+    let r = h
+        .decide(
+            &pid,
+            &aid,
+            &alice,
+            json!({"action": "reject", "reason": REASON}),
+        )
+        .await;
+    assert_eq!(r.code(), "four-eyes.author");
+    // Roles: reviewer cannot approve, viewer cannot reject.
+    let r = h
+        .decide(&pid, &aid, &rita, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "rbac.role")
+    );
+    let r = h
+        .decide(
+            &pid,
+            &aid,
+            &vera,
+            json!({"action": "reject", "reason": REASON}),
+        )
+        .await;
+    assert_eq!(r.code(), "rbac.role");
+    // Approver input rules: wrong password, missing statement, short reason.
+    let r = h
+        .decide(
+            &pid,
+            &aid,
+            &bob,
+            approve_body(REASON, "not my password", true),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "reauth.failed")
+    );
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, false))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "statement.unconfirmed")
+    );
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body("ok", PW, true))
+        .await;
+    assert_eq!(r.code(), "reason.too-short");
+    let r = h
+        .decide(
+            &pid,
+            &aid,
+            &bob,
+            json!({"action": "approve", "reason": REASON, "statement_confirmed": true}),
+        )
+        .await;
+    assert_eq!(r.code(), "reauth.failed");
+    // No record before approval.
+    let rec_path = format!("/api/v1/projects/{pid}/analyses/{aid}/record");
+    assert_eq!(h.get(&rec_path, &bob).await.status, StatusCode::NOT_FOUND);
+
+    // A different user with the Safety approver role approves.
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let d = r.json();
+    assert_eq!(d["summary"]["status"], "approved");
+    let ap = &d["approval"];
+    assert_eq!(ap["approver"]["display_name"], "bob Example");
+    assert_eq!(ap["role"], "safety-approver");
+    assert_eq!(ap["policy"], "lp.four-eyes.default@1");
+    assert_eq!(ap["record_hash"], d["record_hash"]);
+    assert_eq!(ap["key_id"], h.key.key_id());
+    // Final: nothing more can be decided.
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(r.code(), "workflow.status");
+
+    // The record verifies with the public key, binds the analysed hashes and names bob's
+    // pseudonymous id as reviewer.
+    let r = h.get(&rec_path, &vera).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(
+        r.headers[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .contains(&format!("{aid}.record.json"))
+    );
+    let (checks, rec) = lp_evidence::verify_record(&r.body, &h.key);
+    assert!(checks.passed(), "{}", checks.render_text());
+    let rec = rec.unwrap();
+    assert_eq!(
+        rec.binding.record_hash().to_hex(),
+        d["record_hash"].as_str().unwrap()
+    );
+    assert_eq!(rec.decision.decision, lp_evidence::DecisionKind::Approved);
+    assert_eq!(rec.decision.reason, REASON);
+    assert_eq!(rec.decision.at, "2026-12-16T09:30:00Z");
+    let bob_id = d["approval"]["approver"]["actor_id"].as_str().unwrap();
+    assert_eq!(rec.decision.reviewer, bob_id);
+    assert_eq!(
+        lp_canon::sha256(&r.body).to_hex(),
+        ap["record_sha256"].as_str().unwrap()
+    );
+    // Same impact hash as the stored result.
+    assert_eq!(
+        rec.binding.impact_hash.to_hex(),
+        d["result"]["impact_hash"].as_str().unwrap()
+    );
+    // The public key endpoint.
+    let k = h.get("/api/v1/keys/server", &vera).await.json();
+    assert_eq!(k["key_id"], h.key.key_id());
+    assert_eq!(k["public_key_pem"], h.key.to_pem());
+
+    // The audit chain verifies offline and records every step with pseudonymous actors.
+    let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
+    let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+    let actions: Vec<&str> = entries.iter().map(|e| e.input.action.as_str()).collect();
+    assert_eq!(
+        actions,
+        [
+            "genesis",
+            "role-change",
+            "role-change",
+            "role-change",
+            "role-change",
+            "import",
+            "decision",
+            "approval",
+            "export"
+        ]
+    );
+    let approval = &entries[7];
+    assert_eq!(approval.input.actor_id, bob_id);
+    assert_eq!(approval.input.object_hash, rec.binding.record_hash());
+    let text = String::from_utf8(log).unwrap();
+    assert!(
+        !text.contains("Example"),
+        "names stay out of the audit chain"
+    );
+    assert!(text.contains("lp.four-eyes.default@1"));
+    let hist = d["history"].as_array().unwrap();
+    assert_eq!(hist.len(), 3);
+    assert_eq!(hist[2]["audit_seq"], 7);
+}
+
+#[tokio::test]
+async fn reviewer_who_sent_back_cannot_approve_and_rejection_is_final() {
+    let h = harness("reviewer", false);
+    let pid = h.setup_project().await;
+    let (alice, bob) = (h.login("alice").await, h.login("bob").await);
+    let aid = h.create(&pid, &alice, PRESS).await.json()["summary"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    h.decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    let r = h
+        .decide(&pid, &aid, &bob, json!({"action": "needs-analysis", "reason": "Explain the timing of SafeData.release first."}))
+        .await;
+    assert_eq!(r.json()["summary"]["status"], "needs-analysis");
+    let r = h
+        .decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    assert_eq!(r.json()["summary"]["status"], "in-review");
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.reviewer")
+    );
+    let r = h
+        .decide(
+            &pid,
+            &aid,
+            &bob,
+            json!({"action": "reject", "reason": "The edit is not wanted at all."}),
+        )
+        .await;
+    assert_eq!(r.json()["summary"]["status"], "rejected");
+    let r = h
+        .decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    assert_eq!(r.code(), "workflow.status");
+}
+
+#[tokio::test]
+async fn approval_refused_when_inputs_changed() {
+    let h = harness("stale", false);
+    let pid = h.setup_project().await;
+    let (alice, bob) = (h.login("alice").await, h.login("bob").await);
+    let aid = h.create(&pid, &alice, PRESS).await.json()["summary"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    h.decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    let f = h.dir.join("inputs/press/new/blocks/Scale.scl");
+    let mut t = std::fs::read_to_string(&f).unwrap();
+    t.push_str("\n// edited after the analysis\n");
+    std::fs::write(&f, t).unwrap();
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "inputs.changed")
+    );
+    let r = h
+        .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), &bob)
+        .await;
+    assert_eq!(r.json()["summary"]["status"], "in-review");
+}
+
+#[tokio::test]
+async fn stored_results_are_deterministic() {
+    let h = harness("determinism", false);
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let a = h.create(&pid, &alice, PRESS).await.json();
+    let b = h.create(&pid, &alice, PRESS).await.json();
+    assert_ne!(a["summary"]["id"], b["summary"]["id"]);
+    assert_eq!(a["result_sha256"], b["result_sha256"]);
+    assert_eq!(a["record_hash"], b["record_hash"]);
+    assert_eq!(a["result"], b["result"]);
+    let aid = a["summary"]["id"].as_str().unwrap();
+    let r = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/result"),
+            &alice,
+        )
+        .await;
+    assert!(lp_canon::is_canonical(&r.body).unwrap());
+    assert_eq!(
+        lp_canon::sha256(&r.body).to_hex(),
+        a["result_sha256"].as_str().unwrap()
+    );
+    // The same as a direct library run (and so as `logicproof impact --json --revalidation`).
+    let root = h.dir.join("inputs");
+    let reg = std::fs::read(root.join("press/register.json")).unwrap();
+    let hints = std::fs::read(root.join("press/hints.json")).unwrap();
+    let out = lp_server::analysis::run(&lp_server::analysis::Inputs {
+        old: &root.join("press/old"),
+        new: &root.join("press/new"),
+        register: &reg,
+        hints: Some(&hints),
+    })
+    .unwrap();
+    assert_eq!(out.result, r.body);
+    assert_eq!(
+        out.binding.record_hash().to_hex(),
+        a["record_hash"].as_str().unwrap()
+    );
+}
