@@ -669,8 +669,13 @@ fn eval_pairs(root: &Path) -> Vec<(PathBuf, PathBuf, PathBuf)> {
             .collect();
         projects.sort();
         for work in projects {
+            // Folders only: holdout2 keeps its runs' outputs next to them (`<id>.impact.json`).
             let mut muts: Vec<PathBuf> = std::fs::read_dir(work.join("m"))
-                .map(|r| r.map(|e| e.unwrap().path()).collect())
+                .map(|r| {
+                    r.map(|e| e.unwrap().path())
+                        .filter(|p| p.is_dir())
+                        .collect()
+                })
                 .unwrap_or_default();
             muts.sort();
             for m in muts {
