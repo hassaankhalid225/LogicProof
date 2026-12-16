@@ -364,6 +364,9 @@ impl ProjectModel {
         if !self.tasks.not_called.is_empty() {
             o.insert("not_called", sik_list(&self.tasks.not_called));
         }
+        if !self.tasks.not_scheduled.is_empty() {
+            o.insert("not_scheduled", sik_list(&self.tasks.not_scheduled));
+        }
         Value::Object(o)
     }
 
@@ -537,6 +540,9 @@ impl ProjectModel {
         }
         for u in &self.tasks.not_called {
             let _ = writeln!(s, "pou {} : not called", u.as_str());
+        }
+        for u in &self.tasks.not_scheduled {
+            let _ = writeln!(s, "pou {} : not scheduled (widened)", u.as_str());
         }
         self.dump_rest(&mut s);
         s
