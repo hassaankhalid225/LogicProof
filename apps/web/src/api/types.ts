@@ -23,7 +23,14 @@ export interface UserInfo {
    * is pending.
    */
   admin_requested_by?: string | null;
+  /** A single sign-on identity is linked to the account (ADR-0041). */
+  sso_linked?: boolean;
+  /** The account has a local password (absent on older servers: true). */
+  has_password?: boolean;
 }
+
+/** How a session was authenticated (ADR-0041). */
+export type AuthMethod = "password" | "sso";
 
 export interface SessionInfo {
   user: UserInfo;
@@ -31,6 +38,43 @@ export interface SessionInfo {
   idle_timeout_secs: number;
   /** The site runs the two-admin rule (ADR-0032 decision 6); absent on older servers. */
   two_admin_rule?: boolean;
+  /** `sso` sessions re-authenticate for approvals at the identity provider. */
+  auth_method?: AuthMethod;
+}
+
+/** `GET /api/v1/sso`. */
+export interface SsoInfo {
+  enabled: boolean;
+  display_name?: string | null;
+}
+
+/** `GET /api/v1/session/reauth`. */
+export interface ReauthStatus {
+  fresh: boolean;
+}
+
+/** `DELETE /api/v1/session` of a single sign-on session (200). */
+export interface LogoutInfo {
+  idp_logout_url: string;
+}
+
+/** `GET /api/v1/sso/requests` (admin): a sign-in by an identity without an account. */
+export interface SsoRequestInfo {
+  id: string;
+  issuer: string;
+  subject: string;
+  name_hint?: string | null;
+  username_hint?: string | null;
+  email_hint?: string | null;
+  first_at: string;
+  last_at: string;
+  attempts: number;
+}
+
+/** `POST /api/v1/sso/requests/{id}/account`. */
+export interface CreateSsoAccount {
+  username: string;
+  display_name: string;
 }
 
 export interface Person {

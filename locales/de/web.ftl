@@ -57,7 +57,6 @@ login-username = Benutzername
 login-password = Passwort
 login-busy = Anmeldung läuft…
 login-submit = Anmelden
-login-sso-not-configured = Single Sign-on ist auf diesem Server nicht eingerichtet.
 
 ## Projekte
 

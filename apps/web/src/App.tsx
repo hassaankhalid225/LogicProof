@@ -1,10 +1,11 @@
 import { LocalizationProvider } from "@fluent/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, lastActivity, setCsrfToken, UNAUTHORIZED_EVENT } from "./api/client";
-import type { SessionInfo, UserInfo } from "./api/types";
+import type { AuthMethod, SessionInfo, UserInfo } from "./api/types";
+import { Banner } from "./components/Banner";
 import { Notifications } from "./components/Notifications";
 import { createLocalization, type Locale, SUPPORTED_LOCALES } from "./i18n";
-import { useT } from "./i18n/useT";
+import { useErrorText, useT } from "./i18n/useT";
 import { AccountPage } from "./pages/AccountPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AnalysisPage } from "./pages/AnalysisPage";
@@ -17,6 +18,7 @@ import { ReleasesPage } from "./pages/ReleasesPage";
 import { SerialTimelinePage } from "./pages/SerialTimelinePage";
 import { TracePage } from "./pages/TracePage";
 import { href, type Route, useRoute } from "./router";
+import { SsoContext, type SsoNotice, type SsoState, takeSsoNotice } from "./sso";
 
 export type Theme = "light" | "dark";
 
@@ -51,7 +53,13 @@ export function App({ initialLocale, initialTheme }: AppProps) {
 type SessionState =
   | { kind: "loading" }
   | { kind: "anonymous"; expired: boolean }
-  | { kind: "user"; user: UserInfo; idleSecs: number; twoAdminRule: boolean };
+  | {
+      kind: "user";
+      user: UserInfo;
+      idleSecs: number;
+      twoAdminRule: boolean;
+      authMethod: AuthMethod;
+    };
 
 /** Seconds before the idle timeout at which the page warns (WCAG 2.2.1). */
 export const IDLE_WARNING_SECS = 120;
@@ -70,6 +78,9 @@ function Shell({
   const t = useT();
   const route = useRoute();
   const [session, setSession] = useState<SessionState>({ kind: "loading" });
+  // Single sign-on (ADR-0041): the provider's name, and the result of a round trip to it.
+  const [provider, setProvider] = useState<string | null>(null);
+  const [ssoNotice, setSsoNotice] = useState<SsoNotice | null>(() => takeSsoNotice());
 
   const accept = useCallback((s: SessionInfo) => {
     setCsrfToken(s.csrf_token);
@@ -78,8 +89,26 @@ function Shell({
       user: s.user,
       idleSecs: s.idle_timeout_secs,
       twoAdminRule: s.two_admin_rule ?? false,
+      authMethod: s.auth_method ?? "password",
     });
   }, []);
+
+  useEffect(() => {
+    api
+      .ssoInfo()
+      .then((i) =>
+        setProvider(i.enabled ? (i.display_name ?? "").trim() || t("sso-provider-fallback") : null),
+      )
+      .catch(() => setProvider(null));
+  }, [t]);
+
+  const sso = useMemo<SsoState>(
+    () => ({
+      authMethod: session.kind === "user" ? session.authMethod : "password",
+      provider,
+    }),
+    [session, provider],
+  );
 
   useEffect(() => {
     api
@@ -142,93 +171,138 @@ function Shell({
   }, [signedIn, session.kind]);
 
   async function logout() {
+    let idpLogout: string | null = null;
     try {
-      await api.logout();
+      const r = await api.logout();
+      // A single sign-on session: also sign out at the provider (RP-initiated logout).
+      if (r !== undefined && /^https?:\/\//.test(r.idp_logout_url)) idpLogout = r.idp_logout_url;
     } catch {
       // Already signed out on the server.
     }
     setCsrfToken("");
     setSession({ kind: "anonymous", expired: false });
+    if (idpLogout !== null) window.location.assign(idpLogout);
   }
 
   return (
-    <div className="lp-shell">
-      <a className="lp-skip" href="#main">
-        {t("skip-to-content")}
-      </a>
-      <header className="lp-topbar">
-        <div>
-          <h1 className="lp-brand">
-            <a href={href({ name: "dashboard" })}>{t("app-name")}</a>
-          </h1>
-          <p className="lp-tagline">{t("app-tagline")}</p>
-        </div>
-        {session.kind === "user" && <MainNav route={route} user={session.user} />}
-        <div className="lp-controls">
-          <fieldset className="lp-segmented">
-            <legend>{t("nav-language")}</legend>
-            {SUPPORTED_LOCALES.map((code) => (
-              <button
-                key={code}
-                type="button"
-                className="lp-button"
-                lang={code}
-                aria-pressed={code === locale}
-                onClick={() => setLocale(code)}
-              >
-                {code.toUpperCase()}
-              </button>
-            ))}
-          </fieldset>
-          <fieldset className="lp-segmented">
-            <legend>{t("nav-theme")}</legend>
-            {THEMES.map((th) => (
-              <button
-                key={th}
-                type="button"
-                className="lp-button"
-                aria-pressed={th === theme}
-                onClick={() => setTheme(th)}
-              >
-                {t(`theme-${th}`)}
-              </button>
-            ))}
-          </fieldset>
-          {session.kind === "user" && (
-            <div className="lp-user">
-              <span>
-                <span className="lp-visually-hidden">{t("signed-in-as")} </span>
-                {session.user.display_name}
-                {session.user.admin && <span className="lp-chip">{t("admin")}</span>}
-              </span>
-              <Notifications routeKey={href(route)} />
-              <a
-                className="lp-button"
-                href={href({ name: "account" })}
-                aria-current={route.name === "account" ? "page" : undefined}
-              >
-                {t("nav-account")}
-              </a>
-              <button type="button" className="lp-button" onClick={() => void logout()}>
-                {t("logout")}
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
-      {session.kind === "loading" && (
-        <main className="lp-main" id="main" tabIndex={-1} aria-busy="true">
-          <h2>{t("loading")}</h2>
-        </main>
-      )}
-      {session.kind === "anonymous" && <LoginPage onLogin={accept} expired={session.expired} />}
-      {session.kind === "user" && (
-        <Page route={route} user={session.user} twoAdminRule={session.twoAdminRule} />
-      )}
-      <footer className="lp-footer">
-        <p>{t("home-disclaimer")}</p>
-      </footer>
-      {session.kind === "user" && <IdleWarning idleSecs={session.idleSecs} />}
+    <SsoContext.Provider value={sso}>
+      <div className="lp-shell">
+        <a className="lp-skip" href="#main">
+          {t("skip-to-content")}
+        </a>
+        <header className="lp-topbar">
+          <div>
+            <h1 className="lp-brand">
+              <a href={href({ name: "dashboard" })}>{t("app-name")}</a>
+            </h1>
+            <p className="lp-tagline">{t("app-tagline")}</p>
+          </div>
+          {session.kind === "user" && <MainNav route={route} user={session.user} />}
+          <div className="lp-controls">
+            <fieldset className="lp-segmented">
+              <legend>{t("nav-language")}</legend>
+              {SUPPORTED_LOCALES.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  className="lp-button"
+                  lang={code}
+                  aria-pressed={code === locale}
+                  onClick={() => setLocale(code)}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </fieldset>
+            <fieldset className="lp-segmented">
+              <legend>{t("nav-theme")}</legend>
+              {THEMES.map((th) => (
+                <button
+                  key={th}
+                  type="button"
+                  className="lp-button"
+                  aria-pressed={th === theme}
+                  onClick={() => setTheme(th)}
+                >
+                  {t(`theme-${th}`)}
+                </button>
+              ))}
+            </fieldset>
+            {session.kind === "user" && (
+              <div className="lp-user">
+                <span>
+                  <span className="lp-visually-hidden">{t("signed-in-as")} </span>
+                  {session.user.display_name}
+                  {session.user.admin && <span className="lp-chip">{t("admin")}</span>}
+                </span>
+                <Notifications routeKey={href(route)} />
+                <a
+                  className="lp-button"
+                  href={href({ name: "account" })}
+                  aria-current={route.name === "account" ? "page" : undefined}
+                >
+                  {t("nav-account")}
+                </a>
+                <button type="button" className="lp-button" onClick={() => void logout()}>
+                  {t("logout")}
+                </button>
+              </div>
+            )}
+          </div>
+        </header>
+        {session.kind === "loading" && (
+          <main className="lp-main" id="main" tabIndex={-1} aria-busy="true">
+            <h2>{t("loading")}</h2>
+          </main>
+        )}
+        {ssoNotice !== null && (
+          <SsoNoticeBanner
+            notice={ssoNotice}
+            provider={provider}
+            onDismiss={() => setSsoNotice(null)}
+          />
+        )}
+        {session.kind === "anonymous" && <LoginPage onLogin={accept} expired={session.expired} />}
+        {session.kind === "user" && (
+          <Page route={route} user={session.user} twoAdminRule={session.twoAdminRule} />
+        )}
+        <footer className="lp-footer">
+          <p>{t("home-disclaimer")}</p>
+        </footer>
+        {session.kind === "user" && <IdleWarning idleSecs={session.idleSecs} />}
+      </div>
+    </SsoContext.Provider>
+  );
+}
+
+/** The outcome of a sign-in, link or re-authentication at the identity provider. */
+function SsoNoticeBanner({
+  notice,
+  provider,
+  onDismiss,
+}: {
+  notice: SsoNotice;
+  provider: string | null;
+  onDismiss: () => void;
+}) {
+  const t = useT();
+  const errorText = useErrorText();
+  const name = provider ?? t("sso-provider-fallback");
+  const title =
+    notice.kind === "success"
+      ? t(notice.code === "linked" ? "sso-notice-linked" : "sso-notice-reauth-ok", {
+          provider: name,
+        })
+      : errorText(notice.code);
+  return (
+    <div className="lp-main lp-sso-notice" role={notice.kind === "success" ? "status" : undefined}>
+      <Banner kind={notice.kind} title={title} live={notice.kind === "danger"}>
+        <p>
+          <button type="button" className="lp-button" onClick={onDismiss}>
+            {t("sso-notice-dismiss")}
+          </button>
+        </p>
+      </Banner>
     </div>
   );
 }

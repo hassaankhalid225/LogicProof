@@ -26,7 +26,7 @@ export const PASSWORD = "correct horse battery staple";
 export const VENDOR_LIST =
   '{"schema":"logicproof.vendor-compare/1","filter":"f-blocks","source":"typed from the compare editor (E2E)","changed":[{"name":"SafetyMain"}]}\n';
 
-function run(cmd: string, args: string[], input?: string): string {
+export function run(cmd: string, args: string[], input?: string): string {
   const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", input, stdio: "pipe" });
   if (r.status !== 0) {
     throw new Error(`${cmd} ${args.join(" ")} failed (${r.status}):\n${r.stdout}\n${r.stderr}`);
@@ -34,7 +34,7 @@ function run(cmd: string, args: string[], input?: string): string {
   return r.stdout;
 }
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((ok, fail) => {
     const s = createServer();
     s.once("error", fail);
@@ -46,7 +46,7 @@ function freePort(): Promise<number> {
   });
 }
 
-async function waitForHealth(base: string): Promise<void> {
+export async function waitForHealth(base: string): Promise<void> {
   for (let i = 0; i < 300; i += 1) {
     try {
       const r = await fetch(`${base}/healthz`);
@@ -62,8 +62,20 @@ async function waitForHealth(base: string): Promise<void> {
 export default async function globalSetup(): Promise<() => Promise<void>> {
   if (process.env.LP_E2E_SKIP_BUILD === undefined) {
     run("pnpm", ["--filter", "@logicproof/web", "build"]);
-    // lp-server starts the sibling lp-analyzer binary for every analysis job.
-    run("cargo", ["build", "--locked", "-p", "lp-server", "-p", "lp-analyzer", "-p", "lp-cli"]);
+    // lp-server starts the sibling lp-analyzer binary for every analysis job; sso.spec.ts runs
+    // the test-only mock identity provider (lp-oidc-mock, 127.0.0.1, throwaway keys).
+    run("cargo", [
+      "build",
+      "--locked",
+      "-p",
+      "lp-server",
+      "-p",
+      "lp-analyzer",
+      "-p",
+      "lp-cli",
+      "-p",
+      "lp-oidc-mock",
+    ]);
   }
   const target = process.env.CARGO_TARGET_DIR ?? join(ROOT, "target");
   const server = join(target, "debug", "lp-server");
@@ -139,6 +151,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   process.env.LP_E2E_BASE_URL = base;
   process.env.LP_E2E_TMP = tmp;
   process.env.LP_E2E_LOGICPROOF = logicproof;
+  process.env.LP_E2E_SERVER = server;
+  process.env.LP_E2E_OIDC_MOCK = join(target, "debug", "lp-oidc-mock");
 
   return async () => {
     child.kill("SIGTERM");

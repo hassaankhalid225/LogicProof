@@ -56,7 +56,6 @@ login-username = Username
 login-password = Password
 login-busy = Signing in…
 login-submit = Sign in
-login-sso-not-configured = Single sign-on is not configured on this server.
 
 ## Projects
 

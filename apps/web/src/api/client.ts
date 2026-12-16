@@ -4,16 +4,21 @@ import type {
   AnalysisJob,
   ChangePassword,
   CreateAnalysis,
+  CreateSsoAccount,
   CreateUser,
   Dashboard,
   DecisionRequest,
   DispositionRequest,
   KeyInfo,
+  LogoutInfo,
   NotificationList,
   ProjectDetail,
   ProjectSummary,
+  ReauthStatus,
   Role,
   SessionInfo,
+  SsoInfo,
+  SsoRequestInfo,
   UpdateUser,
   UserInfo,
 } from "./types";
@@ -116,11 +121,29 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
 const base = "/api/v1";
 const enc = encodeURIComponent;
 
+/**
+ * Where a single sign-on starts (a top-level navigation, not a fetch: the browser goes to the
+ * identity provider and comes back to `/api/v1/sso/callback`).
+ */
+export function ssoStartUrl(purpose: "login" | "link" | "reauth"): string {
+  return purpose === "login" ? `${base}/sso/login` : `${base}/sso/login?purpose=${purpose}`;
+}
+
 export const api = {
   session: () => request<SessionInfo>("GET", `${base}/session`),
   login: (username: string, password: string) =>
     request<SessionInfo>("POST", `${base}/session`, { username, password }),
-  logout: () => request<void>("DELETE", `${base}/session`),
+  /** `undefined` (204), or the identity provider's logout URL for a single sign-on session. */
+  logout: () => request<LogoutInfo | undefined>("DELETE", `${base}/session`),
+  /** Whether single sign-on is configured, and the provider's name (no session needed). */
+  ssoInfo: () => request<SsoInfo>("GET", `${base}/sso`),
+  /** Whether this single sign-on session holds a fresh sign-in at the provider. */
+  reauthStatus: () => request<ReauthStatus>("GET", `${base}/session/reauth`),
+  ssoRequests: () => request<SsoRequestInfo[]>("GET", `${base}/sso/requests`),
+  createSsoAccount: (id: string, body: CreateSsoAccount) =>
+    request<UserInfo>("POST", `${base}/sso/requests/${enc(id)}/account`, body),
+  dismissSsoRequest: (id: string) => request<void>("DELETE", `${base}/sso/requests/${enc(id)}`),
+  unlinkSso: (username: string) => request<void>("DELETE", `${base}/users/${enc(username)}/sso`),
   projects: () => request<ProjectSummary[]>("GET", `${base}/projects`),
   /** `input_folder`: the folder under the input root the project reads from (empty: the root). */
   createProject: (name: string, input_folder = "") =>

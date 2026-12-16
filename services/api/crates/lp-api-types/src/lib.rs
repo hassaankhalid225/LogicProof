@@ -140,6 +140,10 @@ pub struct LoginRequest {
 
 /// The logged-in user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent account flags of a wire type, not a state machine"
+)]
 pub struct UserInfo {
     /// Stable pseudonymous person id (ADR-0010): used in the audit log and records.
     pub actor_id: String,
@@ -161,6 +165,17 @@ pub struct UserInfo {
     /// (M8 re-check N-04). Absent when nothing is pending.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub admin_requested_by: Option<String>,
+    /// A single sign-on identity is linked to the account (ADR-0041).
+    #[serde(default)]
+    pub sso_linked: bool,
+    /// The account has a local password (accounts created from a single sign-on request
+    /// have none and sign in only through the identity provider).
+    #[serde(default = "yes")]
+    pub has_password: bool,
+}
+
+const fn yes() -> bool {
+    true
 }
 
 /// `GET /api/v1/session` and the answer to a successful login.
@@ -177,6 +192,77 @@ pub struct SessionInfo {
     /// control in the four-eyes check. Shown so the UI can explain pending requests.
     #[serde(default)]
     pub two_admin_rule: bool,
+    /// How this session was authenticated: `password` or `sso` (ADR-0041). An `sso` session
+    /// re-authenticates for approvals at the identity provider, not with a password.
+    #[serde(default = "password_method")]
+    pub auth_method: String,
+}
+
+fn password_method() -> String {
+    "password".to_owned()
+}
+
+/// `GET /api/v1/sso`: whether single sign-on is configured (no authentication needed).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SsoInfo {
+    /// Single sign-on is configured.
+    pub enabled: bool,
+    /// Name of the identity provider for the button ("Sign in with …").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
+/// `GET /api/v1/session/reauth`: the state of the identity-provider re-authentication of an
+/// `sso` session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReauthStatus {
+    /// A fresh sign-in at the provider (at most 5 minutes old) is held for the next approval.
+    pub fresh: bool,
+}
+
+/// `DELETE /api/v1/session` of an `sso` session when the provider offers RP-initiated logout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogoutInfo {
+    /// Where to send the browser to end the session at the identity provider too.
+    pub idp_logout_url: String,
+}
+
+/// `GET /api/v1/sso/requests` (admin): someone signed in through the identity provider with an
+/// identity no account is linked to (provisioning `admin-approval`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SsoRequestInfo {
+    /// Request id.
+    pub id: String,
+    /// Issuer of the identity.
+    pub issuer: String,
+    /// Subject at the issuer (opaque, stable).
+    pub subject: String,
+    /// Name the provider sent (a hint only; never used to identify).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_hint: Option<String>,
+    /// User name the provider sent (a hint only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username_hint: Option<String>,
+    /// E-mail the provider sent (a hint only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_hint: Option<String>,
+    /// First attempt (RFC 3339).
+    pub first_at: String,
+    /// Last attempt (RFC 3339).
+    pub last_at: String,
+    /// Attempts so far.
+    pub attempts: u32,
+}
+
+/// `POST /api/v1/sso/requests/{id}/account` (admin): create an account for the identity of a
+/// request. The account has no roles and no password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateSsoAccount {
+    /// Login name (the account rules of local accounts).
+    pub username: String,
+    /// Display name.
+    pub display_name: String,
 }
 
 /// A person as shown next to an action: pseudonymous id and display name.

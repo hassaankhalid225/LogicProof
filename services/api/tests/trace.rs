@@ -186,6 +186,7 @@ fn harness(name: &str) -> H {
         two_admin_rule: false,
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
+        sso: None,
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(bins().0.clone()),
             sandbox: sandbox_mode(),
