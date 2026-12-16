@@ -221,6 +221,28 @@ it (`apps/web/src/pages/prepilot.test.tsx`), and its markup was reviewed: a sect
 heading, a list, and confirm buttons whose names include the account. Run the screen-reader
 pass on a server with the two-admin rule on, so that this list is covered.
 
+## ADR-0049 additions (2026-12-16), checked the same way
+
+Settings page, Help page, keyboard shortcuts dialog, confirmation dialogs, toasts, drafts,
+data tables and the narrow-screen menu (ADR-0049, WEB-16):
+
+- Confirmation dialogs are modal `dialog` elements with a heading, focus on Cancel, Escape
+  cancels and focus returns to the opener (axe run on the open approval and disable
+  dialogs in `journey.spec.ts` and `wcag22.spec.ts`).
+- Toasts use `aria-live` regions inside a labelled `aside`; they never take focus; error
+  toasts stay until dismissed (2.2.1, 4.1.3).
+- Single-key shortcuts can be turned off in Settings (2.1.4) and never act in text fields.
+- The menu button has `aria-expanded` and `aria-controls`; at 390 px the content starts
+  below a single bar (1.4.10).
+- Tables keep `caption`, `th scope` and `aria-sort`; below 40 rem rows show their column
+  labels as text.
+- `tests/e2e/ui.spec.ts` runs axe on the settings page, the shortcuts dialog, the analysis
+  page in light and dark, and the 390 px menu; the existing reflow, 200 % text and
+  text-spacing checks in `wcag22.spec.ts` pass with the new layout.
+
+Still for a human: screen-reader announcement of toasts and dialogs (NVDA, JAWS,
+VoiceOver), and `?`, `/`, `[`, `]` on non-US keyboard layouts.
+
 ## What still needs a human
 
 This pass used a browser automation tool and axe. It did not use a screen reader, real
