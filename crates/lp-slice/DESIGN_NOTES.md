@@ -19,13 +19,27 @@ impl Slicer<'_> {
 pub fn seeds(&ScanDg, &Criterion) -> Seeds;  pub fn direction(CriterionKind) -> Direction;
 pub fn op_tiers(&ScanDg, &Criterion) -> BTreeMap<OpRef, Tier>;
 pub mod feeder { pub fn trace(&ScanDg) -> FeederTrace; }
+impl WitnessTree { pub fn new(..) -> Self; pub fn new_for(.., targets: &BTreeSet<u32>) -> Self; }
+// S-10, for M5 reports (lp-diff / lp-impact):
+pub struct Incompleteness { pub top: bool, pub contributors: Vec<Contributor> /* sorted */ }
+impl Incompleteness {
+    pub fn of_graph(&ScanDg) -> Self;               // the whole project (graph)
+    pub fn of_nodes(&ScanDg, &BitSet) -> Self;      // a slice: SliceReport::incompleteness
+    pub fn is_complete(&self) -> bool;  pub fn of_kind(&self, ContributorKind) -> impl Iterator;
+    pub fn counts(&self) -> Vec<(ContributorKind, usize)>;  pub fn headline(&self) -> String;
+    pub fn to_value(&self) -> Value;  pub fn render_text(&self, indent: &str) -> String;
+}
+pub struct Contributor { pub kind: ContributorKind, pub reason: String, pub op: OpRef,
+    pub location: String, pub unit_name: String, pub source: Vec<String>, pub writes_top: bool }
+pub enum ContributorKind { UnresolvedCall, VariableIndex, Opaque, UnknownTarget,
+    UndefinedTemp, UnknownCaller, Other }   // as_str(): "unresolved-call", "variable-index", …
 ```
 
 `SliceReport` holds: direction, seeds, unmatched criterion locations, node counts per tier,
 ops with their best tier and source references, flag counts on edges inside the slice (`W`,
 `M`, `K` reasons), widened nodes with reasons, value sources (inputs, external writers split
 by writability, undefined temps, `Top`, clock, outputs), witness paths, the `ci+refine`
-outcome, and the node set (`node_set()`, `ops_at(tier)`). `to_value()` is canonical JSON
+outcome, the incompleteness summary (S-10), and the node set (`node_set()`, `ops_at(tier)`). `to_value()` is canonical JSON
 (`lp-canon`); `render_text()` is the CLI text form.
 
 ## Decisions
@@ -50,8 +64,9 @@ CriterionKind}`); `lp-slice` does not depend on `lp-safety`. Kind spellings
 **S-03 Slices and tiers (§d.1, §d.2, §g.2).** A slice is worklist reachability over all edge
 kinds (FR-030) on the folded graph, i.e. the closure over unboundedly many scans (§d.2).
 Each node also gets the best *tier* on which it is reached: `fine` (no flags, no widened node),
-`unmerged` (`K` allowed), `unwidened` (`K`, `M` allowed), `all` (anything). Tiers are four
-filtered BFS runs; nesting `fine ⊆ unmerged ⊆ unwidened ⊆ all` is a property test. In M5
+`unmerged` (`K` allowed), `unwidened` (`K`, `M` allowed), `all` (anything). Tiers are computed in one bucketed pass (S-11), equal to four filtered
+reachability runs (`reach(…, tier)`, a property test); nesting
+`fine ⊆ unmerged ⊆ unwidened ⊆ all` is a property test. In M5
 terms (§g.3): an element reached on `unwidened` or better is "affected"; reached only on
 `all` it is "unknown" (missing information). The report never drops an `all`-tier node.
 
@@ -59,8 +74,9 @@ terms (§g.3): an element reached on `unwidened` or better is "affected"; reache
 `ci+refine` (default) slices `ci`; if any op is reached only at the `unwidened` tier (its
 membership depends on an `M` edge), it slices `is`, checks AN-03 (`π(ops_is) ⊆ ops_ci`) and
 returns the `is` report; if AN-03 fails (an internal error) it keeps the larger `ci` report and
-says so (`refine.projection_ok = false`). The decision uses op tiers only (`op_tiers`); the
-full report (witness tree, sources) is built once, for the graph whose slice is returned. Graphs are built once per `Slicer` and reused for all
+says so (`refine.projection_ok = false`). The decision uses op tiers only; seeds and tiers of
+the `ci` and `is` slices are computed once and reused for the report (S-11), and the full
+report (witness tree, sources) is built once, for the graph whose slice is returned. Graphs are built once per `Slicer` and reused for all
 criteria. Refinement is per criterion, as §d.3 says ("for each function whose ci verdict
 depends on an M edge").
 
@@ -72,7 +88,9 @@ counts and renders as one `X` hop. Targets in the report: backward → inputs, *
 external writers, widened nodes; forward → outputs, widened nodes. Writability-unknown
 external writers are listed without a path: without HMI facts every global is one, and a
 rendered path per source cost gigabytes at scale (SPIKE_S03.md); `WitnessTree::path` gives a
-path to any node on demand. *Deviation:* node index instead of NID for
+path to any node on demand. The report's tree stops once every target is settled
+(`WitnessTree::new_for`); paths and costs to the targets equal those of the full search
+(Dijkstra settles in cost order; property test). *Deviation:* node index instead of NID for
 ties (lp-graph G-02); only one graph version (the two-version search of §g.5 is M5).
 
 **S-06 Feeder trace seeds at the value, not the op (§e).** §e defines
@@ -103,12 +121,46 @@ the reason (`FeederTrace::incomplete`).
 list is sorted; reports serialise through `lp-canon`. Tested: same project twice, reversed
 file order (`o35_*`), random programs (`deterministic`), CLI text and JSON twice.
 
+**S-10 Incompleteness summary (ADR-0024 condition 3a, slice side).** A flooded slice must say
+*why* once, not mark every element "unknown" without a reason. `Incompleteness::of_nodes`
+lists, for a node set, one `Contributor` per op and reason, from:
+- widened code nodes (their widen reasons): calls of missing blocks / non-code units →
+  `unresolved-call`; `opaque:pointer-target` → `unknown-target`; other opaque ops, bodies and
+  unverified instructions → `opaque` (`top` and `undefined-temp` widenings are the hubs
+  themselves and are not listed);
+- `W` edges inside the set that do not touch the `Top`/`Undef` hubs, attributed to their code
+  end (source first): `variable-index` and `unknown-address` overlaps carry the overlapping
+  location; pointer and unresolved-symbol accesses, undefined temps, unknown callers and the
+  rest of the closed `W` list map to their kind (`Other` for the remainder).
+Edges at the `Top` hubs are not listed one by one (every read would be a contributor):
+`top = true` says the hubs are in the set, and a contributor that writes `Top` is marked
+`writes_top`. Contributors are keyed by op (frame-free), so `ci`, `is` and `ci+refine` list
+the same ops for the same elements; sorted by `(kind, reason, op, location)`; the output is
+canonical JSON (`"incompleteness"` in `SliceReport::to_value`) or text (printed only when
+the slice is incomplete). `of_graph` is the project-level summary (`logicproof slice` prints
+its headline once). The summary explains; it removes nothing from a slice and changes no
+tier. Tests: `tests/incomplete.rs` (missing block and variable index listed once with
+source lines; clean slice complete; project summary deterministic and mode-independent).
+
+**S-11 Performance at scale (2026-12-16, ADR-0024 condition 4).** Profiled on the 2,000-POU
+synthetic run (numbers in `SPIKE_S03.md` §7). Changes, all output-preserving (report, graph
+and feeder digests equal before/after on three generated projects in all modes):
+- tiers in one pass: per level (`fine` … `all`) a bucket of nodes; a node is expanded once
+  at its best tier, an edge/node pushes the successor to `min(level, edge tier, node tier)`.
+  Equal to the four filtered runs (property test `tiers_equal_nested_reach_and_…`).
+- `ci+refine` reuses the `ci` and `is` seeds and tiers for the report instead of slicing
+  again; op tiers are keyed by integer op slots (`ScanDg::op_slot`) and the AN-03 check
+  merges sorted slot lists instead of building `OpRef` sets.
+- edge-flag tiers and witness costs are computed once per interned flag set, widened/hub
+  tests use bit sets on the graph; witness search stops at the last target (S-05).
+- No parallelism: output order and hashes never depend on scheduling.
+
 ## Deviations (summary)
 
 | Spec | Here | Why |
 |---|---|---|
 | §c.2 `Obs(l)` node | seeds = all defs of overlapping locations | same node set, no extra node |
-| §d.1 / §k one pass with k-bit vectors for all criteria | one BFS per criterion and tier | simple; time measured in SPIKE_S03.md |
+| §d.1 / §k one pass with k-bit vectors for all criteria | one bucketed pass per criterion for all four tiers (S-11) | per-criterion reports and witnesses; 200+ s headroom at scale (SPIKE_S03.md §7) |
 | §e `K4(b)` = read ops | value sources at the read ops (S-06) | avoids other operands as false feeders |
 | §g.5 NID ties, two versions | node index ties, one version | lp-graph G-02; diff is M5 |
 | §e.3 RC-01…RC-06 | not here | rule checks belong to `lp-rules` |
@@ -128,3 +180,4 @@ scope (§h), vendor reconciliation (§i). The S-03 evaluation therefore uses the
 3. The flood from one unresolved call (`Top` read + write, lp-graph G-14) makes every
    neutral element "unknown" in the generated projects. Mitigation needs facts (user- or
    agent-confirmed interface-only behaviour of a missing/opaque block, S-04); not decided here.
+   Reports now name the cause once (S-10); the flood itself is unchanged (sound by design).

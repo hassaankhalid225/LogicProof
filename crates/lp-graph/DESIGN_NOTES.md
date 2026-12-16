@@ -150,6 +150,18 @@ if any op is reached only through `M` edges, slice in `is` and check AN-03. The 
 `is` is affordable at 2,000 POUs (graph sizes in `SPIKE_S03.md`). Recording this in
 ANALYSIS_SPEC.md is for the lead (docs/ is outside this task).
 
+**G-17 Performance at scale (2026-12-16, ADR-0024 condition 4).** Profiled on the
+2,000-POU synthetic run (`SPIKE_S03.md` §7); no output changed (graph digests equal):
+- *Linkage of alias-only globals (G-09)* tested, for each call site, every alias global of
+  the callee against every actual of the site: quadratic for an FC called from many sites
+  with many bound globals (most of the `ci` build time). The builder now indexes each
+  callee's alias globals once by root (lazily, `BTreeMap<Root, Vec<loc>>`) and looks up only
+  the roots of the site's actuals, with the same path-prefix test as before. Same edges.
+- *Derived tables* on `ScanDg` (not in the dump or digest, rebuilt from the same data):
+  `widened` and `hubs` bit sets, and per op node an integer slot
+  `(unit rank, network, op)` with the sorted unit list (`op_slot`, `op_unit`, `op_units`).
+  Slicing uses them instead of cloning and comparing SIK strings per node.
+
 ## Deviations from ANALYSIS_SPEC (summary)
 
 | Spec | Here | Why |
@@ -159,7 +171,7 @@ ANALYSIS_SPEC.md is for the lead (docs/ is outside this task).
 | §c.2 `Obs(l)` node | done at slice time in `lp-slice` (seeds = every def of an overlapping location, `Post`, `Out`) | no graph node needed; same node set |
 | §d.1 NID order | canonical `NodeKind` order | G-02 |
 | §b.7 hubs for all locations | only globals, only ops' own steps | linkage steps duplicate callee accesses (G-06) |
-| §k "all criteria in one pass with k-bit vectors" | one BFS per criterion and tier | simpler; the dominant slice cost at scale (SPIKE_S03.md) and the first optimisation to make |
+| §k "all criteria in one pass with k-bit vectors" | one bucketed pass per criterion computing all four tiers (lp-slice S-11) | per-criterion reports and witnesses; the bucketed pass removed the 4× cost, and the scale run has 200+ s headroom (SPIKE_S03.md §7) |
 
 ## UNVERIFIED vendor semantics relied on
 
@@ -177,5 +189,7 @@ ANALYSIS_SPEC.md is for the lead (docs/ is outside this task).
 3. Canonicalising instance members in `ci` (G-10) costs `ci` precision for direct instance
    reads (`"Door1".ok` now merges `"Door2".ok` in `ci`); `ci+refine` recovers it per criterion.
    Confirm at the M4 gate that this trade is acceptable.
-4. SCL FC return values (`#FcName := ...`) lower to an unresolved symbol (lp-lower), i.e. a
-   `Top` write. Tests use `VAR_OUTPUT`. To be resolved in lp-lower.
+4. ~~SCL FC return values (`#FcName := ...`) lower to an unresolved symbol (lp-lower), i.e. a
+   `Top` write.~~ Resolved 2026-12-16 in lp-lower (L-18): every spelling is `Ret_Val`; a call
+   result flows `Fo Ret_Val` → `Ao Ret_Val` → reading op at the precise tier
+   (`crates/lp-slice/tests/fc_return.rs`).
