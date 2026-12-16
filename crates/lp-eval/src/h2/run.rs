@@ -46,6 +46,8 @@ struct Fv {
     qualifiers: Vec<String>,
     hops: Vec<String>,
     notes: Vec<String>,
+    /// V3: the missing information on the paths (`incompleteness`, lp-impact IM-17).
+    why: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -158,6 +160,7 @@ fn parse(stdout: &[u8], r: &mut Run) -> Result<(), String> {
                 qualifiers: strs(&f["qualifiers"]),
                 hops: strs(&f["path"]["hops"]),
                 notes: strs(&f["notes"]),
+                why: crate::harness::why_unknown(&f["incompleteness"]),
             },
         );
     }
@@ -353,6 +356,9 @@ fn fmt_fv(f: &Fv) -> String {
     );
     if !f.reason.is_empty() {
         let _ = write!(s, ": {}", f.reason);
+    }
+    if !f.why.is_empty() {
+        let _ = write!(s, "; why widened: {}", f.why);
     }
     s
 }

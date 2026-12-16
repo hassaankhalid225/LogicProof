@@ -68,7 +68,7 @@ struct Fv {
 
 /// A short form of a V3 verdict's `incompleteness` member: per version, `top` and the
 /// counts per kind.
-fn why_unknown(inc: &Value) -> String {
+pub(crate) fn why_unknown(inc: &Value) -> String {
     let Some(sides) = inc.as_object() else {
         return String::new();
     };
