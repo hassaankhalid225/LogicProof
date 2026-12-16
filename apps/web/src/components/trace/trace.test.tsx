@@ -281,8 +281,15 @@ describe("TracePage", () => {
     expect(node("unit:A").getAttribute("aria-label")).toBe(
       "Prep, Standard block, Affected, on the change path, step 1, changed",
     );
-    expect(node("unit:A").textContent).toContain("~ Prep");
-    expect(node("unit:A").textContent).toContain("▲ Affected");
+    const text = (id: string) =>
+      container.querySelector(`svg [data-label-for="${id}"]`)?.textContent ?? "";
+    expect(text("unit:A")).toBe("~ PrepStandard block▲ Affected1");
+    expect(text("unit:F")).toBe("TwoHandF-block▲ unchanged · affectedF2");
+    expect(text("unit:P")).toBe("VendorProtected block? Unknown");
+    // The visible lines are the start of the name (WCAG 2.5.3).
+    expect(node("unit:F").getAttribute("aria-label")).toMatch(
+      /^TwoHand, F-block, unchanged · affected, Affected, on the change path, step 2/,
+    );
     expect(node("unit:P").getAttribute("aria-label")).toContain("Protected block, Unknown");
     expect(node("unit:F").getAttribute("aria-label")).toContain("unchanged · affected");
     expect(node("collapsed:unit:B1").getAttribute("aria-label")).toContain("3 elements");

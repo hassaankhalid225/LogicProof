@@ -2,7 +2,15 @@ import { type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { type FunctionTrace, impactOf, type TraceNode } from "../../api/trace";
 import { useT } from "../../i18n/useT";
 import { type Layout, type Move, NODE_H, NODE_W, neighbour } from "./layout";
-import { columnText, IMPACT_GLYPH, impactText, kindText, nodeAria, nodeName } from "./text";
+import {
+  columnText,
+  IMPACT_GLYPH,
+  impactLine,
+  impactText,
+  kindText,
+  nodeAria,
+  nodeName,
+} from "./text";
 
 const MAX_LABEL = 22;
 
@@ -239,14 +247,7 @@ export function TraceGraph({ fn, layout, steps, active, onActive, selected, onSe
         const impact = impactOf(n.impact);
         const st = steps.get(n.id);
         const changed = n.changes.length > 0;
-        const name = nodeName(t, n);
         // Third line: the impact in words (an unchanged block on a change path says so).
-        const third =
-          n.unchanged_affected && impact === "affected"
-            ? `${IMPACT_GLYPH.affected} ${t("trace-unchanged-affected")}`
-            : impact !== "none"
-              ? `${IMPACT_GLYPH[impact]} ${impactText(t, impact)}`
-              : "";
         return (
           // biome-ignore lint/a11y/useSemanticElements: an SVG node cannot be an HTML button
           <g
@@ -287,31 +288,51 @@ export function TraceGraph({ fn, layout, steps, active, onActive, selected, onSe
                 rx={6}
               />
             )}
-            {n.kind === "f-block" && (
-              <text className="lp-trace-fbadge" x={NODE_W - 18} y={20}>
-                F
-              </text>
-            )}
             {(n.kind === "opaque-block" || n.kind === "unknown-code") && <Lock />}
-            {/* The button's children are presentational: its name says all of this. */}
-            <g>
-              <text className="lp-trace-label" x={n.kind === "sensor" ? 20 : 12} y={22}>
-                {changed ? `~ ${clip(name)}` : clip(name)}
+          </g>
+        );
+      })}
+      {/* Text and badges of the nodes: drawn over the buttons, hidden from the accessibility
+          tree and from the pointer; each button's name starts with these lines in this order
+          (WCAG 2.5.3) and states the badges in words. */}
+      {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: text only, nothing in it is focusable */}
+      <g aria-hidden="true" className="lp-trace-text">
+        {layout.nodes.map((p) => {
+          const n = p.node;
+          const st = steps.get(n.id);
+          const impact = impactOf(n.impact);
+          const line = impactLine(t, n);
+          const name = clip(nodeName(t, n));
+          const x = n.kind === "sensor" ? 20 : 12;
+          return (
+            <g
+              key={n.id}
+              transform={`translate(${p.x},${p.y})`}
+              className={
+                impact === "unknown" || n.kind === "opaque-block" || n.kind === "unknown-code"
+                  ? "lp-trace-plate"
+                  : undefined
+              }
+              data-label-for={n.id}
+            >
+              <text className="lp-trace-label" x={x} y={22}>
+                {n.changes.length > 0 ? `~ ${name}` : name}
               </text>
-              <text className="lp-trace-kind" x={n.kind === "sensor" ? 20 : 12} y={39}>
+              <text className="lp-trace-kind" x={x} y={39}>
                 {kindText(t, n.kind)}
               </text>
-              {third !== "" && (
-                <text
-                  className={`lp-trace-impact lp-trace-impact--${impact}`}
-                  x={n.kind === "sensor" ? 20 : 12}
-                  y={56}
-                >
-                  {third}
+              {line.text !== "" && (
+                <text className={`lp-trace-impact lp-trace-impact--${impact}`} x={x} y={56}>
+                  {`${line.glyph} ${line.text}`}
+                </text>
+              )}
+              {n.kind === "f-block" && (
+                <text className="lp-trace-fbadge" x={NODE_W - 18} y={20}>
+                  F
                 </text>
               )}
               {st !== undefined && (
-                <g className="lp-trace-step" transform="translate(0,0)">
+                <g className="lp-trace-step">
                   <circle r={12} />
                   <text x={0} y={4} textAnchor="middle">
                     {st.join(",")}
@@ -319,9 +340,9 @@ export function TraceGraph({ fn, layout, steps, active, onActive, selected, onSe
                 </g>
               )}
             </g>
-          </g>
-        );
-      })}
+          );
+        })}
+      </g>
     </svg>
   );
 }

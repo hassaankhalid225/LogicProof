@@ -91,9 +91,29 @@ export function nodeFlags(t: Translate, n: TraceNode, steps: number[] | undefine
   return out;
 }
 
-/** The accessible name of a node in the graph: everything the drawing shows, in words. */
+/**
+ * The third line of a node: the impact in words (an unchanged block on a change path says
+ * so), or "" for no impact. The glyph is decorative.
+ */
+export function impactLine(t: Translate, n: TraceNode): { glyph: string; text: string } {
+  const i = impactOf(n.impact);
+  if (n.unchanged_affected && i === "affected") {
+    return { glyph: IMPACT_GLYPH.affected, text: t("trace-unchanged-affected") };
+  }
+  return i === "none"
+    ? { glyph: "", text: "" }
+    : { glyph: IMPACT_GLYPH[i], text: impactText(t, i) };
+}
+
+/**
+ * The accessible name of a node in the graph: the visible lines in their order (WCAG 2.5.3
+ * label in name), then the impact and the marks the drawing shows as symbols.
+ */
 export function nodeAria(t: Translate, n: TraceNode, steps: number[] | undefined): string {
-  return [nodeName(t, n), kindText(t, n.kind), impactText(t, n.impact), ...nodeFlags(t, n, steps)]
+  const line = impactLine(t, n).text;
+  const impact = impactText(t, n.impact);
+  const flags = nodeFlags(t, n, steps).filter((f) => f !== line);
+  return [nodeName(t, n), kindText(t, n.kind), line, line === impact ? "" : impact, ...flags]
     .filter((s) => s !== "")
     .join(", ");
 }

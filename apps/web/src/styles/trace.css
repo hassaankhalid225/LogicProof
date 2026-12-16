@@ -127,14 +127,16 @@
 }
 
 /* Text on the hatch stays on a solid plate for contrast (1.4.3). */
-.lp-trace-node--unknown .lp-trace-label,
-.lp-trace-node--unknown .lp-trace-kind,
-.lp-trace-node--unknown .lp-trace-impact,
-.lp-trace-node .lp-trace-shape--opaque ~ g .lp-trace-label {
+.lp-trace-plate text {
   paint-order: stroke;
   stroke: var(--lp-bg-surface);
   stroke-width: 4px;
   stroke-linejoin: round;
+}
+
+/* The node text is drawn over the buttons; the pointer goes to the button. */
+.lp-trace-text {
+  pointer-events: none;
 }
 
 .lp-trace-fbadge {
