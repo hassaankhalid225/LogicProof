@@ -60,4 +60,5 @@ diff-page-report-sarif = SARIF
 error-report-format = Unbekanntes Berichtsformat. Verwenden Sie html, json, sarif oder views.
 error-report-lang = Unbekannte Berichtssprache. Verwenden Sie en oder de.
 error-report-pdf-unavailable = PDF-Berichte sind in dieser Version nicht verfügbar (ADR-0035). Verwenden Sie den HTML-Bericht und drucken Sie ihn, oder den JSON-Bericht.
+error-report-query = Unbekannter Abfrageparameter. Verwenden Sie format und lang.
 error-report-failed = Der Bericht konnte nicht erstellt werden; die Details stehen im Server-Protokoll.

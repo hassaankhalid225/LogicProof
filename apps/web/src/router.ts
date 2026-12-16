@@ -8,6 +8,7 @@ export type Route =
   | { name: "account" }
   | { name: "project"; pid: string }
   | { name: "analysis"; pid: string; aid: string }
+  | { name: "changes"; pid: string; aid: string }
   | { name: "not-found" };
 
 const ID = /^[A-Za-z0-9-]{1,32}$/;
@@ -27,6 +28,9 @@ export function parseHash(hash: string): Route {
   if (b === "analyses" && aid !== undefined && ID.test(aid) && parts.length === 4) {
     return { name: "analysis", pid, aid };
   }
+  if (b === "analyses" && aid !== undefined && ID.test(aid) && parts[4] === "changes") {
+    if (parts.length === 5) return { name: "changes", pid, aid };
+  }
   return { name: "not-found" };
 }
 
@@ -45,6 +49,8 @@ export function href(route: Route): string {
       return `#/projects/${route.pid}`;
     case "analysis":
       return `#/projects/${route.pid}/analyses/${route.aid}`;
+    case "changes":
+      return `#/projects/${route.pid}/analyses/${route.aid}/changes`;
     default:
       return "#/dashboard";
   }

@@ -7,6 +7,7 @@ import { useT } from "./i18n/useT";
 import { AccountPage } from "./pages/AccountPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AnalysisPage } from "./pages/AnalysisPage";
+import { ChangesPage } from "./pages/ChangesPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectPage } from "./pages/ProjectPage";
@@ -101,6 +102,7 @@ function Shell({
       account: t("account-heading"),
       project: t("project-heading-fallback"),
       analysis: t("analysis-title-suffix"),
+      changes: t("diff-page-heading"),
       "not-found": t("not-found-heading"),
     };
     document.title =
@@ -227,7 +229,9 @@ function Shell({
 function MainNav({ route, user }: { route: Route; user: UserInfo }) {
   const t = useT();
   const section =
-    route.name === "project" || route.name === "analysis" ? "projects" : (route.name as string);
+    route.name === "project" || route.name === "analysis" || route.name === "changes"
+      ? "projects"
+      : (route.name as string);
   const items: { name: "dashboard" | "projects" | "users"; label: string }[] = [
     { name: "dashboard", label: t("nav-dashboard") },
     { name: "projects", label: t("nav-projects") },
@@ -334,6 +338,8 @@ function Page({
           username={user.username}
         />
       );
+    case "changes":
+      return <ChangesPage key={`${route.pid}/${route.aid}`} pid={route.pid} aid={route.aid} />;
     default:
       return <NotFound />;
   }

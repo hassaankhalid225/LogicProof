@@ -787,6 +787,9 @@ export function AnalysisPage({
             </ol>
           </section>
           <p className="lp-note">
+            <a href={href({ name: "changes", pid, aid: summary.id })}>{t("diff-page-open")}</a>
+          </p>
+          <p className="lp-note">
             <a href={downloads.result(pid, summary.id)} download>
               {t("download-result")}
             </a>

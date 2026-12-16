@@ -3,15 +3,23 @@
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { negotiateLanguages } from "@fluent/langneg";
 import { ReactLocalization } from "@fluent/react";
+import deRender from "../../../../locales/de/render.ftl?raw";
 import de from "../../../../locales/de/web.ftl?raw";
+import enRender from "../../../../locales/en/render.ftl?raw";
 import en from "../../../../locales/en/web.ftl?raw";
 
 export const SUPPORTED_LOCALES = ["en", "de"] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";
 
-/** Raw Fluent sources per locale (exported for coverage tests). */
-export const FTL_SOURCES: Readonly<Record<Locale, string>> = { en, de };
+/**
+ * Raw Fluent sources per locale (exported for coverage tests): the web messages plus the
+ * rendering messages shared with lp-render and the diff page (ADR-0035).
+ */
+export const FTL_SOURCES: Readonly<Record<Locale, string>> = {
+  en: `${en}\n${enRender}`,
+  de: `${de}\n${deRender}`,
+};
 
 function isLocale(value: string): value is Locale {
   return (SUPPORTED_LOCALES as readonly string[]).includes(value);
