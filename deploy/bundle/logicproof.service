@@ -22,6 +22,10 @@ RestartSec=5
 UMask=0077
 LimitCORE=0
 LimitNOFILE=4096
+# Memory of the server and its analyses together (M8 review F-03): a flood of requests or a
+# runaway analysis stops here, not at the host's OOM killer. Size it as
+# analyzer.memory_mib x analyzer.max_parallel + 2 GiB (bundle defaults: 2 x 8 GiB + 2 GiB).
+MemoryMax=18G
 
 # File system: everything read-only except the data folder; no home folders, private /tmp
 # and /dev. The input share and the configuration are only read.
