@@ -32,6 +32,15 @@ pub struct RevalidationScope { plan, impact_hash, tests: Vec<TestSuggestion>, it
 pub struct VendorCompare { source, filter: Filter, changed: Vec<VendorEntry>, signatures }   // VendorCompare::parse(&str)
 pub fn reconcile(old, new, &ChangeSet, &VendorCompare, attested: &BTreeSet<String>) -> Reconciliation;
 pub struct Reconciliation { input_hash, input, matched, invisible_named, established, findings: Vec<Finding>, notes }
+
+// traceability graph (module trace, IM-23; ImpactReport::trace, ImpactReport::trace_value())
+pub struct TraceSet { functions: BTreeMap<String, FunctionTrace> }   // to_value(impact_hash), hash(impact_hash), function(id)
+pub struct FunctionTrace { id, name, verdict, rule, reason, modes, nodes, edges, path, unchanged_paths, notes }
+pub struct TraceNode { id, kind: ElementKind, label, detail, versions, changes, impact: Impact, basis, on_path, unchanged_affected, declared, widened, members }
+pub struct TraceEdge { from, to, kinds, via, call, versions, impact, basis, on_path }
+pub enum ElementKind { Sensor, ExternalWrite, StartValues, Clock, UndefinedValues, FBlock, StandardBlock, OpaqueBlock, UnknownCode, Collapsed, Actuator }
+pub enum Impact { None, Unknown, Affected }   pub enum Basis { ChangePath, WidenedChangePath, ContentNotVisible }
+pub fn line_nodes(&ScanDg, start, &[Hop]) -> Vec<u32>;   // graph node of every evidence-path line
 ```
 
 `lp-slice` is used through its public API only: `seeds`, `tiers`, `reach`, `WitnessTree`,
@@ -211,6 +220,42 @@ the specifics are in `incompleteness` (hashed, shown by the web app), and repeat
 `reason` would change every V3 hash without adding information. lp-eval adds the
 per-version counts to each deviation line ("why widened: new: top, variable-index 2") so
 unexpected unknowns can be read from the report.
+
+**IM-23 Traceability graph per safety function (2026-12-16; FR-055, F-044, ADR-0039).**
+Module `trace` condenses the slice of every analysed function into a sensor → logic →
+actuator graph (`schemas/trace/logicproof.trace-1.schema.json`). It is built inside
+`impact()`, where graphs, slices and the chosen evidence paths are alive, and stored on
+`ImpactReport::trace`. It is **not** part of `ImpactReport::to_value()` or `hash()`: the impact
+report, its hash, the binding and every signed record are unchanged, so there is no
+`ANALYSIS_VERSION` bump. `trace_value()` gives the canonical JSON (schema
+`logicproof.trace/1`, bound to the impact hash); `lp-pipeline` adds it and its hash to the
+result document.
+- *Granularity:* one element per POU (block), per register input (sensor) and per register
+  output (actuator); not per op, which makes graphs of hundreds of nodes. Call glue
+  (parameter/link nodes and resolved call ops) is transparent for data edges and credited to
+  the calling block; a caller→callee edge with `call: true` keeps the call visible. Pre/Post
+  and hub nodes are transparent except where they carry a register signal. Start values are one
+  `start-values` element; external writes of unknown writability (A-07) are one
+  `external-writes-unknown` element; declared-writable externals, the clock, undefined values
+  and unknown code (top) are elements of their own, so widening stays visible.
+- *Impact:* per node, 2 = affected (node in the unwidened forward slice of the change *and* the
+  unwidened backward slice of the function, basis `change-path`), 1 = unknown (in both widened
+  slices, basis `widened-change-path`; V4 invisible units: `content-not-visible`), 0 = none.
+  An element takes the maximum of its nodes; an edge takes the maximum over the underlying
+  graph paths between its two elements, each path the minimum of its nodes (a path is only as
+  impacted as its least impacted node). A not-affected function has no impacted element; an unknown never shows as none.
+- *Paths:* every line of the report's evidence path (and of every unchanged-affected path) is
+  mapped to the element of its graph node (`Path::line_nodes`), consecutive duplicates merged,
+  the actuator appended if the last line is the defining op. The steps and the edges between
+  them are marked `on_path`. A test checks this for every function of every fixture.
+- *Collapse:* maximal chains of at least `COLLAPSE_MIN` (3) plain blocks of one kind and one
+  version set, each with one predecessor and one successor, become a `collapsed` element that
+  lists its members ("n elements"). Chains with a change, an impact or an on-path step are not
+  collapsed, so the change path stays visible element by element.
+- *Ids:* `unit:<SIK>`, `in:<loc>`, `out:<loc>`, `ext:<loc>`; old-version keys go through
+  `changes.renames`, so one element shows both versions (`versions`).
+- *Order:* nodes by (role, kind, label, id), edges by (from, to); all sets are `BTreeSet`; the
+  output is independent of file order (property test).
 
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 
