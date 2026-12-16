@@ -66,7 +66,8 @@ impl Category {
 /// Tags of a change (`ANALYSIS_SPEC.md` §f.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tag {
-    /// Only start values / retain flags changed: the change is observed after a restart.
+    /// Only start values / retain flags, or code that only startup tasks run, changed: the
+    /// change takes effect when start values are loaded (restart; DF-23, O-1 wording).
     RestartOnly,
     /// Only a timer preset changed.
     Timing,

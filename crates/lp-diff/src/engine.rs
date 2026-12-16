@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use lp_canon::{Object, Value, to_canonical_bytes};
 use lp_catalog::Catalogue;
 use lp_ir::{
-    Body, Callee, Declaration, Device, Fact, Form, Location, Network, NetworkContent, OpKind,
-    OpOrder, Scope, Sik, SourceRef, ToCanonical, Type, Unit, UnitKind, VendorKey,
+    AttrClass, Attributes, Body, Callee, Declaration, Device, Fact, Form, Location, Network,
+    NetworkContent, OpKind, OpOrder, Scope, Sik, SourceRef, ToCanonical, Type, Unit, UnitKind,
+    VendorKey,
 };
 
 use crate::access::{conflict, op_access, touches};
@@ -180,6 +181,36 @@ fn decl_edits(a: &Declaration, b: &Declaration) -> Vec<Edit> {
         });
     }
     out
+}
+
+/// Prefix of a data-block start-value attribute (lp-lower `ATTR_INIT_PREFIX`).
+const INIT_PREFIX: &str = "init:";
+
+/// Non-presentation `init:` attributes by key.
+fn init_attrs(a: &Attributes) -> BTreeMap<&str, &lp_ir::Attr> {
+    a.0.iter()
+        .filter(|(k, v)| k.starts_with(INIT_PREFIX) && v.class != AttrClass::Presentation)
+        .map(|(k, v)| (k.as_str(), v))
+        .collect()
+}
+
+/// The attributes without the `init:` ones.
+fn without_init(a: &Attributes) -> Attributes {
+    Attributes(
+        a.0.iter()
+            .filter(|(k, _)| !k.starts_with(INIT_PREFIX))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    )
+}
+
+/// The key prefix lp-lower writes for a start value of member `name` (its canonical
+/// location's root, L-14).
+fn init_key_prefix(name: &str) -> String {
+    format!(
+        "{INIT_PREFIX}{{\"root\":{{\"k\":\"local\",\"name\":{}}}",
+        lp_canon::to_canonical_string(&Value::from(name))
+    )
 }
 
 fn is_restart_edit(e: &Edit) -> bool {
@@ -803,6 +834,36 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// For two known root sets of one task: the seeds of the roots only in the old version,
+    /// of the roots only in the new version, and the roots in both (new SIKs). `None` when a
+    /// root set is not known.
+    fn moved_roots(
+        &self,
+        x: &Fact<BTreeSet<Sik>>,
+        y: &Fact<BTreeSet<Sik>>,
+    ) -> Option<(BTreeSet<SeedRef>, BTreeSet<SeedRef>, BTreeSet<Sik>)> {
+        let (Fact::Known { value: p, .. }, Fact::Known { value: q, .. }) = (x, y) else {
+            return None;
+        };
+        let mapped: BTreeMap<Sik, &Sik> = p.iter().map(|u| (self.renames.unit(u), u)).collect();
+        let old_only = mapped
+            .iter()
+            .filter(|(m, _)| !q.contains(*m))
+            .map(|(_, u)| SeedRef::Unit { unit: (*u).clone() })
+            .collect();
+        let new_only = q
+            .iter()
+            .filter(|u| !mapped.contains_key(*u))
+            .map(|u| SeedRef::Unit { unit: u.clone() })
+            .collect();
+        let kept = q
+            .iter()
+            .filter(|u| mapped.contains_key(*u))
+            .cloned()
+            .collect();
+        Some((old_only, new_only, kept))
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "tasks and F-runtime groups, field by field"
@@ -910,18 +971,65 @@ impl<'a> Engine<'a> {
             // call graph; the calls themselves are change records, and units that move between
             // contexts get their own record (DF-19). A class-only change is informational.
             let derived_only = !added && !removed && edits.iter().all(|e| e.at == "class");
+            // DF-22 (holdout2 F-5): only the program list of a declared task changed (a program
+            // moved into or out of it). The moved programs are seeded; the programs the task
+            // ran before and still runs keep their code and their task, so they are not seeded.
+            // That their timing may change (more work in the task) is outside the model
+            // (§a.9); it is stated in an informational `timing` record below.
+            let moved = match (x, y) {
+                (Some(tx), Some(ty))
+                    if !edits.is_empty() && edits.iter().all(|e| e.at == "roots") =>
+                {
+                    self.moved_roots(&tx.roots, &ty.roots)
+                }
+                _ => None,
+            };
             r.edits = edits;
             if let Some(t) = x {
                 if !derived_only {
-                    r.seeds_old = roots(t);
+                    r.seeds_old = match &moved {
+                        Some((o, _, _)) => o.clone(),
+                        None => roots(t),
+                    };
                 }
                 r.source_old = srcs(&t.provenance);
             }
             if let Some(t) = y {
                 if !derived_only {
-                    r.seeds_new = roots(t);
+                    r.seeds_new = match &moved {
+                        Some((_, n, _)) => n.clone(),
+                        None => roots(t),
+                    };
                 }
                 r.source_new = srcs(&t.provenance);
+            }
+            if let Some((_, _, kept)) = &moved
+                && !kept.is_empty()
+            {
+                let mut t = ChangeRecord::new(Some(el.clone()), Some(el.clone()));
+                t.categories.insert(Category::Attribute);
+                t.tags.insert(Tag::Timing);
+                t.semantic = false;
+                t.edits.push(Edit {
+                    at: "roots.timing".to_owned(),
+                    category: Category::Attribute,
+                    old: None,
+                    new: Some(
+                        kept.iter()
+                            .map(|u| crate::sik_name(u.as_str()))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    ),
+                });
+                t.note = Some(
+                    "programs this task runs in both versions: their code and task are \
+                     unchanged, but the task's work changed, so their timing may change \
+                     (timing is not modelled, ANALYSIS_SPEC §a.9); informational"
+                        .to_owned(),
+                );
+                t.source_old.clone_from(&r.source_old);
+                t.source_new.clone_from(&r.source_new);
+                self.push(t);
             }
             if derived_only {
                 r.semantic = false;
@@ -1279,9 +1387,12 @@ impl<'a> Engine<'a> {
                 .as_ref()
                 .map_or_else(|| "absent".to_owned(), fact_text),
         );
+        // Data-block start values of a `BEGIN` section are unit attributes `init:<location>`
+        // (lp-lower L-14): compared apart from the other attributes, as start values of the
+        // members they name (DF-25, holdout2 F-3).
         let (ao, an) = (
-            uo.attributes.to_canonical(Form::Semantic),
-            un.attributes.to_canonical(Form::Semantic),
+            without_init(&uo.attributes).to_canonical(Form::Semantic),
+            without_init(&un.attributes).to_canonical(Form::Semantic),
         );
         att(
             "attributes",
@@ -1300,6 +1411,7 @@ impl<'a> Engine<'a> {
             r.source_new = srcs(&un.provenance);
             self.push(r);
         }
+        self.init_attributes(o, n, &el_o, &el_n);
         self.interface(o, n);
         // Body.
         match (&uo.body, &un.body) {
@@ -1369,6 +1481,66 @@ impl<'a> Engine<'a> {
 
     /// Seeds of a changed member: location seeds, local users, callers (interface),
     /// declarations typed with the unit (UDT / FB instances).
+    /// Changed data-block start values kept as unit attributes `init:<location>` (DF-25): one
+    /// `restart-only` record whose seeds are the initial values of the members the changed
+    /// keys name (a key that names no member seeds every member of the unit).
+    fn init_attributes(&mut self, o: &Sik, n: &Sik, el_o: &ElementRef, el_n: &ElementRef) {
+        let (uo, un) = (&self.old.dev.units[o], &self.new.dev.units[n]);
+        let (io, inn) = (init_attrs(&uo.attributes), init_attrs(&un.attributes));
+        let keys: BTreeSet<&str> = io
+            .keys()
+            .chain(inn.keys())
+            .copied()
+            .filter(|k| io.get(k) != inn.get(k))
+            .collect();
+        if keys.is_empty() {
+            return;
+        }
+        let start = [Edit {
+            at: "start".to_owned(),
+            category: Category::Attribute,
+            old: None,
+            new: None,
+        }];
+        let seeds = |side: &Side<'_>, u: &Sik, unit: &Unit| -> BTreeSet<SeedRef> {
+            let mut out = BTreeSet::new();
+            for k in &keys {
+                let named: Vec<&Declaration> = unit
+                    .interface
+                    .iter()
+                    .filter(|d| k.starts_with(&init_key_prefix(&d.name)))
+                    .collect();
+                let decls: Vec<&Declaration> = if named.is_empty() {
+                    unit.interface.iter().collect()
+                } else {
+                    named
+                };
+                for d in decls {
+                    out.extend(Self::member_seeds(side, u, d, &start));
+                }
+            }
+            out
+        };
+        let mut r = ChangeRecord::new(Some(el_o.clone()), Some(el_n.clone()));
+        r.categories.insert(Category::Attribute);
+        r.tags.insert(Tag::RestartOnly);
+        r.seeds_old = seeds(&self.old, o, uo);
+        r.seeds_new = seeds(&self.new, n, un);
+        r.edits = keys
+            .iter()
+            .map(|k| Edit {
+                at: format!("attributes.{k}"),
+                category: Category::Attribute,
+                old: io.get(k).map(|a| a.value.clone()),
+                new: inn.get(k).map(|a| a.value.clone()),
+            })
+            .collect();
+        r.note = Some("data-block start value (BEGIN section) changed".to_owned());
+        r.source_old = srcs(&uo.provenance);
+        r.source_new = srcs(&un.provenance);
+        self.push(r);
+    }
+
     fn member_seeds(
         side: &Side<'_>,
         u: &Sik,
@@ -1807,6 +1979,42 @@ impl<'a> Engine<'a> {
                 changed_b.insert((j, *y));
                 recs.push(r);
             }
+            // DF-24 (holdout2 F-8): a statement moved inside a straight-line text body.
+            let (moved_ops, rem, add) =
+                moved_statements(&da[i], &db[j], na, nb, &pairs, &rem, &add, &results);
+            for (x, y, seeds_a, seeds_b, why) in moved_ops {
+                let mut r = ChangeRecord::new(
+                    Some(op_el(&name_o, o, na, x)),
+                    Some(op_el(&name_n, n, nb, y)),
+                );
+                r.categories.insert(Category::Moved);
+                r.value_old = Some(render(&da[i].values[x]));
+                r.value_new = Some(render(&db[j].values[y]));
+                r.source_old = srcs(&na.ops.ops[x].provenance);
+                r.source_new = srcs(&nb.ops.ops[y].provenance);
+                if seeds_a.is_empty() && seeds_b.is_empty() {
+                    r.semantic = false;
+                    r.note = Some(
+                        "statement moved; no statement with overlapping accesses changed its \
+                         order relative to it"
+                            .to_owned(),
+                    );
+                } else {
+                    r.categories.insert(Category::Order);
+                    r.edits = why;
+                    r.note = Some(
+                        "statement moved; its own computation is unchanged. The statements \
+                         whose inputs it changes (they now read a value of the same or of the \
+                         previous scan) are seeded"
+                            .to_owned(),
+                    );
+                    r.seeds_old = seeds_a.iter().map(|k| op_seed(o, na, *k)).collect();
+                    r.seeds_new = seeds_b.iter().map(|k| op_seed(n, nb, *k)).collect();
+                }
+                changed_a.insert((i, x));
+                changed_b.insert((j, y));
+                recs.push(r);
+            }
             for x in rem {
                 let mut r = ChangeRecord::new(Some(op_el(&name_o, o, na, x)), None);
                 r.categories.insert(Category::Removed);
@@ -2148,6 +2356,168 @@ fn multiset_pairs(ka: &[String], kb: &[String], a: &Network, b: &Network) -> Vec
 
 /// Level 3 pairing of two modified networks: equal ops, then (kind, target), then the vendor
 /// `UId` hint, then same-kind ops in order when a gap has equally many of a kind.
+/// One moved statement: old op, new op, seeds (old ops, new ops), and the reasons as edits.
+type MovedOp = (usize, usize, BTreeSet<usize>, BTreeSet<usize>, Vec<Edit>);
+
+/// DF-24 (holdout2 F-8): statements of a straight-line text network (`OpOrder::Sequential`,
+/// or a CFG of one block, in both versions) that were removed and added with equal content are a move, not a change of
+/// the statement. For each other statement whose order relative to the moved one flipped and
+/// whose accesses overlap (`access::conflict`), the statement that now reads a different value
+/// is seeded: the reader of the other's write (it now reads the same-scan value instead of the
+/// previous scan's, or the reverse), and both when both write. The moved statement itself is
+/// seeded only when it is such a reader. Applied only when every statement of both networks is
+/// an assignment, set/reset, edge or stateful instruction (calls may access globals that
+/// `op_access` does not list, and jumps change what runs); otherwise the move stays a removal
+/// and an addition (conservative). Pairs must be unique by content.
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    reason = "one network pair with its op mapping; eligibility, pairing and seeds in order"
+)]
+fn moved_statements(
+    da: &NetData,
+    db: &NetData,
+    na: &Network,
+    nb: &Network,
+    pairs: &[(usize, usize)],
+    rem: &[usize],
+    add: &[usize],
+    results: &BTreeMap<String, String>,
+) -> (Vec<MovedOp>, Vec<usize>, Vec<usize>) {
+    let keep = || (Vec::new(), rem.to_vec(), add.to_vec());
+    // Straight line: sequential, or a CFG of one block that holds every op in list order.
+    let straight = |net: &Network| match &net.ops.order {
+        OpOrder::Sequential => true,
+        OpOrder::Cfg { blocks, .. } => {
+            blocks.len() == 1
+                && blocks[0].succs.is_empty()
+                && blocks[0]
+                    .ops
+                    .iter()
+                    .map(|k| *k as usize)
+                    .eq(0..net.ops.ops.len())
+        }
+        OpOrder::Partial { .. } => false,
+    };
+    if rem.is_empty() || add.is_empty() || !straight(na) || !straight(nb) {
+        return keep();
+    }
+    let simple = |net: &Network| {
+        net.ops.ops.iter().all(|op| {
+            matches!(
+                op.kind,
+                OpKind::Assign { .. }
+                    | OpKind::SetReset { .. }
+                    | OpKind::Edge { .. }
+                    | OpKind::Stateful { .. }
+            )
+        })
+    };
+    if !simple(na) || !simple(nb) {
+        return keep();
+    }
+    // Unique content matches between removed and added statements.
+    let mut moved: Vec<(usize, usize)> = Vec::new();
+    for &x in rem {
+        let va = map_results(&da.values[x], results);
+        let same_a = rem.iter().filter(|&&x2| da.keys[x2] == da.keys[x]).count();
+        let cands: Vec<usize> = add
+            .iter()
+            .copied()
+            .filter(|&y| db.keys[y] == da.keys[x] && db.values[y] == va)
+            .collect();
+        let same_b = add.iter().filter(|&&y| db.keys[y] == da.keys[x]).count();
+        if cands.len() == 1 && same_a == 1 && same_b == 1 {
+            moved.push((x, cands[0]));
+        }
+    }
+    if moved.is_empty() {
+        return keep();
+    }
+    let acc_a: Vec<crate::access::OpAccess> =
+        na.ops.ops.iter().map(|op| op_access(&na.ops, op)).collect();
+    let acc_b: Vec<crate::access::OpAccess> =
+        nb.ops.ops.iter().map(|op| op_access(&nb.ops, op)).collect();
+    let all: Vec<(usize, usize)> = pairs.iter().copied().chain(moved.iter().copied()).collect();
+    let reads_from = |r: &crate::access::OpAccess, w: &crate::access::OpAccess| {
+        r.reads
+            .iter()
+            .any(|p| w.writes.iter().any(|q| crate::access::overlaps(p, q)))
+    };
+    let mut out = Vec::new();
+    for &(x, y) in &moved {
+        let (mut sa, mut sb) = (BTreeSet::new(), BTreeSet::new());
+        let mut why = Vec::new();
+        for &(px, py) in &all {
+            if px == x || (px < x) == (py < y) {
+                continue;
+            }
+            // Either version's accesses (equal content, but be safe).
+            let c = conflict(&acc_a[x], &acc_a[px]) || conflict(&acc_b[y], &acc_b[py]);
+            if !c {
+                continue;
+            }
+            let mut seed = |me: bool| {
+                if me {
+                    sa.insert(x);
+                    sb.insert(y);
+                } else {
+                    sa.insert(px);
+                    sb.insert(py);
+                }
+            };
+            let me_reads = reads_from(&acc_a[x], &acc_a[px]) || reads_from(&acc_b[y], &acc_b[py]);
+            let it_reads = reads_from(&acc_a[px], &acc_a[x]) || reads_from(&acc_b[py], &acc_b[y]);
+            let both_write = acc_a[x].writes.iter().any(|p| {
+                acc_a[px]
+                    .writes
+                    .iter()
+                    .any(|q| crate::access::overlaps(p, q))
+            });
+            if me_reads || both_write {
+                seed(true);
+            }
+            if it_reads || both_write {
+                seed(false);
+            }
+            // F-9: say which statement now reads a value of the previous scan.
+            let text = |me: usize, it: usize| -> String {
+                let (w, r) = if it_reads { (me, it) } else { (it, me) };
+                let flow = if it_reads || me_reads {
+                    format!(
+                        ": op{r} reads what op{w} writes {}",
+                        if w < r {
+                            "in the same scan"
+                        } else {
+                            "in the previous scan (next-scan dependence)"
+                        }
+                    )
+                } else {
+                    String::from(": both write an overlapping location")
+                };
+                format!(
+                    "op{me} {} op{it}{flow}",
+                    if me < it { "before" } else { "after" }
+                )
+            };
+            why.push(Edit {
+                at: format!("order/op{px}"),
+                category: Category::Order,
+                old: Some(text(x, px)),
+                new: Some(text(y, py)),
+            });
+        }
+        out.push((x, y, sa, sb, why));
+    }
+    let mx: BTreeSet<usize> = moved.iter().map(|m| m.0).collect();
+    let my: BTreeSet<usize> = moved.iter().map(|m| m.1).collect();
+    (
+        out,
+        rem.iter().copied().filter(|x| !mx.contains(x)).collect(),
+        add.iter().copied().filter(|y| !my.contains(y)).collect(),
+    )
+}
+
 /// Returns (pairs, removed old ops, added new ops).
 fn pair_ops(
     da: &NetData,

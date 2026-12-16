@@ -342,6 +342,7 @@ pub fn diff(
         .ok_or(DiffError::NoDevice { side: "new" })?;
     let mut cs = diff_devices((&old.device, od), (&new.device, nd), catalog, opts)?;
     exec::execution_changes(old, new, &mut cs);
+    exec::restart_only_changes(old, new, &mut cs);
     Ok(cs)
 }
 

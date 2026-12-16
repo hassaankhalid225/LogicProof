@@ -191,6 +191,36 @@ a paired op that is equal after mapping is unchanged, otherwise its edits are co
 mapped value. The producer keeps its own record (`timer-preset`, tag `timing`) and the graph
 carries its effect to the consumer.
 
+**DF-22 Program moved between tasks (holdout2 F-5).** When only the program list (roots) of a
+declared task changes, the task record seeds only the moved programs (in the old list only, or
+in the new list only): their execution context changed. The programs that stay get one
+informational record (edit `roots.timing`, tag `timing`, not semantic): their task runs more or
+less work, which can change its timing, and timing is not modelled (ANALYSIS_SPEC §a.9). Every
+other task edit (kind, priority, period, class) still seeds the task's whole code.
+
+**DF-23 Startup code is restart-only (holdout2 F-7, ANALYSIS_SPEC A-04a).** After the
+execution-context step, a record whose element lies in a code unit that, in every version where
+it exists, only `restart_only` tasks execute gets tag `RestartOnly` and is resealed. Units with
+no context (not called, `$unscheduled`) are not tagged.
+
+**DF-24 Moved statements (holdout2 F-8).** In a straight-line text network (`OpOrder::Sequential`,
+or one CFG block whose ops are in list order) where every op is an assignment, set/reset, edge
+or stateful instruction, an op that is only removed at one place and added at another with
+equal normalised content (unique on both sides) is one `moved` record. Seeds: only readers whose
+input changed by the move (a same-scan read became a previous-scan read or the reverse), and
+both writers when two writers of a location swapped. The edit `order/op<i>` names the old and
+new dependence ("... reads what op0 writes in the previous scan (next-scan dependence)"). A move
+with no such conflict is not semantic. Calls, jumps and other ops keep the conservative removal
+plus addition (calls may access globals that `op_access` does not list). The explanation path
+still starts at the reader (ANALYSIS_SPEC AL-10, holdout2 F-9).
+
+**DF-25 Data-block start values of a `BEGIN` section (holdout2 F-3).** lp-lower keeps them as
+unit attributes `init:<canonical location>` (L-14). They are compared apart from the other unit
+attributes: changed keys give one `restart-only` record whose seeds are `Init` of the members
+the keys name (key prefix `init:{"root":{"k":"local","name":<member>}`), or of every member of
+the unit when a key names none (unparsed text). Before, such a change seeded only
+`Unit { db }`, which has no graph node, so the change was lost (not affected).
+
 ## Deviations from the specification
 
 | Spec | Deviation | Reason |

@@ -14,7 +14,7 @@ use lp_model::ProjectModel;
 use lp_model::calls::is_code;
 use lp_model::tasks::ContextKind;
 
-use crate::change::{Category, ChangeRecord, Edit, ElementRef, SeedRef};
+use crate::change::{Category, ChangeRecord, Edit, ElementRef, SeedRef, Tag};
 use crate::engine::unit_name;
 use crate::norm::Renames;
 use crate::{ChangeSet, UnitMatch};
@@ -27,12 +27,24 @@ fn labels(m: &ProjectModel, unit: &Sik, renames: Option<&Renames>) -> Option<BTr
         return None;
     }
     let mut out = BTreeSet::new();
+    let units = m.project.devices.get(&m.device).map(|d| &d.units);
+    let is_ob = |r: &Sik| {
+        units
+            .and_then(|u| u.get(r))
+            .is_some_and(|u| u.kind == UnitKind::Ob)
+    };
     for c in m.tasks.pou_contexts.get(unit).into_iter().flatten() {
         let Some(ctx) = m.tasks.contexts.get(c) else {
             out.insert(c.as_str().to_owned());
             continue;
         };
         match ctx.kind {
+            // A task declared by the export (L5X `Tasks`, LM-19) is named by its task SIK,
+            // not by its roots: a program moving into the task does not change the context of
+            // the programs already in it (holdout2 F-5, DF-22).
+            ContextKind::Task if !ctx.roots.iter().any(is_ob) => {
+                out.insert(c.as_str().to_owned());
+            }
             ContextKind::Task => {
                 for r in &ctx.roots {
                     let r = renames.map_or_else(|| r.clone(), |x| x.unit(r));
@@ -112,6 +124,57 @@ pub(crate) fn execution_changes(old: &ProjectModel, new: &ProjectModel, cs: &mut
     }
     if !added.is_empty() {
         cs.records.extend(added);
+        cs.records.sort_by_key(ChangeRecord::sort_key);
+    }
+}
+
+/// `true` if every context that executes `unit` is a task that runs only at restart (a
+/// startup OB, IR §4.5 `restart_only`, from the hints). Such code writes through restart edges
+/// only (`ANALYSIS_SPEC.md` A-04).
+fn restart_only_unit(m: &ProjectModel, unit: &Sik) -> bool {
+    let Some(cs) = m.tasks.pou_contexts.get(unit) else {
+        return false;
+    };
+    !cs.is_empty()
+        && cs
+            .iter()
+            .all(|c| m.tasks.tasks.get(c).is_some_and(|t| t.restart_only))
+}
+
+fn element_unit(e: &ElementRef) -> Option<&Sik> {
+    match e {
+        ElementRef::Unit { unit, .. }
+        | ElementRef::Member { unit, .. }
+        | ElementRef::Network { unit, .. }
+        | ElementRef::Op { unit, .. } => Some(unit),
+        _ => None,
+    }
+}
+
+/// DF-23 (holdout2 F-7): a change in code that only startup tasks execute (in every version
+/// in which the element exists) takes effect at a restart only, like a start-value change
+/// (A-04): tag it `restart-only`.
+pub(crate) fn restart_only_changes(old: &ProjectModel, new: &ProjectModel, cs: &mut ChangeSet) {
+    let mut changed = false;
+    for r in &mut cs.records {
+        if !r.semantic || r.tags.contains(&Tag::RestartOnly) {
+            continue;
+        }
+        let sides = [(r.element_old.as_ref(), old), (r.element_new.as_ref(), new)];
+        let mut any = false;
+        let mut all = true;
+        for (e, m) in sides {
+            let Some(e) = e else { continue };
+            any = true;
+            all &= element_unit(e).is_some_and(|u| restart_only_unit(m, u));
+        }
+        if any && all {
+            r.tags.insert(Tag::RestartOnly);
+            *r = std::mem::replace(r, ChangeRecord::new(None, None)).seal();
+            changed = true;
+        }
+    }
+    if changed {
         cs.records.sort_by_key(ChangeRecord::sort_key);
     }
 }
