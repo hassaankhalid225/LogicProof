@@ -459,7 +459,7 @@ test("one admin set both passwords: the reviewer sets her own before approving",
   await page.goto(analysisUrl);
   await expect(page.getByText(/one administrator set up both your account/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve impact analysis" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Password", exact: true }).click();
+  await page.getByRole("link", { name: "Account", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Your account" })).toBeVisible();
   await expect(page.getByText(/^Your password was set by an administrator/)).toBeVisible();
   await expectAccessible(page, "own password");

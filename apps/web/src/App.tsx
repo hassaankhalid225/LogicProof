@@ -3,7 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, lastActivity, setCsrfToken, UNAUTHORIZED_EVENT } from "./api/client";
 import type { AuthMethod, SessionInfo, UserInfo } from "./api/types";
 import { Banner } from "./components/Banner";
+import { ConfirmProvider } from "./components/ConfirmDialog";
 import { Notifications } from "./components/Notifications";
+import { ShortcutsDialog } from "./components/ShortcutsDialog";
+import { ToastProvider } from "./components/Toasts";
+import { DraftOwnerContext } from "./drafts";
 import { createLocalization, type Locale, SUPPORTED_LOCALES } from "./i18n";
 import { useErrorText, useT } from "./i18n/useT";
 import { AccountPage } from "./pages/AccountPage";
@@ -11,29 +15,77 @@ import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { ChangesPage } from "./pages/ChangesPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { HelpPage } from "./pages/HelpPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { ReleasesPage } from "./pages/ReleasesPage";
 import { SerialTimelinePage } from "./pages/SerialTimelinePage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { TracePage } from "./pages/TracePage";
-import { href, type Route, useRoute } from "./router";
+import {
+  applyPrefs,
+  loadPrefs,
+  type Prefs,
+  PrefsContext,
+  type PrefsContextValue,
+  savePrefs,
+} from "./prefs";
+import { href, parseHash, type Route, useRoute } from "./router";
+import { useGlobalShortcuts } from "./shortcuts";
 import { SsoContext, type SsoNotice, type SsoState, takeSsoNotice } from "./sso";
 
 export type Theme = "light" | "dark";
 
 type AppProps = {
+  /** The browser's language, used while the language preference is "auto". */
   initialLocale: Locale;
+  /** The system colour scheme at start, used while the theme preference is "system". */
   initialTheme: Theme;
 };
 
 const THEMES: readonly Theme[] = ["light", "dark"];
 
-/** Application shell: localisation, theme and the session, then the current page. */
+/** The system colour scheme, following changes while the page is open. */
+function useSystemTheme(initial: Theme): Theme {
+  const [system, setSystem] = useState<Theme>(initial);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const on = () => setSystem(mq.matches ? "dark" : "light");
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return system;
+}
+
+/**
+ * Application shell: preferences (ADR-0049), localisation, theme and the session, then the
+ * current page. Preferences live in this browser only (localStorage).
+ */
 export function App({ initialLocale, initialTheme }: AppProps) {
-  const [locale, setLocale] = useState<Locale>(initialLocale);
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
+  const [persistent, setPersistent] = useState(true);
+  const system = useSystemTheme(initialTheme);
+  const locale: Locale = prefs.locale === "auto" ? initialLocale : prefs.locale;
+  const theme: Theme = prefs.theme === "system" ? system : prefs.theme;
   const l10n = useMemo(() => createLocalization(locale), [locale]);
+
+  const replace = useCallback((p: Prefs) => {
+    setPrefs(p);
+    setPersistent(savePrefs(p));
+  }, []);
+  const update = useCallback((patch: Partial<Prefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      setPersistent(savePrefs(next));
+      return next;
+    });
+  }, []);
+  const ctx = useMemo<PrefsContextValue>(
+    () => ({ prefs, update, replace, persistent, locale }),
+    [prefs, update, replace, persistent, locale],
+  );
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -43,10 +95,25 @@ export function App({ initialLocale, initialTheme }: AppProps) {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  useEffect(() => applyPrefs(prefs), [prefs]);
+
   return (
-    <LocalizationProvider l10n={l10n}>
-      <Shell locale={locale} setLocale={setLocale} theme={theme} setTheme={setTheme} />
-    </LocalizationProvider>
+    <PrefsContext.Provider value={ctx}>
+      <LocalizationProvider l10n={l10n}>
+        <ToastProvider>
+          <ConfirmProvider>
+            <Shell
+              locale={locale}
+              setLocale={(l) => update({ locale: l })}
+              theme={theme}
+              setTheme={(th) => update({ theme: th })}
+              shortcuts={prefs.shortcuts}
+              start={prefs.start}
+            />
+          </ConfirmProvider>
+        </ToastProvider>
+      </LocalizationProvider>
+    </PrefsContext.Provider>
   );
 }
 
@@ -69,14 +136,23 @@ function Shell({
   setLocale,
   theme,
   setTheme,
+  shortcuts,
+  start,
 }: {
   locale: Locale;
   setLocale: (l: Locale) => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
+  shortcuts: boolean;
+  start: Prefs["start"];
 }) {
   const t = useT();
   const route = useRoute();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const openKeys = useCallback(() => setKeysOpen(true), []);
+  useGlobalShortcuts(shortcuts && !keysOpen, openKeys);
   const [session, setSession] = useState<SessionState>({ kind: "loading" });
   // Single sign-on (ADR-0041): the provider's name, and the result of a round trip to it.
   const [provider, setProvider] = useState<string | null>(null);
@@ -133,6 +209,8 @@ function Shell({
       projects: t("projects-heading"),
       users: t("users-heading"),
       account: t("account-heading"),
+      settings: t("settings-heading"),
+      help: t("help-heading"),
       project: t("project-heading-fallback"),
       analysis: t("analysis-title-suffix"),
       changes: t("diff-page-heading"),
@@ -146,6 +224,21 @@ function Shell({
         ? `${titles[route.name]} · LogicProof`
         : `${t("login-heading")} · LogicProof`;
   }, [route, session.kind, t]);
+
+  // The narrow-screen menu closes when a page is chosen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run on route changes only
+  useEffect(() => setMenuOpen(false), [route]);
+
+  // Default start page (ADR-0049): only when the address names no page at all.
+  const started = useRef(false);
+  useEffect(() => {
+    if (session.kind !== "user" || started.current) return;
+    started.current = true;
+    const bare = window.location.hash.replace(/^#\/?/, "") === "";
+    if (bare && start === "projects" && parseHash(window.location.hash).name === "dashboard") {
+      window.location.replace(href({ name: "projects" }));
+    }
+  }, [session.kind, start]);
 
   // Move focus to the main region after navigation so screen-reader users hear the new page.
   const first = useRef(true);
@@ -190,64 +283,107 @@ function Shell({
         <a className="lp-skip" href="#main">
           {t("skip-to-content")}
         </a>
-        <header className="lp-topbar">
-          <div>
-            <h1 className="lp-brand">
-              <a href={href({ name: "dashboard" })}>{t("app-name")}</a>
-            </h1>
-            <p className="lp-tagline">{t("app-tagline")}</p>
+        <header className="lp-topbar" data-signed-in={session.kind === "user"}>
+          <div className="lp-topbar__brand">
+            <svg className="lp-logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <rect x="1" y="1" width="30" height="30" rx="6" className="lp-logo__frame" />
+              <path d="M9 8v16h14" className="lp-logo__mark" />
+              <path d="M15 17l3 3 6-8" className="lp-logo__tick" />
+            </svg>
+            <div>
+              <h1 className="lp-brand">
+                <a href={href({ name: "dashboard" })}>{t("app-name")}</a>
+              </h1>
+              <p className="lp-tagline">{t("app-tagline")}</p>
+            </div>
           </div>
-          {session.kind === "user" && <MainNav route={route} user={session.user} />}
-          <div className="lp-controls">
-            <fieldset className="lp-segmented">
-              <legend>{t("nav-language")}</legend>
-              {SUPPORTED_LOCALES.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  className="lp-button"
-                  lang={code}
-                  aria-pressed={code === locale}
-                  onClick={() => setLocale(code)}
-                >
-                  {code.toUpperCase()}
-                </button>
-              ))}
-            </fieldset>
-            <fieldset className="lp-segmented">
-              <legend>{t("nav-theme")}</legend>
-              {THEMES.map((th) => (
-                <button
-                  key={th}
-                  type="button"
-                  className="lp-button"
-                  aria-pressed={th === theme}
-                  onClick={() => setTheme(th)}
-                >
-                  {t(`theme-${th}`)}
-                </button>
-              ))}
-            </fieldset>
-            {session.kind === "user" && (
-              <div className="lp-user">
-                <span>
-                  <span className="lp-visually-hidden">{t("signed-in-as")} </span>
-                  {session.user.display_name}
-                  {session.user.admin && <span className="lp-chip">{t("admin")}</span>}
-                </span>
-                <Notifications routeKey={href(route)} />
-                <a
-                  className="lp-button"
-                  href={href({ name: "account" })}
-                  aria-current={route.name === "account" ? "page" : undefined}
-                >
-                  {t("nav-account")}
-                </a>
-                <button type="button" className="lp-button" onClick={() => void logout()}>
-                  {t("logout")}
-                </button>
-              </div>
-            )}
+          {session.kind === "user" && (
+            <button
+              ref={menuButton}
+              type="button"
+              className="lp-button lp-menu-button"
+              aria-expanded={menuOpen}
+              aria-controls="lp-menu"
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              <span aria-hidden="true">{menuOpen ? "✕" : "☰"}</span> {t("nav-menu")}
+            </button>
+          )}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the narrow-screen menu */}
+          <div
+            id="lp-menu"
+            className="lp-topbar__menu"
+            data-open={menuOpen}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && menuOpen) {
+                setMenuOpen(false);
+                menuButton.current?.focus();
+              }
+            }}
+          >
+            {session.kind === "user" && <MainNav route={route} user={session.user} />}
+            <div className="lp-controls">
+              <fieldset className="lp-segmented">
+                <legend className="lp-visually-hidden">{t("nav-language")}</legend>
+                {SUPPORTED_LOCALES.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className="lp-button lp-button--seg"
+                    lang={code}
+                    aria-pressed={code === locale}
+                    onClick={() => setLocale(code)}
+                  >
+                    {code.toUpperCase()}
+                  </button>
+                ))}
+              </fieldset>
+              <fieldset className="lp-segmented">
+                <legend className="lp-visually-hidden">{t("nav-theme")}</legend>
+                {THEMES.map((th) => (
+                  <button
+                    key={th}
+                    type="button"
+                    className="lp-button lp-button--seg"
+                    aria-pressed={th === theme}
+                    onClick={() => setTheme(th)}
+                  >
+                    {t(`theme-${th}`)}
+                  </button>
+                ))}
+              </fieldset>
+              {session.kind === "user" && (
+                <div className="lp-user">
+                  <span className="lp-user__name">
+                    <span className="lp-visually-hidden">{t("signed-in-as")} </span>
+                    {session.user.display_name}
+                    {session.user.admin && <span className="lp-chip">{t("admin")}</span>}
+                  </span>
+                  <Notifications routeKey={href(route)} />
+                  <a
+                    className="lp-button lp-button--ghost"
+                    href={href({ name: "settings" })}
+                    aria-current={route.name === "settings" ? "page" : undefined}
+                  >
+                    {t("nav-settings")}
+                  </a>
+                  <a
+                    className="lp-button lp-button--ghost"
+                    href={href({ name: "account" })}
+                    aria-current={route.name === "account" ? "page" : undefined}
+                  >
+                    {t("nav-account")}
+                  </a>
+                  <button
+                    type="button"
+                    className="lp-button lp-button--ghost"
+                    onClick={() => void logout()}
+                  >
+                    {t("logout")}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
         {session.kind === "loading" && (
@@ -264,12 +400,35 @@ function Shell({
         )}
         {session.kind === "anonymous" && <LoginPage onLogin={accept} expired={session.expired} />}
         {session.kind === "user" && (
-          <Page route={route} user={session.user} twoAdminRule={session.twoAdminRule} />
+          <DraftOwnerContext.Provider value={session.user.username}>
+            <Page
+              route={route}
+              user={session.user}
+              twoAdminRule={session.twoAdminRule}
+              onShortcuts={openKeys}
+            />
+          </DraftOwnerContext.Provider>
         )}
         <footer className="lp-footer">
           <p>{t("home-disclaimer")}</p>
+          <ul className="lp-footer__links">
+            <li>
+              <a href={href({ name: "help" })}>{t("nav-help")}</a>
+            </li>
+            <li>
+              <button type="button" className="lp-linkbutton" onClick={openKeys}>
+                {t("kbd-open")}
+              </button>
+            </li>
+            {session.kind === "user" && (
+              <li>
+                <a href={href({ name: "settings" })}>{t("nav-settings")}</a>
+              </li>
+            )}
+          </ul>
         </footer>
         {session.kind === "user" && <IdleWarning idleSecs={session.idleSecs} />}
+        {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} />}
       </div>
     </SsoContext.Provider>
   );
@@ -319,10 +478,11 @@ function MainNav({ route, user }: { route: Route; user: UserInfo }) {
     route.name === "serial"
       ? "projects"
       : (route.name as string);
-  const items: { name: "dashboard" | "projects" | "users"; label: string }[] = [
+  const items: { name: "dashboard" | "projects" | "users" | "help"; label: string }[] = [
     { name: "dashboard", label: t("nav-dashboard") },
     { name: "projects", label: t("nav-projects") },
     ...(user.admin ? [{ name: "users" as const, label: t("nav-users") }] : []),
+    { name: "help", label: t("nav-help") },
   ];
   return (
     <nav className="lp-nav" aria-label={t("nav-main")}>
@@ -400,10 +560,12 @@ function Page({
   route,
   user,
   twoAdminRule,
+  onShortcuts,
 }: {
   route: Route;
   user: UserInfo;
   twoAdminRule: boolean;
+  onShortcuts: () => void;
 }) {
   switch (route.name) {
     case "dashboard":
@@ -414,6 +576,10 @@ function Page({
       return user.admin ? <AdminUsersPage me={user} twoAdminRule={twoAdminRule} /> : <NotFound />;
     case "account":
       return <AccountPage user={user} />;
+    case "settings":
+      return <SettingsPage onShortcuts={onShortcuts} />;
+    case "help":
+      return <HelpPage onShortcuts={onShortcuts} />;
     case "project":
       return <ProjectPage key={route.pid} pid={route.pid} user={user} />;
     case "analysis":
@@ -449,9 +615,15 @@ function NotFound() {
   return (
     <main className="lp-main" id="main" tabIndex={-1}>
       <h2>{t("not-found-heading")}</h2>
-      <p>
-        <a href={href({ name: "projects" })}>{t("back-to-projects")}</a>
-      </p>
+      <p className="lp-prose">{t("not-found-body")}</p>
+      <ul className="lp-list">
+        <li>
+          <a href={href({ name: "dashboard" })}>{t("not-found-dashboard")}</a>
+        </li>
+        <li>
+          <a href={href({ name: "projects" })}>{t("back-to-projects")}</a>
+        </li>
+      </ul>
     </main>
   );
 }
