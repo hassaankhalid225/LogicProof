@@ -20,6 +20,20 @@ impl BitSet {
         }
     }
 
+    /// The set `{ i in 0..len : f(i) }`, built a word at a time.
+    pub fn from_fn(len: usize, mut f: impl FnMut(usize) -> bool) -> Self {
+        let mut words = vec![0_u64; len.div_ceil(64)];
+        for (wi, w) in words.iter_mut().enumerate() {
+            let base = wi * 64;
+            let mut x = 0_u64;
+            for b in 0..64.min(len - base) {
+                x |= u64::from(f(base + b)) << b;
+            }
+            *w = x;
+        }
+        Self { words, len }
+    }
+
     /// The universe size.
     pub const fn universe(&self) -> usize {
         self.len
@@ -150,6 +164,11 @@ mod tests {
         assert_eq!(a.iter().collect::<Vec<_>>(), vec![64]);
         a.remove(64);
         assert!(a.is_empty());
+        let odd = BitSet::from_fn(130, |i| i % 2 == 1);
+        assert_eq!(odd.count(), 65);
+        assert!(odd.contains(129) && !odd.contains(128));
+        assert_eq!(odd.universe(), 130);
+        assert!(BitSet::from_fn(0, |_| true).is_empty());
         let mut f = BitSet::new(70);
         f.fill();
         assert_eq!(f.count(), 70);

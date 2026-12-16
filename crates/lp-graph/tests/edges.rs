@@ -207,3 +207,25 @@ fn ci_merges_instances_with_m_flags_and_is_separates_them() {
         EdgeKind::D
     ));
 }
+
+/// `ScanDg::find` searches the nodes, which are in canonical order with every kind once
+/// (G-25: no separate index): every node is found at its own index, a kind that is not in the
+/// graph is not found.
+#[test]
+fn find_returns_every_node_and_nothing_else() {
+    let ing = common::ingest_scl(BASIC);
+    for mode in [Mode::Ci, Mode::Is] {
+        let g = common::graph(&ing, mode);
+        assert!(g.node_count() > 10);
+        assert!(g.nodes().windows(2).all(|w| w[0].kind < w[1].kind));
+        for (i, n) in g.nodes().iter().enumerate() {
+            assert_eq!(g.find(&n.kind), Some(u32::try_from(i).unwrap()));
+        }
+        let missing = NodeKind::Op {
+            frame: u32::MAX,
+            net: 0,
+            op: 0,
+        };
+        assert_eq!(g.find(&missing), None);
+    }
+}

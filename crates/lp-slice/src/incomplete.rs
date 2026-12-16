@@ -318,16 +318,31 @@ impl Incompleteness {
     /// The sources of missing information inside the node set `nodes` of `g` (a slice):
     /// widened code nodes in the set and `W` edges with both ends in the set.
     pub fn of_nodes(g: &ScanDg, nodes: &BitSet) -> Self {
+        Self::of_nodes_in(g, nodes, &Self::w_edges(g))
+    }
+
+    /// The indices of the edges of `g` with a `W` flag, ascending: the edges
+    /// [`Incompleteness::of_nodes`] looks at. Computed once per graph for
+    /// [`Incompleteness::of_nodes_in`].
+    pub fn w_edges(g: &ScanDg) -> Vec<u32> {
+        (0_u32..)
+            .zip(g.edges())
+            .filter(|(_, e)| g.flags(e.flags).w != 0)
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// [`Incompleteness::of_nodes`] with the `W`-flagged edges of `g` given
+    /// ([`Incompleteness::w_edges`]); the same result.
+    pub fn of_nodes_in(g: &ScanDg, nodes: &BitSet, w_edges: &[u32]) -> Self {
         let mut c = Collector::new(g);
         for n in nodes.iter() {
             c.node(u32::try_from(n).unwrap_or(u32::MAX));
         }
-        for (i, e) in g.edges().iter().enumerate() {
-            if g.flags(e.flags).w != 0
-                && nodes.contains(e.src as usize)
-                && nodes.contains(e.dst as usize)
-            {
-                c.edge(u32::try_from(i).unwrap_or(u32::MAX));
+        for &i in w_edges {
+            let Some(e) = g.edge(i) else { continue };
+            if nodes.contains(e.src as usize) && nodes.contains(e.dst as usize) {
+                c.edge(i);
             }
         }
         let top = [c.top_in, c.top_out]
@@ -448,5 +463,80 @@ impl Incompleteness {
             );
         }
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::many_single_char_names, reason = "tests")]
+
+    use lp_graph::{BitSet, GraphOptions, Mode, ScanDg};
+    use lp_intake::{IngestOptions, MemSource};
+
+    use super::{Collector, Incompleteness};
+
+    /// The first version of `Incompleteness::of_nodes`: every edge of the graph looked at.
+    fn of_nodes_all_edges(g: &ScanDg, nodes: &BitSet) -> Incompleteness {
+        let mut c = Collector::new(g);
+        for n in nodes.iter() {
+            c.node(u32::try_from(n).unwrap_or(u32::MAX));
+        }
+        for (i, e) in g.edges().iter().enumerate() {
+            if g.flags(e.flags).w != 0
+                && nodes.contains(e.src as usize)
+                && nodes.contains(e.dst as usize)
+            {
+                c.edge(u32::try_from(i).unwrap_or(u32::MAX));
+            }
+        }
+        let top = [c.top_in, c.top_out]
+            .into_iter()
+            .flatten()
+            .any(|h| nodes.contains(h as usize));
+        c.finish(top)
+    }
+
+    // SYNTHETIC program: a missing block (unknown code) and a variable-index write.
+    const SRC: &str = "ORGANIZATION_BLOCK \"Main\"\nBEGIN\n  \"D\".a := \"D\".b;\n  \"Vendor_DB\"(inp := \"D\".a, outp => \"D\".m);\n  \"ARR\".a[\"D\".idx] := \"D\".a;\n  \"D\".q := \"D\".m AND \"ARR\".a[3];\n  \"D\".c := \"D\".b OR \"D\".q;\nEND_ORGANIZATION_BLOCK\nDATA_BLOCK \"D\"\nVAR a : Bool; b : Bool; c : Bool; m : Bool; q : Bool; idx : Int; END_VAR\nBEGIN\nEND_DATA_BLOCK\nDATA_BLOCK \"ARR\"\nVAR a : Array[0..7] of Bool; END_VAR\nBEGIN\nEND_DATA_BLOCK\n";
+
+    /// `of_nodes` with the precomputed `W` edges equals the scan of every edge, for many node
+    /// sets (IM-25 in lp-impact computes the `W` edges once per graph).
+    #[test]
+    fn of_nodes_in_equals_the_scan_of_every_edge() {
+        let mut m = MemSource::new();
+        m.file("main.scl", SRC.as_bytes().to_vec());
+        let ing = lp_intake::ingest(&m, &IngestOptions::default());
+        let cat = lp_catalog::Catalogue::builtin().unwrap();
+        for mode in [Mode::Ci, Mode::Is] {
+            let opts = GraphOptions {
+                mode,
+                ..GraphOptions::default()
+            };
+            let g = ScanDg::build(&ing.model, cat, &opts, &[]).unwrap();
+            let w = Incompleteness::w_edges(&g);
+            assert!(!w.is_empty(), "the program has widened edges");
+            let n = g.node_count();
+            let mut seed = 0x9e37_79b9_u64;
+            for k in 0..64 {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                let nodes = match k {
+                    0 => BitSet::new(n),
+                    1 => {
+                        let mut b = BitSet::new(n);
+                        b.fill();
+                        b
+                    }
+                    _ => BitSet::from_fn(n, |i| (seed >> (i % 61)) & 1 == 1),
+                };
+                assert_eq!(
+                    Incompleteness::of_nodes_in(&g, &nodes, &w),
+                    of_nodes_all_edges(&g, &nodes)
+                );
+                assert_eq!(
+                    Incompleteness::of_nodes(&g, &nodes),
+                    of_nodes_all_edges(&g, &nodes)
+                );
+            }
+        }
     }
 }

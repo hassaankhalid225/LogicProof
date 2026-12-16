@@ -1848,22 +1848,29 @@ impl<'a> Builder<'a> {
         for (new, old) in order.iter().enumerate() {
             remap[*old as usize] = u32of(new);
         }
+        // Move the nodes into canonical order (no second copy at the peak, G-25); the
+        // interning index is not needed any more.
+        self.nodes.index = BTreeMap::new();
+        let mut slots: Vec<Option<NodeInfo>> = std::mem::take(&mut self.nodes.info)
+            .into_iter()
+            .map(Some)
+            .collect();
         let mut nodes: Vec<NodeInfo> = order
             .iter()
-            .map(|o| self.nodes.info[*o as usize].clone())
+            .filter_map(|o| slots.get_mut(*o as usize).and_then(Option::take))
             .collect();
+        drop(slots);
         for nd in &mut nodes {
             nd.source.sort();
             nd.source.dedup();
         }
-        let mut edges: Vec<Edge> = self
-            .edges
-            .iter()
+        let mut edges: Vec<Edge> = std::mem::take(&mut self.edges)
+            .into_iter()
             .filter(|e| (e.src as usize) < n && (e.dst as usize) < n)
             .map(|e| Edge {
                 src: remap[e.src as usize],
                 dst: remap[e.dst as usize],
-                ..*e
+                ..e
             })
             .collect();
         edges.sort_unstable();
@@ -1928,10 +1935,8 @@ impl<'a> Builder<'a> {
                 restart_only: self.frames.restart_only.get(i).copied().unwrap_or(false),
             })
             .collect();
-        let mut index: BTreeMap<NodeKind, u32> = BTreeMap::new();
-        for (i, nd) in nodes.iter().enumerate() {
-            index.insert(nd.kind.clone(), u32of(i));
-        }
+        // Kinds are unique (interned) and sorted: `ScanDg::find` searches `nodes` directly.
+        debug_assert!(nodes.windows(2).all(|w| w[0].kind < w[1].kind));
         let fallbacks: Vec<(String, String)> = {
             let mut v: Vec<(String, String)> = self
                 .frames
@@ -1987,7 +1992,6 @@ impl<'a> Builder<'a> {
             contexts,
             defs_by_loc,
             uses_by_loc,
-            index,
             coverage,
         })
     }
