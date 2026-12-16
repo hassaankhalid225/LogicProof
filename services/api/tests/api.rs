@@ -1299,21 +1299,27 @@ async fn the_sandbox_is_stored_with_the_analysis_and_its_approval() {
     let log = std::fs::read(h.state.data_dir().join("audit.log")).unwrap();
     let entries = lp_evidence::audit::verify_chain(&log).unwrap();
     for action in ["import", "approval"] {
-        let e = entries
+        let entry = entries
             .iter()
             .rev()
-            .find(|e| e.input.action == action)
+            .find(|x| x.input.action == action)
             .unwrap();
-        let a = details_json(&e.input.details)["sandbox"].clone();
-        assert_eq!(a["attested_by"], "lp-analyzer (self-attested)", "{a}");
-        assert_eq!(a["job"]["mode"], mode, "{a}");
-        assert_eq!(a["job"]["enforced"], sb["job"]["enforced"], "{a}");
+        let audit = details_json(&entry.input.details)["sandbox"].clone();
         assert_eq!(
-            a["server_probe"]["enforced"],
+            audit["attested_by"], "lp-analyzer (self-attested)",
+            "{audit}"
+        );
+        assert_eq!(audit["job"]["mode"], mode, "{audit}");
+        assert_eq!(audit["job"]["enforced"], sb["job"]["enforced"], "{audit}");
+        assert_eq!(
+            audit["server_probe"]["enforced"],
             sb["server_probe"]["enforced"]
         );
-        assert_eq!(a["matches_probe"], true, "{a}");
-        assert!(a["job"]["layers"].as_array().unwrap().len() >= 1, "{a}");
+        assert_eq!(audit["matches_probe"], true, "{audit}");
+        assert!(
+            !audit["job"]["layers"].as_array().unwrap().is_empty(),
+            "{audit}"
+        );
     }
     // The record itself is unchanged: still the CLI's record hash.
     assert_eq!(

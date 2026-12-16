@@ -25,8 +25,33 @@ lp-pipeline = { workspace = true }
 lp-safety = { workspace = true }
 lp-spool = { workspace = true }
 
-[lints]
-workspace = true
+# The workspace lints, except `unsafe_code = "deny"` instead of `"forbid"`: the Windows
+# sandbox module (`src/sandbox/windows.rs`, Windows targets only) is the one place in our
+# crates allowed to call `windows-sys` (ADR-0029 decision 2; pre-pilot hardening, see
+# docs/security/M8_SECURITY_REVIEW.md §10). Every other module still refuses `unsafe`. Keep
+# this table in step with `[workspace.lints]` in the root Cargo.toml.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unused_qualifications = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+struct_field_names = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+disallowed_types = "deny"
+disallowed_methods = "deny"
+undocumented_unsafe_blocks = "deny"
 
 # In-process OS sandbox (ADR-0029 decision 2; DESIGN_NOTES AZ-09). Linux only; the `unsafe`
 # stays inside these crates, ours keep `#![forbid(unsafe_code)]`.
@@ -38,6 +63,19 @@ rlimit = "0.12.0"
 libc = "0.2.191"
 # `uname` for the sandbox report's kernel release (Q-AZ-5); already in the tree (ADR-0031).
 rustix = { version = "1.1.6", default-features = false, features = ["std", "system"] }
+
+# Windows sandbox (ADR-0029 decision 2): Job Object limits, privilege removal and low
+# integrity. Already in the lock (0.61.2, through tokio/rustix); the features below add no
+# crate. MIT OR Apache-2.0.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_JobObjects",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }
 
 # The sandbox regression test calls setsid, setpgid and fallocate through a safe API.
 [target.'cfg(target_os = "linux")'.dev-dependencies]

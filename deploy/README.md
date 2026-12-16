@@ -233,8 +233,10 @@ journalctl -u logicproof | grep 'analyzer sandbox'           # logged at every s
 
 With `"sandbox": "required"` (the default), `lp-server` refuses to start when a layer cannot
 be enforced. Each analysis is also refused (`sandbox.unavailable`) if its analyzer reports a
-gap. The analyzer's report of its sandbox state is checked for every job; it is not yet stored
-with the analysis result (open question Q-AZ-5).
+gap. The analyzer's report of its sandbox state is checked for every job and stored with the
+analysis and with each approval, next to the server's own start-up probe; it is shown in the
+analysis API (`sandbox`) and written to the `import` and `approval` audit entries. The job's
+report comes from the analyzer itself (self-attested); the probe shows what the kernel offers.
 
 If the kernel lacks Landlock (for example, older enterprise kernels or Landlock not in the
 `lsm=` boot list), you can set `"sandbox": "best-effort"`. The server then starts, applies
@@ -459,11 +461,15 @@ and runs a full review journey (see `deploy/bundle/fresh-install-test.sh`).
 
 ## Windows (manual steps)
 
-No Windows bundle or installer is produced yet. The analyzer's Windows sandbox (Job
-Objects) is **not implemented**. On Windows, `lp-analyzer sandbox-status` reports
-`job-object: not-implemented`, so the server only starts with
-`"analyzer": { "sandbox": "best-effort" }`. Only the server's own process limits (timeout,
-output size) then apply. If you still run it on Windows (pilot or evaluation only):
+No Windows bundle or installer is produced yet. The analyzer's Windows sandbox is built but
+**has not been run on Windows by us**: a Job Object (one process, kill-on-close, memory and
+CPU-time limits, UI restrictions), privileges removed and low integrity (no writes outside the
+job folder). It has **no network or read confinement**, so `lp-analyzer sandbox-status`
+always reports `network: unavailable` and is never "enforced"; the server only starts with
+`"analyzer": { "sandbox": "best-effort" }`, and every analysis records that degraded state.
+Check `lp-analyzer.exe sandbox-status --sandbox best-effort` on the target machine: every
+other layer should say `enforced` or `partial`. ADR-0030 still excludes Windows servers from
+pilots. If you still run it on Windows (evaluation only):
 
 1. Build from source on Windows (`cargo build --release -p lp-cli -p lp-server -p
    lp-analyzer`, `pnpm --filter @logicproof/web build`). Copy the three `.exe` files,

@@ -140,6 +140,8 @@ fn run_bin_mode(job_dir: &Path, mode: &str) -> std::process::Output {
             "4096",
             "--max-output-mib",
             "512",
+            "--max-cpu-secs",
+            "600",
         ])
         .env_clear()
         .output()
@@ -574,9 +576,13 @@ fn sandboxed_runs_give_the_cli_bytes_and_report_the_sandbox() {
                 r.detail.contains("core=0")
                     && r.detail.contains("nproc=0")
                     && r.detail.contains(&format!("as={}", 8192_u64 << 20))
-                    && r.detail.contains(&format!("fsize={}", 512_u64 << 20)),
+                    && r.detail.contains(&format!("fsize={}", 512_u64 << 20))
+                    && r.detail.contains("cpu=600"),
                 "{r:?}"
             );
+            // Q-AZ-5: the kernel and its Landlock ABI are reported.
+            assert!(s.kernel.as_deref().is_some_and(|k| k.starts_with("Linux ")));
+            assert!(s.landlock_abi.is_some_and(|a| a >= 1));
         }
     }
 }

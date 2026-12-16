@@ -321,6 +321,7 @@ pub fn create_private_dir(path: &Path) -> std::io::Result<()> {
 
 /// Options that create a file only the service user can read (`0600` on Unix; F-09).
 pub fn private_file() -> std::fs::OpenOptions {
+    #[cfg_attr(not(unix), allow(unused_mut, reason = "only Unix sets a mode"))]
     let mut o = std::fs::OpenOptions::new();
     #[cfg(unix)]
     {

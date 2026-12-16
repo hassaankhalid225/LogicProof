@@ -12,10 +12,16 @@
 //!   call — sockets, process creation, `ptrace`, namespaces, mounts, `mkdir`, `fallocate`,
 //!   `ioctl`, attribute changes (which Landlock does not control), sessions and process
 //!   groups, IPC, and every call a newer kernel adds — fails with `EPERM`; `no_new_privs`.
-//!   The `unsafe` system calls stay inside the `landlock`, `seccompiler` and `rlimit` crates;
-//!   this crate keeps `#![forbid(unsafe_code)]`.
-//! - **Windows and other systems:** nothing is enforced in-process yet (AZ-09: Job Objects
-//!   through `windows-sys` need `unsafe` in our code); the report says so.
+//!   The `unsafe` system calls stay inside the `landlock`, `seccompiler` and `rlimit` crates.
+//! - **Windows** ([`windows`] module, the only module of our crates with `unsafe` blocks,
+//!   ADR-0029 decision 2): a Job Object with kill-on-close, one active process, a commit
+//!   (memory) limit, a CPU-time limit and UI restrictions; privileges removed from the
+//!   process token; the job folder labelled low integrity and the process lowered to low
+//!   integrity (it can then write only into low-labelled places). There is no network or read
+//!   confinement, so the report is never `enforced` on Windows: `required` refuses and an
+//!   operator must choose `best-effort` explicitly. **Not run on Windows yet** (built and
+//!   linted for `x86_64-pc-windows-msvc` only).
+//! - **Other systems:** nothing is enforced in-process; the report says so.
 //!
 //! The sandbox never changes what is analysed: it only removes access the analysis does not
 //! use. The report ([`SandboxReport`]) goes into `summary.json`, outside every hashed document.
@@ -64,6 +70,12 @@ pub struct Policy<'a> {
     pub max_address_space: Option<u64>,
     /// Largest file the process may write, in bytes (`RLIMIT_FSIZE`).
     pub max_file_size: Option<u64>,
+    /// Memory cap in bytes where the system limits committed memory rather than address
+    /// space (Windows Job Object `ProcessMemoryLimit`): the server's `memory_mib`.
+    pub max_memory: Option<u64>,
+    /// CPU-time cap in seconds (`RLIMIT_CPU`; Windows Job Object user time): the server's
+    /// wall-clock timeout, so a process left behind by a stopped server still ends.
+    pub max_cpu_secs: Option<u64>,
 }
 
 fn layer(name: &str, state: &str, detail: impl Into<String>) -> SandboxLayer {
@@ -77,6 +89,11 @@ fn layer(name: &str, state: &str, detail: impl Into<String>) -> SandboxLayer {
 /// Layers whose state decides [`SandboxReport::enforced`] (`partial` counts as enforced).
 #[cfg(target_os = "linux")]
 const CORE_LAYERS: [&str; 4] = ["rlimits", "no-new-privs", "landlock-fs", "seccomp"];
+
+/// Core layers on Windows. `network` is always `unavailable` in-process, so a Windows
+/// report is never `enforced` and `required` mode refuses (operator decision: `best-effort`).
+#[cfg(windows)]
+const CORE_LAYERS_WINDOWS: [&str; 3] = ["job-object", "integrity", "network"];
 
 fn report(mode: Mode, layers: Vec<SandboxLayer>, core: &[&str]) -> SandboxReport {
     let enforced = !core.is_empty()
@@ -112,18 +129,7 @@ pub fn apply(mode: Mode, policy: &Policy<'_>) -> SandboxReport {
     }
     #[cfg(windows)]
     {
-        let _ = policy;
-        report(
-            mode,
-            vec![layer(
-                "job-object",
-                "not-implemented",
-                "Windows Job Object limits need unsafe calls in our code (windows-sys); not \
-                 enforced in-process (DESIGN_NOTES AZ-09). The server's timeout, output cap and \
-                 process boundary still apply.",
-            )],
-            &[],
-        )
+        report(mode, windows::apply(policy), &CORE_LAYERS_WINDOWS)
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {
@@ -139,6 +145,14 @@ pub fn apply(mode: Mode, policy: &Policy<'_>) -> SandboxReport {
         )
     }
 }
+
+#[cfg(windows)]
+#[allow(
+    unsafe_code,
+    reason = "Job Object and token calls through windows-sys (ADR-0029 decision 2); every \
+              block states its contract"
+)]
+pub mod windows;
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -220,6 +234,9 @@ mod linux {
         }
         if let Some(b) = policy.max_file_size {
             r = r.and_then(|()| set(Resource::FSIZE, "fsize", b, &mut done));
+        }
+        if let Some(s) = policy.max_cpu_secs {
+            r = r.and_then(|()| set(Resource::CPU, "cpu", s, &mut done));
         }
         match r {
             Ok(()) => layer("rlimits", "enforced", done.join(" ")),

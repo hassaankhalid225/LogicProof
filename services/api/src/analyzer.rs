@@ -13,8 +13,10 @@
 //!    is opened close-on-exec by the Rust standard library, so none is inherited; the signing
 //!    key is only in the server's memory;
 //!    The analyzer confines itself before it reads the job (`--sandbox`, Linux: Landlock,
-//!    seccomp, resource limits; `crates/lp-analyzer/DESIGN_NOTES.md` AZ-09); the server checks
-//!    the sandbox once at start-up (`lp-analyzer sandbox-status`) and in every job summary;
+//!    seccomp, resource limits; Windows: Job Object, privileges, low integrity, never reported
+//!    as enforced; `crates/lp-analyzer/DESIGN_NOTES.md` AZ-09); the server checks the sandbox
+//!    once at start-up (`lp-analyzer sandbox-status`) and in every job summary, and stores
+//!    both with the analysis (`DESIGN_NOTES.md` API-15);
 //! 3. waits with a **wall-clock limit** and, on Linux, a **memory limit** on the resident set
 //!    read from `/proc/<pid>/status`; over either limit the process is killed;
 //! 4. reads `out/` through `lp_spool::output::read_output` (size cap, canonical form, job
@@ -461,7 +463,12 @@ impl Analyzer {
             .arg(dir)
             .args(["--sandbox", self.sandbox.as_str()])
             .arg("--max-output-mib")
-            .arg((self.max_output_bytes / (1024 * 1024)).max(1).to_string());
+            .arg((self.max_output_bytes / (1024 * 1024)).max(1).to_string())
+            // CPU time cannot exceed the wall clock of a single-threaded analyzer, so this
+            // never ends a job before the timeout does; it bounds a process that outlives a
+            // stopped server (Linux RLIMIT_CPU, Windows Job Object).
+            .arg("--max-cpu-secs")
+            .arg(self.timeout.as_secs().max(1).to_string());
         if let Some(m) = self.memory_bytes {
             cmd.arg("--max-memory-mib")
                 .arg((m / (1024 * 1024)).max(1).to_string());

@@ -243,8 +243,9 @@ they are members of.
    `lp-analyzer --version` must answer the server's own version or the server does not start;
    `lp-analyzer sandbox-status --sandbox <analyzer.sandbox>` must report the sandbox enforced
    in `required` mode or the server does not start (the status line is logged either way).
-   The server passes `--sandbox`, `--max-memory-mib` and `--max-output-mib` after the job
-   folder, so a launcher sees `$1` = program, `$2` = `run`, `$3` = job folder as before.
+   The server passes `--sandbox`, `--max-memory-mib`, `--max-output-mib` and
+   `--max-cpu-secs` (= `timeout_secs`) after the job folder, so a launcher sees `$1` =
+   program, `$2` = `run`, `$3` = job folder as before.
 
 Failure codes in the job (`JobError.code`, Fluent `error-<code>`): input errors from the
 analyzer (`input.register-invalid`, `input.hints-invalid`, `input.vendor-compare-invalid`,
@@ -265,10 +266,10 @@ the server enforces itself, without `unsafe` code or new dependencies:
 | Empty environment (no `PATH`, no proxy variables, no secrets) | yes | yes |
 | No inherited stdin/stdout; stderr to a job file | yes | yes |
 | Wall-clock limit, kill on expiry | yes | yes |
-| Memory limit, kill above it | yes (`VmRSS` of the child, polled) | **no** (not measured; use the timeout and OS quotas) |
+| Memory limit, kill above it | yes (`VmRSS` of the child, polled) | not measured by the server; the analyzer's Job Object limits committed memory to `memory_mib` (built, not run on Windows) |
 | Output size cap and checked import | yes | yes |
 | No network by construction (no socket code in lp-analyzer, no network crate linked) | yes | yes |
-| In-process sandbox (`analyzer.sandbox`, default `required`; lp-analyzer AZ-09) | Landlock: read only the job folder, write only `out.tmp/`, no exec, no TCP (ABI ≥ 4); seccomp: no sockets, exec, fork/clone, ptrace, namespaces, mounts, BPF, io_uring, signals to other processes; rlimits: no core dumps, 64 files, no processes, address space 2 × `memory_mib`, file size `max_output_mib`. The server refuses to start (and refuses degraded job reports) in `required` mode if a core layer is missing. | **no** (Job Objects need `unsafe` with `windows-sys`; `required` refuses, set `best-effort`) |
+| In-process sandbox (`analyzer.sandbox`, default `required`; lp-analyzer AZ-09) | Landlock: read only the job folder, write only `out.tmp/`, no exec, no TCP (ABI ≥ 4); seccomp: no sockets, exec, fork/clone, ptrace, namespaces, mounts, BPF, io_uring, signals to other processes; rlimits: no core dumps, 64 files, no processes, address space 2 × `memory_mib`, file size `max_output_mib`. The server refuses to start (and refuses degraded job reports) in `required` mode if a core layer is missing. | partial, built but **not run on Windows**: Job Object (one process, kill-on-close, memory, CPU time, UI restrictions), privileges removed, low integrity (no writes outside the job folder; reads not confined); no network confinement, so never `enforced`: `required` refuses, the operator sets `best-effort` (lp-analyzer AZ-09) |
 | Network namespace (optional, on top) | launcher `["/usr/bin/unshare", "--net", "--"]` (root) or `["/usr/bin/unshare", "--user", "--net", "--"]` | **no** (Windows Firewall rule or AppContainer: operator) |
 | Address-space / file-descriptor limits | in-process (above); a `prlimit` launcher still works | **no** |
 | Read-only view of the rest of the file system, other user id | operator: separate service account, systemd sandboxing, or the container worker mode below | operator: separate account |

@@ -490,6 +490,7 @@ dependencies = [
  "rlimit",
  "rustix",
  "seccompiler",
+ "windows-sys",
 ]
 
 [[package]]
