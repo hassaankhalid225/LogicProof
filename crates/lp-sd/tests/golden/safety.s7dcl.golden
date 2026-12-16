@@ -10,7 +10,7 @@ unit FB EStopLogic (dev:cpu0/unit:::EStopLogic)
   var static es: sys[siemens.fsys.estop1@?(not-recorded)]
   network 1 graph
     op0: opaque sd-graphical-provisional (visible) reads[#Ack, #EStop, #Enable, #es] writes[#Ack, #EStop, #Enable, #es] state=<state:sd-graphical:1efc70d0d716678c> {sd-graphical-provisional} @14:5
-  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables; outside the documented SD subset (SD-19): network 1: a RUNG without a start
 lossless true
 sd-unit dev:cpu0/unit:::EStopLogic safety=safety (sd-pragma:S7_Safety=TRUE)
 sd-network dev:cpu0/unit:::EStopLogic 1 graphical lang=FBD digest=1efc70d0d716678c

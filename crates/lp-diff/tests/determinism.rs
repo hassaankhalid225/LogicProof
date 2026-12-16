@@ -70,5 +70,6 @@ fn change_set_json_and_hash_are_stable() {
 }
 
 /// Hash of the change set of this scenario (`analysis` kind over the canonical JSON).
-/// Re-pinned for `lp-analysis/2` (holdout2 fixes; only the `analysis_version` field differs).
-const PINNED: &str = "83e627663a20e8a4c295bfa54734d5b9748731038c1c4d63de45ae79818d0a53";
+/// Re-pinned for `lp-analysis/2` (holdout2 fixes) and `lp-analysis/3` (SD documented subset
+/// folded, SD-19); both times only the `analysis_version` field differs.
+const PINNED: &str = "57413dd47b586a73443dbc320362d787b54c00994d91e59e56c9d0d3653a0088";

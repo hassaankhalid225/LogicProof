@@ -14,7 +14,7 @@ unit FC MixLogic (dev:cpu0/unit:::MixLogic)
     op0: opaque sd-graphical-provisional (visible) reads[#a, #b, #c, #q, #r] writes[#a, #b, #c, #q, #r] state=<state:sd-graphical:4da38b3aceea89ac> {sd-graphical-provisional} @15:5
   network 2 graph
     op0: opaque sd-graphical-provisional (visible) reads[#level, #out] writes[#level, #out] state=<state:sd-graphical:c50a4bd0784ae6ea> {sd-graphical-provisional} @28:5
-  diag info sd.graphical-provisional @2:1 2 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+  diag info sd.graphical-provisional @2:1 2 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables; outside the documented SD subset (SD-19): network 1: a trailing NOT (negated output); network 2: a RUNG without a start
 lossless true
 sd-unit dev:cpu0/unit:::MixLogic safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
 sd-network dev:cpu0/unit:::MixLogic 1 graphical lang=FBD digest=4da38b3aceea89ac

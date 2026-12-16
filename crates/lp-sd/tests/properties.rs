@@ -1,7 +1,8 @@
 //! Property tests of the SD reader (`IR_SPEC.md` IR-23, IR-32, IR-38, IR-39):
 //! - whitespace, line breaks and comments do not change `unit.sem`;
 //! - the textual order of rungs (and so of `wire#` definitions) does not change `unit.sem`;
-//! - changing an operand or an instruction changes `unit.sem`;
+//! - changing an operand or an instruction on a path to a coil changes `unit.sem` (the
+//!   generated LAD networks are inside the documented subset and folded precisely, SD-19);
 //! - reading is deterministic and never panics on arbitrary input.
 #![allow(
     clippy::expect_used,
@@ -124,7 +125,11 @@ proptest! {
     }
 
     #[test]
-    fn changing_an_operand_or_instruction_changes_sem(rs in rungs()) {
+    fn changing_an_operand_or_instruction_changes_sem(rs in rungs(), coil in 0..VARS.len()) {
+        // These LAD networks are inside the documented subset and are folded precisely
+        // (SD-19): a contact only matters if its flow reaches a coil, so rung 0 gets one.
+        let mut rs = rs;
+        rs[0].coil = Some(coil);
         let order: Vec<usize> = (0..rs.len()).collect();
         let (h0, _) = sem(&render(&rs, &order, &[0]));
         let mut other = rs.clone();

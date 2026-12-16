@@ -62,7 +62,7 @@ unit OB Main (dev:cpu0/unit:::Main)
       op0: call dev:cpu0/unit:::Helper in(n := 3) inout() out() @14:9
       op1: call ?"Ghost" in() inout() out() {unresolved-symbol} @15:9
   diag warning lower.unresolved-callee @15:9 callee '"Ghost"' is not known; its effects are unknown (treat as Top)
-  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables; outside the documented SD subset (SD-19): network 1: a block call (not in the documented subset)
 # model
 link passes=3 converged=true
 # call graph
@@ -89,7 +89,7 @@ formal dev:cpu0/unit:::Helper.n <- in:#n@dev:cpu0/unit:::Again | in:#n@dev:cpu0/
 # cross-task globals
 # diagnostics
 warning lower.unresolved-callee: callee '"Ghost"' is not known; its effects are unknown (treat as Top)
-info sd.graphical-provisional: 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+info sd.graphical-provisional: 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables; outside the documented SD subset (SD-19): network 1: a block call (not in the documented subset)
 info model.task-kind-unknown: kind of OB Main is not in the export; treated as a cyclic task that may preempt and be preempted by every other task (A-01)
 warning model.recursion: call cycle (IR-11; analysed context-insensitively): dev:cpu0/unit:::Again, dev:cpu0/unit:::Helper
 # hashes

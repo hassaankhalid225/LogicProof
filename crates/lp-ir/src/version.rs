@@ -23,8 +23,11 @@ pub const CANON_VERSION: &str = "lpir-canon/1";
 /// `lp-analysis/2` (2026-12-16) = fixes of the holdout2 findings F-1..F-8 (L5X tag data and
 /// nested Siemens start values in the model, code no declared task runs widened, handler
 /// programs executing, equal protected L5X content established, IEC timer instance family,
-/// startup code `restart-only`, task moves, moved statements, catalogue 2026.12.3).
-pub const ANALYSIS_VERSION: &str = "lp-analysis/2";
+/// startup code `restart-only`, task moves, moved statements, catalogue 2026.12.3);
+/// `lp-analysis/3` (2026-12-16) = SIMATIC SD LAD/FBD networks in the documented subset
+/// (contacts, coils, A/O/NOT, branches, TON; `lp-sd` SD-19) are folded precisely instead of
+/// one provisional opaque op.
+pub const ANALYSIS_VERSION: &str = "lp-analysis/3";
 
 /// Hash algorithm name, spelled as the manifest `alg` field (ADR-0005).
 pub const HASH_ALG: &str = "sha256";

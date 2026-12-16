@@ -1,0 +1,91 @@
+// Synthetic fixture (self-authored): every graphical construct of the documented SD subset
+// (DESIGN_NOTES.md SD-19; STEP 7 V21 help "Representation of LAD/FBD program code in SIMATIC
+// SD format", accessed 2026-12-16). Names and structure are our own; the expected equations
+// are in tests/precise.rs.
+{
+    S7_Optimized := "TRUE";
+    S7_PreferredLanguage := "LAD";
+    S7_Version := "0.1"
+}
+FUNCTION_BLOCK "DocSubset"
+    VAR_INPUT
+        Guard : Bool;
+        Run : Bool;
+        Jog : Bool;
+        Hold : Bool;
+        Fault : Bool;
+        Preset : Time;
+    END_VAR
+    VAR_OUTPUT
+        Lamp : Bool;
+        Motor : Bool;
+        Brake : Bool;
+        Done : Bool;
+        Ready : Bool;
+        Elapsed : Time;
+    END_VAR
+    VAR
+        tmr : TON_TIME;
+    END_VAR
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#powerrail
+            Contact( #Guard )
+            wire#w1
+            Contact( #Run )
+            I_Contact( #Fault )
+            Coil( #Lamp )
+        END_RUNG
+        RUNG wire#w1
+            Contact( #Jog )
+            wire#w2
+            Coil( #Motor )
+        END_RUNG
+        RUNG wire#w1
+            Contact( #Hold )
+        END_RUNG wire#w2
+        RUNG wire#w1
+            Not()
+            I_Contact( #Run )
+            Coil( #Brake )
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "FBD" }
+    NETWORK
+        RUNG #Guard
+            A( in2 := #Run )
+            O( in2 := wire#w1 )
+            I_Coil( #Ready )
+        END_RUNG
+        RUNG #Jog
+            NOT A( in2 := NOT #Fault )
+        END_RUNG wire#w1
+    END_NETWORK
+
+    { S7_Language := "LAD" }
+    NETWORK
+        RUNG wire#powerrail
+            Contact( #Run )
+            { S7_Templates := "time_type := Time" }
+            #tmr.TON(
+                pt := #Preset,
+                et => #Elapsed
+            )
+            Coil( #Done )
+        END_RUNG
+    END_NETWORK
+
+    { S7_Language := "FBD" }
+    NETWORK
+        RUNG #Jog
+            { S7_Templates := "time_type := Time" }
+            #tmr.TON(
+                pt := T#2S,
+                et =>
+            )
+            Coil( #Done )
+        END_RUNG
+    END_NETWORK
+END_FUNCTION_BLOCK

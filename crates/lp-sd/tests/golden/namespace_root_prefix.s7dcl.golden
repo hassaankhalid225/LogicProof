@@ -5,15 +5,14 @@ unit FB Holder (dev:cpu0/unit:Hall2::Holder)
   attr S7_Version = 0.1 (presentation)
   var static Settings: opaque[unresolved-type:_.UDT_Settings]
   network 1 graph
-    op0: opaque sd-graphical-provisional (visible) reads[#Settings] writes[#Settings] state=<state:sd-graphical:fc5fc74b137d2a9f> {sd-graphical-provisional} @9:1
-  diag info sd.graphical-provisional @5:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+    op0: #Settings.Enable := BOOL#TRUE @12:5
 diag blocking sd.root-namespace-in-namespace @7:16 1 type reference(s) written `_.Name` inside a NAMESPACE block are not read (an explicit root reference must not resolve in the own namespace; UNVERIFIED)
 lossless true
 sd-unit dev:cpu0/unit:Hall2::Holder safety=unknown (sd: no S7_Safety pragma (absence does not prove standard code; UNVERIFIED))
-sd-network dev:cpu0/unit:Hall2::Holder 1 graphical lang=LAD digest=fc5fc74b137d2a9f
+sd-network dev:cpu0/unit:Hall2::Holder 1 folded lang=LAD digest=fc5fc74b137d2a9f
   node r1.1 operand LocalVariable:Settings.Enable
   node r1.0 instr Coil
   wire powerrail -> r1.0.$in
   wire r1.1 -> r1.0.$arg1
 # unit.sem
-e324ae5be21f3d09efbba5b874760faf2667015ed504a6a8de7ec6f13a85aa17  dev:cpu0/unit:Hall2::Holder
+f549c0937c95632ed44fe449e4ff9c7a68eda817334fd0f64004460058ee56f7  dev:cpu0/unit:Hall2::Holder

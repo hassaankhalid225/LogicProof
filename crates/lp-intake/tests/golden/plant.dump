@@ -117,7 +117,7 @@ unit FB SafetyMain (dev:cpu0/unit:::SafetyMain)
     entry B0
     B0 -> []
       op0: db[dev:cpu0/unit:::SafeData].out := and(#Enable, db[dev:cpu0/unit:::SafeData].release) @27:9
-  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables; outside the documented SD subset (SD-19): network 1: a RUNG without a start
 unit INSTANCE_DB SafetyMain_DB (dev:cpu0/unit:::SafetyMain_DB)
   language=DATA protection=none
   attr header:VERSION = 0.1 (presentation)
@@ -175,7 +175,7 @@ shared inst:dev:cpu0/unit:::Motor written-in=dev:cpu0/task:Cyclic dev:cpu0/task:
 shared inst:dev:cpu0/unit:::SafetyMain written-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
 shared tag:dev:cpu0/tag:estop_ch written-in=dev:cpu0/rtg:SafetyMain read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
 # diagnostics
-info sd.graphical-provisional: 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+info sd.graphical-provisional: 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables; outside the documented SD subset (SD-19): network 1: a RUNG without a start
 warning model.standard-writes-safety-data: dev:cpu0/unit:::SafeData is flagged as safety data and may be written by code that is not flagged as safety code: dev:cpu0/unit:::Line (unknown)
 warning model.rtg-inferred: F-runtime group SafetyMain: main block dev:cpu0/unit:::SafetyMain inferred (an F-block no other F-block calls; F-runtime groups are not in block exports); confirm it
 info model.rtg-activation: calls of F-runtime group main blocks are group activations: the group runs as its own task (A-03), not inside the calling task: dev:cpu0/task:Cyclic -> dev:cpu0/unit:::SafetyMain
