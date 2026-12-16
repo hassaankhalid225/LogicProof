@@ -35,12 +35,36 @@ loopback port.
    an approval against the other record fails.
 9. Reflow at 320 CSS px (400 % zoom): no horizontal scrolling on the main pages.
 
+`wcag22.spec.ts` is the scripted WCAG 2.2 AA pass and the vendor reconciliation check
+(ADR-0027 conditions 1 and 6). It creates its own accounts, project and analyses through the
+API, then checks:
+
+- the reconciliation on the analysis page (WEB-09, every status, the binding, German);
+- per page, in light, dark, 200 %, 400 %, 200 % text, text spacing and forced colours:
+  - a keyboard walk: visible focus, focus not obscured, no trap, skip link first;
+  - ARIA snapshots: every control has a name;
+  - headings and landmarks;
+  - target size;
+  - axe;
+- focus after sign-in, sign-out and an approval decision;
+- the approval error summary;
+- paste into password fields;
+- the administrator chain on the approval card.
+
+The e2e server runs without the two-admin rule. The pending-administrator flow is covered by
+Vitest (`apps/web/src/pages/prepilot.test.tsx`).
+
+To keep the evidence (`report.json`, `aria/*.yaml`, screenshots), set
+`LP_E2E_A11Y_OUT=<folder>`. To record findings without failing, set
+`LP_E2E_A11Y_REPORT_ONLY=1`. Results and what still needs a human are in
+`docs/user-guide/ACCESSIBILITY_REVIEW.md`.
+
 Each screen is scanned with axe-core (`@axe-core/playwright`, MPL-2.0, unmodified) for the
 WCAG 2.0/2.1/2.2 A and AA rule tags in the light and the dark theme, in English and German
 where shown. Animations are disabled
 (`reducedMotion: "reduce"`) so contrast is measured on final colours. Automated rules cover
-only part of WCAG 2.2 AA; the manual checks that remain are listed in
-`apps/web/DESIGN_NOTES.md` (WEB-08).
+only part of WCAG 2.2 AA. The manual checks that remain (real screen readers, real high
+contrast) are listed in `docs/user-guide/ACCESSIBILITY_REVIEW.md`.
 
 ## Running
 

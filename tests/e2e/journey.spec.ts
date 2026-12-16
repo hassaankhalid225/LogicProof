@@ -259,7 +259,7 @@ test("engineer creates change analyses; own approval is refused", async ({ page 
   const sf03 = page.getByRole("article", { name: /^SF-03/ });
   await expect(sf03.getByText("Affected", { exact: true })).toBeVisible();
   await expect(sf03.getByText("Rule V2")).toBeVisible();
-  await expect(sf03.getByRole("navigation", { name: "Evidence path for SF-03" })).toBeVisible();
+  await expect(sf03.getByRole("group", { name: "Evidence path for SF-03" })).toBeVisible();
   const sf01 = page.getByRole("article", { name: /^SF-01/ });
   await expect(sf01.getByText("Not affected", { exact: true })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: /VT-03/ })).toBeVisible();
