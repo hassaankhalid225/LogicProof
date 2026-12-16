@@ -93,7 +93,14 @@ impl AuditLog {
                 let g = AuditEntry::genesis(key, tool_version, actor_id, ts)
                     .map_err(|e| AuditError::Invalid(e.to_string()))?;
                 let line = g.line();
-                let mut f = std::fs::OpenOptions::new()
+                let mut o = std::fs::OpenOptions::new();
+                #[cfg(unix)]
+                {
+                    // Only the service user reads the log (M8 review F-09).
+                    use std::os::unix::fs::OpenOptionsExt as _;
+                    o.mode(0o600);
+                }
+                let mut f = o
                     .write(true)
                     .create_new(true)
                     .open(path)

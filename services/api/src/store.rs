@@ -242,6 +242,33 @@ impl State {
     }
 }
 
+/// Creates a folder (and its parents) that only the service user can open (`0700` on Unix;
+/// M8 review F-09: the process umask is not relied on).
+///
+/// # Errors
+/// I/O errors.
+pub fn create_private_dir(path: &Path) -> std::io::Result<()> {
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        b.mode(0o700);
+    }
+    b.create(path)
+}
+
+/// Options that create a file only the service user can read (`0600` on Unix; F-09).
+pub fn private_file() -> std::fs::OpenOptions {
+    let mut o = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        o.mode(0o600);
+    }
+    o
+}
+
 /// Writes `bytes` to `path` via a temporary file, `fsync` and rename.
 ///
 /// # Errors
@@ -254,7 +281,12 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     ));
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     {
-        let mut f = std::fs::File::create(&tmp).map_err(err)?;
+        let mut f = private_file()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp)
+            .map_err(err)?;
         f.write_all(bytes)
             .and_then(|()| f.sync_all())
             .map_err(err)?;
@@ -279,7 +311,7 @@ impl Objects {
     /// The folder cannot be created.
     pub fn open(dir: &Path) -> Result<Self, String> {
         let root = dir.join("objects");
-        std::fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+        create_private_dir(&root).map_err(|e| format!("{}: {e}", root.display()))?;
         Ok(Self { root })
     }
 
@@ -304,7 +336,7 @@ impl Objects {
             return Ok(key);
         }
         if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            create_private_dir(d).map_err(|e| format!("{}: {e}", d.display()))?;
         }
         write_atomic(&p, bytes)?;
         Ok(key)

@@ -33,7 +33,7 @@ use lp_workflow::{Actor, Attempt, Subject, Violation};
 
 use crate::analyzer::{self, AnalysisError};
 use crate::clock::rfc3339;
-use crate::paths::{self, Kind, PathError};
+use crate::paths::{self, PathError};
 use crate::store::{Analysis, Approval, Flagged, Project, Step, User};
 use crate::{AppState, Inner, JobEntry, MAX_FINISHED_JOBS};
 
@@ -918,8 +918,8 @@ impl InputPaths {
 
 /// Resolved inputs of an analysis request.
 struct Resolved {
-    old: std::path::PathBuf,
-    new: std::path::PathBuf,
+    old: lp_spool::InputDir,
+    new: lp_spool::InputDir,
     register: Vec<u8>,
     hints: Option<Vec<u8>>,
     vendor_compare: Option<(Vec<u8>, String)>,
@@ -928,8 +928,8 @@ struct Resolved {
 fn resolve_inputs(s: &AppState, p: &InputPaths) -> ApiResult<Resolved> {
     let root = &s.input_root;
     Ok(Resolved {
-        old: paths::resolve(root, &p.old, Kind::Dir).map_err(|e| path_error(&e, "old folder"))?,
-        new: paths::resolve(root, &p.new, Kind::Dir).map_err(|e| path_error(&e, "new folder"))?,
+        old: paths::open_dir(root, &p.old).map_err(|e| path_error(&e, "old folder"))?,
+        new: paths::open_dir(root, &p.new).map_err(|e| path_error(&e, "new folder"))?,
         register: paths::read_file(root, &p.register, MAX_INPUT_FILE)
             .map_err(|e| path_error(&e, "register file"))?,
         hints: p

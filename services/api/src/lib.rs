@@ -28,7 +28,7 @@ pub mod store;
 mod web;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use axum::{Json, Router, routing::get};
@@ -96,8 +96,8 @@ pub(crate) struct Inner {
 /// Everything the handlers share.
 pub struct AppState {
     pub(crate) config: Config,
-    /// Canonical input root.
-    pub(crate) input_root: PathBuf,
+    /// The input root, opened once at start-up (paths are resolved below its descriptor).
+    pub(crate) input_root: lp_spool::InputRoot,
     pub(crate) objects: Objects,
     pub(crate) signer: FileSigner,
     pub(crate) public_key: PublicKey,
@@ -121,6 +121,39 @@ impl std::fmt::Debug for AppState {
             .field("key_id", &self.public_key.key_id())
             .finish_non_exhaustive()
     }
+}
+
+/// Creates the data folder `0700` if missing; an existing folder that group or others can
+/// open is narrowed to `0700` (M8 review F-09: it holds password hashes and the audit log).
+///
+/// # Errors
+/// The folder cannot be created or narrowed.
+pub fn prepare_data_dir(dir: &Path) -> Result<(), String> {
+    store::create_private_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let m = std::fs::metadata(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mode = m.permissions().mode() & 0o7777;
+        if mode & 0o077 != 0 {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| {
+                format!(
+                    "{}: data folder is accessible by other users (mode {mode:o}) and cannot be narrowed: {e}",
+                    dir.display()
+                )
+            })?;
+            log_line(&format!(
+                "data folder {} was accessible by other users (mode {mode:o}); narrowed to 700",
+                dir.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::print_stderr, reason = "server log (stderr), as main.rs")]
+pub(crate) fn log_line(msg: &str) {
+    eprintln!("lp-server: {msg}");
 }
 
 /// Reads the signing key. On Unix the file must not be accessible by group or others.
@@ -183,16 +216,13 @@ impl AppState {
     ///
     /// # Errors
     /// A message naming the problem.
-    pub fn open(config: Config, clock: Arc<dyn Clock>) -> Result<Arc<Self>, String> {
-        std::fs::create_dir_all(&config.data_dir)
+    pub fn open(mut config: Config, clock: Arc<dyn Clock>) -> Result<Arc<Self>, String> {
+        // Absolute paths: the analyzer runs with the job folder as working directory (F-19).
+        config.data_dir = std::path::absolute(&config.data_dir)
             .map_err(|e| format!("{}: {e}", config.data_dir.display()))?;
-        let input_root = config
-            .input_root
-            .canonicalize()
+        prepare_data_dir(&config.data_dir)?;
+        let input_root = lp_spool::InputRoot::open(&config.input_root)
             .map_err(|e| format!("input_root {}: {e}", config.input_root.display()))?;
-        if !input_root.is_dir() {
-            return Err(format!("input_root {}: not a folder", input_root.display()));
-        }
         let signer = read_signing_key(&config.signing_key)?;
         let public_key = signer.public_key();
         let state = State::load(&config.data_dir)?;
@@ -352,7 +382,7 @@ pub fn add_user(
     admin: bool,
 ) -> Result<String, String> {
     let data_dir = &config.data_dir;
-    std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
+    prepare_data_dir(data_dir)?;
     let mut state = State::load(data_dir)?;
     let dn = check_new_user(&state, username, display_name, password).map_err(|e| match e {
         NewUserError::Exists => format!("user {username:?} exists already"),

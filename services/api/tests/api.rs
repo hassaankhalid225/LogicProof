@@ -1883,3 +1883,127 @@ async fn launcher_wraps_the_analyzer_and_jobs_run_in_parallel() {
     }
     assert!(spool_is_empty(&h));
 }
+
+/// M8 review F-13: a launcher that does not exec in place (its child keeps running) is killed
+/// with its whole process group at the timeout.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_timeout_kills_the_whole_process_group() {
+    let h = harness_with("pgroup", false, |a| {
+        // `$3` is the job folder; the grandchild's pid goes two levels up (the data folder).
+        a.launcher = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            r#"sleep 120 & echo $! > "$3/../../grandchild.pid"; wait"#.into(),
+            "sh".into(),
+        ];
+        a.timeout_secs = 1;
+    });
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let r = h.create(&pid, &alice, PRESS).await;
+    assert_eq!(r.json()["code"], "analysis.timeout", "{}", r.json());
+    let gc: u32 = std::fs::read_to_string(h.state.data_dir().join("grandchild.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    // Gone, or a zombie waiting for its new parent to reap it; never still sleeping.
+    let mut dead = false;
+    for _ in 0..200 {
+        match std::fs::read_to_string(format!("/proc/{gc}/stat")) {
+            Err(_) => dead = true,
+            Ok(s) => {
+                dead = s
+                    .rsplit(')')
+                    .next()
+                    .is_some_and(|r| r.trim_start().starts_with('Z'));
+            }
+        }
+        if dead {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(dead, "grandchild {gc} survived the timeout");
+}
+
+/// M8 review F-01 (output side): an analyzer that floods its output folder with files is
+/// stopped, whatever the size of each file.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_analyzer_flooding_its_output_folder_is_stopped() {
+    let e = failing_job(
+        "out-flood",
+        r#"mkdir -p "$3/out.tmp" && i=0; while [ $i -lt 200 ]; do : > "$3/out.tmp/f$i"; i=$((i+1)); done; sleep 30"#,
+        |a| a.timeout_secs = 20,
+    )
+    .await;
+    assert_eq!(e["code"], "analysis.output-too-large", "{e}");
+}
+
+/// M8 review F-09: the server's files are private whatever the umask.
+#[cfg(unix)]
+#[tokio::test]
+async fn data_files_are_private() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let h = harness("private", false);
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    assert_eq!(
+        h.create(&pid, &alice, PRESS).await.status,
+        StatusCode::CREATED
+    );
+    let d = h.state.data_dir();
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(d), 0o700);
+    assert_eq!(mode(&d.join("objects")), 0o700);
+    assert_eq!(mode(&d.join("spool")), 0o700);
+    assert_eq!(mode(&d.join("state.json")), 0o600);
+    assert_eq!(mode(&d.join("audit.log")), 0o600);
+    for e in std::fs::read_dir(d.join("objects")).unwrap() {
+        let sub = e.unwrap().path();
+        assert_eq!(mode(&sub), 0o700, "{}", sub.display());
+        for f in std::fs::read_dir(&sub).unwrap() {
+            assert_eq!(mode(&f.unwrap().path()), 0o600);
+        }
+    }
+    // A data folder that others can open is narrowed at the next start.
+    std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lp_server::prepare_data_dir(d).unwrap();
+    assert_eq!(mode(d), 0o700);
+}
+
+/// M8 review F-19: a configuration file named by a relative path gives absolute paths.
+#[test]
+fn a_relative_config_path_gives_absolute_paths() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lp-server-relcfg");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("server.json"),
+        r#"{"data_dir":"data","input_root":"inputs","signing_key":"server.key"}"#,
+    )
+    .unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    // A relative spelling of the file, when the target folder is below the working folder's
+    // ancestors (it is in this repository's layout).
+    let rel = cwd
+        .ancestors()
+        .enumerate()
+        .find_map(|(up, a)| {
+            dir.strip_prefix(a).ok().map(|rest| {
+                let mut p = PathBuf::new();
+                for _ in 0..up {
+                    p.push("..");
+                }
+                p.join(rest).join("server.json")
+            })
+        })
+        .unwrap();
+    assert!(rel.is_relative());
+    let c = lp_server::Config::load(&rel).unwrap();
+    assert!(c.data_dir.is_absolute(), "{}", c.data_dir.display());
+    assert!(c.input_root.is_absolute());
+    assert!(c.signing_key.is_absolute());
+}

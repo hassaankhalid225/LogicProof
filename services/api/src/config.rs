@@ -167,7 +167,10 @@ impl Config {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut c: Self =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        let base = path.parent().unwrap_or_else(|| Path::new("."));
+        // Relative paths become absolute (F-19: `--config server.json` left `data_dir`
+        // relative, and the analyzer, started in the job folder, could not find its job).
+        let file = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let base = file.parent().unwrap_or_else(|| Path::new("/"));
         for p in [&mut c.data_dir, &mut c.input_root, &mut c.signing_key] {
             if p.is_relative() {
                 *p = base.join(&*p);

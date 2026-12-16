@@ -98,7 +98,9 @@ pub fn check_relative(rel: &str) -> Result<Vec<&str>, PathError> {
 }
 
 /// Resolves `rel` under `root` (which must already be canonical), refusing links on every
-/// segment, and checks the kind of the final entry.
+/// segment, and checks the kind of the final entry. Path-based: used only for the web app's
+/// static files, a folder that the installer owns; customer input goes through [`open_dir`]
+/// and [`read_file`], which follow no link even when one is swapped in while they run.
 ///
 /// # Errors
 /// See [`PathError`].
@@ -127,42 +129,37 @@ pub fn resolve(root: &Path, rel: &str, kind: Kind) -> Result<PathBuf, PathError>
     Ok(p)
 }
 
-/// Reads a regular file under the root with a size cap; refuses a file swapped for a link
-/// between the check and the read.
+fn beneath_error(e: &lp_spool::BeneathError) -> PathError {
+    use lp_spool::BeneathError as B;
+    match e {
+        B::Invalid => PathError::Invalid("not a plain name"),
+        B::Symlink => PathError::Symlink,
+        B::NotFound | B::Io(_) => PathError::NotFound,
+        B::Kind => PathError::Kind,
+        B::TooLarge => PathError::Invalid("file too large"),
+    }
+}
+
+/// Opens the folder `rel` below the input root without following any link (M8 review F-06):
+/// each segment is opened relative to the descriptor of the one before, so a folder swapped
+/// for a link at any time is refused, never followed. The analysis captures from the returned
+/// descriptor, not from a path.
+///
+/// # Errors
+/// See [`PathError`].
+pub fn open_dir(root: &lp_spool::InputRoot, rel: &str) -> Result<lp_spool::InputDir, PathError> {
+    let segs = check_relative(rel)?;
+    root.open_dir(&segs).map_err(|e| beneath_error(&e))
+}
+
+/// Reads a regular file below the input root with a size cap, without following any link; a
+/// file swapped between the check and the open is refused.
 ///
 /// # Errors
 /// [`PathError`] codes, or `path.too-large` as [`PathError::Invalid`].
-pub fn read_file(root: &Path, rel: &str, max: u64) -> Result<Vec<u8>, PathError> {
-    use std::io::Read as _;
-    let p = resolve(root, rel, Kind::File)?;
-    let before = std::fs::symlink_metadata(&p).map_err(|_| PathError::NotFound)?;
-    if before.len() > max {
-        return Err(PathError::Invalid("file too large"));
-    }
-    let f = std::fs::File::open(&p).map_err(|_| PathError::NotFound)?;
-    let after = f.metadata().map_err(|_| PathError::NotFound)?;
-    if !same_file(&before, &after) {
-        return Err(PathError::Symlink);
-    }
-    let mut b = Vec::new();
-    f.take(max.saturating_add(1))
-        .read_to_end(&mut b)
-        .map_err(|_| PathError::NotFound)?;
-    if u64::try_from(b.len()).unwrap_or(u64::MAX) > max {
-        return Err(PathError::Invalid("file too large"));
-    }
-    Ok(b)
-}
-
-#[cfg(unix)]
-fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    a.dev() == b.dev() && a.ino() == b.ino()
-}
-
-#[cfg(not(unix))]
-fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
-    a.is_file() && b.is_file() && a.len() == b.len()
+pub fn read_file(root: &lp_spool::InputRoot, rel: &str, max: u64) -> Result<Vec<u8>, PathError> {
+    let segs = check_relative(rel)?;
+    root.read_file(&segs, max).map_err(|e| beneath_error(&e))
 }
 
 #[cfg(test)]

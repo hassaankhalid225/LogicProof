@@ -62,13 +62,14 @@ pub struct Analyzer {
     pub sandbox: SandboxMode,
 }
 
-/// What an analysis reads: folders resolved under the input root, file bytes already read.
+/// What an analysis reads: folders opened below the input root (descriptors on Unix, so the
+/// capture never re-resolves a path, M8 review F-06), file bytes already read.
 #[derive(Debug, Clone)]
 pub struct Request {
     /// Old folder.
-    pub old: PathBuf,
+    pub old: lp_spool::InputDir,
     /// New folder.
-    pub new: PathBuf,
+    pub new: lp_spool::InputDir,
     /// Register file bytes.
     pub register: Vec<u8>,
     /// Hints file bytes, if any.
@@ -198,6 +199,57 @@ fn log(msg: &str) {
     eprintln!("lp-server: {msg}");
 }
 
+/// Output files an analyzer may write (`result`, `binding`, `summary`, or `error`).
+const OUTPUT_FILES: u64 = 4;
+
+/// Entries the analyzer may create in `out.tmp/` and `out/` together (files and folders).
+const MAX_OUTPUT_ENTRIES: u64 = 16;
+
+/// Entries and bytes below `<job>/out.tmp` and `<job>/out` (links not followed), or `None`
+/// when the walk itself goes over [`MAX_OUTPUT_ENTRIES`] (F-01: `RLIMIT_FSIZE` caps one file,
+/// not how many a compromised analyzer writes to fill the disk that holds the audit log).
+fn output_usage(job_dir: &Path) -> Option<(u64, u64)> {
+    let mut stack = vec![
+        job_dir.join(lp_spool::OUT_TMP_DIR),
+        job_dir.join(lp_spool::OUT_DIR),
+    ];
+    let (mut n, mut bytes) = (0_u64, 0_u64);
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            n += 1;
+            if n > MAX_OUTPUT_ENTRIES {
+                return None;
+            }
+            if let Ok(m) = std::fs::symlink_metadata(e.path()) {
+                if m.is_dir() {
+                    stack.push(e.path());
+                } else {
+                    bytes = bytes.saturating_add(m.len());
+                }
+            }
+        }
+    }
+    Some((n, bytes))
+}
+
+/// Kills the child's process group (Unix); the child is its group leader.
+fn kill_group(child: &std::process::Child) {
+    #[cfg(unix)]
+    {
+        let _ = rustix::process::kill_process_group(
+            rustix::process::Pid::from_child(child),
+            rustix::process::Signal::KILL,
+        );
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = child;
+    }
+}
+
 /// Removes a folder tree, ignoring errors (best effort; logged by the caller if needed).
 fn remove(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
@@ -234,7 +286,8 @@ impl Analyzer {
                 }
             }
         }
-        std::fs::create_dir_all(&self.spool).map_err(|e| format!("{}: {e}", self.spool.display()))
+        crate::store::create_private_dir(&self.spool)
+            .map_err(|e| format!("{}: {e}", self.spool.display()))
     }
 
     /// Runs `lp-analyzer sandbox-status --sandbox <mode>` (without the launcher) and answers
@@ -306,7 +359,7 @@ impl Analyzer {
 
     fn prepare(dir: &Path, req: &Request) -> Result<(Job, String), AnalysisError> {
         let blobs = dir.join(BLOBS_DIR);
-        std::fs::create_dir_all(&blobs).map_err(internal)?;
+        crate::store::create_private_dir(&blobs).map_err(internal)?;
         let cap = |e: CaptureError| match e {
             CaptureError::TooLarge(m) => AnalysisError::TooLarge(m),
             CaptureError::Io(m) => AnalysisError::Internal(m),
@@ -315,8 +368,8 @@ impl Analyzer {
         let job = Job {
             schema: lp_spool::job::JOB_SCHEMA.to_owned(),
             tool_version: env!("CARGO_PKG_VERSION").to_owned(),
-            old: lp_spool::capture(&req.old, &blobs, &Limits::DEFAULT).map_err(cap)?,
-            new: lp_spool::capture(&req.new, &blobs, &Limits::DEFAULT).map_err(cap)?,
+            old: lp_spool::capture_dir(&req.old, &blobs, &Limits::DEFAULT).map_err(cap)?,
+            new: lp_spool::capture_dir(&req.new, &blobs, &Limits::DEFAULT).map_err(cap)?,
             register: blob(&req.register)?,
             hints: req.hints.as_deref().map(blob).transpose()?,
             vendor_compare: req
@@ -346,7 +399,11 @@ impl Analyzer {
             }
             None => Command::new(&self.program),
         };
-        let stderr = std::fs::File::create(dir.join(STDERR_FILE)).map_err(internal)?;
+        let stderr = crate::store::private_file()
+            .write(true)
+            .create_new(true)
+            .open(dir.join(STDERR_FILE))
+            .map_err(internal)?;
         cmd.arg("run")
             .arg(dir)
             .args(["--sandbox", self.sandbox.as_str()])
@@ -364,28 +421,48 @@ impl Analyzer {
         Ok(cmd)
     }
 
-    /// Starts the process and waits under the limits.
-    fn supervise(&self, mut cmd: Command) -> Result<ExitStatus, AnalysisError> {
+    /// Starts the process and waits under the limits. On Unix the process (and a launcher's
+    /// children) run in their own process group, and every ending kills the whole group
+    /// (M8 review F-13), so a launcher that does not exec in place cannot leave the analyzer
+    /// running past a limit.
+    fn supervise(&self, mut cmd: Command, dir: &Path) -> Result<ExitStatus, AnalysisError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt as _;
+            cmd.process_group(0);
+        }
         let mut child = cmd
             .spawn()
             .map_err(|e| AnalysisError::Internal(format!("cannot start lp-analyzer: {e}")))?;
         let start = Instant::now();
         let mut pause = Duration::from_millis(2);
+        let max_out = self.max_output_bytes.saturating_mul(OUTPUT_FILES);
         loop {
             if let Some(st) = child.try_wait().map_err(internal)? {
+                // The leader is gone; anything left in its group is killed too. A process
+                // group id is not reused while any member lives, so this cannot hit others.
+                kill_group(&child);
                 return Ok(st);
             }
             let over_time = start.elapsed() > self.timeout;
             let over_memory = self
                 .memory_bytes
                 .is_some_and(|limit| resident_bytes(child.id()).is_some_and(|rss| rss > limit));
-            if over_time || over_memory {
+            let over_output =
+                output_usage(dir).is_none_or(|(n, b)| n > MAX_OUTPUT_ENTRIES || b > max_out);
+            if over_time || over_memory || over_output {
+                kill_group(&child);
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(if over_time {
                     AnalysisError::Timeout(self.timeout.as_secs())
-                } else {
+                } else if over_memory {
                     AnalysisError::Memory(self.memory_bytes.unwrap_or(0) / (1024 * 1024))
+                } else {
+                    AnalysisError::OutputTooLarge(format!(
+                        "more than {MAX_OUTPUT_ENTRIES} entries or {} MiB written",
+                        max_out / (1024 * 1024)
+                    ))
                 });
             }
             std::thread::sleep(pause);
@@ -422,7 +499,7 @@ impl Analyzer {
             return Err(internal("job folder exists already"));
         }
         let (job, job_sha256) = Self::prepare(dir, req)?;
-        let status = self.supervise(self.command(dir)?)?;
+        let status = self.supervise(self.command(dir)?, dir)?;
         let produced = read_output(dir, &job, &job_sha256, self.max_output_bytes);
         match (status.code(), produced) {
             (Some(lp_spool::EXIT_DONE), Ok(Produced::Done(d))) => {
