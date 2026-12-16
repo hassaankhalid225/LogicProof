@@ -1,12 +1,20 @@
 [package]
 name = "lp-incr"
-description = "Incremental computation: memoised pure queries keyed by input hashes."
+description = "Incremental re-analysis: a persistent, content-addressed memo of pure queries keyed by input hashes and every tool version (ADR-0019, ADR-0042)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 authors.workspace = true
+
+[dependencies]
+lp-canon = { workspace = true }
+# Streaming SHA-256 of the running executable (build id); already a workspace dependency.
+sha2 = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
 
 [lints]
 workspace = true

@@ -37,6 +37,15 @@ call `result_value`. lp-server serves one function's graph from the stored resul
 (`GET …/analyses/{aid}/trace/{sf}`); a result stored before this change has no `trace` member
 and the endpoint answers 404 `trace.not-available` (re-run the analysis).
 
+## Result cache keys (2026-12-16, ADR-0042)
+
+`ingest` is now `walk` (read the folder into an `Inventory`, once) followed by
+`ingest_inventory`; a test checks that the two give the same project. Callers that cache
+(`logicproof diff`/`impact`, `lp-analyzer`) walk first, hash the canonical inventory into the
+cache key, and analyse that same inventory, so the key covers exactly the bytes analysed.
+`incr::key` lists every version that shapes a result (including the executable's SHA-256);
+see `crates/lp-incr/DESIGN_NOTES.md` IN-02. Output is unchanged.
+
 ## Not here
 
 Analysis behaviour itself (lp-diff, lp-impact, lp-slice, lp-graph, lp-lower, lp-model):

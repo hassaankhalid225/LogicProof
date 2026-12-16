@@ -324,6 +324,7 @@ here (accessed 2026-12-16); console steps are not reproduced.
 | `analyzer.memory_mib` | `8192` | Resident memory per analysis |
 | `analyzer.max_parallel` | `2` | Further jobs are queued |
 | `analyzer.max_output_mib` | `512` | Per output file |
+| `analyzer.cache_mib` | `2048` | Result cache per project in `data_dir/cache/<project id>/`; `0` = off. Clear one with `logicproof cache clear --cache <that folder>` (ADR-0042, `docs/user-guide/result-cache.md`) |
 | `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |
 | `audit_checkpoint_copy` | `null` (off) | A second folder for the signed audit checkpoint. It only helps where the service user can write new checkpoints but cannot put back an old one: another disk or share whose snapshots or retention the host owner controls (WORM, versioned share). Add it to the unit's `ReadWritePaths=` with a drop-in. Without it, use the journal head (see [Logs](#logs)). |
 | `two_admin_rule` | `false` | `true`: an approval is refused when one administrator, directly or through administrator accounts they set up, created, set the password of or granted the roles of both the author's and the approver's account; granting the administrator flag needs a second administrator's confirmation. Recommended wherever two or more people administer the server (it is not switched on automatically). Without it, one administrator can still create an account, log in as it and change its password so that it counts as self-set; the audit log shows these steps. |

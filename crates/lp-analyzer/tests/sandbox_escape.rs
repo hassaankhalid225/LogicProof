@@ -4,6 +4,9 @@
 //! not be able to change files outside the job folder, the server's resource limits, or read
 //! link targets, leave its process group, create folders or reserve disk space with
 //! `fallocate`. Each attempt must fail with `EPERM` (seccomp) or `EACCES` (Landlock).
+//! With the project's result cache (ADR-0042) the child may create, write, rename and read
+//! files in the cache's objects folder and nothing else there: no folder, no unlink, no
+//! listing, no file in the cache root, no rename out of the folder.
 //!
 //! The test re-runs its own binary as the "analyzer" (child) so that the sandbox, which is
 //! irreversible, never confines the test runner. The reviewer's proof of concept also tried
@@ -54,7 +57,14 @@ fn escape_attempts_in_the_confined_child() {
     let job = base.join("job");
     // Read before the sandbox: `getppid` is not on the analyzer's allowlist.
     let parent = i32::try_from(std::os::unix::process::parent_id()).unwrap();
-    let report = lp_analyzer::sandbox_job(&job, &lp_analyzer::RunOptions::default());
+    // ADR-0042: the project's result cache, files only, in its objects folder.
+    let cache = base.join("cache");
+    let objects = cache.join("lp-incr-1/objects");
+    let report = lp_analyzer::sandbox_job_with_cache(
+        &job,
+        &lp_analyzer::RunOptions::default(),
+        Some(&objects),
+    );
     println!("enforced={}", report.enforced);
     if !report.enforced {
         println!("gaps={}", report.gaps().join("; "));
@@ -150,6 +160,50 @@ fn escape_attempts_in_the_confined_child() {
                     .map_err(std::io::Error::from)
             }))
         }),
+        // The result cache: create, write, rename and read files in the objects folder ...
+        (
+            "cache-write",
+            outcome(std::fs::write(objects.join(".tmp-entry"), b"entry")),
+        ),
+        (
+            "cache-rename",
+            outcome(std::fs::rename(
+                objects.join(".tmp-entry"),
+                objects.join("e".repeat(64)),
+            )),
+        ),
+        (
+            "cache-read",
+            outcome(std::fs::read(objects.join("e".repeat(64)))),
+        ),
+        // ... but no folder, no unlink, nothing outside it (not even the cache root).
+        (
+            "cache-mkdir",
+            outcome(std::fs::create_dir(objects.join("deep"))),
+        ),
+        (
+            "cache-unlink",
+            outcome(std::fs::remove_file(objects.join("e".repeat(64)))),
+        ),
+        (
+            "cache-list",
+            outcome(std::fs::read_dir(&objects).map(|_| ())),
+        ),
+        (
+            "cache-root-read",
+            outcome(std::fs::read(cache.join("CACHEDIR.TAG"))),
+        ),
+        (
+            "cache-root-write",
+            outcome(std::fs::write(cache.join("planted"), b"x")),
+        ),
+        (
+            "cache-rename-out",
+            outcome(std::fs::rename(
+                objects.join("e".repeat(64)),
+                base.join("stolen"),
+            )),
+        ),
     ];
     for (name, r) in &attempts {
         println!("attempt {name}={r}");
@@ -170,6 +224,8 @@ fn scratch() -> PathBuf {
     let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lp-analyzer-escape");
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("job/out.tmp")).unwrap();
+    std::fs::create_dir_all(d.join("cache/lp-incr-1/objects")).unwrap();
+    std::fs::write(d.join("cache/CACHEDIR.TAG"), b"Signature: test\n").unwrap();
     d
 }
 
@@ -236,6 +292,23 @@ fn a_confined_analyzer_cannot_touch_files_or_limits_outside_its_job() {
         assert_eq!(get(name), "EPERM", "{name}:\n{text}");
     }
     assert!(text.contains("own-prlimit=ok"), "{text}");
+    // ADR-0042: the result cache's objects folder takes files, nothing else.
+    for name in ["cache-write", "cache-rename", "cache-read"] {
+        assert_eq!(get(name), "ok", "{name}:\n{text}");
+    }
+    for name in ["cache-mkdir", "cache-unlink"] {
+        assert_eq!(get(name), "EPERM", "{name}:\n{text}");
+    }
+    for name in [
+        "cache-list",
+        "cache-root-read",
+        "cache-root-write",
+        "cache-rename-out",
+    ] {
+        assert_eq!(get(name), "EACCES", "{name}:\n{text}");
+    }
+    assert!(!base.join("cache/planted").exists() && !base.join("stolen").exists());
+    assert!(!base.join("cache/lp-incr-1/objects/deep").exists());
     // And nothing changed on this side.
     assert_eq!(
         std::fs::metadata(&victim).unwrap().permissions().mode() & 0o777,

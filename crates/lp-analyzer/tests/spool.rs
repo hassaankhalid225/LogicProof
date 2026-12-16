@@ -811,3 +811,138 @@ fn a_sandboxed_job_cannot_reach_outside_its_folder_or_the_network() {
     listener.set_nonblocking(true).unwrap();
     assert!(listener.accept().is_err());
 }
+
+fn run_bin_cached(job_dir: &Path, cache: &Path) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_lp-analyzer"))
+        .arg("run")
+        .arg(job_dir)
+        .args(["--sandbox", sandbox_mode(), "--max-output-mib", "512"])
+        .arg("--cache")
+        .arg(cache)
+        .args(["--cache-max-mib", "64"])
+        .env_clear()
+        .output()
+        .unwrap()
+}
+
+fn summary_of(job_dir: &Path) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(job_dir.join(OUT_DIR).join("summary.json")).unwrap())
+        .unwrap()
+}
+
+fn cache_entries(cache: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(cache.join("lp-incr-1/objects"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    v.sort();
+    v
+}
+
+/// ADR-0042: the project's result cache, used inside the sandbox. A cached job gives the
+/// bytes of the uncached job (result, binding; the summary differs only by `cache`); another
+/// input is a miss; a damaged entry is refused, recomputed and replaced from inside the
+/// sandbox.
+#[test]
+fn the_result_cache_gives_the_uncached_bytes_inside_the_sandbox() {
+    let d = scratch("cache");
+    let cache = d.join("cache");
+    let (old, new, register, hints) = press(&d);
+    let plain = d.join("plain");
+    spool(&plain, &old, &new, &register, Some(&hints), None);
+    assert_eq!(run_bin(&plain).status.code(), Some(0));
+    let read = |j: &Path, f: &str| std::fs::read(j.join(OUT_DIR).join(f)).unwrap();
+    let mut source = Vec::new();
+    for i in 0..3 {
+        if i == 2 {
+            // Damage the entry: truncated by one byte.
+            let e = cache_entries(&cache);
+            assert_eq!(e.len(), 1);
+            let b = std::fs::read(&e[0]).unwrap();
+            std::fs::write(&e[0], &b[..b.len() - 1]).unwrap();
+        }
+        let j = d.join(format!("cached{i}"));
+        let (job, sha) = spool(&j, &old, &new, &register, Some(&hints), None);
+        let out = run_bin_cached(&j, &cache);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            read(&j, "result.json"),
+            read(&plain, "result.json"),
+            "run {i}"
+        );
+        assert_eq!(
+            read(&j, "binding.json"),
+            read(&plain, "binding.json"),
+            "run {i}"
+        );
+        let mut s = summary_of(&j);
+        source.push(s["cache"].as_str().unwrap().to_owned());
+        s.as_object_mut().unwrap().remove("cache");
+        // The sandbox report names the cache folder and this run's limits; the rest is equal.
+        assert!(
+            s["sandbox"]["layers"][2]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("result cache folder")
+        );
+        let mut p = summary_of(&plain);
+        s.as_object_mut().unwrap().remove("sandbox");
+        p.as_object_mut().unwrap().remove("sandbox");
+        assert_eq!(s, p, "run {i}: summary apart from `cache` and `sandbox`");
+        assert!(matches!(
+            read_output(&j, &job, &sha, 64 << 20).unwrap(),
+            Produced::Done(_)
+        ));
+    }
+    assert_eq!(source, ["miss", "hit", "corrupt"]);
+    assert!(summary_of(&plain).get("cache").is_none());
+    // The damaged entry was replaced (rename inside the sandbox): intact again.
+    let store = lp_incr::Store::open(&cache, lp_incr::Options::default()).unwrap();
+    let v = store.verify(false).unwrap();
+    assert!(v.corrupt.is_empty(), "{v:?}");
+    assert_eq!(v.ok.get("analyzer.job/1").map(|x| x.0), Some(1));
+    // Another input (a vendor-compare list) is another entry, with the uncached bytes.
+    let vendor = Some((VENDOR_LIST.as_bytes(), "p-0123456789abcdef"));
+    let pv = d.join("plain-vendor");
+    spool(&pv, &old, &new, &register, Some(&hints), vendor);
+    assert_eq!(run_bin(&pv).status.code(), Some(0));
+    let cv = d.join("cached-vendor");
+    spool(&cv, &old, &new, &register, Some(&hints), vendor);
+    assert_eq!(run_bin_cached(&cv, &cache).status.code(), Some(0));
+    assert_eq!(summary_of(&cv)["cache"], "miss");
+    assert_eq!(read(&cv, "result.json"), read(&pv, "result.json"));
+    assert_eq!(read(&cv, "binding.json"), read(&pv, "binding.json"));
+    assert_eq!(cache_entries(&cache).len(), 2);
+    // Only entries are written into the cache (no stray temporary files).
+    assert!(
+        cache_entries(&cache).iter().all(|p| !p
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with('.'))
+    );
+}
+
+/// A cache folder that cannot be prepared never fails a job: it runs without a cache.
+#[test]
+fn an_unusable_cache_folder_runs_the_job_without_a_cache() {
+    let d = scratch("cache-unusable");
+    let (old, new, register, hints) = press(&d);
+    let blocker = d.join("not-a-folder");
+    std::fs::write(&blocker, b"x").unwrap();
+    let j = d.join("job");
+    spool(&j, &old, &new, &register, Some(&hints), None);
+    let out = run_bin_cached(&j, &blocker.join("cache"));
+    assert_eq!(out.status.code(), Some(0));
+    assert!(summary_of(&j).get("cache").is_none());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("result cache not used"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

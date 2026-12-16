@@ -40,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   namespaced unit and type keys and a conservative lookup (`lp-lower` L-17), read by `lp-sd`
   (SD-18). Ambiguous names stay unresolved with a `lower.ambiguous-namespace` warning.
 - Fuzz smoke CI also runs `st_lower` and `sd_reader`.
+- `lp-incr` result cache (ADR-0042): `logicproof diff`/`impact` answer an exact repeat from
+  a persistent, content-addressed cache (`--cache <dir>`, `--no-cache`, `--cache-max-mib`;
+  `logicproof cache stats|verify|clear`); lp-server keeps one per project
+  (`analyzer.cache_mib`, default 2048 MiB) inside the analyzer sandbox. Output byte-identical
+  to a cold run (differential tests); the approval re-run, `record` and `verify` never use it.
 
 ### Changed
 - `lp-catalog` 2026.12.1: `F_TRIG` is E-OBS / S-RES and precise (Part, pins `CLK`/`Q` and system

@@ -239,6 +239,7 @@ fn analyzer_of(config: &Config) -> Result<analyzer::Analyzer, String> {
         max_output_bytes: a.max_output_mib.saturating_mul(1024 * 1024),
         spool: config.data_dir.join(analyzer::SPOOL_DIR),
         sandbox: a.sandbox,
+        cache: (a.cache_mib > 0).then(|| (config.data_dir.join(analyzer::CACHE_DIR), a.cache_mib)),
     })
 }
 

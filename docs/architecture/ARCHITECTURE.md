@@ -308,7 +308,7 @@ flowchart TB
 | `lp-diff` | Normalise, match (identity → signature → similarity), change set with old/new values | Zero changes for layout/UId/wire-order noise (FR-032) | ANALYSIS_SPEC.md |
 | `lp-impact` | Verdicts (affected / not affected / unknown), unchanged-but-affected, vendor-compare reconciliation, revalidation scope | Unknown never collapses to not affected | ANALYSIS_SPEC.md |
 | `lp-rules` | Safety rule checks (Should, v1) | Rule ID, version, spec and positive/negative tests per rule | ANALYSIS_SPEC.md |
-| `lp-incr` | Salsa query database | Pure queries only | ADR-0019 |
+| `lp-incr` | Persistent content-addressed result cache (v1: whole diff/impact/job results; salsa not used) | Pure queries only | ADR-0019, ADR-0042 |
 | `lp-render` | Deterministic SVG for LAD/FBD networks and diffs | Same SVG in UI and PDF | §12.6 |
 | `lp-report` | HTML (single file, no scripts needed), PDF via Typst, JSON, SARIF | Language chosen per report (EN/DE) | ADR-0020 |
 | `lp-evidence` | Manifests, DSSE envelopes, in-toto statements, audit-chain verification, `verify` logic | Shared by server, CLI and verifier | ADR-0009, ADR-0010 |
@@ -874,8 +874,8 @@ Targets: NFR-001 (2,000 POUs < 5 min on the reference laptop), NFR-002 (≤ 10 c
 
 | Lever | Design |
 |---|---|
-| Incremental computation | `lp-incr` uses **salsa** (MIT/Apache-2.0, "a generic framework for on-demand, incrementalized computation"). Inputs are file blobs keyed by SHA-256. Queries: `parse(file)`, `lower(unit)`, `unit_summary(unit)`, `symbols(project)`, `scandg(project)`, `slice(sf)`. A diff where 10 files changed re-runs only queries whose inputs changed (ADR-0019) |
-| Persistent memo across restarts | Derived objects are stored in the CAS keyed by `(query, input hashes, tool build ID, catalogue version)`; a new tool build never reuses old derived objects |
+| Incremental computation | `lp-incr` uses **salsa** (MIT/Apache-2.0, "a generic framework for on-demand, incrementalized computation"). Inputs are file blobs keyed by SHA-256. Queries: `parse(file)`, `lower(unit)`, `unit_summary(unit)`, `symbols(project)`, `scandg(project)`, `slice(sf)`. A diff where 10 files changed re-runs only queries whose inputs changed (ADR-0019). **v1 (ADR-0042):** salsa not used; `lp-incr` is a hand-written persistent result cache of whole `diff`/`impact`/analyzer-job results; per-file reuse is the next step (`crates/lp-incr/DESIGN_NOTES.md` IN-11) |
+| Persistent memo across restarts | Derived objects are stored in the CAS keyed by `(query, input hashes, tool build ID, catalogue version)`; a new tool build never reuses old derived objects. **v1 (ADR-0042):** own store in the user cache folder (CLI) or `<data_dir>/cache/<project>` (server), keyed by every version incl. the executable's SHA-256; not lp-cas |
 | Parallel parsing | Files parsed in parallel (rayon), deterministic merge (§17) |
 | Compact graph | ScanDG as compressed adjacency arrays with `u32` node IDs; edge kind in a byte; per-SF backward reachability as a bitset; expected O(SFs × edges) |
 | Instance blow-up | Instance tree expanded only where needed; per-FB-type summary edges reused for repeated instances (research/03 §A3). Spike S-03 measures the trade-off |

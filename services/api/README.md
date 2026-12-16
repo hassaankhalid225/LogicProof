@@ -64,6 +64,7 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `analyzer.max_parallel` | Analyses at the same time, default 2; further jobs are queued. |
 | `analyzer.max_output_mib` | Size cap per analyzer output file, default 512. |
 | `analyzer.sandbox` | `required` (default) or `best-effort`: the analyzer's in-process OS sandbox (Linux: Landlock, seccomp, rlimits). `required` refuses to start without it. |
+| `analyzer.cache_mib` | Size limit of each project's analysis result cache in `data_dir/cache/<project id>/`, default 2048; 0 = off. An exact repeat of an analysis is answered from it; the re-run at approval never is (ADR-0042, `docs/user-guide/result-cache.md`). |
 
 Analyses run as jobs in `data_dir/spool/<job>/` (inputs copied there, deleted after the job).
 The analyzer confines itself on Linux (Landlock, seccomp, resource limits; check with

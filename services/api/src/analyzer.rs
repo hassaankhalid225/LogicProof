@@ -42,6 +42,9 @@ use lp_spool::{BLOBS_DIR, CaptureError, JOB_FILE, Job, Limits};
 /// Name of the spool folder in the data folder.
 pub const SPOOL_DIR: &str = "spool";
 
+/// Name of the folder in the data folder that holds one result cache per project (ADR-0042).
+pub const CACHE_DIR: &str = "cache";
+
 /// File in a job folder that receives the analyzer's standard error.
 const STDERR_FILE: &str = "analyzer.stderr";
 
@@ -62,6 +65,9 @@ pub struct Analyzer {
     pub spool: PathBuf,
     /// The analyzer's in-process sandbox mode.
     pub sandbox: SandboxMode,
+    /// The per-project result caches (ADR-0042): the folder holding them and the size limit
+    /// of each in MiB; `None`: no cache.
+    pub cache: Option<(PathBuf, u64)>,
 }
 
 /// What an analysis reads: folders opened below the input root (descriptors on Unix, so the
@@ -78,6 +84,9 @@ pub struct Request {
     pub hints: Option<Vec<u8>>,
     /// Vendor-compare list bytes and who typed it (the author's id), if any.
     pub vendor_compare: Option<(Vec<u8>, String)>,
+    /// The project whose result cache the job may use (ADR-0042); `None` computes afresh
+    /// (the re-run at approval, FR-054).
+    pub cache_project: Option<String>,
 }
 
 /// A function the analysis did not find "not affected" (for the dashboard).
@@ -445,7 +454,7 @@ impl Analyzer {
         Ok((job, lp_canon::sha256(&bytes).to_hex()))
     }
 
-    fn command(&self, dir: &Path) -> Result<Command, AnalysisError> {
+    fn command(&self, dir: &Path, req: &Request) -> Result<Command, AnalysisError> {
         let mut cmd = match self.launcher.split_first() {
             Some((first, rest)) => {
                 let mut c = Command::new(first);
@@ -473,12 +482,35 @@ impl Analyzer {
             cmd.arg("--max-memory-mib")
                 .arg((m / (1024 * 1024)).max(1).to_string());
         }
+        if let (Some(folder), Some((_, mib))) = (
+            req.cache_project
+                .as_deref()
+                .and_then(|p| self.cache_folder(p)),
+            &self.cache,
+        ) {
+            cmd.arg("--cache")
+                .arg(folder)
+                .arg("--cache-max-mib")
+                .arg(mib.to_string());
+        }
         cmd.current_dir(dir)
             .env_clear()
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(stderr);
         Ok(cmd)
+    }
+
+    /// The result cache folder of a project (ADR-0042): `<cache>/<project id>` for ids of
+    /// letters, digits, `-` and `_` (the server's ids are `P-0001`); none for other ids or
+    /// when the cache is off.
+    pub fn cache_folder(&self, p: &str) -> Option<PathBuf> {
+        let (root, _) = self.cache.as_ref()?;
+        let plain = !p.is_empty()
+            && p.len() <= 64
+            && p.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        plain.then(|| root.join(p))
     }
 
     /// Starts the process and waits under the limits. On Unix the process (and a launcher's
@@ -559,7 +591,7 @@ impl Analyzer {
             return Err(internal("job folder exists already"));
         }
         let (job, job_sha256) = Self::prepare(dir, req)?;
-        let status = self.supervise(self.command(dir)?, dir)?;
+        let status = self.supervise(self.command(dir, req)?, dir)?;
         let produced = read_output(dir, &job, &job_sha256, self.max_output_bytes);
         match (status.code(), produced) {
             (Some(lp_spool::EXIT_DONE), Ok(Produced::Done(d))) => {
