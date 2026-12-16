@@ -1,6 +1,6 @@
 # LogicProof — Status
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 **Current phase:** M4: safety-relevance slicing (starting with project linking)
 **Next gate:** M4 gate (slicing recall ≥95% seeded, FP ≤20%)
 
@@ -65,13 +65,14 @@
 
 - 2026-12-15: **M2 gate passed** (delegated; `docs/decisions/ADR-0023-m2-gate.md`): 49 hand-verified SimaticML networks (31 public native exports, reproducible manifest re-checked by lead; 18 synthetic), SCL and LAD/FBD share catalogue ids. Caveats carried forward: no own vendor exports (L-42), V18–V20/F_LAD synthetic only, SD graphical networks provisional.
 
+- 2026-12-16: M2 follow-ups merged: SCL/SD `NAMESPACE` (public sweep: 1,237 files 949 → 1,171 ok; remaining 66 = 36 non-SimaticML XML + 30 S7-GRAPH; non-namespaced outputs unchanged), `F_TRIG` E-OBS from public V21 export (catalogue 2026.12.1), CI fuzz smoke for `st_lower`/`sd_reader`. Namespaced type key adopted in IR_SPEC §9.1. Lead re-ran: 336 tests, all gates, public-sample check.
+
 ## In progress (parallel agents)
 - M4 prep: `lp-intake` folder walk + `lp-model` project linking (symbol table, instance tree, call graph, task model)
-- M2 follow-ups: SD `NAMESPACE`, `F_TRIG` E-OBS + catalogue 2026.12.1, CI fuzz smoke
 
 ## Next steps
 1. M4 prep (agent): `lp-model` project linking — multi-file two-pass read of a folder of exports, global symbol table, instance tree, call graph, task model (OBs, F-runtime groups); `logicproof ir <folder>`.
-2. Follow-ups (agent): SD `NAMESPACE` support (222 public files blocked); `F_TRIG` E-OBS with source + catalogue version bump; CI fuzz-smoke for `st_lower`/`sd_reader`.
+2. Follow-ups: S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources.
 3. Then M4 slicing (spike S-03): dependence graph (`lp-graph`), conservative backward slices (`lp-slice`), standard-code feeder trace vs Siemens §11.9 list; seeded recall/FP evaluation (EVALUATION_PLAN).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
 5. CI hygiene: add a secret scan (gitleaks) to CI; observe the first GitHub Actions run.

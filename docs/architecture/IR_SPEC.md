@@ -443,7 +443,7 @@ Two kinds of identifiers are used.
 | Device | `dev:<name>` | |
 | Unit | `dev:<d>/unit:<namespace>::<name>` (Siemens); `dev:<d>/prog:<P>/routine:<R>`, `dev:<d>/aoi:<A>`, `dev:<d>/udt:<T>` (L5X) | the unit kind is an attribute, not part of the key, so that an FC→FB change is detected as a kind change of one unit |
 | Declaration | unit SIK + `/var:` + segment path | tag-table tags: `dev:<d>/tag:<name>` (the table name is an attribute, so moving a tag between tables is not a semantic change) |
-| Type | `dev:<d>/type:<name>` | |
+| Type | `dev:<d>/type:<name>`; namespaced (SCL/SD `NAMESPACE`): `dev:<d>/type:<ns-escaped>::<name>` | namespaced form added 2026-12-16 (lp-ir D-20); `<ns>` escaped per IR-27 like unit keys. Name lookup inside a namespace: lp-lower L-17 (vendor rules `UNVERIFIED`) |
 | Task | `dev:<d>/task:<name>` | |
 | F-runtime group | `dev:<d>/rtg:<id>` | |
 
