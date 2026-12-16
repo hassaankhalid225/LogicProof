@@ -92,6 +92,13 @@ secret scan in CI (SH-2), no end-to-end 100-run determinism check on Linux and W
    through the public API). Their seeds are generated at run time by `fuzz/oidc-seeds.py`
    (JWT-shaped seeds would trip the secret scan if committed).
 
+8. **Schema tests cannot pass by skipping in CI** (lead addition). The lp-pack tests that check
+   pack elements and the SBOM against JSON Schemas need Python `jsonschema` and `referencing`
+   and skip without them. The Linux Rust CI jobs install both from hash-pinned wheels
+   (`tools/ci/requirements-jsonschema.txt`, `pip --require-hashes --only-binary :all:`) into a
+   venv and set `LP_REQUIRE_JSONSCHEMA=1`, which turns the skip into a failure. Windows keeps the
+   skip (UNVERIFIED whether its image has `python3`).
+
 ## Consequences
 
 - CI gets four more jobs per push (npm gate, secrets, cross-OS comparison, aarch64 sandbox)
