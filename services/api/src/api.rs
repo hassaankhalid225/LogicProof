@@ -38,6 +38,9 @@ use crate::paths::{self, PathError};
 use crate::store::{AccountHistory, Analysis, Approval, Flagged, Project, Step, User};
 use crate::{AppState, Inner, JobEntry, MAX_FINISHED_JOBS};
 
+#[path = "report.rs"]
+mod report;
+
 /// Maximum size of a register or hints file.
 const MAX_INPUT_FILE: u64 = 4 * 1024 * 1024;
 
@@ -182,6 +185,10 @@ pub(crate) fn router(state: Shared) -> Router {
         .route(
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}/result"),
             get(download_result),
+        )
+        .route(
+            &format!("{b}/projects/{{pid}}/analyses/{{aid}}/report"),
+            get(report::download_report),
         )
         .route(&format!("{b}/keys/server"), get(key_info))
         .route(&format!("{b}/keys/server.pem"), get(key_pem))

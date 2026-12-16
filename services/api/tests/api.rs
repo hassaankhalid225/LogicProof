@@ -3230,3 +3230,102 @@ async fn parallel_logins_cannot_bypass_the_lockout() {
         StatusCode::PAYLOAD_TOO_LARGE
     );
 }
+
+/// ADR-0035: the change impact report of an analysis, for anyone who may read it; approved
+/// analyses carry the verified record and approval; downloads are audited as exports.
+#[tokio::test]
+#[allow(
+    clippy::many_single_char_names,
+    reason = "h, j, v, r, s as in the other tests"
+)]
+async fn report_download_in_every_format_and_language() {
+    let h = harness("report", false);
+    let pid = h.setup_project().await;
+    let (alice, bob, vera, olga) = (
+        h.login("alice").await,
+        h.login("bob").await,
+        h.login("vera").await,
+        h.login("olga").await,
+    );
+    let aid = submitted(&h, &pid, &alice).await;
+    let base = format!("/api/v1/projects/{pid}/analyses/{aid}/report");
+    // Before approval: a report without a record.
+    let r = h.get(&format!("{base}?format=json"), &vera).await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert!(r.json().get("record").is_none());
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let detail = r.json();
+    let j = h.get(&format!("{base}?format=json&lang=de"), &vera).await;
+    assert_eq!(j.status, StatusCode::OK);
+    assert!(lp_canon::is_canonical(&j.body).unwrap());
+    let v = j.json();
+    assert_eq!(v["schema"], "logicproof.report/1");
+    assert_eq!(v["record"]["signature"]["status"], "verified");
+    assert_eq!(v["record"]["record_hash"], detail["record_hash"]);
+    assert_eq!(v["approvals"].as_array().unwrap().len(), 1);
+    assert_eq!(v["workflow"]["status"], "approved");
+    assert_eq!(v["result"], detail["result"]);
+    // JSON is language-free and deterministic.
+    let j_en = h.get(&format!("{base}?format=json&lang=en"), &vera).await;
+    assert_eq!(j.body, j_en.body);
+    let report_sha = lp_canon::sha256(&j.body).to_hex();
+    for lang in ["en", "de"] {
+        let r = h
+            .get(&format!("{base}?format=html&lang={lang}"), &vera)
+            .await;
+        assert_eq!(r.status, StatusCode::OK);
+        assert!(
+            r.headers[header::CONTENT_TYPE]
+                .to_str()
+                .unwrap()
+                .starts_with("text/html")
+        );
+        assert!(
+            r.headers[header::CONTENT_DISPOSITION]
+                .to_str()
+                .unwrap()
+                .contains(&format!("{aid}.report.{lang}.html"))
+        );
+        let html = String::from_utf8(r.body).unwrap();
+        assert!(html.contains(&report_sha));
+        assert!(!html.to_lowercase().contains("<script"));
+    }
+    let s = h.get(&format!("{base}?format=sarif"), &vera).await;
+    assert_eq!(s.json()["version"], "2.1.0");
+    let views = h.get(&format!("{base}?format=views&lang=de"), &vera).await;
+    assert_eq!(views.status, StatusCode::OK);
+    assert_eq!(views.json()["schema"], "logicproof.report-views/1");
+    assert_eq!(views.json()["report_sha256"], report_sha.as_str());
+    // PDF: documented as not available.
+    let r = h.get(&format!("{base}?format=pdf"), &vera).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::NOT_IMPLEMENTED, "report.pdf-unavailable")
+    );
+    for (q, code) in [
+        ("format=docx", "report.format"),
+        ("lang=fr", "report.lang"),
+        ("x=1", "report.query"),
+    ] {
+        let r = h.get(&format!("{base}?{q}"), &vera).await;
+        assert_eq!(
+            (r.status, r.code().as_str()),
+            (StatusCode::BAD_REQUEST, code)
+        );
+    }
+    // Same access as the analysis itself.
+    let r = h.get(&base, &olga).await;
+    assert_ne!(r.status, StatusCode::OK);
+    let r = h
+        .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), &olga)
+        .await;
+    assert_ne!(r.status, StatusCode::OK);
+}
