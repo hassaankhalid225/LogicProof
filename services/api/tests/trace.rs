@@ -427,7 +427,7 @@ async fn the_graph_of_a_function_is_served_from_the_stored_result() {
 
     // Same graphs as the CLI.
     let cli = Command::new(&bins().1)
-        .args(["impact", "--json", "--revalidation", "--register"])
+        .args(["impact", "--json", "--revalidation", "--rules", "--register"])
         .arg(h.root.join("press/register.json"))
         .arg("--hints")
         .arg(h.root.join("press/hints.json"))
