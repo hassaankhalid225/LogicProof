@@ -33,6 +33,8 @@ pub struct SideResult {
     pub widened: BTreeSet<u32>,
     /// Some seed is reached on a path without `W` and `M` flags.
     pub unmerged: bool,
+    /// Some seed is reached without `W` flags, but only through `M` flags.
+    pub merged_any: bool,
     /// Some seed is reached on a path without `W` and `K` flags.
     pub not_coarse: bool,
     /// Explanation path (affected seeds first, else widened seeds).
@@ -123,6 +125,7 @@ pub fn analyse(
     let mut affected = BTreeSet::new();
     let mut widened = BTreeSet::new();
     let mut unmerged = false;
+    let mut merged_any = false;
     for &n in delta.nodes.keys() {
         match best.get(n as usize).copied().flatten() {
             Some(Tier::All) => {
@@ -131,6 +134,7 @@ pub fn analyse(
             Some(t) => {
                 affected.insert(n);
                 unmerged |= t >= Tier::Unmerged;
+                merged_any |= t == Tier::Unwidened;
             }
             None => {}
         }
@@ -198,6 +202,7 @@ pub fn analyse(
         affected,
         widened,
         unmerged,
+        merged_any,
         not_coarse,
         path,
         back_all,

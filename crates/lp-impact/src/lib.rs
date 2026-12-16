@@ -345,49 +345,66 @@ struct Done {
     r: SideResult,
 }
 
-fn analyse_side(
-    v: &mut Version<'_>,
-    crit: &Criterion,
+/// Analyses one function in both versions with the same graph mode, so that results of
+/// the two versions are comparable (§g.6). `ci+refine` (ADR-0021 D-08): the
+/// instance-sensitive graphs decide when a ci result of either version depends on merged
+/// contexts or reaches a change only on widened paths (`DESIGN_NOTES.md` IM-05).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "both versions with their criteria"
+)]
+fn analyse_both(
+    vo: &mut Version<'_>,
+    vn: &mut Version<'_>,
+    crit_old: &Criterion,
+    crit_new: &Criterion,
     catalog: &Catalogue,
     changes: &ChangeSet,
     opts: &ImpactOptions,
-    renames: Option<&Renames>,
     notes: &mut Vec<String>,
-) -> Result<Done, ImpactError> {
+) -> Result<(Done, Done), ImpactError> {
+    let run = |v: &Version<'_>, crit: &Criterion, mode: Mode, ren: Option<&Renames>| {
+        let (g, s) = v.graph(mode);
+        Done {
+            mode,
+            r: analyse(g, crit, s, &v.invisible, ren),
+        }
+    };
+    let ren = Some(&changes.renames);
     if opts.mode == SliceMode::Is {
-        v.ensure_is(catalog, changes, opts)?;
-        let (g, s) = v.graph(Mode::Is);
-        return Ok(Done {
-            mode: Mode::Is,
-            r: analyse(g, crit, s, &v.invisible, renames),
-        });
-    }
-    let (g, s) = v.graph(Mode::Ci);
-    let r = analyse(g, crit, s, &v.invisible, renames);
-    let merged = !r.affected.is_empty() && !r.unmerged;
-    let widened_only = r.affected.is_empty() && !r.widened.is_empty();
-    if opts.mode == SliceMode::Ci || !(merged || widened_only) {
-        return Ok(Done { mode: Mode::Ci, r });
-    }
-    // ci+refine (ADR-0021 D-08): the instance-sensitive graph decides when the ci result
-    // depends on merged contexts or on widened paths only.
-    v.ensure_is(catalog, changes, opts)?;
-    let (gi, si) = v.graph(Mode::Is);
-    let ri = analyse(gi, crit, si, &v.invisible, renames);
-    if ri.back_ops.is_subset(&r.back_ops) {
-        Ok(Done {
-            mode: Mode::Is,
-            r: ri,
-        })
-    } else {
-        // AN-03 does not hold (internal error): keep the larger ci result.
-        notes.push(format!(
-            "{} version: instance-sensitive slice is not contained in the ci slice (AN-03); \
-             the ci result is kept",
-            v.side.as_str()
+        vo.ensure_is(catalog, changes, opts)?;
+        vn.ensure_is(catalog, changes, opts)?;
+        return Ok((
+            run(vo, crit_old, Mode::Is, ren),
+            run(vn, crit_new, Mode::Is, None),
         ));
-        Ok(Done { mode: Mode::Ci, r })
     }
+    let co = run(vo, crit_old, Mode::Ci, ren);
+    let cn = run(vn, crit_new, Mode::Ci, None);
+    let needs = |d: &Done| d.r.merged_any || (d.r.affected.is_empty() && !d.r.widened.is_empty());
+    if opts.mode == SliceMode::Ci || !(needs(&co) || needs(&cn)) {
+        return Ok((co, cn));
+    }
+    vo.ensure_is(catalog, changes, opts)?;
+    vn.ensure_is(catalog, changes, opts)?;
+    let io = run(vo, crit_old, Mode::Is, ren);
+    let inn = run(vn, crit_new, Mode::Is, None);
+    let ok_o = io.r.back_ops.is_subset(&co.r.back_ops);
+    let ok_n = inn.r.back_ops.is_subset(&cn.r.back_ops);
+    if ok_o && ok_n {
+        return Ok((io, inn));
+    }
+    // AN-03 does not hold (internal error): keep the larger ci results.
+    for (ok, side) in [(ok_o, Side::Old), (ok_n, Side::New)] {
+        if !ok {
+            notes.push(format!(
+                "{} version: instance-sensitive slice is not contained in the ci slice \
+                 (AN-03); the ci results are kept",
+                side.as_str()
+            ));
+        }
+    }
+    Ok((co, cn))
 }
 
 fn record_ids(changes: &ChangeSet, seeds: &SeedMap, nodes: &BTreeSet<u32>) -> BTreeSet<usize> {
@@ -518,18 +535,23 @@ pub fn impact(
             functions.push(f);
             continue;
         }
-        for (side, r) in crits {
-            let Ok(locs) = r else { continue };
-            let crit = Criterion {
-                id: sf.id.clone(),
-                locations: locs.clone(),
-                kind: CriterionKind::SafetyOutput,
-            };
-            let (v, ren) = match side {
-                Side::Old => (&mut vo, Some(&changes.renames)),
-                Side::New => (&mut vn, None),
-            };
-            let d = analyse_side(v, &crit, catalog, changes, opts, ren, &mut f.notes)?;
+        let crit = |r: Result<&Vec<Location>, &String>| Criterion {
+            id: sf.id.clone(),
+            locations: r.cloned().unwrap_or_default(),
+            kind: CriterionKind::SafetyOutput,
+        };
+        let (co, cn) = (crit(crits[0].1), crit(crits[1].1));
+        let (res_o, res_n) = analyse_both(
+            &mut vo,
+            &mut vn,
+            &co,
+            &cn,
+            catalog,
+            changes,
+            opts,
+            &mut f.notes,
+        )?;
+        for (side, d) in [(Side::Old, res_o), (Side::New, res_n)] {
             f.modes.insert(side, mode_str(d.mode));
             for u in &d.r.unmatched {
                 f.notes.push(format!(

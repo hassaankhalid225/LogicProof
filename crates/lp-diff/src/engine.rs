@@ -1134,6 +1134,26 @@ impl<'a> Engine<'a> {
             self.push(r);
         }
         if same {
+            // Equal `unit.sem` hides document order (presentation, FR-032); an order-sensitive
+            // pair of graph ops may still have swapped (O-06a, DF-08).
+            if let (Some(Body::Networks(a)), Some(Body::Networks(b))) = (&uo.body, &un.body)
+                && doc_order_differs(a, b)
+            {
+                let before = self.records.len();
+                self.networks(o, n, a, b);
+                if self.records[before..].iter().any(|r| r.semantic) {
+                    self.units.push(UnitMatch {
+                        old: Some(o.clone()),
+                        new: Some(n.clone()),
+                        status: if renamed {
+                            UnitStatus::RenamedModified
+                        } else {
+                            UnitStatus::Modified
+                        },
+                    });
+                    return;
+                }
+            }
             self.units.push(UnitMatch {
                 old: Some(o.clone()),
                 new: Some(n.clone()),
@@ -1990,6 +2010,21 @@ impl<'a> Engine<'a> {
 
 mod lp_ir_access {
     pub type Acc = crate::access::OpAccess;
+}
+
+/// `true` if some graph network's ops differ in document order or position (only checked
+/// for units with equal `unit.sem`).
+fn doc_order_differs(a: &[Network], b: &[Network]) -> bool {
+    a.iter().zip(b).any(|(x, y)| {
+        matches!(x.ops.order, OpOrder::Partial { .. })
+            && (x.ops.ops.len() != y.ops.ops.len()
+                || x.ops.op_hashes().ok() != y.ops.op_hashes().ok()
+                || x.ops
+                    .ops
+                    .iter()
+                    .map(|o| o.doc_order)
+                    .ne(y.ops.ops.iter().map(|o| o.doc_order)))
+    })
 }
 
 fn net_text(d: &NetData) -> String {
