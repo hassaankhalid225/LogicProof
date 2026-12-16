@@ -114,13 +114,15 @@
 
 - 2026-12-16: Static, server-less web demo (`tools/static-demo/`: captures real lp-server responses on SYNTHETIC fixtures, fetch shim, banner "Demo with synthetic data…"; scrubbed of host paths/keys) published as a **private** claude.ai artifact "LogicProof demo" (owner-only; sharing is the founder's choice). Built from `489214d` web code; rebuild with `tools/static-demo/build-demo.sh` after the web pre-pilot work merges. No GitHub release of the offline bundle: it is signed with a TEST key until D-09 is decided.
 
+- 2026-12-16: Pre-pilot, GuardLogix merged: lp-safety class-isolation flags CL-01..CL-10 (standard writes safety tag / safety I/O, opaque standard units, safety writes or reads standard tags, safety AOI in standard code, alias class mismatch, unresolved alias chains, register reference names an alias), aliases classified by ultimate base (lp-l5x L5-21 `l5x.alias-uses`), schemas `safety-boundary/2`, `sf-check/2`. Flags only; eval reports byte-identical. Lead re-ran gates (749 Rust tests). ADR-0028 condition 2 closed; two correctness gaps found (alias register refs, writes through undeclared alias bases) → fix agent.
+- 2026-12-16: Pre-pilot, ops merged: sandbox report stored per analysis (+ server probe, `matches_probe`) in API and audit entries; lp-intake walks by fd on Unix (race test); Windows Job Object + privilege removal + low integrity (compiled and linted only, never run); `pnpm audit` 0 advisories (prod 11, full 159 packages), RustSec DB 2026-12-16, VEX covers npm; release-key custody proposal (D-09). Lead re-ran: `just ci` 753 Rust tests, Windows `cargo check`, `just e2e` 9/9, `just bundle`, `just fresh-install-test` 1.4 s. Decisions in ADR-0033 (Windows `unsafe` confined to one module, second review + Windows host run before any Windows pilot).
+
 ## In progress (parallel agents)
 Pre-pilot conditions (ADR-0030), started 2026-12-16:
 - Clean-machine install (systemd container if dockerd runs here, else founder VM runbook + check script), bundle reproducibility, CI step printing sandbox status
 - Web: WEB-09 vendor reconciliation on the analysis page, admin-chain/pending-admin UI, WCAG 2.2 AA accessibility pass (screen-reader test by a human remains)
-- Rockwell: GuardLogix standard-writes-safety flags + alias resolution in lp-safety (flags only; verdicts unchanged, L-45)
+- Rockwell: alias register references resolved to base, writes through undeclared alias bases widened, CL-03 summary (`lp-analysis/3`)
 - SD graphical networks read precisely where cited (lower holdout2 unexpected unknown; no tuning against holdout2)
-- Ops: sandbox state per analysis, fd-based lp-intake walk, Windows Job Objects (compile-checked only), pnpm audit + OpenVEX, release key custody proposal (D-09)
 
 ## Next steps
 1. Before the first pilot (ADR-0030 conditions): fresh install on a clean VM with systemd (time it); manual a11y pass; GuardLogix standard-writes-safety flag + alias use in lp-safety (ADR-0028); WEB-09 reconciliation on the page; Windows Job Objects (or keep pilots Linux-only); persist sandbox state per analysis; npm VEX / `pnpm audit` with network; lower holdout2 unexpected unknown (SD graphical networks); lp-intake CLI walk by fd.
