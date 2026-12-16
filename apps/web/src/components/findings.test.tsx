@@ -291,7 +291,7 @@ describe("Findings and dispositions (ADR-0034)", () => {
     expect(await screen.findByText("logicproof.approval/3")).toBeDefined();
     expect(screen.getByText("Dispositions bound")).toBeDefined();
     expect(screen.getByRole("heading", { name: "Withdrawn approvals" })).toBeDefined();
-    expect(screen.getByText(/Withdrawn at 2026-12-16T09:55:00Z by Rita Reviewer/)).toBeDefined();
+    expect(screen.getByText(/Withdrawn at 2026-12-16 09:55:00 UTC by Rita Reviewer/)).toBeDefined();
     expect(screen.getByText("Approval withdrawn")).toBeDefined();
     // Changing a disposition now withdraws the approval: the page says so first.
     expect(screen.getByText(/Changing a disposition withdraws the approval/)).toBeDefined();
@@ -535,7 +535,7 @@ describe("Rule findings in review (ADR-0038)", () => {
     );
     expect(
       await screen.findByText(
-        /Withdrawn at 2027-01-10T08:00:00Z because the server now runs another safety rule set/,
+        /Withdrawn at 2027-01-10 08:00:00 UTC because the server now runs another safety rule set/,
       ),
     ).toBeDefined();
   });

@@ -20,7 +20,7 @@ nav-main = Main
 nav-dashboard = Dashboard
 nav-projects = Projects
 nav-users = Users
-nav-account = Password
+nav-account = Account
 home-disclaimer = Decision support only. LogicProof does not perform the acceptance of changes; a qualified person reviews and approves every result.
 session-warning = Your session ends in about { $minutes } minutes because there was no activity. Text you typed but did not send is lost when it ends.
 session-stay = Stay signed in
@@ -87,7 +87,7 @@ col-created = Created
 ## Dashboard
 
 dashboard-heading = Dashboard
-dashboard-intro = Your projects at a glance: analyses by status, reviews waiting for your decision and the latest flagged safety functions.
+dashboard-intro = What needs your action comes first: reviews waiting for your decision, your open analyses and mentions. Below are the latest flagged safety functions and your projects.
 dashboard-empty = You are not a member of any project yet. Ask an administrator to add you.
 dashboard-empty-admin = There are no projects yet. Create one on the projects page.
 dashboard-admin-note = As an administrator you see the number of analyses only. Analysis content is visible to project members.
@@ -414,7 +414,7 @@ done-needs-analysis = Sent back to the author.
 approve-heading = Approve { $id }
 approve-what = You approve the impact analysis with record hash { $hash }. The server signs a change record with its key and adds an entry to the audit log.
 approve-reason = Reason
-approve-reason-help = At least { $min } characters ({ $n } entered).
+approve-reason-help = At least { $min } characters.
 approve-statement = I have reviewed the verdicts, evidence paths and suggested re-tests, and I approve this impact analysis as the basis for the revalidation scope. LogicProof is decision support; the decision is mine.
 approve-password = Your password
 approve-password-help = Enter your password again to confirm that you are making this decision.
@@ -515,3 +515,233 @@ error-job-not-found = The analysis job does not exist. Jobs are not kept when th
 error-job-invalid = The analysis job could not be read by the analysis process.
 error-job-version = The analysis process is a different LogicProof version than the server. Ask the administrator to install matching versions.
 error-sandbox-unavailable = The analysis was not started: the required operating-system sandbox for the analysis process is not available on this server. Please contact the administrator.
+
+## Professional UI and user control (ADR-0049)
+nav-menu = Menu
+nav-settings = Settings
+nav-help = Help
+account-intro = Your password and how your account was set up. Display preferences are in Settings.
+not-found-body = The address does not lead to a page of LogicProof. Check the link or go to a starting point.
+not-found-dashboard = Go to the dashboard
+undo = Undo
+retry = Try again
+load-failed = The page could not be loaded.
+toast-region = Messages
+toast-dismiss = Dismiss: { $text }
+confirm-cancel = Cancel
+toc-label = On this page
+action-print = Print
+analysis-go-review = Go to review
+verdict-help-summary = What do the verdicts mean?
+verdict-help-more = All terms in the help
+help-verdict-unknown = LogicProof cannot decide, for example because code is missing, protected or could not be analysed. A person must check this safety function. Unknown is never treated as not affected.
+help-verdict-affected = At least one change reaches an output of this safety function along an evidence path. The re-tests it suggests are a starting point; a person decides the scope.
+help-verdict-not-affected = No change reaches an output of this safety function in the analysed code. This holds only for the inputs LogicProof received.
+
+## Tables
+table-count = { $n ->
+    [one] 1 row
+   *[other] { $n } rows
+}
+table-showing = Rows { $from } to { $to } of { $n } (of { $total } in total)
+table-no-match = No row matches “{ $q }”.
+table-clear-filter = Clear the filter
+table-pages = Pages of { $caption }
+table-page = Page { $page } of { $pages }
+table-previous = Previous page
+table-next = Next page
+
+## Dashboard work queue
+queue-heading = Needs your action
+queue-reviews = { $n ->
+    [one] 1 review waiting for your decision
+   *[other] { $n } reviews waiting for your decision
+}
+queue-mine = { $n ->
+    [one] 1 of your analyses is open
+   *[other] { $n } of your analyses are open
+}
+queue-mentions = { $n ->
+    [one] 1 unread mention
+   *[other] { $n } unread mentions
+}
+queue-mine-heading = Your open analyses
+queue-mine-intro = Analyses you authored that are a draft or were sent back to you.
+queue-mine-none = None of your analyses is open.
+queue-mentions-heading = Unread mentions
+queue-mentions-none = No unread mention.
+dashboard-projects-heading = Your projects
+
+## Projects, project and releases
+projects-intro = The projects you are a member of. Open a project to start an analysis or to see its releases.
+projects-filter = Filter projects
+project-created = Project { $name } ({ $id }) was created.
+analyses-filter = Filter analyses
+members-filter = Filter members
+new-analysis-jump = New analysis
+releases-go-create = New release
+releases-filter = Filter releases
+releases-serials-filter = Filter serial numbers
+users-filter = Filter accounts
+users-none = There are no accounts yet.
+
+## Findings, drafts and counters
+findings-show-legend = Show findings
+findings-show-all = All ({ $n })
+findings-show-open = Without disposition ({ $n })
+findings-open-none = Every blocking finding has a disposition.
+draft-restored = Restored the text you had not sent yet (kept on this device only).
+draft-discard = Discard the restored text
+draft-discarded = Restored text discarded.
+counter-sentence = { $chars } characters, { $words } words: needs at least { $min } characters and { $minWords } words.
+counter-sentence-ok = { $chars } characters, { $words } words: long enough.
+counter-chars = { $chars } characters: needs at least { $min }.
+counter-chars-ok = { $chars } characters: long enough.
+sendback-reason-help = At least { $min } characters. The author sees this reason.
+
+## Confirmations
+confirm-approve-title = Approve { $id }?
+confirm-approve-body = The server signs the change record with record hash { $hash } in your name and adds your approval with your reason to the audit log.
+confirm-approve-after = An approval is not edited afterwards. If a disposition changes later, the approval is withdrawn and the analysis returns to review.
+confirm-approve-ok = Approve and sign
+confirm-reject-title = Reject { $id }?
+confirm-reject-body = A rejected analysis cannot be reopened; the author must create a new analysis. Your reason is shown to the author and recorded in the audit log.
+confirm-reject-ok = Reject the analysis
+confirm-needs-analysis-title = Send { $id } back to the author?
+confirm-needs-analysis-body = The author can change the dispositions and send the analysis to review again. Your reason is shown to the author and recorded in the audit log.
+confirm-needs-analysis-ok = Send back
+confirm-disp-title = Change the disposition of { $subject }?
+confirm-disp-body = { $id } is approved. Changing a disposition withdraws the approval and returns the analysis to review; the audit log records what changed.
+confirm-disp-ok = Change and withdraw the approval
+confirm-release-title = Create release { $label }?
+confirm-release-body = { $n ->
+    [one] The server builds the evidence pack from 1 approved change ({ $ids }) and records the release in the audit log.
+   *[other] The server builds the evidence pack from { $n } approved changes ({ $ids }) and records the release in the audit log.
+}
+confirm-release-permanent = A release cannot be deleted or edited afterwards. A later change needs a new release.
+confirm-release-ok = Create the release
+confirm-user-sessions = The change is recorded in the audit log and ends the account's sessions.
+confirm-user-disable-title = Disable the account { $username }?
+confirm-user-disable-body = The person can no longer sign in until an administrator enables the account again.
+confirm-user-disable-ok = Disable the account
+confirm-user-revoke-title = Remove administrator rights from { $username }?
+confirm-user-revoke-body = The person can no longer manage accounts, projects or roles.
+confirm-user-revoke-ok = Remove administrator rights
+confirm-user-grant-title = Make { $username } an administrator?
+confirm-user-grant-body = Administrators manage accounts, projects and roles. Under the two-admin rule a second administrator must confirm.
+confirm-user-grant-ok = Make administrator
+confirm-user-unlink-title = Remove the single sign-on link of { $username }?
+confirm-user-unlink-body = The person can no longer sign in through single sign-on until the account is linked again.
+confirm-user-unlink-ok = Remove the link
+
+## Keyboard shortcuts
+kbd-open = Keyboard shortcuts
+kbd-heading = Keyboard shortcuts
+kbd-intro = Single keys work when the cursor is not in a text field. Press the keys one after the other, not together.
+kbd-off-note = Single-key shortcuts are turned off. Turn them on below or in Settings.
+kbd-never = Shortcuts never send, approve or delete anything; they only move focus and open pages.
+kbd-close = Close
+kbd-or = or
+kbd-col-keys = Keys
+kbd-col-action = Action
+kbd-scope-global = Everywhere
+kbd-scope-analysis = On an analysis
+kbd-scope-trace = On a traceability graph
+kbd-help = Show this list of shortcuts
+kbd-search = Go to the filter field of the page
+kbd-go-dashboard = Go to the dashboard
+kbd-go-projects = Go to projects
+kbd-go-settings = Go to settings
+kbd-go-help = Go to help
+kbd-escape = Close a dialog or the menu
+kbd-next-item = Next safety function or finding
+kbd-previous-item = Previous safety function or finding
+kbd-review = Go to the review section
+kbd-trace-toggle = Switch between graph and table
+
+## Settings (kept in this browser only)
+settings-heading = Settings
+settings-intro = Display preferences for you on this device. They are kept in this browser only and never sent to the server.
+settings-saved-local = Changes apply at once and are kept in this browser.
+settings-not-kept = This browser does not allow LogicProof to keep settings. They apply until you close the page.
+settings-language-heading = Language
+settings-language = Language of the interface
+settings-language-auto = Same as the browser
+settings-language-en = English
+settings-language-de = Deutsch
+settings-language-help = Reports have their own language, chosen when you download them.
+settings-appearance-heading = Appearance
+settings-theme = Colour scheme
+settings-theme-system = Same as the operating system
+settings-theme-light = Light
+settings-theme-dark = Dark
+settings-density = Table and list spacing
+settings-density-comfortable = Comfortable
+settings-density-comfortable-help = More space between rows; easier to read and to hit.
+settings-density-compact = Compact
+settings-density-compact-help = More rows on the screen; targets stay at least 24 pixels.
+settings-motion = Motion
+settings-motion-system = Same as the operating system
+settings-motion-reduce = Always reduce motion
+settings-work-heading = Work
+settings-time = Times
+settings-time-utc = UTC (as in the records)
+settings-time-local = Local time of this device
+settings-time-example = Example: { $example }
+settings-time-help = Records and the audit log always store UTC. Point at a time to see the stored value.
+settings-start = Start page after sign-in
+settings-start-dashboard = Dashboard
+settings-start-projects = Projects
+settings-rows = Rows per table page
+settings-keys-heading = Keyboard
+settings-keys-help = Single-key shortcuts such as “j” or “?” can interfere with speech input. Turn them off here; Tab, Enter and Escape keep working.
+settings-shortcuts-on = Single-key shortcuts on
+settings-device-heading = This device
+settings-device-intro = Texts you have not sent yet (justifications, reasons, comments) are kept in this browser for up to 30 days so they are not lost. They are deleted when you send them.
+settings-drafts-count = { $n ->
+    [0] No unsent texts are kept.
+    [one] 1 unsent text is kept.
+   *[other] { $n } unsent texts are kept.
+}
+settings-drafts-delete = Delete unsent texts
+settings-drafts-deleted = { $n ->
+    [one] 1 unsent text deleted.
+   *[other] { $n } unsent texts deleted.
+}
+settings-reset = Reset settings to defaults
+settings-reset-done = Settings reset to defaults.
+
+## Help and glossary
+help-heading = Help and glossary
+help-intro = The terms of LogicProof in plain words. LogicProof flags and suggests; the people named in the record decide.
+help-keys-intro = Every action works with the keyboard alone. Single-key shortcuts are optional and can be turned off in Settings.
+help-verdicts-heading = Verdicts
+help-verdicts-intro = Every safety function of the register gets one verdict per analysis, shown with a mark and a word, never by colour alone.
+help-rules-heading = Rules V1 to V5
+help-rules-intro = The verdict comes from fixed rules. The page of a safety function names the rule that decided.
+help-qualifiers-heading = Qualifiers of an affected verdict
+help-qualifier-restart-only = Only start values, retain flags or startup code changed on every path. The change takes effect when start values are loaded; when exactly depends on the vendor (UNVERIFIED).
+help-qualifier-timing = Only a timer preset or time setting changed on every path.
+help-qualifier-context-merged = Every path merges call contexts; the path may not exist for this instance.
+help-qualifier-coarse = Every path passes an instruction whose exact pin-level behaviour LogicProof has not verified.
+help-dispositions-heading = Dispositions
+help-dispositions-intro = A person records a disposition for every blocking finding before the analysis can go to review.
+help-status-heading = Status of an analysis
+help-status-draft = The author is working on it: dispositions can be recorded and changed.
+help-status-in-review = Sent to review; waiting for a decision by an approver.
+help-status-needs-analysis = Sent back to the author with a reason; the author can change it and send it again.
+help-status-approved = An approver signed it. The signed change record and the approval statement are on the analysis page.
+help-status-rejected = Rejected with a reason; it cannot be reopened. Start a new analysis.
+help-review-heading = Review and records
+help-four-eyes = Four-eyes rule
+help-four-eyes-text = The person who authored an analysis cannot approve it. By default, an approver who recorded or last changed the disposition of a blocking finding cannot approve it either; the analysis page shows the policy in force. The server enforces these rules, not the page.
+help-evidence-path = Evidence path
+help-evidence-path-text = The chain of elements from a change to an output of a safety function that led to the verdict. Every step can be checked in the code.
+help-unchanged-affected = Unchanged but affected
+help-reconciliation = Reconciliation with the vendor compare
+help-record = Signed change record
+help-record-text = The server signs the analysis result, the dispositions and the approval with its key. The record can be checked offline later.
+help-hash = Record hash
+help-hash-text = A fingerprint (SHA-256) of the record. The same inputs always give the same hash, so a changed record is detectable.
+help-stale = Withdrawn approval
+help-stale-text = An approval is withdrawn when a disposition changes after it, or when the server runs another rule set. The audit log keeps the withdrawn approval.

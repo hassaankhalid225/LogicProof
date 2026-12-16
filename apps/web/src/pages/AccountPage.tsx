@@ -2,6 +2,7 @@ import { type FormEvent, useId, useState } from "react";
 import { ApiError, api, ssoStartUrl } from "../api/client";
 import type { UserInfo } from "../api/types";
 import { Banner } from "../components/Banner";
+import { PageHeader } from "../components/PageHeader";
 import { useErrorText, useT } from "../i18n/useT";
 import { useSso } from "../sso";
 
@@ -68,7 +69,7 @@ export function AccountPage({ user }: { user: UserInfo }) {
 
   return (
     <main className="lp-main" id="main" tabIndex={-1}>
-      <h2>{t("account-heading")}</h2>
+      <PageHeader title={t("account-heading")} intro={t("account-intro")} />
       {user.password_set_by_other && !done && (
         <Banner kind="warning" title={t("account-password-by-other")} />
       )}

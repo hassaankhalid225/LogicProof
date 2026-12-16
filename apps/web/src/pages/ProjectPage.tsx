@@ -3,7 +3,9 @@ import { ApiError, api } from "../api/client";
 import type { AnalysisJob, JobState, ProjectDetail, Role, UserInfo } from "../api/types";
 import { StatusBadge, VerdictCountsView } from "../components/Badges";
 import { Banner } from "../components/Banner";
-import { TableWrap } from "../components/TableWrap";
+import { DataTable } from "../components/DataTable";
+import { LoadError, PageHeader, Skeleton } from "../components/PageHeader";
+import { Time } from "../components/Time";
 import { useErrorText, useT } from "../i18n/useT";
 import { href, navigate } from "../router";
 
@@ -72,6 +74,7 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
   const baseId = useId();
 
   const load = useCallback(() => {
+    setError(null);
     api
       .project(pid)
       .then((p) => {
@@ -156,93 +159,108 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
     );
   }
 
-  if (error !== null) {
-    return (
-      <main className="lp-main" id="main" tabIndex={-1}>
-        <h2>{t("project-heading-fallback")}</h2>
-        <Banner kind="danger" title={error} live />
-      </main>
-    );
-  }
   if (project === null) {
     return (
-      <main className="lp-main" id="main" tabIndex={-1} aria-busy="true">
-        <h2>{t("loading")}</h2>
+      <main className="lp-main" id="main" tabIndex={-1} aria-busy={error === null}>
+        <PageHeader
+          crumbs={[
+            { label: t("projects-heading"), href: href({ name: "projects" }) },
+            { label: pid },
+          ]}
+          title={error === null ? t("loading") : t("project-heading-fallback")}
+        />
+        {error !== null ? <LoadError message={error} retry={load} /> : <Skeleton />}
       </main>
     );
   }
+  const focusForm = () => {
+    const h = document.getElementById("new-title");
+    h?.scrollIntoView?.({ block: "start" });
+    h?.focus();
+  };
   return (
-    <main className="lp-main" id="main" tabIndex={-1}>
-      <nav aria-label={t("breadcrumb-label")} className="lp-breadcrumb">
-        <ol>
-          <li>
-            <a href={href({ name: "projects" })}>{t("projects-heading")}</a>
-          </li>
-          <li aria-current="page">{project.name}</li>
-        </ol>
-      </nav>
-      <h2>{project.name}</h2>
-      <p className="lp-muted">
-        {t("project-my-roles", {
+    <main className="lp-main lp-main--wide" id="main" tabIndex={-1}>
+      <PageHeader
+        crumbs={[
+          { label: t("projects-heading"), href: href({ name: "projects" }) },
+          { label: project.name },
+        ]}
+        title={project.name}
+        intro={t("project-my-roles", {
           roles:
             project.my_roles.length === 0
               ? t("roles-none")
               : project.my_roles.map((r) => t(`role-${r}`)).join(", "),
         })}
-      </p>
-
-      <p>
-        <a href={href({ name: "releases", pid })}>{t("releases-link")}</a>
-      </p>
-
-      <Members project={project} admin={user.admin} onChange={load} />
+        actions={
+          <>
+            {project.can_create_analysis && (
+              <button type="button" className="lp-button lp-button--primary" onClick={focusForm}>
+                {t("new-analysis-jump")}
+              </button>
+            )}
+            <a className="lp-button" href={href({ name: "releases", pid })}>
+              {t("releases-link")}
+            </a>
+          </>
+        }
+      />
 
       <section className="lp-card" aria-labelledby="analyses-title">
         <h3 id="analyses-title">{t("analyses-heading")}</h3>
-        {project.analyses.length === 0 ? (
-          <p className="lp-prose">{t("analyses-empty")}</p>
-        ) : (
-          <TableWrap label={t("analyses-heading")}>
-            <table className="lp-table">
-              <caption className="lp-visually-hidden">{t("analyses-heading")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("col-analysis")}</th>
-                  <th scope="col">{t("col-status")}</th>
-                  <th scope="col">{t("col-verdicts")}</th>
-                  <th scope="col">{t("col-author")}</th>
-                  <th scope="col">{t("col-created")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {project.analyses.map((a) => (
-                  <tr key={a.id}>
-                    <th scope="row">
-                      <a href={href({ name: "analysis", pid, aid: a.id })}>
-                        <span className="lp-code">{a.id}</span> {a.title}
-                      </a>
-                    </th>
-                    <td>
-                      <StatusBadge status={a.status} />
-                    </td>
-                    <td>
-                      <VerdictCountsView counts={a.counts} />
-                    </td>
-                    <td>{a.author.display_name}</td>
-                    <td>
-                      <time dateTime={a.created_at}>{a.created_at}</time>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
-        )}
+        <DataTable
+          caption={t("analyses-heading")}
+          captionHidden
+          rows={project.analyses}
+          rowKey={(a) => a.id}
+          filterLabel={t("analyses-filter")}
+          empty={<p className="lp-prose">{t("analyses-empty")}</p>}
+          columns={[
+            {
+              key: "analysis",
+              header: t("col-analysis"),
+              rowHeader: true,
+              sort: (a) => a.id,
+              text: (a) => `${a.id} ${a.title}`,
+              cell: (a) => (
+                <a href={href({ name: "analysis", pid, aid: a.id })}>
+                  <span className="lp-code">{a.id}</span> {a.title}
+                </a>
+              ),
+            },
+            {
+              key: "status",
+              header: t("col-status"),
+              sort: (a) => t(`status-${a.status}`),
+              cell: (a) => <StatusBadge status={a.status} />,
+            },
+            {
+              key: "verdicts",
+              header: t("col-verdicts"),
+              sort: (a) => -(a.counts.unknown * 1000 + a.counts.affected),
+              cell: (a) => <VerdictCountsView counts={a.counts} />,
+            },
+            {
+              key: "author",
+              header: t("col-author"),
+              sort: (a) => a.author.display_name,
+              cell: (a) => a.author.display_name,
+            },
+            {
+              key: "created",
+              header: t("col-created"),
+              sort: (a) => a.created_at,
+              cell: (a) => <Time value={a.created_at} />,
+            },
+          ]}
+        />
       </section>
 
       {project.can_create_analysis && (
         <section className="lp-card" aria-labelledby="new-title">
-          <h3 id="new-title">{t("new-analysis-heading")}</h3>
+          <h3 id="new-title" tabIndex={-1}>
+            {t("new-analysis-heading")}
+          </h3>
           <p className="lp-prose">{t("new-analysis-intro", { root: project.input_root_label })}</p>
           {formError !== null && (
             <Banner kind="danger" title={formError} live id={`${baseId}-form-error`} />
@@ -269,6 +287,8 @@ export function ProjectPage({ pid, user }: { pid: string; user: UserInfo }) {
           </form>
         </section>
       )}
+
+      <Members project={project} admin={user.admin} onChange={load} />
     </main>
   );
 }
@@ -333,32 +353,35 @@ function Members({
   return (
     <section className="lp-card" aria-labelledby={`${id}-members`}>
       <h3 id={`${id}-members`}>{t("members-heading")}</h3>
-      {project.members.length === 0 ? (
-        <p className="lp-prose">{t("members-none")}</p>
-      ) : (
-        <TableWrap label={t("members-heading")}>
-          <table className="lp-table" aria-labelledby={`${id}-members`}>
-            <thead>
-              <tr>
-                <th scope="col">{t("col-member")}</th>
-                <th scope="col">{t("col-username")}</th>
-                <th scope="col">{t("col-roles")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {project.members.map((m) => (
-                <tr key={m.person.actor_id}>
-                  <th scope="row">{m.person.display_name}</th>
-                  <td>
-                    <span className="lp-code">{m.username}</span>
-                  </td>
-                  <td>{m.roles.map((r) => t(`role-${r}`)).join(", ")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
+      <DataTable
+        caption={t("members-heading")}
+        captionHidden
+        rows={project.members}
+        rowKey={(m) => m.person.actor_id}
+        filterLabel={project.members.length > 8 ? t("members-filter") : undefined}
+        empty={<p className="lp-prose">{t("members-none")}</p>}
+        columns={[
+          {
+            key: "person",
+            header: t("col-member"),
+            rowHeader: true,
+            sort: (m) => m.person.display_name,
+            cell: (m) => m.person.display_name,
+          },
+          {
+            key: "username",
+            header: t("col-username"),
+            sort: (m) => m.username,
+            cell: (m) => <span className="lp-code">{m.username}</span>,
+          },
+          {
+            key: "roles",
+            header: t("col-roles"),
+            text: (m) => m.roles.map((r) => t(`role-${r}`)).join(" "),
+            cell: (m) => m.roles.map((r) => t(`role-${r}`)).join(", "),
+          },
+        ]}
+      />
       {admin && (
         <div className="lp-subsection">
           <h4 id={`${id}-edit`}>{t("members-edit-heading")}</h4>

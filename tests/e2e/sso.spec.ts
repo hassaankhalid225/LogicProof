@@ -27,6 +27,15 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, request as playwrightRequest, test } from "@playwright/test";
 import { freePort, PASSWORD, ROOT, run, waitForHealth } from "./global-setup";
 
+/** A confirmation dialog (ADR-0049) is open with focus on Cancel; choose its confirm button. */
+async function confirmDialog(page: Page, name: string): Promise<void> {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await dialog.getByRole("button", { name, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 /** Optional screenshots for people (`LP_E2E_SHOTS=<dir> just e2e`). */
 async function shot(page: Page, name: string): Promise<void> {
   const dir = process.env.LP_E2E_SHOTS;
@@ -311,6 +320,7 @@ test("the person signs in with the provider and approves after a fresh sign-in",
   await expect(page.getByText("The action was not carried out")).toHaveCount(0);
   await shot(page, "sso-02-reauth-confirmed");
   await page.getByRole("button", { name: "Approve impact analysis" }).click();
+  await confirmDialog(page, "Approve and sign");
   await expect(page.getByText("Approved. The signed change record was created.")).toBeVisible({
     timeout: 60_000,
   });

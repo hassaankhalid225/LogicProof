@@ -20,7 +20,7 @@ nav-main = Hauptnavigation
 nav-dashboard = Übersicht
 nav-projects = Projekte
 nav-users = Benutzer
-nav-account = Passwort
+nav-account = Konto
 home-disclaimer = Nur Entscheidungsunterstützung. LogicProof führt keine Abnahme von Änderungen durch; eine qualifizierte Person prüft und gibt jedes Ergebnis frei.
 # UX-Q11: neu (Barrierefreiheit, WCAG 2.2.1), Prüfung ausstehend.
 session-warning = Ihre Sitzung endet in etwa { $minutes } Minuten, weil keine Aktivität erfolgt ist. Eingegebener, noch nicht gesendeter Text geht dann verloren.
@@ -30,8 +30,8 @@ session-stay = Angemeldet bleiben
 
 verdict-affected = Betroffen
 verdict-not-affected = Nicht betroffen
-verdict-unknown = Unbestimmt
-count-unknown = { $n } unbestimmt
+verdict-unknown = Unbekannt
+count-unknown = { $n } unbekannt
 count-affected = { $n } betroffen
 count-not-affected = { $n } nicht betroffen
 status-draft = Entwurf
@@ -88,7 +88,7 @@ col-created = Erstellt
 ## Übersicht
 
 dashboard-heading = Übersicht
-dashboard-intro = Ihre Projekte auf einen Blick: Analysen nach Status, Prüfungen, die auf Ihre Entscheidung warten, und die zuletzt markierten Sicherheitsfunktionen.
+dashboard-intro = Was Ihre Aktion braucht, steht oben: Prüfungen, die auf Ihre Entscheidung warten, Ihre offenen Analysen und Erwähnungen. Darunter die zuletzt markierten Sicherheitsfunktionen und Ihre Projekte.
 dashboard-empty = Sie sind noch in keinem Projekt Mitglied. Bitten Sie einen Administrator, Sie hinzuzufügen.
 dashboard-empty-admin = Es gibt noch keine Projekte. Legen Sie eines auf der Projektseite an.
 dashboard-admin-note = Als Administrator sehen Sie nur die Anzahl der Analysen. Inhalte von Analysen sehen Projektmitglieder.
@@ -96,8 +96,8 @@ dashboard-counts = Analysen nach Status
 dashboard-waiting = Wartet auf Ihre Entscheidung
 dashboard-waiting-none = Keine Prüfung wartet auf Ihre Entscheidung.
 dashboard-flags = Zuletzt markierte Sicherheitsfunktionen
-dashboard-flags-intro = Bewertungen „Betroffen“ und „Unbestimmt“ aus den neuesten Analysen.
-dashboard-flags-none = Keine Bewertung „Betroffen“ oder „Unbestimmt“.
+dashboard-flags-intro = Bewertungen „Betroffen“ und „Unbekannt“ aus den neuesten Analysen.
+dashboard-flags-none = Keine Bewertung „Betroffen“ oder „Unbekannt“.
 col-function = Sicherheitsfunktion
 col-verdict = Bewertung
 
@@ -223,7 +223,7 @@ meta-typed-by = erfasst von { $name }
 meta-impact-hash = Hash der Auswirkungsanalyse
 meta-record-hash = Hash des Änderungsnachweises
 banner-blocking = Einige Eingabedateien konnten nicht vollständig gelesen werden
-banner-blocking-body = Bewertungen, die von nicht lesbaren Inhalten abhängen, werden als Unbestimmt angezeigt. Prüfen Sie den Einlesebericht, bevor Sie sich auf diese Analyse stützen.
+banner-blocking-body = Bewertungen, die von nicht lesbaren Inhalten abhängen, werden als Unbekannt angezeigt. Prüfen Sie den Einlesebericht, bevor Sie sich auf diese Analyse stützen.
 banner-incomplete = { $n ->
     [one] { $n } Aufruf konnte nicht aufgelöst werden
    *[other] { $n } Aufrufe konnten nicht aufgelöst werden
@@ -234,7 +234,7 @@ version-name = { $version ->
    *[other] { $version }
 }
 sf-heading = Sicherheitsfunktionen
-sf-summary = { $affected } betroffen, { $unknown } unbestimmt, { $notAffected } nicht betroffen; insgesamt { $changes ->
+sf-summary = { $affected } betroffen, { $unknown } unbekannt, { $notAffected } nicht betroffen; insgesamt { $changes ->
     [one] { $changes } Änderung
    *[other] { $changes } Änderungen
 }.
@@ -417,7 +417,7 @@ done-needs-analysis = An den Autor zurückgegeben.
 approve-heading = { $id } freigeben
 approve-what = Sie geben die Auswirkungsanalyse mit dem Nachweis-Hash { $hash } frei. Der Server signiert einen Änderungsnachweis mit seinem Schlüssel und ergänzt das Audit-Protokoll.
 approve-reason = Begründung
-approve-reason-help = Mindestens { $min } Zeichen ({ $n } eingegeben).
+approve-reason-help = Mindestens { $min } Zeichen.
 approve-statement = Ich habe die Bewertungen, Nachweispfade und vorgeschlagenen Wiederholungsprüfungen geprüft und gebe diese Auswirkungsanalyse als Grundlage für den Revalidierungsumfang frei. LogicProof ist Entscheidungsunterstützung; die Entscheidung treffe ich.
 approve-password = Ihr Passwort
 approve-password-help = Geben Sie Ihr Passwort erneut ein, um zu bestätigen, dass Sie diese Entscheidung treffen.
@@ -520,3 +520,233 @@ error-job-not-found = Der Analyseauftrag existiert nicht. Aufträge bleiben bei 
 error-job-invalid = Der Analyseauftrag konnte vom Analyseprozess nicht gelesen werden.
 error-job-version = Der Analyseprozess hat eine andere LogicProof-Version als der Server. Bitten Sie die Administration, passende Versionen zu installieren.
 error-sandbox-unavailable = Die Analyse wurde nicht gestartet: Die vorgeschriebene Betriebssystem-Isolierung (Sandbox) für den Analyseprozess ist auf diesem Server nicht verfügbar. Bitte wenden Sie sich an die Administration.
+
+## Professionelle Oberfläche und Kontrolle durch die Nutzer (ADR-0049). Entwurf, muttersprachliche Prüfung offen.
+nav-menu = Menü
+nav-settings = Einstellungen
+nav-help = Hilfe
+account-intro = Ihr Passwort und wie Ihr Konto eingerichtet wurde. Anzeigeeinstellungen finden Sie unter Einstellungen.
+not-found-body = Diese Adresse führt zu keiner Seite von LogicProof. Prüfen Sie den Link oder beginnen Sie neu.
+not-found-dashboard = Zur Übersicht
+undo = Rückgängig
+retry = Erneut versuchen
+load-failed = Die Seite konnte nicht geladen werden.
+toast-region = Meldungen
+toast-dismiss = Schließen: { $text }
+confirm-cancel = Abbrechen
+toc-label = Auf dieser Seite
+action-print = Drucken
+analysis-go-review = Zur Prüfung
+verdict-help-summary = Was bedeuten die Bewertungen?
+verdict-help-more = Alle Begriffe in der Hilfe
+help-verdict-unknown = LogicProof kann nicht entscheiden, zum Beispiel weil Code fehlt, geschützt ist oder nicht analysiert werden konnte. Eine Person muss diese Sicherheitsfunktion prüfen. Unbekannt wird nie als nicht betroffen behandelt.
+help-verdict-affected = Mindestens eine Änderung erreicht über einen Nachweispfad einen Ausgang dieser Sicherheitsfunktion. Die vorgeschlagenen Nachprüfungen sind ein Ausgangspunkt; den Umfang entscheidet eine Person.
+help-verdict-not-affected = Im analysierten Code erreicht keine Änderung einen Ausgang dieser Sicherheitsfunktion. Das gilt nur für die Eingaben, die LogicProof erhalten hat.
+
+## Tabellen
+table-count = { $n ->
+    [one] 1 Zeile
+   *[other] { $n } Zeilen
+}
+table-showing = Zeilen { $from } bis { $to } von { $n } (von { $total } insgesamt)
+table-no-match = Keine Zeile passt zu „{ $q }“.
+table-clear-filter = Filter leeren
+table-pages = Seiten von { $caption }
+table-page = Seite { $page } von { $pages }
+table-previous = Vorherige Seite
+table-next = Nächste Seite
+
+## Übersicht als Arbeitsliste
+queue-heading = Braucht Ihre Aktion
+queue-reviews = { $n ->
+    [one] 1 Prüfung wartet auf Ihre Entscheidung
+   *[other] { $n } Prüfungen warten auf Ihre Entscheidung
+}
+queue-mine = { $n ->
+    [one] 1 Ihrer Analysen ist offen
+   *[other] { $n } Ihrer Analysen sind offen
+}
+queue-mentions = { $n ->
+    [one] 1 ungelesene Erwähnung
+   *[other] { $n } ungelesene Erwähnungen
+}
+queue-mine-heading = Ihre offenen Analysen
+queue-mine-intro = Analysen, die Sie erstellt haben und die ein Entwurf sind oder an Sie zurückgegeben wurden.
+queue-mine-none = Keine Ihrer Analysen ist offen.
+queue-mentions-heading = Ungelesene Erwähnungen
+queue-mentions-none = Keine ungelesene Erwähnung.
+dashboard-projects-heading = Ihre Projekte
+
+## Projekte, Projekt und Releases
+projects-intro = Die Projekte, in denen Sie Mitglied sind. Öffnen Sie ein Projekt, um eine Analyse zu starten oder seine Releases zu sehen.
+projects-filter = Projekte filtern
+project-created = Projekt { $name } ({ $id }) wurde angelegt.
+analyses-filter = Analysen filtern
+members-filter = Mitglieder filtern
+new-analysis-jump = Neue Analyse
+releases-go-create = Neues Release
+releases-filter = Releases filtern
+releases-serials-filter = Seriennummern filtern
+users-filter = Konten filtern
+users-none = Es gibt noch keine Konten.
+
+## Befunde, Entwürfe und Zähler
+findings-show-legend = Befunde anzeigen
+findings-show-all = Alle ({ $n })
+findings-show-open = Ohne Bewertung ({ $n })
+findings-open-none = Jeder blockierende Befund hat eine Bewertung.
+draft-restored = Ihr noch nicht gesendeter Text wurde wiederhergestellt (nur auf diesem Gerät gespeichert).
+draft-discard = Wiederhergestellten Text verwerfen
+draft-discarded = Wiederhergestellter Text verworfen.
+counter-sentence = { $chars } Zeichen, { $words } Wörter: nötig sind mindestens { $min } Zeichen und { $minWords } Wörter.
+counter-sentence-ok = { $chars } Zeichen, { $words } Wörter: lang genug.
+counter-chars = { $chars } Zeichen: nötig sind mindestens { $min }.
+counter-chars-ok = { $chars } Zeichen: lang genug.
+sendback-reason-help = Mindestens { $min } Zeichen. Die Autorin oder der Autor sieht diese Begründung.
+
+## Bestätigungen
+confirm-approve-title = { $id } freigeben?
+confirm-approve-body = Der Server signiert den Änderungsnachweis mit dem Nachweis-Hash { $hash } in Ihrem Namen und trägt Ihre Freigabe mit Ihrer Begründung in das Audit-Protokoll ein.
+confirm-approve-after = Eine Freigabe wird danach nicht bearbeitet. Ändert sich später eine Bewertung, wird die Freigabe zurückgezogen und die Analyse geht zurück in die Prüfung.
+confirm-approve-ok = Freigeben und signieren
+confirm-reject-title = { $id } ablehnen?
+confirm-reject-body = Eine abgelehnte Analyse kann nicht wieder geöffnet werden; es muss eine neue Analyse angelegt werden. Ihre Begründung sieht die Autorin oder der Autor; sie steht im Audit-Protokoll.
+confirm-reject-ok = Analyse ablehnen
+confirm-needs-analysis-title = { $id } zur Nacharbeit zurückgeben?
+confirm-needs-analysis-body = Die Autorin oder der Autor kann die Bewertungen ändern und die Analyse erneut zur Prüfung senden. Ihre Begründung wird angezeigt und im Audit-Protokoll festgehalten.
+confirm-needs-analysis-ok = Zurückgeben
+confirm-disp-title = Bewertung von { $subject } ändern?
+confirm-disp-body = { $id } ist freigegeben. Eine geänderte Bewertung zieht die Freigabe zurück und gibt die Analyse zurück in die Prüfung; das Audit-Protokoll hält fest, was sich geändert hat.
+confirm-disp-ok = Ändern und Freigabe zurückziehen
+confirm-release-title = Release { $label } anlegen?
+confirm-release-body = { $n ->
+    [one] Der Server erstellt das Nachweispaket aus 1 freigegebenen Änderung ({ $ids }) und trägt das Release in das Audit-Protokoll ein.
+   *[other] Der Server erstellt das Nachweispaket aus { $n } freigegebenen Änderungen ({ $ids }) und trägt das Release in das Audit-Protokoll ein.
+}
+confirm-release-permanent = Ein Release kann danach weder gelöscht noch bearbeitet werden. Eine spätere Änderung braucht ein neues Release.
+confirm-release-ok = Release anlegen
+confirm-user-sessions = Die Änderung steht im Audit-Protokoll und beendet die Sitzungen des Kontos.
+confirm-user-disable-title = Konto { $username } sperren?
+confirm-user-disable-body = Die Person kann sich nicht mehr anmelden, bis eine Administratorin oder ein Administrator das Konto wieder freischaltet.
+confirm-user-disable-ok = Konto sperren
+confirm-user-revoke-title = { $username } die Administratorrechte entziehen?
+confirm-user-revoke-body = Die Person kann danach keine Konten, Projekte oder Rollen mehr verwalten.
+confirm-user-revoke-ok = Administratorrechte entziehen
+confirm-user-grant-title = { $username } zum Administrator machen?
+confirm-user-grant-body = Administratoren verwalten Konten, Projekte und Rollen. Mit der Zwei-Administratoren-Regel muss eine zweite Administratorin oder ein zweiter Administrator bestätigen.
+confirm-user-grant-ok = Zum Administrator machen
+confirm-user-unlink-title = Single-Sign-on-Verknüpfung von { $username } entfernen?
+confirm-user-unlink-body = Die Person kann sich nicht mehr per Single Sign-on anmelden, bis das Konto wieder verknüpft ist.
+confirm-user-unlink-ok = Verknüpfung entfernen
+
+## Tastenkürzel
+kbd-open = Tastenkürzel
+kbd-heading = Tastenkürzel
+kbd-intro = Einzeltasten wirken, wenn der Cursor nicht in einem Textfeld steht. Drücken Sie die Tasten nacheinander, nicht gleichzeitig.
+kbd-off-note = Einzeltasten-Kürzel sind ausgeschaltet. Schalten Sie sie unten oder in den Einstellungen ein.
+kbd-never = Kürzel senden, geben frei oder löschen nie etwas; sie bewegen nur den Fokus und öffnen Seiten.
+kbd-close = Schließen
+kbd-or = oder
+kbd-col-keys = Tasten
+kbd-col-action = Aktion
+kbd-scope-global = Überall
+kbd-scope-analysis = In einer Analyse
+kbd-scope-trace = In einem Rückverfolgungsgraphen
+kbd-help = Diese Liste der Kürzel anzeigen
+kbd-search = Zum Filterfeld der Seite
+kbd-go-dashboard = Zur Übersicht
+kbd-go-projects = Zu den Projekten
+kbd-go-settings = Zu den Einstellungen
+kbd-go-help = Zur Hilfe
+kbd-escape = Dialog oder Menü schließen
+kbd-next-item = Nächste Sicherheitsfunktion oder nächster Befund
+kbd-previous-item = Vorherige Sicherheitsfunktion oder vorheriger Befund
+kbd-review = Zum Abschnitt Prüfung
+kbd-trace-toggle = Zwischen Graph und Tabelle wechseln
+
+## Einstellungen (nur in diesem Browser gespeichert)
+settings-heading = Einstellungen
+settings-intro = Anzeigeeinstellungen für Sie auf diesem Gerät. Sie werden nur in diesem Browser gespeichert und nie an den Server gesendet.
+settings-saved-local = Änderungen wirken sofort und bleiben in diesem Browser gespeichert.
+settings-not-kept = Dieser Browser erlaubt LogicProof nicht, Einstellungen zu speichern. Sie gelten, bis Sie die Seite schließen.
+settings-language-heading = Sprache
+settings-language = Sprache der Oberfläche
+settings-language-auto = Wie im Browser
+settings-language-en = English
+settings-language-de = Deutsch
+settings-language-help = Berichte haben eine eigene Sprache, die Sie beim Herunterladen wählen.
+settings-appearance-heading = Darstellung
+settings-theme = Farbschema
+settings-theme-system = Wie im Betriebssystem
+settings-theme-light = Hell
+settings-theme-dark = Dunkel
+settings-density = Abstände in Tabellen und Listen
+settings-density-comfortable = Großzügig
+settings-density-comfortable-help = Mehr Abstand zwischen Zeilen; leichter zu lesen und zu treffen.
+settings-density-compact = Kompakt
+settings-density-compact-help = Mehr Zeilen auf dem Bildschirm; Bedienelemente bleiben mindestens 24 Pixel groß.
+settings-motion = Bewegung
+settings-motion-system = Wie im Betriebssystem
+settings-motion-reduce = Bewegung immer reduzieren
+settings-work-heading = Arbeit
+settings-time = Zeitangaben
+settings-time-utc = UTC (wie in den Nachweisen)
+settings-time-local = Ortszeit dieses Geräts
+settings-time-example = Beispiel: { $example }
+settings-time-help = Nachweise und Audit-Protokoll speichern immer UTC. Zeigen Sie auf eine Zeitangabe, um den gespeicherten Wert zu sehen.
+settings-start = Startseite nach der Anmeldung
+settings-start-dashboard = Übersicht
+settings-start-projects = Projekte
+settings-rows = Zeilen pro Tabellenseite
+settings-keys-heading = Tastatur
+settings-keys-help = Einzeltasten-Kürzel wie „j“ oder „?“ können die Spracheingabe stören. Schalten Sie sie hier aus; Tab, Eingabe und Escape wirken weiter.
+settings-shortcuts-on = Einzeltasten-Kürzel an
+settings-device-heading = Dieses Gerät
+settings-device-intro = Noch nicht gesendete Texte (Begründungen, Kommentare) bleiben bis zu 30 Tage in diesem Browser gespeichert, damit sie nicht verloren gehen. Beim Senden werden sie gelöscht.
+settings-drafts-count = { $n ->
+    [0] Es sind keine ungesendeten Texte gespeichert.
+    [one] 1 ungesendeter Text ist gespeichert.
+   *[other] { $n } ungesendete Texte sind gespeichert.
+}
+settings-drafts-delete = Ungesendete Texte löschen
+settings-drafts-deleted = { $n ->
+    [one] 1 ungesendeter Text gelöscht.
+   *[other] { $n } ungesendete Texte gelöscht.
+}
+settings-reset = Einstellungen zurücksetzen
+settings-reset-done = Einstellungen auf die Vorgaben zurückgesetzt.
+
+## Hilfe und Glossar
+help-heading = Hilfe und Glossar
+help-intro = Die Begriffe von LogicProof in einfachen Worten. LogicProof markiert und schlägt vor; die im Nachweis genannten Personen entscheiden.
+help-keys-intro = Jede Aktion geht allein mit der Tastatur. Einzeltasten-Kürzel sind freiwillig und lassen sich in den Einstellungen ausschalten.
+help-verdicts-heading = Bewertungen
+help-verdicts-intro = Jede Sicherheitsfunktion des Registers erhält pro Analyse eine Bewertung, angezeigt mit Zeichen und Wort, nie nur durch Farbe.
+help-rules-heading = Regeln V1 bis V5
+help-rules-intro = Die Bewertung folgt festen Regeln. Die Seite einer Sicherheitsfunktion nennt die Regel, die entschieden hat.
+help-qualifiers-heading = Zusätze zu „Betroffen“
+help-qualifier-restart-only = Auf jedem Pfad haben sich nur Startwerte, Remanenz-Kennzeichen oder Anlaufcode geändert. Die Änderung wirkt, wenn Startwerte geladen werden; wann genau, hängt vom Hersteller ab (UNVERIFIED).
+help-qualifier-timing = Auf jedem Pfad hat sich nur ein Zeitwert oder eine Zeiteinstellung geändert.
+help-qualifier-context-merged = Jeder Pfad fasst Aufrufkontexte zusammen; den Pfad gibt es für diese Instanz vielleicht nicht.
+help-qualifier-coarse = Jeder Pfad führt über eine Anweisung, deren genaues Verhalten an den Anschlüssen LogicProof nicht verifiziert hat.
+help-dispositions-heading = Bewertungen von Befunden
+help-dispositions-intro = Eine Person erfasst für jeden blockierenden Befund eine Bewertung, bevor die Analyse zur Prüfung gehen kann.
+help-status-heading = Status einer Analyse
+help-status-draft = Die Autorin oder der Autor arbeitet daran: Bewertungen können erfasst und geändert werden.
+help-status-in-review = Zur Prüfung gesendet; wartet auf die Entscheidung einer freigebenden Person.
+help-status-needs-analysis = Mit Begründung zurückgegeben; die Autorin oder der Autor kann sie ändern und erneut senden.
+help-status-approved = Eine freigebende Person hat sie signiert. Änderungsnachweis und Freigabeerklärung stehen auf der Analyseseite.
+help-status-rejected = Mit Begründung abgelehnt; kann nicht wieder geöffnet werden. Legen Sie eine neue Analyse an.
+help-review-heading = Prüfung und Nachweise
+help-four-eyes = Vier-Augen-Prinzip
+help-four-eyes-text = Wer eine Analyse erstellt hat, kann sie nicht freigeben. Standardmäßig kann auch nicht freigeben, wer die Bewertung eines blockierenden Befunds erfasst oder zuletzt geändert hat; die Analyseseite nennt die geltende Richtlinie. Der Server setzt diese Regeln durch, nicht die Seite.
+help-evidence-path = Nachweispfad
+help-evidence-path-text = Die Kette von Elementen von einer Änderung bis zu einem Ausgang einer Sicherheitsfunktion, die zur Bewertung geführt hat. Jeder Schritt lässt sich im Code nachprüfen.
+help-unchanged-affected = Unverändert, aber betroffen
+help-reconciliation = Abgleich mit dem Herstellervergleich
+help-record = Signierter Änderungsnachweis
+help-record-text = Der Server signiert Analyseergebnis, Bewertungen und Freigabe mit seinem Schlüssel. Der Nachweis lässt sich später offline prüfen.
+help-hash = Nachweis-Hash
+help-hash-text = Ein Fingerabdruck (SHA-256) des Nachweises. Gleiche Eingaben ergeben immer denselben Hash; ein veränderter Nachweis fällt also auf.
+help-stale = Zurückgezogene Freigabe
+help-stale-text = Eine Freigabe wird zurückgezogen, wenn sich danach eine Bewertung ändert oder der Server einen anderen Regelsatz verwendet. Das Audit-Protokoll behält die zurückgezogene Freigabe.

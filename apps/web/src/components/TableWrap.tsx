@@ -12,7 +12,8 @@ export function TableWrap({ label, children }: { label: string; children: ReactN
   useEffect(() => {
     const el = ref.current;
     if (el === null) return;
-    const measure = () => setScrolls(el.scrollWidth > el.clientWidth + 1);
+    const measure = () =>
+      setScrolls(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);

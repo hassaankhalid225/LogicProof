@@ -259,14 +259,14 @@ cli-help-impact =
 
     Vergleicht die beiden Ordner (siehe `logicproof diff --help`) und markiert für jede
     bestätigte Sicherheitsfunktion des Registers, ob die Änderungen sie berühren können:
-    affected (betroffen), not affected (nicht betroffen) oder unknown (unbestimmt). Unbestimmt
+    affected (betroffen), not affected (nicht betroffen) oder unknown (unbekannt). Unbekannt
     wird nie als nicht betroffen gemeldet. Jedes Ergebnis nennt die entscheidende Regel, die
     Änderungen auf dem Pfad und einen kürzesten Erklärungspfad; Zusätze sagen, wenn die Wirkung
     nur beim Neustart, nur zeitlich, kontextzusammengeführt oder grob ist. Der Bericht nennt
     auch unveränderte Einheiten auf einem Pfad von einer Änderung zu einer Funktion, F-Einheiten,
     die eine Änderung erreicht, aber kein zugeordneter Ausgang, Eingänge, die eine Funktion neu
     oder nicht mehr erreichen, und einmal die Aufrufe von unbekanntem Code, die Ergebnisse auf
-    unbestimmt begrenzen. Das Ergebnis schlägt vor, wo hinzusehen ist; eine qualifizierte Person
+    unbekannt begrenzen. Das Ergebnis schlägt vor, wo hinzusehen ist; eine qualifizierte Person
     entscheidet.
 
     Mit --revalidation schlägt LogicProof außerdem vor, welche Validierungstests des Registers zu
@@ -318,7 +318,7 @@ cli-help-impact =
         0  fertig: keine bestätigte Funktion ist betroffen (und, mit den Optionen oben, nichts
            ist vorgeschlagen oder markiert, der Abgleich hat keinen Befund, und jede Regel wurde
            ohne Befund geprüft)
-        1  fertig, mit Befunden zur Prüfung: eine Funktion ist betroffen oder unbestimmt, das
+        1  fertig, mit Befunden zur Prüfung: eine Funktion ist betroffen oder unbekannt, das
            Projekt ist unvollständig (Aufrufe von unbekanntem Code), eine Version hat
            blockierende Diagnosen, ein Test oder eine Prüfung wird vorgeschlagen oder eine
            Funktion markiert, der Abgleich hat einen Befund, oder eine Regel hat einen Befund

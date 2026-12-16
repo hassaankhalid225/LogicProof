@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { NotificationList } from "../api/types";
 import { useT } from "../i18n/useT";
 import { href } from "../router";
+import { Time } from "./Time";
 
 /**
  * In-app notifications (FR-056: a mention in a comment on a finding; no e-mail). A
@@ -85,7 +86,7 @@ export function Notifications({ routeKey }: { routeKey: string }) {
                     {t("ntf-mention", { name: n.by.display_name, analysis: n.analysis_id })}
                   </p>
                   <p className="lp-note">
-                    <time dateTime={n.at}>{n.at}</time>
+                    <Time value={n.at} />
                   </p>
                   {/* Plain text excerpt of the comment, rendered as text. */}
                   <p className="lp-comment">{n.excerpt}</p>

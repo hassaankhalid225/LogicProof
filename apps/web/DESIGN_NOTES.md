@@ -56,7 +56,7 @@ The locale test fails on "certif", "guarantee", "ensur…", "prove(s)", "complia
 "compliance" (EN) and "zertifizi", "garantier", "gewährleist", "Konformität", "konform",
 "stellt sicher", "beweist" (DE). The approval statement says LogicProof is decision support
 and the decision belongs to the person approving. German follows the glossary (Betroffen,
-Nicht betroffen, Unbestimmt, Nachweispfad, Freigeben, Prüfer, Revalidierungsumfang,
+Nicht betroffen, Unbekannt, Nachweispfad, Freigeben, Prüfer, Revalidierungsumfang,
 Audit-Protokoll); it is a working translation pending native safety-engineer review (UX-Q11).
 
 ## WEB-08 Accessibility checks
@@ -244,3 +244,48 @@ One "Traceability graph" link per safety function on the analysis page. Data fro
   and connections are shown of how many, the hidden ones per impact, that evidence is never
   hidden, and points to the JSON download. Numbers are formatted by Fluent per locale.
   Test: `components/trace/truncated.test.tsx` (EN, DE, no note for a whole graph).
+
+## WEB-16 Professional UI and user control (ADR-0049)
+
+Audit, findings table and decisions: `docs/decisions/ADR-0049-professional-ui-and-user-control.md`.
+
+- **Layer:** `styles/ui.css` after `base.css`; patterns only, colours and spacing from the
+  existing tokens. `--lp-density-*` and motion set on `<html>` from preferences. System font
+  stack (L-38). Biome's descending-specificity rule shapes the order: the top-bar section is
+  last. No `!important` (also not in print).
+- **Shell (`App.tsx`):** `h1` brand, page `h2`; two-row top bar; at ≤ 64 rem (signed in) a
+  "Menu" button (`aria-expanded`, `aria-controls="lp-menu"`) toggles `data-open` on the menu;
+  Escape closes it and focuses the button; route changes close it. Wide screens use
+  `display: contents` on the menu wrapper. Footer: Help, Keyboard shortcuts, Settings. The
+  start-page preference redirects `#/` after sign-in.
+- **Components:** `PageHeader` (crumbs, title, intro, actions), `Skeleton`, `LoadError`
+  (retry), `DataTable` (caption, row count, filter above a row threshold, sort buttons with
+  `aria-sort`, pages per `rows` preference, empty state, card layout < 40 rem with
+  `data-label`), `TableWrap` (scrolls on either overflow), `Time` / `useFormatTime`
+  (UTC "YYYY-MM-DD HH:mm:ss UTC" or local; ISO in `title`), `useProjectName` (breadcrumb name;
+  one extra `GET /projects/{pid}`).
+- **Toasts (`Toasts.tsx`):** `<aside aria-label="Messages">` with two `aria-live` regions
+  (polite, assertive), not `role=status`/`alert`, so page-level `getByRole("status")` stays
+  unique. No focus move; dismiss button; errors stay until dismissed; optional undo action.
+  Text is rendered in the language active at the time of the action.
+- **Confirmations (`ConfirmDialog.tsx`):** `useConfirm()` returns a promise; the default
+  context (no provider, unit tests) resolves `true`. Modal `dialog`, focus on Cancel, Escape
+  resolves `false`, focus returns to the opener. Used for approve, reject, send back,
+  disposition change after approval, create release (only when the form is complete), and
+  admin disable / grant / revoke / unlink.
+- **Drafts (`drafts.ts`):** `useDraft(parts, initial)`; key `logicproof.draft/1:` + user +
+  parts; 30-day expiry; owner from `DraftOwnerContext` (no owner → not stored). `DraftNote`
+  shows "restored" with Discard (+ undo toast); `SentenceCount` mirrors the server rules
+  (`is_sentence`: ≥ 15 chars and ≥ 3 words; reasons: chars only). Cleared after a
+  successful submit.
+- **Preferences (`prefs.ts`):** key `logicproof.prefs/1`; every field validated on load.
+  Settings page `#/settings`, Help page `#/help` (verdict glossary, terms, how-to).
+- **Shortcuts (`shortcuts.ts`, `ShortcutsDialog.tsx`):** list in `SHORTCUTS`; `isTyping`
+  and `isShortcutEvent` guard every handler; with `prefs.shortcuts === false` only Escape
+  and modified keys act. `[data-nav-item]` marks findings for `j`/`k`.
+- **Analysis page:** summary strip with "What do the verdicts mean?", contents links
+  (static, not sticky: a sticky list covered 24 px targets in axe), "Go to review", "Print",
+  findings filter all / open.
+- **Tests:** `src/ui.test.tsx`; `src/test/setup.ts` clears `localStorage` around each test;
+  e2e `tests/e2e/ui.spec.ts`; screenshot tour `tests/e2e/screens.spec.ts`
+  (`LP_E2E_SCREENS=<dir>`).

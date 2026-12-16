@@ -197,7 +197,11 @@ async function main() {
     // Notifications: the author mentioned the reviewer in a comment (captured).
     await f.getByRole("button", { name: "Notifications, 1 unread" }).click();
     await f.getByRole("heading", { name: "Notifications", exact: true }).waitFor();
-    await f.getByText(/Demo Author mentioned you in a comment on CA-0001/).waitFor();
+    // The dashboard lists unread mentions too (ADR-0049): look inside the panel.
+    await f
+      .getByRole("region", { name: "Notifications" })
+      .getByText(/Demo Author mentioned you in a comment on CA-0001/)
+      .waitFor();
     await shot("03b-notifications");
     await f.getByRole("button", { name: "Mark all as read" }).click();
     await f.getByRole("button", { name: "Notifications", exact: true }).waitFor();
@@ -231,6 +235,8 @@ async function main() {
     await f.getByRole("checkbox").check();
     await f.getByLabel(/^Your password/).fill("any password");
     await f.getByRole("button", { name: "Approve impact analysis" }).click();
+    // ADR-0049: the consequence is confirmed in a dialog first.
+    await f.getByRole("dialog").getByRole("button", { name: "Approve and sign" }).click();
     await f.getByRole("heading", { name: "Signed change record" }).waitFor();
     await f.getByText("Demo Reviewer (Safety approver)", { exact: true }).waitFor();
     await f.getByText(/Simulated approval/).waitFor();
@@ -250,7 +256,7 @@ async function main() {
     await viewer(/CA-0001\.report\.en\.sarif/, "\"runs\"", null);
 
     // The approval shows in the lists.
-    await f.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "P-0001" }).click();
+    await f.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: /Press line 7/ }).click();
     await f.getByRole("heading", { level: 2, name: /Press line 7/ }).waitFor();
     const row = f.getByRole("row", { name: /Release interlock/ });
     await row.getByText("Approved", { exact: true }).waitFor();
