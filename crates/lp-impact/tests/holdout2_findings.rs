@@ -618,3 +618,40 @@ fn f3_scl_db_begin_start_value_of_a_timer_member_is_detected() {
     expect(&r, "SF-1", Verdict::Affected, &[Qualifier::RestartOnly]);
     expect(&r, "SF-2", Verdict::NotAffected, &[]);
 }
+
+// ---------------------------------------------------------------------------------------
+// F-8: a statement that only moved inside a straight-line SCL body.
+
+const MOVED: &str = r#"FUNCTION_BLOCK "F"
+BEGIN
+  "q1" := "a" AND "b";
+  "q2" := NOT "q1" AND "b";
+END_FUNCTION_BLOCK
+DATA_BLOCK "F_DB" "F"
+BEGIN
+END_DATA_BLOCK
+ORGANIZATION_BLOCK "Main"
+BEGIN
+  "F_DB"();
+END_ORGANIZATION_BLOCK
+"#;
+
+#[test]
+fn f8_moved_statement_affects_only_the_reader_whose_input_changed() {
+    let tags = tags_xml(SD_IO);
+    let new = edit(
+        MOVED,
+        "  \"q1\" := \"a\" AND \"b\";\n  \"q2\" := NOT \"q1\" AND \"b\";",
+        "  \"q2\" := NOT \"q1\" AND \"b\";\n  \"q1\" := \"a\" AND \"b\";",
+    );
+    let r = impact2(
+        &[("main.scl", MOVED), ("PLC tags/IO.xml", &tags)],
+        &[("main.scl", &new), ("PLC tags/IO.xml", &tags)],
+        None,
+        &[("SF-1", &["\"q1\""]), ("SF-2", &["\"q2\""])],
+    );
+    // q1's computation is unchanged; q2 now reads the previous scan's q1.
+    expect(&r, "SF-1", Verdict::NotAffected, &[]);
+    expect(&r, "SF-2", Verdict::Affected, &[]);
+    assert!(r.render_text().contains("moved"), "{}", r.render_text());
+}
