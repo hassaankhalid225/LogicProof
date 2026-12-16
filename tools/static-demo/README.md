@@ -101,6 +101,21 @@ It follows the app's EN/DE switch (`<html lang>`) and its light/dark theme (desi
   placeholders ("Safety engineer A", "SYNTHETIC holdout2 evaluator") and do not appear in API
   responses.
 
+## Public deployment (Vercel)
+
+The demo is deployed as a static site at <https://logicproof-demo.vercel.app> (first
+deployed 2026-12-16; SYNTHETIC data only, no backend, `noindex`). `vercel.json` (copied into
+the build by `assemble.py`) sends the strict CSP of `index.html` as an HTTP header, plus
+`frame-ancestors 'none'`, `nosniff`, `no-referrer` and `X-Robots-Tag: noindex`. To redeploy
+after `build-demo.sh`:
+
+```sh
+cd tools/static-demo/dist-demo   # or the LP_DEMO_OUT folder, renamed logicproof-demo
+VERCEL_TELEMETRY_DISABLED=1 npx vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+```
+
+Never commit a token. Customer code or customer data must never be put into this demo.
+
 ## Hosting constraints checked by `test-demo.cjs`
 
 - **Serving and sandbox.** The demo is served by relative path in an iframe with

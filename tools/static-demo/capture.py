@@ -330,6 +330,30 @@ def scrub(text, paths):
     return text
 
 
+# Justifications the author records on every finding before submitting (ADR-0034: a
+# blocking finding needs a disposition; "not relevant" and accepted rule deviations need a
+# sentence). SYNTHETIC wording for the demo.
+DISPOSITION_TEXT = {
+    "confirmed": "Checked against the evidence path; the change is intended and the "
+                 "re-tests are planned.",
+    "not-relevant": "The flagged path does not reach a safety output in this SYNTHETIC "
+                    "fixture; checked during the review.",
+}
+
+
+def dispose_all(c, pid, aid):
+    """Gives every finding without a disposition one it accepts (`confirmed` where allowed)."""
+    d = c.ok("GET", f"{API}/projects/{pid}/analyses/{aid}")
+    for f in d.get("findings", []):
+        if f.get("disposition") is not None:
+            continue
+        kind = "confirmed" if "confirmed" in f.get("allowed", []) else "not-relevant"
+        d = c.ok("PUT", f"{API}/projects/{pid}/analyses/{aid}/findings/{f['id']}/disposition",
+                 {"kind": kind, "justification": DISPOSITION_TEXT[kind]})
+    open_blocking = d.get("findings_status", {}).get("open_blocking", [])
+    expect(not open_blocking, f"{aid}: blocking findings left open: {open_blocking}")
+
+
 def journey(base):
     admin = Client(base)
     admin.login("admin", PASSWORD)
@@ -377,6 +401,7 @@ def journey(base):
             time.sleep(0.05)
         expect(j["state"] == "done", f"analysis job {spec['title']}: {j}")
         aid = j["analysis_id"]
+        dispose_all(author, pid, aid)
         if spec["end"] in ("in-review", "approved"):
             author.ok("POST", f"{API}/projects/{pid}/analyses/{aid}/decisions", {"action": "submit"})
         if spec["end"] == "approved":
