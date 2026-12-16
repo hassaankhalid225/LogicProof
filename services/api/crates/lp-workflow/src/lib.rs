@@ -38,6 +38,10 @@ use lp_api_types::{Action, PolicyInfo, Role, Status};
 /// The four-eyes policy (configurable by Admin in later milestones; printed with every
 /// approval).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent policy switches, each printed in the signed approval"
+)]
 pub struct Policy {
     /// Policy id.
     pub id: String,

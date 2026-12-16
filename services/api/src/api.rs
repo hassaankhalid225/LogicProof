@@ -1402,6 +1402,10 @@ fn allowed(v: &[Violation]) -> Allowed {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one response assembled from the workflow, findings, approval and rule set"
+)]
 pub(crate) fn detail(
     s: &AppState,
     inner: &Inner,
@@ -1840,19 +1844,7 @@ fn store_analysis(
         d.insert("vendor_compare_sha256", v.sha256.to_hex());
     }
     if let Some(r) = &out.binding.rules {
-        let mut o = Object::new();
-        o.insert("id", r.set_id.as_str());
-        o.insert("version", r.set_version.as_str());
-        o.insert("content_hash", r.content_hash.to_hex());
-        o.insert(
-            "findings",
-            u32::try_from(r.findings.len()).unwrap_or(u32::MAX),
-        );
-        o.insert(
-            "not_fully_checked",
-            lp_canon::Int::try_from(r.not_fully_checked).map_or(Value::Null, Value::Int),
-        );
-        d.insert("rule_set", Value::Object(o));
+        d.insert("rule_set", crate::review::rules_import_object(r));
     }
     let sandbox = job_sandbox(s, &out.sandbox);
     d.insert("sandbox", Value::Object(sandbox_object(&sandbox)));
@@ -1918,11 +1910,7 @@ fn store_analysis(
         dispositions: std::collections::BTreeMap::new(),
         comments: Vec::new(),
         superseded_approvals: Vec::new(),
-        rule_set: b.rules.as_ref().map(|r| crate::store::RuleSetRef {
-            id: r.set_id.clone(),
-            version: r.set_version.clone(),
-            content_hash: r.content_hash.to_hex(),
-        }),
+        rule_set: b.rules.as_ref().map(crate::store::RuleSetRef::of),
     };
     inner.state.analyses.insert(id.clone(), a);
     save(s, inner)?;
@@ -2139,7 +2127,7 @@ async fn decide(
                 reviewer_ids: &a.reviewer_ids,
                 undispositioned: open.count,
                 dispositioned_by: &open.by,
-                rule_set_changed: crate::review::rule_set_changed(&a),
+                rule_set_changed: crate::review::rule_set_changed(a),
             },
             req.action,
         );
@@ -2212,7 +2200,7 @@ async fn decide(
                     reviewer_ids: &a.reviewer_ids,
                     undispositioned: open.count,
                     dispositioned_by: &open.by,
-                    rule_set_changed: crate::review::rule_set_changed(&a),
+                    rule_set_changed: crate::review::rule_set_changed(a),
                 },
                 req.action,
                 attempt,

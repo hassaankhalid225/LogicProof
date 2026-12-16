@@ -127,6 +127,24 @@ pub(crate) fn rule_set_info(a: &Analysis) -> Option<RuleSetInfo> {
     })
 }
 
+/// The audit details of the rule checks an imported analysis ran: rule set, number of
+/// findings and of rules not fully checked.
+pub(crate) fn rules_import_object(r: &lp_evidence::RulesBinding) -> Value {
+    let mut o = Object::new();
+    o.insert("id", r.set_id.as_str());
+    o.insert("version", r.set_version.as_str());
+    o.insert("content_hash", r.content_hash.to_hex());
+    o.insert(
+        "findings",
+        u32::try_from(r.findings.len()).unwrap_or(u32::MAX),
+    );
+    o.insert(
+        "not_fully_checked",
+        lp_canon::Int::try_from(r.not_fully_checked).map_or(Value::Null, Value::Int),
+    );
+    Value::Object(o)
+}
+
 /// The canonical JSON object of a rule set (audit details).
 pub(crate) fn rule_set_object(r: Option<&RuleSetRef>) -> Value {
     r.map_or(Value::Null, |r| {

@@ -109,6 +109,10 @@ fn by(m: &Model) -> Vec<String> {
     })
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one model step per operation, with the property checks next to each"
+)]
 fn step(m: &mut Model, p: &Policy, o: &Op, round: usize) -> Result<(), TestCaseError> {
     let author_roles = [Role::Author];
     let reviewer_roles = [Role::SafetyReviewer];

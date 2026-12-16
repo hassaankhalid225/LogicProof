@@ -339,6 +339,17 @@ pub struct RuleSetRef {
     pub content_hash: String,
 }
 
+impl RuleSetRef {
+    /// The rule set a record binding names (record-binding/3).
+    pub fn of(r: &lp_evidence::RulesBinding) -> Self {
+        Self {
+            id: r.set_id.clone(),
+            version: r.set_version.clone(),
+            content_hash: r.content_hash.to_hex(),
+        }
+    }
+}
+
 /// The whole persisted state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct State {

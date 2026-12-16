@@ -4314,7 +4314,7 @@ async fn an_approver_who_dispositioned_a_blocking_finding_cannot_approve() {
 #[tokio::test]
 async fn the_site_switch_allows_it_and_product_defects_are_exported_by_hand() {
     let h = harness_config("approver-dispositions", |c| {
-        c.approver_may_disposition = true
+        c.approver_may_disposition = true;
     });
     let pid = h.setup_project().await;
     let (alice, bob, vera) = (
@@ -4493,7 +4493,7 @@ async fn a_rule_set_change_withdraws_approvals_at_start_up() {
         app: lp_server::app(Arc::clone(&state)),
         dir: h.dir.clone(),
         state,
-        key: h.key.clone(),
+        key: h.key,
     };
     let bob = h2.login("bob").await;
     for (i, aid) in approved.iter().enumerate() {
