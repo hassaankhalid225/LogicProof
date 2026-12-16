@@ -22,15 +22,18 @@ loopback port.
    explanation replaces the approve form, and the API answers `403` with `four-eyes.author`.
    A second analysis (no list) is sent to review.
 4. The reviewer's dashboard shows both reviews waiting and the flagged SF-03 verdicts.
-5. The reviewer approves the first analysis with reason, statement and password; the signed
+5. Because one administrator set the passwords of both `eng` and `rev`, the reviewer is
+   first refused (`four-eyes.same-admin`, M8 security review F-05) and sets her own password
+   on the Password page.
+6. The reviewer approves the first analysis with reason, statement and password; the signed
    record, the signed approval statement and the public key download.
-6. Keyboard only (Tab, Enter, Space, typing): the reviewer signs in, opens the second review
+7. Keyboard only (Tab, Enter, Space, typing): the reviewer signs in, opens the second review
    from the dashboard, approves it and downloads both files; each control reached shows a
    focus indicator.
-7. `logicproof verify --vendor-compare … --approval …` re-runs the analysis and checks both
+8. `logicproof verify --vendor-compare … --approval …` re-runs the analysis and checks both
    records and approval statements (`approval/v2`, no reviewer name in the file): exit code 0;
    an approval against the other record fails.
-8. Reflow at 320 CSS px (400 % zoom): no horizontal scrolling on the main pages.
+9. Reflow at 320 CSS px (400 % zoom): no horizontal scrolling on the main pages.
 
 Each screen is scanned with axe-core (`@axe-core/playwright`, MPL-2.0, unmodified) for the
 WCAG 2.0/2.1/2.2 A and AA rule tags in the light and the dark theme, in English and German

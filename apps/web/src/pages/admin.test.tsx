@@ -111,9 +111,9 @@ describe("account lifecycle (M8 review F-11)", () => {
     vi.stubGlobal("fetch", vi.fn(stub.impl));
     wrap(<AdminUsersPage me={ADMIN} />);
     await screen.findByRole("cell", { name: "Rita Reviewer" });
-    expect(screen.queryByRole("button", { name: "Disable admin" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Disable: admin" })).toBeNull();
     expect(screen.getByText("Your account")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Disable rita" }));
+    fireEvent.click(screen.getByRole("button", { name: "Disable: rita" }));
     expect(await screen.findByText(/^Account rita changed\./)).toBeDefined();
     const put = stub.calls.find((c) => c.method === "PUT");
     expect(put?.url).toBe("/api/v1/users/rita");

@@ -333,6 +333,35 @@ test("the reviewer's dashboard shows the waiting reviews and flagged verdicts", 
   await expectAccessible(page, "dashboard (reviewer) DE");
 });
 
+test("one admin set both passwords: the reviewer sets her own before approving", async ({
+  page,
+}) => {
+  // M8 security review F-05: the admin created both accounts and so knows both passwords.
+  expect(analysisUrl).not.toBe("");
+  await signIn(page, "rev");
+  await page.goto(analysisUrl);
+  await expect(page.getByText(/one administrator set up both your account/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve impact analysis" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Password", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Your account" })).toBeVisible();
+  await expect(page.getByText(/^Your password was set by an administrator/)).toBeVisible();
+  await expectAccessible(page, "own password");
+  // Changed and changed back, so the later sign-ins keep the shared test password.
+  const temporary = `${PASSWORD} (own)`;
+  for (const [from, to] of [
+    [PASSWORD, temporary],
+    [temporary, PASSWORD],
+  ] as const) {
+    await page.getByLabel(/^Current password/).fill(from);
+    await page.getByLabel(/^New password/).fill(to);
+    await page.getByLabel(/^Repeat the password/).fill(to);
+    await page.getByRole("button", { name: "Change password" }).click();
+    await expect(page.getByText("Your password was changed.")).toBeVisible();
+    await expect(page.getByLabel(/^Current password/)).toHaveValue("");
+  }
+  expect(await page.content()).not.toContain(temporary);
+});
+
 test("a different reviewer approves; record and approval statement download", async ({ page }) => {
   expect(analysisUrl).not.toBe("");
   await signIn(page, "rev");
