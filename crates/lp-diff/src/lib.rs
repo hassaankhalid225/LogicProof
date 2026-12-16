@@ -19,6 +19,7 @@ mod access;
 mod change;
 mod control;
 mod engine;
+mod exec;
 mod matching;
 mod norm;
 mod walk;
@@ -166,6 +167,7 @@ impl ChangeSet {
     pub fn to_value(&self) -> Value {
         let mut o = Object::new();
         o.insert("schema", SCHEMA);
+        o.insert("analysis_version", lp_ir::ANALYSIS_VERSION);
         o.insert(
             "changes",
             Value::Array(self.records.iter().map(ChangeRecord::to_value).collect()),
@@ -338,7 +340,9 @@ pub fn diff(
         .devices
         .get(&new.device)
         .ok_or(DiffError::NoDevice { side: "new" })?;
-    diff_devices((&old.device, od), (&new.device, nd), catalog, opts)
+    let mut cs = diff_devices((&old.device, od), (&new.device, nd), catalog, opts)?;
+    exec::execution_changes(old, new, &mut cs);
+    Ok(cs)
 }
 
 /// Diffs two devices.
