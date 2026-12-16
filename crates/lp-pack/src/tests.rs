@@ -727,4 +727,4 @@ fn golden_pack() {
 }
 
 const GOLDEN_PACK_ID: &str = "lp-pack-6e9538bff50efe84425d";
-const GOLDEN_OWN_SHA256: &str = "2fef2242e781a3bf86086aeeabd74018f125c1c05ae909b8e9b9581f26f85fcf";
+const GOLDEN_OWN_SHA256: &str = "0ab3a3dccc01e760c281f95fd7071e970e4e4de4b818e1bdb4cc8b84ea922e04";
