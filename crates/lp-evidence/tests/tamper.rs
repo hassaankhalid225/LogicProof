@@ -14,8 +14,8 @@ use lp_canon::{Object, Sha256Digest, Value, sha256, to_canonical_bytes};
 use lp_evidence::audit::{AuditEntry, EntryInput, sign_checkpoint, verify_chain, verify_log};
 use lp_evidence::{
     Approval, Binding, ChangeRecord, Decision, DecisionKind, Envelope, FileSigner, FunctionVerdict,
-    InputVersion, Reviewer, Signer, Statement, Status, VendorCompareBinding, check_files,
-    snapshot_of, verify_approval, verify_record,
+    InputVersion, Reviewer, RuleFindingBinding, RulesBinding, Signer, Statement, Status,
+    VendorCompareBinding, check_files, snapshot_of, verify_approval, verify_record,
 };
 use proptest::prelude::*;
 
@@ -68,6 +68,7 @@ fn record() -> ChangeRecord {
             ],
             unresolved_calls: 0,
             vendor_compare: None,
+            rules: None,
         },
         decision: Decision {
             reviewer: "person-7f3a".to_owned(),
@@ -395,6 +396,136 @@ fn schema_1_and_2_cannot_be_mixed_even_when_validly_signed() {
         }
         assert!(!verify_record(&resign(&st), &k.public_key()).0.passed());
     }
+}
+
+// ---------------------------------------------------------------- binding schema 3 (EV-23)
+
+/// A record whose analysis ran the safety rule checks, with or without a vendor-compare list.
+fn record_v3(with_list: bool) -> ChangeRecord {
+    let mut r = if with_list { record_v2() } else { record() };
+    r.binding.rules = Some(RulesBinding {
+        set_id: "logicproof.safety-rules".to_owned(),
+        set_version: "2026.1".to_owned(),
+        content_hash: sha256(b"rule set"),
+        not_fully_checked: 2,
+        findings: vec![
+            RuleFindingBinding {
+                id: "RF-0123456789abcdef".to_owned(),
+                rule: "RC-01".to_owned(),
+                blocking: true,
+            },
+            RuleFindingBinding {
+                id: "RF-fedcba9876543210".to_owned(),
+                rule: "RC-04".to_owned(),
+                blocking: true,
+            },
+        ],
+    });
+    r
+}
+
+#[test]
+fn schema_3_binds_the_rule_set_and_its_findings() {
+    let k = key(1);
+    for with_list in [false, true] {
+        let r = record_v3(with_list);
+        assert_eq!(r.binding.schema(), lp_evidence::BINDING_SCHEMA_V3);
+        let bytes = r.sign(&k).unwrap();
+        let (v, back) = verify_record(&bytes, &k.public_key());
+        assert!(v.passed(), "{}", v.render_text());
+        assert_eq!(back.unwrap(), r);
+        let rules = v.checks.iter().find(|c| c.name == "rules").unwrap();
+        assert!(rules.detail.contains("2 findings, 2 blocking"), "{rules:?}");
+        assert!(rules.detail.contains("never a verdict"));
+        assert_eq!(
+            v.checks.iter().any(|c| c.name == "vendor-compare"),
+            with_list
+        );
+        let h = r.binding.record_hash();
+        for f in [
+            |b: &mut RulesBinding| b.set_version = "2026.2".to_owned(),
+            |b: &mut RulesBinding| b.content_hash = sha256(b"x"),
+            |b: &mut RulesBinding| b.not_fully_checked = 0,
+            |b: &mut RulesBinding| b.findings[0].blocking = false,
+            |b: &mut RulesBinding| b.findings[1].id = "RF-x".to_owned(),
+            |b: &mut RulesBinding| {
+                b.findings.pop();
+            },
+        ] {
+            let mut o = record_v3(with_list);
+            f(o.binding.rules.as_mut().unwrap());
+            assert_ne!(o.binding.record_hash(), h);
+        }
+        // Transfer form round-trips.
+        let t = r.binding.to_transfer_value();
+        assert_eq!(Binding::from_transfer_value(&t).unwrap(), r.binding);
+    }
+    // Duplicate finding ids are refused before signing.
+    let mut o = record_v3(false);
+    let rules = o.binding.rules.as_mut().unwrap();
+    rules.findings[1].id = rules.findings[0].id.clone();
+    assert!(o.sign(&k).is_err());
+    // Records without rule checks keep schema 1 and 2, byte for byte.
+    assert_eq!(record().binding.schema(), lp_evidence::BINDING_SCHEMA);
+    assert_eq!(record_v2().binding.schema(), lp_evidence::BINDING_SCHEMA_V2);
+}
+
+#[test]
+fn every_signed_field_of_a_schema_3_record_is_tamper_evident() {
+    let k = key(1);
+    let bytes = record_v3(true).sign(&k).unwrap();
+    let env = Envelope::parse(&bytes).unwrap();
+    let doc = Statement::parse(&env.payload).unwrap().to_value();
+    let mut paths = Vec::new();
+    leaves(&doc, &mut Vec::new(), &mut paths);
+    assert!(paths.iter().any(|p| p.iter().any(|x| x == "rules")));
+    for p in &paths {
+        let mut t = env.clone();
+        t.payload = to_canonical_bytes(&alter(&doc, p));
+        assert!(
+            !verify_record(&t.to_bytes(), &k.public_key()).0.passed(),
+            "change of {p:?} not detected"
+        );
+    }
+}
+
+#[test]
+fn schema_3_cannot_be_mixed_with_1_or_2_even_when_validly_signed() {
+    let k = key(1);
+    let resign = |st: &Statement| {
+        Envelope::sign(lp_evidence::PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &k)
+            .unwrap()
+            .to_bytes()
+    };
+    for (from, to) in [
+        (record_v3(false), lp_evidence::BINDING_SCHEMA),
+        (record_v3(true), lp_evidence::BINDING_SCHEMA_V2),
+        (record(), lp_evidence::BINDING_SCHEMA_V3),
+        (record_v2(), lp_evidence::BINDING_SCHEMA_V3),
+    ] {
+        let mut st = from.statement();
+        if let Value::Object(p) = &mut st.predicate
+            && let Some(Value::Object(b)) = p.get("binding").cloned().as_mut()
+        {
+            b.insert("schema", to);
+            p.insert("binding", Value::Object(b.clone()));
+        }
+        assert!(
+            !verify_record(&resign(&st), &k.public_key()).0.passed(),
+            "{to}"
+        );
+    }
+    // A blocking count that does not match the findings is refused.
+    let mut st = record_v3(false).statement();
+    if let Value::Object(p) = &mut st.predicate
+        && let Some(Value::Object(b)) = p.get("binding").cloned().as_mut()
+        && let Some(Value::Object(r)) = b.get("rules").cloned().as_mut()
+    {
+        r.insert("blocking", 1_u32);
+        b.insert("rules", Value::Object(r.clone()));
+        p.insert("binding", Value::Object(b.clone()));
+    }
+    assert!(!verify_record(&resign(&st), &k.public_key()).0.passed());
 }
 
 // ---------------------------------------------------------------- approval/v2 and v1

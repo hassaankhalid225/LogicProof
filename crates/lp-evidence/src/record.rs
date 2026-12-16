@@ -24,6 +24,10 @@ pub const BINDING_SCHEMA: &str = "logicproof.record-binding/1";
 /// `schema` of the binding document when a typed vendor-compare list was used: schema 1 plus
 /// the member `vendor_compare` (ADR-0026 condition 1, EV-17).
 pub const BINDING_SCHEMA_V2: &str = "logicproof.record-binding/2";
+/// `schema` of the binding document when the safety rule checks ran (`lp-rules`, ADR-0036,
+/// EV-23): schema 1 plus the member `rules`, and `vendor_compare` when a list was used.
+/// Records without rule checks keep schema 1 or 2, so their bytes and hashes do not change.
+pub const BINDING_SCHEMA_V3: &str = "logicproof.record-binding/3";
 /// `schema` of the vendor-compare list format bound by a schema-2 binding (a LogicProof file a
 /// person types from the vendor compare; not a vendor format).
 pub const VENDOR_COMPARE_SCHEMA: &str = "logicproof.vendor-compare/1";
@@ -86,6 +90,34 @@ pub struct VendorCompareBinding {
     pub typed_by: String,
 }
 
+/// One rule finding a record binds (EV-23): its content-derived id, rule and whether it needs
+/// a disposition before approval.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleFindingBinding {
+    /// Finding id (`RF-…`, derived from the canonical identity of the violation).
+    pub id: String,
+    /// Rule id (`RC-01` …).
+    pub rule: String,
+    /// Needs a disposition before approval.
+    pub blocking: bool,
+}
+
+/// The safety rule checks an analysis ran (`lp-rules`, EV-23): which rule set, and its
+/// findings. The full rule report is part of the bound impact report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RulesBinding {
+    /// Rule-set id (`logicproof.safety-rules`).
+    pub set_id: String,
+    /// Rule-set version (`YYYY.N`).
+    pub set_version: String,
+    /// Rule-set content hash.
+    pub content_hash: Sha256Digest,
+    /// Number of rules that were not fully checked (`partial` or `not-checked`).
+    pub not_fully_checked: u64,
+    /// Findings, in report order.
+    pub findings: Vec<RuleFindingBinding>,
+}
+
 /// Everything the `record` hash covers (EV-02).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
@@ -123,8 +155,11 @@ pub struct Binding {
     pub functions: Vec<FunctionVerdict>,
     /// Number of calls of unknown code that limit verdicts.
     pub unresolved_calls: u64,
-    /// The vendor-compare list, if the analysis used one (then the binding is schema 2).
+    /// The vendor-compare list, if the analysis used one (then the binding is schema 2, or 3
+    /// with rule checks).
     pub vendor_compare: Option<VendorCompareBinding>,
+    /// The safety rule checks, if the analysis ran them (then the binding is schema 3).
+    pub rules: Option<RulesBinding>,
 }
 
 /// The human decision on the record (EV-04). Supplied by the caller; the CLI does not
@@ -293,10 +328,12 @@ fn version_value(v: &InputVersion) -> Value {
 }
 
 impl Binding {
-    /// The binding schema: [`BINDING_SCHEMA`], or [`BINDING_SCHEMA_V2`] with a vendor-compare
-    /// list.
+    /// The binding schema: [`BINDING_SCHEMA_V3`] with rule checks, else [`BINDING_SCHEMA_V2`]
+    /// with a vendor-compare list, else [`BINDING_SCHEMA`].
     pub const fn schema(&self) -> &'static str {
-        if self.vendor_compare.is_some() {
+        if self.rules.is_some() {
+            BINDING_SCHEMA_V3
+        } else if self.vendor_compare.is_some() {
             BINDING_SCHEMA_V2
         } else {
             BINDING_SCHEMA
@@ -342,6 +379,9 @@ impl Binding {
             v.insert("content_hash", digest_value(&vc.content_hash));
             v.insert("typed_by", vc.typed_by.as_str());
             o.insert("vendor_compare", Value::Object(v));
+        }
+        if let Some(r) = &self.rules {
+            o.insert("rules", rules_value(r));
         }
         o.insert("diff_hash", digest_value(&self.diff_hash));
         let mut imp = Object::new();
@@ -408,6 +448,25 @@ impl Binding {
                 MAX_TYPED_BY_CHARS,
                 false,
             );
+        }
+        if let Some(r) = &self.rules {
+            if lp_canon::Int::try_from(r.not_fully_checked).is_err() {
+                errors.push("rules.not_fully_checked: out of range".to_owned());
+            }
+            for (k, v) in [("set_id", &r.set_id), ("set_version", &r.set_version)] {
+                if v.is_empty() || v.chars().any(char::is_control) {
+                    errors.push(format!("rules.{k}: empty or control characters"));
+                }
+            }
+            let mut ids = BTreeSet::new();
+            for f in &r.findings {
+                if !ids.insert(f.id.as_str()) {
+                    errors.push(format!("rules.findings: {} listed twice", f.id));
+                }
+                if f.id.is_empty() || f.rule.is_empty() {
+                    errors.push("rules.findings: empty id or rule".to_owned());
+                }
+            }
         }
         let mut ids = BTreeSet::new();
         for f in &self.functions {
@@ -731,16 +790,79 @@ fn parse_impact(v: &Value) -> Result<ImpactParts, EvidenceError> {
     ))
 }
 
+fn rules_value(r: &RulesBinding) -> Value {
+    let mut o = Object::new();
+    o.insert("set_id", r.set_id.as_str());
+    o.insert("set_version", r.set_version.as_str());
+    o.insert("content_hash", digest_value(&r.content_hash));
+    o.insert("not_fully_checked", count(r.not_fully_checked));
+    o.insert(
+        "blocking",
+        count(u64::try_from(r.findings.iter().filter(|f| f.blocking).count()).unwrap_or(u64::MAX)),
+    );
+    o.insert(
+        "findings",
+        Value::Array(
+            r.findings
+                .iter()
+                .map(|f| {
+                    let mut x = Object::new();
+                    x.insert("id", f.id.as_str());
+                    x.insert("rule", f.rule.as_str());
+                    x.insert("blocking", f.blocking);
+                    Value::Object(x)
+                })
+                .collect(),
+        ),
+    );
+    Value::Object(o)
+}
+
+fn parse_rules(v: &Value) -> Result<RulesBinding, EvidenceError> {
+    let mut r = Fields::new(v, "binding.rules")?;
+    let set_id = r.str("set_id")?.to_owned();
+    let set_version = r.str("set_version")?.to_owned();
+    let content_hash = r.digest("content_hash")?;
+    let not_fully_checked = r.uint("not_fully_checked")?;
+    let blocking = r.uint("blocking")?;
+    let mut findings = Vec::new();
+    for (i, x) in r.array("findings")?.iter().enumerate() {
+        let mut g = Fields::new(x, &format!("binding.rules.findings[{i}]"))?;
+        findings.push(RuleFindingBinding {
+            id: g.str("id")?.to_owned(),
+            rule: g.str("rule")?.to_owned(),
+            blocking: g.bool("blocking")?,
+        });
+        g.done()?;
+    }
+    r.done()?;
+    let counted = u64::try_from(findings.iter().filter(|f| f.blocking).count()).unwrap_or(u64::MAX);
+    if blocking != counted {
+        return Err(EvidenceError::Format(format!(
+            "binding.rules.blocking {blocking} does not match the findings ({counted})"
+        )));
+    }
+    Ok(RulesBinding {
+        set_id,
+        set_version,
+        content_hash,
+        not_fully_checked,
+        findings,
+    })
+}
+
 fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceError> {
     let fmt = |m: String| EvidenceError::Format(m);
     let mut f = Fields::new(v, "binding")?;
     let schema = f.str("schema")?;
-    let v2 = match schema {
-        BINDING_SCHEMA => false,
-        BINDING_SCHEMA_V2 => true,
+    let version = match schema {
+        BINDING_SCHEMA => 1,
+        BINDING_SCHEMA_V2 => 2,
+        BINDING_SCHEMA_V3 => 3,
         _ => {
             return Err(fmt(format!(
-                "binding.schema {schema:?}, expected {BINDING_SCHEMA:?} or {BINDING_SCHEMA_V2:?}"
+                "binding.schema {schema:?}, expected {BINDING_SCHEMA:?}, {BINDING_SCHEMA_V2:?} \
+                 or {BINDING_SCHEMA_V3:?}"
             )));
         }
     };
@@ -779,9 +901,19 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
         None
     };
     hints.done()?;
-    // Schema 1 has no `vendor_compare` member (`done` refuses one); schema 2 needs it.
-    let vendor_compare = if v2 {
-        Some(parse_vendor_compare(f.get("vendor_compare")?)?)
+    // Schema 1 has no `vendor_compare` member (`done` refuses one); schema 2 needs it;
+    // schema 3 may have it.
+    let vendor_compare = match version {
+        2 => Some(parse_vendor_compare(f.get("vendor_compare")?)?),
+        3 => f
+            .opt("vendor_compare")
+            .map(parse_vendor_compare)
+            .transpose()?,
+        _ => None,
+    };
+    // Only schema 3 has `rules`, and needs it.
+    let rules = if version == 3 {
+        Some(parse_rules(f.get("rules")?)?)
     } else {
         None
     };
@@ -823,5 +955,6 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
         functions,
         unresolved_calls,
         vendor_compare,
+        rules,
     })
 }
