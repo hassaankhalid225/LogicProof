@@ -1731,3 +1731,32 @@ async fn oversized_or_tampered_output_is_refused() {
     let e = failing_job("out-missing", "exit 0", |_| {}).await;
     assert_eq!(e["code"], "analysis.output-invalid", "{e}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn launcher_wraps_the_analyzer_and_jobs_run_in_parallel() {
+    // A pass-through launcher (as `prlimit … --` or `unshare … --` would be) and one slot:
+    // the queued second job waits and both results are the CLI's bytes.
+    let h = harness_with("launcher", false, |a| {
+        a.launcher = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "exec \"$@\"".into(),
+            "sh".into(),
+        ];
+        a.max_parallel = 1;
+    });
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let (a, b) = tokio::join!(h.create(&pid, &alice, PRESS), h.create(&pid, &alice, PRESS));
+    let (a, b) = (a.json(), b.json());
+    assert_ne!(a["summary"]["id"], b["summary"]["id"]);
+    let cli = cli_impact(&h.dir.join("inputs"), None);
+    for d in [&a, &b] {
+        assert_eq!(
+            d["result_sha256"].as_str().unwrap(),
+            lp_canon::sha256(&cli).to_hex()
+        );
+    }
+    assert!(spool_is_empty(&h));
+}
