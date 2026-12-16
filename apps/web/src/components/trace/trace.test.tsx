@@ -1,5 +1,5 @@
 import { LocalizationProvider } from "@fluent/react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 // The golden graphs of lp-impact (SYNTHETIC press project): the web test reads the same
 // bytes the Rust golden test pins, so the page is tested on real analysis output.
@@ -391,8 +391,14 @@ describe("TracePage", () => {
     const a = stops[0] as SVGGElement;
     a.focus();
     fireEvent.keyDown(a, { key: "ArrowRight" });
+    // Focus moves in an effect after the re-render (TraceGraph): wait for it, so a loaded
+    // machine running the suite in parallel cannot read the old focus.
+    await waitFor(() => {
+      const id = document.activeElement?.getAttribute("data-node-id");
+      expect(id).toBeTruthy();
+      expect(id).not.toBe("unit:A");
+    });
     const now = document.activeElement;
-    expect(now?.getAttribute("data-node-id")).not.toBe("unit:A");
     expect(container.querySelectorAll('svg [tabindex="0"]')).toHaveLength(1);
     fireEvent.keyDown(now as Element, { key: "Enter" });
     const details = screen.getByRole("region", { name: "Element details" });
