@@ -14,7 +14,8 @@
 //! and trigger); a state row or audit row changed outside the server refuses the start; two
 //! server processes on one database serialise their changes; an unreachable or locked
 //! database answers `503 store.unavailable`. Without it they return at once (CI has no
-//! database).
+//! database). The fixture's results carry `logicproof.trace/1` graphs: they are still served
+//! from both stores (ADR-0045 follow-up, ADR-0047).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -336,6 +337,85 @@ async fn a_data_folder_of_the_previous_server_opens_byte_for_byte() {
         }
     }
     assert_eq!(approved, 1);
+}
+
+/// ADR-0045 follow-up: results stored with `logicproof.trace/1` (the fixture predates
+/// `trace/2`) still show their traces: every function of every stored trace is served as
+/// stored, with the stored schema and bindings, no display cap; an unknown function is
+/// `404 trace.function-not-found`.
+async fn stored_v1_traces_are_served(app: &Router) {
+    let st: Value =
+        serde_json::from_slice(&std::fs::read(fixture().join("state.json")).unwrap()).unwrap();
+    let alice = login(app, "alice").await;
+    let mut served = 0;
+    for (aid, a) in st["analyses"].as_object().unwrap() {
+        let pid = a["project_id"].as_str().unwrap();
+        let key = a["result_sha256"].as_str().unwrap();
+        let (st, body, _) = call(
+            app,
+            Method::GET,
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/result"),
+            Some(&alice),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(lp_canon::sha256(&body).to_hex(), key);
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["trace"]["schema"], "logicproof.trace/1", "{aid}");
+        let functions = result["trace"]["functions"].as_array().unwrap();
+        assert!(!functions.is_empty());
+        for f in functions {
+            let sf = f["id"].as_str().unwrap();
+            let t = json_ok(
+                app,
+                Method::GET,
+                &format!("/api/v1/projects/{pid}/analyses/{aid}/trace/{sf}"),
+                &alice,
+                None,
+            )
+            .await;
+            assert_eq!(t["schema"], "logicproof.trace/1");
+            assert_eq!(t["analysis_id"], aid.as_str());
+            assert_eq!(t["result_sha256"], key);
+            assert_eq!(t["impact_hash"], result["impact_hash"]);
+            assert_eq!(t["trace_hash"], result["trace_hash"]);
+            assert_eq!(t["analysis_version"], result["trace"]["analysis_version"]);
+            assert_eq!(&t["function"], f, "{aid} {sf}");
+            assert!(t.get("truncated").is_none());
+            served += 1;
+        }
+        let (st, body, _) = call(
+            app,
+            Method::GET,
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/trace/SF-99"),
+            Some(&alice),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
+        let p: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(p["code"], "trace.function-not-found");
+    }
+    // Two analyses with the press project's functions.
+    assert!(served >= 4, "{served}");
+}
+
+#[tokio::test]
+async fn stored_v1_traces_are_still_served_from_the_file_store() {
+    let (config, _dir) = fixture_config("trace-v1");
+    let state = lp_server::AppState::open(config, clock()).unwrap();
+    stored_v1_traces_are_served(&lp_server::app(state)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stored_v1_traces_are_still_served_from_postgres() {
+    if pg_url().is_none() {
+        return;
+    }
+    let (config, _dir) = pg_fixture("trace-v1-pg");
+    let state = lp_server::AppState::open(config, clock()).unwrap();
+    stored_v1_traces_are_served(&lp_server::app(state)).await;
 }
 
 // ---------------------------------------------------------------- PostgreSQL (LP_TEST_PG_URL)

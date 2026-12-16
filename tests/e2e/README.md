@@ -66,6 +66,14 @@ To keep the evidence (`report.json`, `aria/*.yaml`, screenshots), set
 `LP_E2E_A11Y_REPORT_ONLY=1`. Results and what still needs a human are in
 `docs/user-guide/ACCESSIBILITY_REVIEW.md`.
 
+`trace-cap.spec.ts` checks the display cap of the traceability graph (ADR-0045 follow-up,
+ADR-0047). It writes a SYNTHETIC `wide` copy of the press project under the input root (the
+standard block `Line` also ANDs 300 extra input tags into the safety DB, in both versions), so
+SF-03's graph has more elements than the page shows (250). The API answer is cut at the cap
+and keeps the evidence (no affected element hidden); the page shows the truncation note in EN
+and DE with the numbers of the answer, exactly the elements of the answer, the affected
+SafetyMain block, and passes axe.
+
 `sso.spec.ts` is the single sign-on journey (ADR-0041). It starts the **test-only** mock
 OpenID Connect provider (`lp-oidc-mock`, 127.0.0.1, a throwaway TLS CA and test keys; the
 browser context ignores the throwaway certificate, lp-server trusts only that CA) and a second
