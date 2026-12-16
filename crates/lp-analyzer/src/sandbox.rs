@@ -91,6 +91,8 @@ fn report(mode: Mode, layers: Vec<SandboxLayer>, core: &[&str]) -> SandboxReport
         mode: mode.as_str().to_owned(),
         layers,
         enforced,
+        kernel: None,
+        landlock_abi: None,
     }
 }
 
@@ -100,7 +102,13 @@ fn report(mode: Mode, layers: Vec<SandboxLayer>, core: &[&str]) -> SandboxReport
 pub fn apply(mode: Mode, policy: &Policy<'_>) -> SandboxReport {
     #[cfg(target_os = "linux")]
     {
-        report(mode, linux::apply(policy), &CORE_LAYERS)
+        // Read before the sandbox is applied (`uname` is not on the seccomp allowlist).
+        let kernel = linux::kernel();
+        let (layers, abi) = linux::apply(policy);
+        let mut r = report(mode, layers, &CORE_LAYERS);
+        r.kernel = Some(kernel);
+        r.landlock_abi = abi;
+        r
     }
     #[cfg(windows)]
     {
@@ -157,9 +165,22 @@ mod linux {
     /// and one output file at a time, with headroom.
     const MAX_FILES: u64 = 64;
 
-    pub(super) fn apply(policy: &Policy<'_>) -> Vec<SandboxLayer> {
+    /// `uname` system name, release and machine (never the host name).
+    pub(super) fn kernel() -> String {
+        let u = rustix::system::uname();
+        format!(
+            "{} {} {}",
+            u.sysname().to_string_lossy(),
+            u.release().to_string_lossy(),
+            u.machine().to_string_lossy()
+        )
+    }
+
+    /// The layers, and the Landlock ABI the kernel offers (when Landlock is available).
+    pub(super) fn apply(policy: &Policy<'_>) -> (Vec<SandboxLayer>, Option<u32>) {
         let mut layers = vec![rlimits(policy)];
-        layers.extend(landlock(policy));
+        let (ll, abi) = landlock(policy);
+        layers.extend(ll);
         let (seccomp, nnp_by_seccomp) = seccomp();
         // `no_new_privs` is set by Landlock's restrict_self and by seccompiler before the
         // filter is loaded; either is enough.
@@ -172,7 +193,7 @@ mod linux {
             );
         }
         layers.push(seccomp);
-        layers
+        (layers, abi)
     }
 
     fn set(
@@ -239,17 +260,28 @@ mod linux {
         created.restrict_self().map_err(|e| e.to_string())
     }
 
-    fn landlock(policy: &Policy<'_>) -> Vec<SandboxLayer> {
+    fn landlock(policy: &Policy<'_>) -> (Vec<SandboxLayer>, Option<u32>) {
         let status = match restrict(policy) {
             Ok(s) => s,
             Err(e) => {
-                return vec![
-                    layer("no-new-privs", "failed", "not set by Landlock"),
-                    layer("landlock-fs", "failed", e.clone()),
-                    layer("landlock-net", "failed", e.clone()),
-                    layer("landlock-scope", "failed", e),
-                ];
+                return (
+                    vec![
+                        layer("no-new-privs", "failed", "not set by Landlock"),
+                        layer("landlock-fs", "failed", e.clone()),
+                        layer("landlock-net", "failed", e.clone()),
+                        layer("landlock-scope", "failed", e),
+                    ],
+                    None,
+                );
             }
+        };
+        // The kernel's own ABI (newer than the crate knows, or the one used).
+        let kernel_abi = match status.landlock {
+            LandlockStatus::Available {
+                effective_abi,
+                kernel_abi,
+            } => u32::try_from(kernel_abi.unwrap_or(effective_abi as i32)).ok(),
+            LandlockStatus::NotEnabled | LandlockStatus::NotImplemented => None,
         };
         let nnp = if status.no_new_privs {
             layer(
@@ -278,16 +310,19 @@ mod linux {
             } else {
                 why
             };
-            return vec![
-                nnp,
-                layer("landlock-fs", "unavailable", why.clone()),
-                layer("landlock-net", "unavailable", why.clone()),
-                layer("landlock-scope", "unavailable", why),
-            ];
+            return (
+                vec![
+                    nnp,
+                    layer("landlock-fs", "unavailable", why.clone()),
+                    layer("landlock-net", "unavailable", why.clone()),
+                    layer("landlock-scope", "unavailable", why),
+                ],
+                kernel_abi,
+            );
         }
         let mut v = vec![nnp];
         v.extend(abi_layers(abi, policy.job_dir.is_none()));
-        v
+        (v, kernel_abi)
     }
 
     fn abi_layers(abi: ABI, probe: bool) -> [SandboxLayer; 3] {

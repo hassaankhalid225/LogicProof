@@ -177,6 +177,27 @@ fn internal(e: impl std::fmt::Display) -> AnalysisError {
     AnalysisError::Internal(e.to_string())
 }
 
+/// The stored form of a sandbox report (Q-AZ-5): layer names and states, the gaps with their
+/// reasons, kernel and Landlock ABI. The long layer descriptions stay in the job summary.
+pub fn sandbox_state(r: &SandboxReport) -> lp_api_types::SandboxState {
+    lp_api_types::SandboxState {
+        platform: r.platform.clone(),
+        mode: r.mode.clone(),
+        enforced: r.enforced,
+        layers: r
+            .layers
+            .iter()
+            .map(|l| lp_api_types::SandboxLayerState {
+                name: l.name.clone(),
+                state: l.state.clone(),
+            })
+            .collect(),
+        gaps: r.gaps(),
+        kernel: r.kernel.clone(),
+        landlock_abi: r.landlock_abi,
+    }
+}
+
 /// Resident set size of a process in bytes (Linux; `None` elsewhere or when unreadable).
 fn resident_bytes(pid: u32) -> Option<u64> {
     if !cfg!(target_os = "linux") {
@@ -329,13 +350,22 @@ impl Analyzer {
             .map_err(|e| format!("analyzer {}: {e}", self.program.display()))?;
         let report: SandboxReport = serde_json::from_slice(out.stdout.trim_ascii_end())
             .map_err(|e| format!("analyzer sandbox-status: unreadable report: {e}"))?;
+        lp_spool::output::check_sandbox_report(&report)
+            .map_err(|e| format!("analyzer sandbox-status: {e}"))?;
         match (self.sandbox, out.status.code(), report.enforced) {
             (_, Some(0), true) | (SandboxMode::BestEffort, Some(0), false) => Ok(report),
             (SandboxMode::Required, Some(3), false) => Err(format!(
                 "the analyzer sandbox is required (analyzer.sandbox) but not available on this \
-                 system: {}. Enable Landlock in the kernel, or set analyzer.sandbox to \
-                 \"best-effort\" to run analyses in a degraded sandbox",
-                report.gaps().join("; ")
+                 system: {}. {}",
+                report.gaps().join("; "),
+                if report.platform == "windows" {
+                    "On Windows the analyzer has Job Object limits and low integrity only (no \
+                     network or read confinement); set analyzer.sandbox to \"best-effort\" to \
+                     accept that explicitly"
+                } else {
+                    "Enable Landlock in the kernel, or set analyzer.sandbox to \"best-effort\" to \
+                     run analyses in a degraded sandbox"
+                }
             )),
             (_, code, _) => Err(format!(
                 "analyzer sandbox-status: unexpected answer (exit {code:?}, enforced {})",

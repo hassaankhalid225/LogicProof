@@ -19,11 +19,12 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use lp_api_types::{
     API_BASE, Action, Allowed, AnalysisActions, AnalysisDetail, AnalysisInputs, AnalysisJob,
-    AnalysisSummary, ApprovalInfo, AuditStatus, CSRF_HEADER, ChangePassword, CreateAnalysis,
-    CreateProject, CreateUser, Dashboard, DecisionRequest, FlaggedVerdict, HistoryEntry, JobError,
-    JobState, KeyInfo, LoginRequest, Member, Person, Problem, ProjectDashboard, ProjectDetail,
-    ProjectSummary, ResetPassword, Role, SESSION_COOKIE, SESSION_COOKIE_TLS, SessionInfo,
-    SetMemberRoles, Status, StatusCounts, UpdateUser, UserInfo, VerdictCounts,
+    AnalysisSandbox, AnalysisSummary, ApprovalInfo, AuditStatus, CSRF_HEADER, ChangePassword,
+    CreateAnalysis, CreateProject, CreateUser, Dashboard, DecisionRequest, FlaggedVerdict,
+    HistoryEntry, JobError, JobState, KeyInfo, LoginRequest, Member, Person, Problem,
+    ProjectDashboard, ProjectDetail, ProjectSummary, ResetPassword, Role, SESSION_COOKIE,
+    SESSION_COOKIE_TLS, SessionInfo, SetMemberRoles, Status, StatusCounts, UpdateUser, UserInfo,
+    VerdictCounts,
 };
 use lp_auth::Permission;
 use lp_canon::{Object, Sha256Digest, Value};
@@ -1448,7 +1449,9 @@ fn detail(
             approval_sha256: p.approval_sha256.clone(),
             author_account: p.author_account.as_ref().map(|h| history_info(inner, h)),
             approver_account: p.approver_account.as_ref().map(|h| history_info(inner, h)),
+            sandbox: p.sandbox.clone(),
         }),
+        sandbox: a.sandbox.clone(),
     })
 }
 
@@ -1662,6 +1665,68 @@ async fn get_job(
     Ok(Json(job_view(&jid, j)))
 }
 
+/// The sandbox of a finished job, stored with the analysis (Q-AZ-5): the analyzer's
+/// self-attested report next to the server's own start-up probe. A job whose layers differ
+/// from the probe's is logged; a degraded job sandbox only gets here in `best-effort` mode
+/// (in `required` mode `Analyzer::check_job_sandbox` refused it).
+fn job_sandbox(s: &AppState, report: &lp_spool::output::SandboxReport) -> AnalysisSandbox {
+    let job = analyzer::sandbox_state(report);
+    let matches_probe = job.platform == s.sandbox_probe.platform
+        && job.enforced == s.sandbox_probe.enforced
+        && job.layers == s.sandbox_probe.layers;
+    if !matches_probe {
+        crate::log_line(&format!(
+            "analysis sandbox differs from the start-up probe: job {}",
+            report.one_line()
+        ));
+    }
+    AnalysisSandbox {
+        job,
+        server_probe: s.sandbox_probe.clone(),
+        server_probe_at: s.sandbox_probe_at.clone(),
+        matches_probe,
+        self_attested: true,
+    }
+}
+
+fn sandbox_state_object(st: &lp_api_types::SandboxState) -> Object {
+    let mut o = Object::new();
+    o.insert("platform", st.platform.as_str());
+    o.insert("mode", st.mode.as_str());
+    o.insert("enforced", st.enforced);
+    o.insert(
+        "layers",
+        Value::Array(
+            st.layers
+                .iter()
+                .map(|l| Value::from(format!("{}={}", l.name, l.state)))
+                .collect(),
+        ),
+    );
+    if let Some(k) = &st.kernel {
+        o.insert("kernel", k.as_str());
+    }
+    if let Some(a) = st.landlock_abi {
+        o.insert("landlock_abi", a);
+    }
+    o
+}
+
+/// The sandbox as an audit-entry detail (Q-AZ-5): hash-chained and covered by the signed
+/// checkpoints, outside the change record (which stays byte-identical to the CLI's).
+fn sandbox_object(sb: &AnalysisSandbox) -> Object {
+    let mut o = Object::new();
+    o.insert("job", Value::Object(sandbox_state_object(&sb.job)));
+    o.insert(
+        "server_probe",
+        Value::Object(sandbox_state_object(&sb.server_probe)),
+    );
+    o.insert("server_probe_at", sb.server_probe_at.as_str());
+    o.insert("matches_probe", sb.matches_probe);
+    o.insert("attested_by", "lp-analyzer (self-attested)");
+    o
+}
+
 /// Stores a finished analysis: audit entry `import`, then the state (as before jobs).
 fn store_analysis(
     s: &AppState,
@@ -1685,6 +1750,8 @@ fn store_analysis(
     if let Some(v) = &out.binding.vendor_compare {
         d.insert("vendor_compare_sha256", v.sha256.to_hex());
     }
+    let sandbox = job_sandbox(s, &out.sandbox);
+    d.insert("sandbox", Value::Object(sandbox_object(&sandbox)));
     let hash: Sha256Digest = result_sha256
         .parse()
         .map_err(|_| internal("bad result hash"))?;
@@ -1742,6 +1809,7 @@ fn store_analysis(
                 verdict: f.verdict.clone(),
             })
             .collect(),
+        sandbox: Some(sandbox),
     };
     inner.state.analyses.insert(id.clone(), a);
     save(s, inner)?;
@@ -2150,6 +2218,8 @@ async fn decide(
             },
         );
         details.insert("accounts", Value::Object(accounts));
+        let sandbox = job_sandbox(&s, &out.sandbox);
+        details.insert("sandbox", Value::Object(sandbox_object(&sandbox)));
         approval = Some(Approval {
             approver_id: c.actor_id.clone(),
             role: approver_role,
@@ -2162,6 +2232,7 @@ async fn decide(
             approval_sha256: Some(approval_sha256),
             author_account: Some(author_account),
             approver_account: Some(approver_account),
+            sandbox: Some(sandbox),
         });
         ("approval", ("change-record", aid.as_str(), record_hash))
     } else {

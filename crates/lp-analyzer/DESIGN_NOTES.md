@@ -186,7 +186,8 @@ New transitive crates: `enumflags2`/`enumflags2_derive` 0.7.12 (MIT OR Apache-2.
 `cargo deny check`: advisories, bans, licences, sources ok.
 
 **Linux layers** (order of application; reported in `summary.json` → `sandbox`,
-`logicproof.analyzer-sandbox/1`, never in a hashed document):
+`logicproof.analyzer-sandbox/2` (`/2` adds `kernel`, from `uname` before the sandbox, and
+`landlock_abi`), never in a hashed document):
 
 | Layer | What it enforces | Core |
 |---|---|---|
@@ -280,10 +281,13 @@ the process boundary.
   require the container mode before v1?
 - **Q-AZ-2** Resolved by ADR-0029 decision 2 and AZ-09 (Linux). Open remainder: Windows Job
   Objects without `unsafe` in our crates (a safe wrapper such as `win32job` needs a decision).
-- **Q-AZ-5** Should the sandbox state of the job be stored with the analysis (and shown to
-  reviewers or bound into the record)? Today it is in the job summary and the server log only,
-  so that `required` (the default) is the normal case and records stay byte-identical to the
-  CLI's.
+- **Q-AZ-5** Resolved (pre-pilot hardening, `services/api/DESIGN_NOTES.md` API-15): the
+  job's sandbox report (layer names and states, gaps, kernel, Landlock ABI) is stored with
+  each analysis and each approval's re-run, next to the server's own start-up probe, shown in
+  the analysis API (`sandbox`, `approval.sandbox`) and written to the `import` and `approval`
+  audit entries. It is **not** bound into the change record: the record stays byte-identical
+  to `logicproof record` (same inputs → same record), and a self-attested statement about the
+  environment (F-17) does not belong in what the record hash covers.
 - **Q-AZ-3** AZ-04: should the server analyse over-ceiling folders partially like the CLI
   (copying up to the ceiling) instead of refusing them?
 - **Q-AZ-4** Jobs live in memory; a restart loses queued and running jobs (the client sees

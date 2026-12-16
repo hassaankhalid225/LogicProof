@@ -287,6 +287,40 @@ folder, because the server runs as a single binary today and the container deplo
 codes) is designed so that a container worker mode only adds the claim/rename protocol; it is
 not built. See `crates/lp-analyzer/DESIGN_NOTES.md` AZ-07.
 
+## API-15 The sandbox of each analysis is recorded (Q-AZ-5; pre-pilot hardening)
+
+Each analysis (and each approval's re-run) stores `sandbox` (`lp_api_types::AnalysisSandbox`):
+
+- `job`: the analyzer's report for this job, shortened (`platform`, `mode`, `enforced`,
+  layer names and states, `gaps` as `name: why`, `kernel`, `landlock_abi`).
+  **Self-attested** (M8 review F-17): written by the process that parsed the customer files;
+  `self_attested: true` says so in the API.
+- `server_probe` and `server_probe_at`: the server's own `lp-analyzer sandbox-status` run at
+  start-up (what the system can enforce, independent of any job), next to it.
+- `matches_probe`: the job's platform, `enforced` and layer states equal the probe's; a
+  difference is logged.
+
+Shown in `GET …/analyses/{id}` (`sandbox`, and `approval.sandbox` for the re-run the signed
+record was built from); written as a `sandbox` member into the `import` and `approval` audit
+entries (`job`, `server_probe` with `layers` as `name=state`, `matches_probe`,
+`attested_by: "lp-analyzer (self-attested)"`). Absent (`null`) for analyses stored before.
+
+**Where it is not:** the change record and the approval statement are unchanged. The record
+predicate (`change-record/1`) is strict and deterministic: the same inputs give the same
+record bytes, also from `logicproof record`, and older verifiers refuse unknown members, so
+an environment-dependent member would break both. `approval/v2` could carry it as an optional
+member (as `audit_anchor`), but older `logicproof verify` builds would then refuse new
+approvals, and a self-attested claim would gain the weight of a signed server statement. The
+audit entries are hash-chained and covered by the signed checkpoints written after every
+approval, which is the integrity this information needs.
+
+**Refuse or flag, per configuration (`analyzer.sandbox`):** `required` (default) refuses a
+job whose report is not enforced (`analysis.output-invalid`; the analyzer itself already
+refuses with `sandbox.unavailable`) and the server does not start without the probe enforced;
+`best-effort` stores the analysis with `job.enforced: false` and the gaps (flagged in the API
+and the audit entry) and logs a `DEGRADED` line per job. Approvals in `best-effort` mode
+record the re-run's degraded state the same way.
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie
