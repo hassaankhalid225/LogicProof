@@ -28,7 +28,7 @@ evidence for review by a qualified person.
 
 USAGE:
     logicproof [--version | --help]
-    logicproof ir [OPTIONS] <file>     lower an ST/SCL, SimaticML or SIMATIC SD file to IR
+    logicproof ir [OPTIONS] <file>     lower an ST/SCL, SimaticML, SIMATIC SD or L5X file to IR
                                        (see `logicproof ir --help`)
     logicproof ir [OPTIONS] <folder>   link a folder of exports into one project
     logicproof inventory [--json] <folder>

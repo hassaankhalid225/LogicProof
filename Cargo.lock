@@ -506,6 +506,7 @@ dependencies = [
  "lp-impact",
  "lp-intake",
  "lp-ir",
+ "lp-l5x",
  "lp-lower",
  "lp-model",
  "lp-safety",
@@ -595,6 +596,7 @@ version = "0.1.0"
 dependencies = [
  "lp-canon",
  "lp-ir",
+ "lp-l5x",
  "lp-lower",
  "lp-model",
  "lp-sd",

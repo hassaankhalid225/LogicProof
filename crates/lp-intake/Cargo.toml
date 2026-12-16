@@ -11,6 +11,7 @@ authors.workspace = true
 [dependencies]
 lp-canon = { workspace = true }
 lp-ir = { workspace = true }
+lp-l5x = { workspace = true }
 lp-lower = { workspace = true }
 lp-model = { workspace = true }
 lp-sd = { workspace = true }

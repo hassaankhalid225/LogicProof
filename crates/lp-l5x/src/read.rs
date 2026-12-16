@@ -557,7 +557,18 @@ impl Rd<'_, '_> {
     /// Declares the controller tag of a module connection (derived from `Modules`, or only
     /// referenced) unless a tag of that name exists.
     fn module_tag(&mut self, name: &str, derived: Option<&ModuleTag>) {
-        if self.ctrl.tags.lookup(name).found().is_some() {
+        if self
+            .file
+            .tags
+            .contains_key(&Sik::tag(&self.device, &fold_key(name)))
+        {
+            return;
+        }
+        // A declared tag of that name wins; an implicit one (this file's from the previous
+        // link pass, or another file's) does not.
+        if let Some(t) = self.ctrl.tags.lookup(name).found()
+            && !matches!(&t.kind, GlobalKind::Tag { ty: Type::Opaque { reason }, .. } if reason == "l5x-module-io")
+        {
             return;
         }
         let derived = derived
