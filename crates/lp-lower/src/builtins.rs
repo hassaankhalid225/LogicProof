@@ -268,10 +268,16 @@ mod tests {
                 coarse: false
             }
         );
-        assert!(matches!(
+        // E-OBS since catalogue 2026.12.1: precise, like R_TRIG.
+        assert_eq!(
             sys_call("siemens.f_trig", None),
-            SysCall::Edge { coarse: true, .. }
-        ));
+            SysCall::Edge {
+                edge: lp_ir::EdgeKind::Falling,
+                input: "CLK".to_owned(),
+                output: "Q".to_owned(),
+                coarse: false
+            }
+        );
         assert_eq!(sys_call("siemens.fsys.sfdoor", None), SysCall::Unverified);
         assert_eq!(sys_call("no.such.id", None), SysCall::Unverified);
     }

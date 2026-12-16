@@ -530,12 +530,13 @@
       "class": "instruction",
       "spec_ref": "§3.2",
       "names": [
-        {"dialect": "simaticml-part", "name": "F_TRIG", "status": "unverified"},
-        {"dialect": "system-type", "name": "F_TRIG", "status": "unverified"}
+        {"dialect": "simaticml-part", "name": "F_TRIG", "status": "observed"},
+        {"dialect": "system-type", "name": "F_TRIG", "status": "observed"}
       ],
+      "versions": {"observed": ["1.0"]},
       "pins": [
-        {"name": "CLK", "dir": "in", "status": "unverified"},
-        {"name": "Q", "dir": "out", "status": "unverified"}
+        {"name": "CLK", "dir": "in", "status": "observed"},
+        {"name": "Q", "dir": "out", "status": "observed"}
       ],
       "state": [{"name": "M", "kind": "internal", "status": "unverified"}],
       "timed": false,
@@ -550,12 +551,17 @@
       "edge": "falling",
       "equiv": false,
       "safety_op": false,
-      "encoding_status": "E-UNV",
+      "encoding_status": "E-OBS",
       "semantics_status": "S-RES",
-      "treatment": "widened",
-      "sources": [{"doc": "docs/research/03-analysis-techniques.md", "section": "§1.5"}],
+      "treatment": "precise",
+      "sources": [
+        {"url": "https://github.com/Sparkz400/TIA_MCP/blob/a253d5b9abcf22e386f121bc47b04436ff6801de/fixtures/typed-graphical/native/TgpNamespace_F_TRIG_FBD.xml", "accessed": "2026-12-15"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.5"}
+      ],
       "notes": [
-        "Not observed in samples; SimaticML encoding UNVERIFIED. Widened because the encoding is not observed (CR-6)."
+        "Encoding observed (catalogue 2026.12.1) in one public native V21 FBD export (Sparkz400/TIA_MCP, Apache-2.0, commit a253d5b9abcf22e386f121bc47b04436ff6801de, file fixtures/typed-graphical/native/TgpNamespace_F_TRIG_FBD.xml, SHA-256 8ecf2ecfb7017ba031493c6b17190d5674b36fa5aca03b4e7e17a5bc5be2dcb4; crates/lp-simaticml/M2_VERIFICATION.md P24): Part `F_TRIG` Version `1.0` with pins `en`, `CLK`, `Q`; instance member of system type `F_TRIG` Version `1.0` whose nested sections list Input `CLK`, Output `Q`, Static `Stat_Bit`. Observed is not vendor-documented; no vendor runtime confirmation.",
+        "Memory member name `M` is a placeholder (UNVERIFIED). That `Stat_Bit` holds the previous `CLK` is UNVERIFIED; the formulas are the IEC reading (research/03 §1.5).",
+        "`en` is handled as for every box (CR-5), not as an entry pin. Only FBD V21 observed; LAD and other versions not observed."
       ]
     },
     {

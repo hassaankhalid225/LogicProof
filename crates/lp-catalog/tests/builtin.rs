@@ -27,8 +27,8 @@ const FILES: [(&str, &str); 5] = [
 /// and a new rule-set version) and update both values here. Cross-checked independently:
 /// `sha256(b"LPIR/1\x00catalogue\x00" + canonical_json({schema, version, spec,
 /// temps_initialized, entries sorted by id}))` in Python.
-const PINNED_VERSION: &str = "2026.12.0";
-const PINNED_HASH: &str = "0d59147b0ee08a40ffe751fba9e8c1ef9d53b8420c04284a9e31814b7d8e731d";
+const PINNED_VERSION: &str = "2026.12.1";
+const PINNED_HASH: &str = "3e38d9706d694dc8fc16cd5cf617a04ca855a3541d37b5a129ce7fd313348c38";
 
 fn catalogue() -> &'static Catalogue {
     Catalogue::builtin().expect("builtin catalogue loads")
@@ -154,9 +154,9 @@ fn hash_covers_content_and_version() {
     let c = Catalogue::from_json(MANIFEST, &files).expect("loads");
     assert_ne!(c.content_hash(), catalogue().content_hash());
 
-    let bumped = MANIFEST.replacen("2026.12.0", "2026.12.1", 1);
+    let bumped = MANIFEST.replacen(PINNED_VERSION, "2027.1.0", 1);
     let c = Catalogue::from_json(&bumped, &FILES).expect("loads");
-    assert_eq!(c.version(), "2026.12.1");
+    assert_eq!(c.version(), "2027.1.0");
     assert_ne!(c.content_hash(), catalogue().content_hash());
 }
 
@@ -257,6 +257,15 @@ fn stateful_and_edge_entries_are_all_to_all() {
     let pc = look(c, Dialect::SimaticmlPart, "PContact").entry;
     assert_eq!(pc.treatment, Treatment::Coarse);
     assert_eq!(pc.edge_flag(), EdgeFlag::Coarse("siemens.pcontact"));
+
+    // F_TRIG: E-OBS since catalogue 2026.12.1 (FBD V21 public sample), hence precise.
+    let ft = c.system_type("F_TRIG").expect("F_TRIG");
+    assert_eq!(ft.id, "siemens.f_trig");
+    assert_eq!(ft.treatment, Treatment::Precise);
+    assert_eq!(ft.edge_flag(), EdgeFlag::None);
+    assert!(ft.pins_observed(), "CLK and Q are observed");
+    assert_eq!(ft.catalogue_dir("CLK"), Some(PinDir::In));
+    assert_eq!(ft.catalogue_dir("Q"), Some(PinDir::Out));
 
     for e in c.entries() {
         if e.state

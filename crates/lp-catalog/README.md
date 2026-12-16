@@ -1,7 +1,7 @@
 # lp-catalog: versioned instruction catalogue
 
 The instruction catalogue is **data, not code** (ARCHITECTURE §5, §21). It transcribes
-`docs/architecture/INSTRUCTION_SEMANTICS.md` §3 (catalogue `2026.12.0-draft`) into JSON files
+`docs/architecture/INSTRUCTION_SEMANTICS.md` §3 (catalogue `2026.12.1-draft`) into JSON files
 that this crate loads, validates, hashes and serves to lowering and analysis.
 
 **No entry is verified against a vendor instruction manual** (INSTRUCTION_SEMANTICS §1). Every
@@ -93,7 +93,7 @@ Loading fails on any of:
 
 ## Version and hash (FR-015, IR-35)
 
-- `Catalogue::version()` (`2026.12.0`) and `Catalogue::content_hash()` form the
+- `Catalogue::version()` (`2026.12.1`) and `Catalogue::content_hash()` form the
   `CatalogueStamp` every output names (`{"hash": ..., "version": ...}`).
 - The hash is `HashKind::Catalogue` (`"catalogue"`, added to `lp-canon` as a proposal; not yet in
   IR_SPEC §11) over the canonical JSON of `{schema, version, spec, temps_initialized, entries}`
@@ -129,8 +129,11 @@ status to vendor-verified; the level `S-VEN` does not exist yet and must be adde
 - CQ-3: CR-4 requires "E-OBS pins" for `equiv: yes`, but the spec marks `equiv: yes` on entries
   with unverified pins (`Not`, SD `A`, `SCoil`/`RCoil` `out?`) and on SCL operators with E-UNV
   encoding. Kept as in the spec; the loader checks the entry-level encoding instead.
-- CQ-4: `F_TRIG` (E-UNV / S-RES) is treated as **widened** because its encoding is not observed
-  (CR-6 wording); it keeps its IEC formula.
+- CQ-4 (closed in `2026.12.1`): `F_TRIG` was E-UNV / S-RES and **widened** (CR-6). Its Part,
+  pins `CLK`/`Q` and system type are now observed in one public native FBD V21 export
+  (`crates/lp-simaticml/M2_VERIFICATION.md` P24); the spec row is E-OBS / S-RES, so the entry is
+  **precise** like `R_TRIG`. The memory member name and the role of the observed `Stat_Bit`
+  stay `UNVERIFIED`; it keeps its IEC formula.
 - CQ-5: F-system template values (`f_user_card`, `f_image_card`, `codedbool_type`) have no
   table row; statuses E-OBS / S-UNV are read from the §3.9 introduction.
 - CQ-6: Pin directions not given in a spec row were read from the row's formula or dependence

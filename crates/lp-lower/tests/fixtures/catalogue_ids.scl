@@ -30,7 +30,7 @@ BEGIN
 	#t2(IN := #a, PT := T#1s);
 	// R_TRIG: edge op on the instance memory, Q copied out under EN
 	#re(EN := #b, CLK := #a, Q => #pulse);
-	// F_TRIG: edge op, coarse (encoding unverified)
+	// F_TRIG: edge op, precise (E-OBS since catalogue 2026.12.1)
 	#fe(CLK := #a);
 	#fall := #fe.Q;
 	// F-system instruction: stateful, coarse (catalogue-default)

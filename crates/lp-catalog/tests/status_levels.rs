@@ -1,7 +1,7 @@
 //! The catalogue never claims more evidence than `docs/architecture/INSTRUCTION_SEMANTICS.md`.
 //!
-//! `SPEC` below is transcribed by hand from the spec's §3 tables (catalogue `2026.12.0-draft`,
-//! 2026-12-15): one row per catalogue entry with the encoding and semantics status levels and
+//! `SPEC` below is transcribed by hand from the spec's §3 tables (catalogue `2026.12.1-draft`,
+//! 2026-12-16): one row per catalogue entry with the encoding and semantics status levels and
 //! the `Equiv` column. `None` means the spec states no level for that row. Changing a row here
 //! needs a matching change in the spec (and a new catalogue version, IR-35).
 #![allow(clippy::expect_used, clippy::panic, reason = "test code")]
@@ -42,7 +42,7 @@ const SPEC: &[Row] = &[
     ("siemens.pcontact", "§3.2", OBS, SUNV, false),
     ("siemens.ncontact", "§3.2", OBS, SUNV, false),
     ("siemens.r_trig", "§3.2", OBS, RES, false),
-    ("siemens.f_trig", "§3.2", EUNV, RES, false),
+    ("siemens.f_trig", "§3.2", OBS, RES, false),
     ("rockwell.ons", "§3.2", OBS, SUNV, false),
     ("rockwell.osr", "§3.2", OBS, SUNV, false),
     ("rockwell.osf", "§3.2", OBS, SUNV, false),

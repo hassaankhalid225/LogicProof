@@ -162,8 +162,9 @@ supported), 36 non-SimaticML XML (`simaticml.not-simaticml`) and 30 S7-GRAPH
 - **Call ENO** is `op.eno` of the call; when ENO is false is not modelled.
 - **Move ENO** is `opaque:eno-ok(<in>)` (conversion-error rules are not modelled).
 - **F_TRIG**: the Part encoding (`F_TRIG`, pins `en`/`CLK`/`Q`, instance type with `Stat_Bit`)
-  is observed in a native V21 export (P24), but the catalogue entry stays `E-UNV`, so it
-  carries `catalogue-default`. Changing that needs a spec change (INSTRUCTION_SEMANTICS §4.1).
+  is observed in a native V21 export (P24). Since catalogue `2026.12.1` the spec row and the
+  entry are `E-OBS / S-RES` and precise, so P24 no longer carries `catalogue-default`. The role
+  of `Stat_Bit` and LAD/other TIA versions remain `UNVERIFIED`.
 - **CTUD/CTD/TONR** are not in the catalogue. They fold as unknown instructions
   (P16), fail-closed with widening.
 - **ACK_GL pin `ACK_GLOB`** in S18 is invented for the synthetic fixture; F-system block pins

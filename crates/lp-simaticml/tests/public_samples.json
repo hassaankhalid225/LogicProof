@@ -448,7 +448,7 @@
               "mix": "F_TRIG with literal TRUE on en",
               "checked": "M2",
               "expected": [
-                "op0: edge falling #Signal mem=#Storage {catalogue-default} uid[24,21,22]",
+                "op0: edge falling #Signal mem=#Storage uid[24,21,22]",
                 "op1: #Pulse := op0.Q uid[24,21,22,23]",
                 "order op0<op1"
               ],

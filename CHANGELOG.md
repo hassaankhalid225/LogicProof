@@ -36,3 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `justfile` task runner, pre-commit hook, cargo-fuzz targets (`xml_reader`, `canon_json`, `st_parser`),
   GitHub Actions CI (Linux + Windows, determinism, cargo-deny, web, fuzz smoke).
 - Placeholder proprietary `LICENSE` (pending legal review, L-01).
+
+### Changed
+- `lp-catalog` 2026.12.1: `F_TRIG` is E-OBS / S-RES and precise (Part, pins `CLK`/`Q` and system
+  type observed in one public native FBD V21 export; INSTRUCTION_SEMANTICS §3.2, §4.1). Catalogue
+  hash and the `catalogue_ids` lowering golden change accordingly.

@@ -22,7 +22,7 @@ unit FB FB_CatalogueIds (dev:cpu0/unit:::FB_CatalogueIds)
       op1: call ?unresolved-type:TOF_TIME inst=#t2 in(PT := TIME#1000000000ns) inout(IN => #a) out() {unresolved-symbol,direction-unknown-pin} @30:2
       op2: edge rising #a mem=#re when #b @32:2
       op3: #pulse := op2.Q when #b @32:2
-      op4: edge falling #a mem=#fe {catalogue-default} @34:2
+      op4: edge falling #a mem=#fe @34:2
       op5: #fall := #fe.Q @35:2
       op6: stateful siemens.fsys.estop1@?(not-recorded) inst=#es in(ACK := #b, E_STOP := #a) out(Q => #ok) {catalogue-default} @37:2
       op7: stateful siemens.fsys.sfdoor@?(not-recorded) inst=#door in(OPEN_S := #a) out() {unverified-semantics} @39:2
@@ -33,4 +33,4 @@ unit FB FB_CatalogueIds (dev:cpu0/unit:::FB_CatalogueIds)
   diag warning lower.unresolved-callee @41:26 callee 'ABS' is not known; its effects are unknown (treat as Top)
 lossless true
 # unit.sem
-92cbbe105b9a3d27450648bc24e14f7d73282b37c30f2f36ec1da60d5511b3c0  dev:cpu0/unit:::FB_CatalogueIds
+88b761ebb1c6ee8db979dcd511723c346e58bbf66e4a92a59ff2291baf687348  dev:cpu0/unit:::FB_CatalogueIds

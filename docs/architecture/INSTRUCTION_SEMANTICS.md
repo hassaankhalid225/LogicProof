@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Draft for GATE 2. Catalogue version `2026.12.0-draft` |
-| **Date** | 2026-12-15 |
+| **Status** | Draft for GATE 2. Catalogue version `2026.12.1-draft` |
+| **Date** | 2026-12-15 (§3.2 `F_TRIG` row and §4.1 note revised 2026-12-16) |
 | **Owner** | Program-analysis lead (agent B) |
 | **Inputs** | `docs/research/08-format-samples.md` (observed names and pins), `docs/research/03-analysis-techniques.md` §1 (IEC semantics pitfalls), `docs/research/02-plc-formats.md`, PRD F-014, FR-014, FR-015 |
 | **Used by** | `IR_SPEC.md` §6–7 (folding), `ANALYSIS_SPEC.md` §b.10 (graph construction), §f.8 (equivalence) |
@@ -103,7 +103,7 @@ Entry {
 | Rising-edge contact | `PContact`; SD `P_Contact(operand :=, bit :=)` | `in`(pwr), `operand`, `bit`, `out` | edge of `operand` (or of the incoming power) AND-ed with `in`; `bit` updated | `bit` | all | E-OBS / S-UNV | no | [08 §1.2], [08 Ex.C]. Which signal is edge-tested, and whether `bit` updates when `in` is false, is `UNVERIFIED`. Dependence: `out`, `bit` ← `in`, `operand`, `bit⁻` |
 | Falling-edge contact | `NContact` | as `PContact` | falling-edge variant | `bit` | all | E-OBS / S-UNV | no | as above |
 | R_TRIG | `R_TRIG` (Part with instance; SCL instance call; system type `R_TRIG`) | `CLK`(in), `Q`(out) | `Q = CLK ∧ ¬M⁻`; `M⁺ = CLK` | memory `M` (member name `UNVERIFIED`) | all | E-OBS / S-RES | no | [08 §1.2], sparkz `R_TRIG_LAD` nested sections [08 §1.5]; research/03 §1.5 |
-| F_TRIG | `F_TRIG` (not observed in samples) | `CLK`?, `Q`? | `Q = ¬CLK ∧ M⁻`; `M⁺ = CLK` | `M` | all | E-UNV / S-RES | no | research/03 §1.5 (IEC); SimaticML encoding `UNVERIFIED` |
+| F_TRIG | `F_TRIG` (Part with instance, Version `1.0`; system type `F_TRIG`) | `CLK`(in), `Q`(out) | `Q = ¬CLK ∧ M⁻`; `M⁺ = CLK` | memory `M` (member name `UNVERIFIED`; the observed type lists Static `Stat_Bit`, role `UNVERIFIED`) | all | E-OBS / S-RES | no | sparkz/TIA_MCP native FBD V21 export: https://github.com/Sparkz400/TIA_MCP, commit `a253d5b9abcf22e386f121bc47b04436ff6801de`, `fixtures/typed-graphical/native/TgpNamespace_F_TRIG_FBD.xml` (accessed 2026-12-15; `crates/lp-simaticml/M2_VERIFICATION.md` P24); research/03 §1.5 (IEC). LAD and other TIA versions not observed |
 | L5X one-shot | `ONS(storage)` | rung-in, storage, rung-out | rung-out = rung-in ∧ ¬storage⁻; storage⁺ = rung-in | storage | all | E-OBS / S-UNV | no | mnemonic [08 §3]; semantics `UNVERIFIED` (Rockwell manual not read) |
 | L5X one-shot rising / falling | `OSR(…)`, `OSF(…)` | rung-in, storage bit, output bit (argument order `UNVERIFIED`) | output bit = edge of rung-in; storage updated | storage | all | E-OBS / S-UNV | no | [08 §3]; all arguments treated as read and written except literal constants |
 
@@ -250,7 +250,7 @@ The `lp-catalog` transcription (`crates/lp-catalog/README.md`, CQ-1..CQ-8) recor
 - L5X timers have a mixed status ("S-RES (IEC-like) / Logix specifics S-UNV") and `RET` appears with two statuses; both are recorded as S-UNV.
 - CR-1 (stateful ⇒ all-to-all) vs. the `exact` dependence given for set/reset coils and `Sr`/`Rs`: their state is read as operand state; exact rows are kept; the S/R coil `out?` pin got a conservative row.
 - CR-4 asks for E-OBS pins for `equiv`, but `Not`, SD `A`, `SCoil`/`RCoil` and SCL operators with E-UNV encoding have `equiv: yes`; kept as written, validated at entry level.
-- `F_TRIG` is E-UNV / S-RES and is therefore treated as widened (CR-6).
+- `F_TRIG` was E-UNV / S-RES and therefore widened (CR-6). Since catalogue `2026.12.1` (2026-12-16) it is E-OBS / S-RES and precise, like `R_TRIG`: the Part, its pins `CLK`/`Q` and the system type were observed in one public native FBD V21 export (§3.2 row). Observed is not vendor-documented; the role of the instance member `Stat_Bit` stays `UNVERIFIED`.
 - F-system template values have no row; E-OBS / S-UNV taken from the §3.9 introduction.
 - Rows without pin directions: directions inferred from the row's formula or dependence and noted per entry; placeholder pin names are unverified.
 - `R_TRIG`/`F_TRIG`: IR_SPEC §6.5 says *Edge* op; the interim `lp-lower` table emits *Stateful*. The catalogue says `edge`; `lp-lower` follows when it is wired to `lp-catalog`.
