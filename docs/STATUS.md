@@ -76,13 +76,15 @@
 
 - 2026-12-16: M5 part A merged: `lp-diff` (§f.1–§f.7: SIK/sem-hash/Dice unit matching with renames, LCS network alignment, op-level edits, all §f.5 categories, restart-only/timing tags, graph-independent seeds; noise suppression; `logicproof.diff/1` canonical JSON; decisions DF-01..DF-18) and `lp-impact` (§g: rules V1–V5 + device rule, qualifiers, unknown never collapses, explanation paths via lp-slice witnesses, unchanged-but-affected, input-set changes, unresolved calls reported once; decisions IM-01..IM-15); CLI `logicproof diff|impact` (exit 0 = nothing to review, 1 = findings). 30+ spec oracles covered with synthetic fixtures. Lead re-ran: 484 tests (+5 ignored), all gates; demo on the press fixture: comment/layout edit gives 0 changes, one logic edit flags SF-03 affected with path, SF-01 not affected.
 
+- 2026-12-16: M5 part B merged (closes ADR-0024 conditions 4, 6 and the slice side of 3a): perf fixes in lp-graph (alias-global linking per call site via root index), lp-lower (SIK index, no DB member copies), lp-slice (one-pass tiers, targeted witness search, bitsets); outputs byte-identical before/after. 2,000 POUs / 159k ops: 207 s → **88.8 s** parse→slices (lead re-run; 4.5 GiB peak), 65k ops 64 s → 34.6 s. `lp_slice::Incompleteness` (project and per-slice summary of unresolved calls, variable indices, opaque contributors). `logicproof slice` streams. SCL `#FcName :=` now lowers to the return value (UNVERIFIED TIA meaning; `unit.sem` changes only for such FCs). Lead re-ran: 494 tests (+5 ignored), all gates.
+
 ## In progress (parallel agents)
 - M5 part C: independent seeded mutation suite (EVALUATION_PLAN MO-01..MO-21) for the M5 gate; written without reading lp-diff/lp-impact internals
 - M5 part B: performance (SPIKE_S03 §5), incomplete-project reporting for the Top flood, FC return values in lp-lower, streaming slice output
 
 ## Next steps
 1. M5: after parts A/B merge, revalidation scope (§h), vendor-compare reconciliation (§i), and an **independent** mutation suite (EVALUATION_PLAN MO-01..MO-21) written by an agent that does not write the analysis; then the M5 gate.
-2. Follow-ups: S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
+2. Follow-ups: add an analysis/lowering version to snapshot metadata so lowering changes that alter `unit.sem` force a rebuild (before first pilot); wire `Incompleteness` reasons into lp-impact's V3 explanations; S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
 3. Then M6-lite (record + verify), M7 web, M3 Rockwell, M8 (PRD §12.2 order).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
 5. CI hygiene: add a secret scan (gitleaks) to CI; observe the first GitHub Actions run.
@@ -112,5 +114,5 @@
 | Slicing recall (seeded) | 100% (synthetic, same author; S-03) | ≥95% |
 | Slicing false-positive rate | 0% "affected" (ci+refine); "unknown" 1.9–100% with widening sources (S-03) | ≤20% |
 | Impact recall (mutation suite) | — | ≥95% |
-| Analysis time, 2,000 POUs | 64 s at 65k ops; 204 s at 159k ops (synthetic, 4-core container) | <5 min |
+| Analysis time, 2,000 POUs | 34.6 s at 65k ops; 88.8 s at 159k ops (synthetic, 4-core container) | <5 min |
 | Crash-free fuzzing hours | st_parser 0.5 h; xml_reader/canon_json smoke only | ≥0.5 h per parser |
