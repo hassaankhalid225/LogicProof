@@ -622,6 +622,7 @@ async fn sessions_cookies_and_csrf() {
     let r = h.get("/api/v1/session", &alice).await;
     assert_eq!(r.json()["csrf_token"], alice.csrf);
     assert_eq!(r.json()["user"]["username"], "alice");
+    assert_eq!(r.json()["two_admin_rule"], false);
     let r = h
         .call(Method::DELETE, "/api/v1/session", Some(&alice), true, None)
         .await;
@@ -1559,6 +1560,11 @@ async fn vendor_compare_list_is_bound_into_the_record() {
     );
     assert!(d["result"]["vendor_compare"].is_object());
     assert!(d["result"]["vendor_compare_hash"].is_string());
+    // The analysis page shows the file hash the record binds (WEB-09).
+    assert_eq!(
+        d["inputs"]["vendor_compare_sha256"],
+        lp_canon::sha256(VENDOR_LIST.as_bytes()).to_hex().as_str()
+    );
     // Byte-identical to `logicproof impact --json --revalidation --vendor-compare`, and the
     // record hash is the one `logicproof record --vendor-compare-typed-by <author id>` binds.
     let root = h.dir.join("inputs");
@@ -2085,6 +2091,11 @@ async fn the_two_admin_rule_needs_a_second_admin_for_role_grants() {
     );
     let pid = h.setup_project().await;
     let alice = h.login("alice").await;
+    // The web app reads the rule from the session to explain pending admin requests.
+    assert_eq!(
+        h.get("/api/v1/session", &alice).await.json()["two_admin_rule"],
+        true
+    );
     let aid = submitted(&h, &pid, &alice).await;
     let bob = h.login("bob").await;
     let r = h

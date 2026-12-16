@@ -428,6 +428,7 @@ async fn login(State(s): State<Shared>, Json(req): Json<LoginRequest>) -> ApiRes
         user,
         csrf_token: session.csrf_token,
         idle_timeout_secs: lp_auth::IDLE_TIMEOUT_SECS,
+        two_admin_rule: s.config.two_admin_rule,
     };
     let mut res = Json(body).into_response();
     res.headers_mut()
@@ -447,6 +448,7 @@ async fn session_get(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<J
         user,
         csrf_token: session.csrf_token,
         idle_timeout_secs: lp_auth::IDLE_TIMEOUT_SECS,
+        two_admin_rule: s.config.two_admin_rule,
     }))
 }
 
@@ -1408,6 +1410,7 @@ fn detail(
                 .as_deref()
                 .filter(|id| inner.state.users.contains_key(*id))
                 .map(|id| person(inner, id)),
+            vendor_compare_sha256: a.vendor_compare_sha256.clone(),
         },
         result,
         result_sha256: a.result_sha256.clone(),
@@ -1712,6 +1715,7 @@ fn store_analysis(
         hints_path: paths.hints,
         vendor_compare_path: paths.vendor_compare.as_ref().map(|(p, _)| p.clone()),
         vendor_compare_typed_by: paths.vendor_compare.map(|(_, by)| by),
+        vendor_compare_sha256: b.vendor_compare.as_ref().map(|v| v.sha256.to_hex()),
         old_snapshot: b.old.snapshot_id.to_hex(),
         new_snapshot: b.new.snapshot_id.to_hex(),
         old_files: files(b.old.files.len()),
