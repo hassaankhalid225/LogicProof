@@ -50,6 +50,8 @@ highlight = "all"
 # No HTTP clients, TLS client stacks or telemetry SDKs anywhere in the product
 # (CLAUDE.md rule 4, NFR-030, SECURE_DEVELOPMENT SR-114). Outbound network must be a
 # deliberate, reviewed decision that edits this list.
+# The one outbound path is single sign-on (ADR-0041): `lp-oidc` speaks HTTPS/1.1 itself (rustls
+# + httparse) and only to the configured identity provider's host; no client crate is allowed.
 deny = [
     { crate = "reqwest", reason = "HTTP client: no outbound network (NFR-030)" },
     { crate = "ureq", reason = "HTTP client: no outbound network (NFR-030)" },
