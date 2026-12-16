@@ -116,19 +116,22 @@ USAGE:
     logicproof audit append <log> --actor <id> --action <code> --object-type <type>
                      --object-id <id> --object-hash <sha256-hex> --at <time>
                      [--details <json-file>]
-    logicproof audit verify <log> [--checkpoint <file> --pubkey <file>]
+    logicproof audit verify <log> [--checkpoint <file>] [--anchor-from <approval>]
+                     [--pubkey <file>]
     logicproof audit checkpoint <log> --key <file> --at <time> --out <file>
 
 A hash-chained, append-only audit log file: one canonical JSON entry per line, each with the
 previous entry's hash. `init` writes the genesis entry naming the signing key; `append`
 checks the whole chain first and refuses to extend a broken log; `verify` names the first
-broken entry and, with a signed checkpoint, also detects entries cut off the end;
+broken entry and, with a signed checkpoint (lp-server writes `audit.checkpoint` next to the
+log) or an approval statement that carries the log head (`--anchor-from`, lp-server
+approvals), also detects entries cut off the end or a rewritten log; both need --pubkey;
 `checkpoint` signs the current head. Actors should be pseudonymous ids, not names. Times are
 RFC 3339 and supplied by the caller.
 
 Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
 release, export, reconciliation, role-change, checkpoint, restore, project-create,
-user-create.
+user-create, user-update.
 
 EXIT CODES:
     0  done; for verify: every check that could be run passed
@@ -976,15 +979,38 @@ fn audit_append(args: &[String], io: &Io<'_>) -> Outcome {
 fn audit_verify(args: &[String], io: &Io<'_>) -> Outcome {
     let (cmd, text) = ("audit verify", AUDIT_USAGE);
     let r = (|| {
-        let o = Opts::parse(cmd, text, args, &["--checkpoint", "--pubkey"], &[])?;
+        let o = Opts::parse(
+            cmd,
+            text,
+            args,
+            &["--checkpoint", "--anchor-from", "--pubkey"],
+            &[],
+        )?;
         let log = one_log(cmd, &o)?;
         let bytes = read(io, cmd, text, &log)?;
-        let cp = match (o.get("--checkpoint"), o.get("--pubkey")) {
+        let key = match (
+            o.get("--checkpoint").or(o.get("--anchor-from")),
+            o.get("--pubkey"),
+        ) {
             (None, None) => None,
-            (Some(c), Some(k)) => Some((read(io, cmd, text, c)?, read_pubkey(io, cmd, text, k)?)),
-            _ => return Err(usage(cmd, text, "--checkpoint and --pubkey go together")),
+            (Some(_), Some(k)) => Some(read_pubkey(io, cmd, text, k)?),
+            _ => {
+                return Err(usage(
+                    cmd,
+                    text,
+                    "--checkpoint and --anchor-from need --pubkey (and --pubkey needs one of them)",
+                ));
+            }
         };
-        let v = audit::verify_log(&bytes, cp.as_ref().map(|(c, k)| (c.as_slice(), k)));
+        let cp = match (o.get("--checkpoint"), &key) {
+            (Some(c), Some(k)) => Some((read(io, cmd, text, c)?, k)),
+            _ => None,
+        };
+        let mut v = audit::verify_log(&bytes, cp.as_ref().map(|(c, k)| (c.as_slice(), *k)));
+        if let (Some(a), Some(k)) = (o.get("--anchor-from"), &key) {
+            let approval = read(io, cmd, text, a)?;
+            audit::verify_anchor_from_approval(&bytes, &approval, k, &mut v);
+        }
         let out = v.render_text();
         Ok(if v.passed() {
             Outcome::Stdout(out)

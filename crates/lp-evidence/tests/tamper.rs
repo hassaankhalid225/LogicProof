@@ -415,6 +415,7 @@ fn approval_for(record_file: &[u8], r: &ChangeRecord, v1: bool) -> Approval {
         policy_version: 1,
         reason: r.decision.reason.clone(),
         at: r.decision.at.clone(),
+        audit_anchor: None,
     }
 }
 
@@ -723,6 +724,37 @@ fn audit_truncation_is_detected_only_with_a_checkpoint() {
     }
     assert!(verify_chain(&rewritten).is_ok());
     assert!(!verify_log(&rewritten, Some((&cp, &k.public_key()))).passed());
+}
+
+/// M8 review F-07: an approval that carries the log head detects a log cut back below it.
+#[test]
+fn audit_anchor_in_an_approval_detects_a_cut_log() {
+    let k = key(5);
+    let l = log(6);
+    let entries = verify_chain(&l).unwrap();
+    let r = record();
+    let mut ap = approval_for(b"record file", &r, false);
+    ap.audit_anchor = Some(lp_evidence::AuditAnchor {
+        seq: 4,
+        entry_hash: entries[4].entry_hash,
+    });
+    let signed = ap.sign(&k).unwrap();
+    let mut v = lp_evidence::Verification::default();
+    lp_evidence::audit::verify_anchor_from_approval(&l, &signed, &k.public_key(), &mut v);
+    assert!(v.passed(), "{}", v.render_text());
+    let cut = lines(&l)[..4].concat();
+    let mut v = lp_evidence::Verification::default();
+    lp_evidence::audit::verify_anchor_from_approval(&cut, &signed, &k.public_key(), &mut v);
+    assert!(!v.passed());
+    assert!(
+        v.render_text().contains("cut off the end"),
+        "{}",
+        v.render_text()
+    );
+    // Another key's approval is not trusted.
+    let mut v = lp_evidence::Verification::default();
+    lp_evidence::audit::verify_anchor_from_approval(&l, &signed, &key(6).public_key(), &mut v);
+    assert!(!v.passed());
 }
 
 #[test]

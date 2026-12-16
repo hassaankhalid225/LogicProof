@@ -599,6 +599,7 @@ fn verify_checks_an_approval_statement_against_the_record() {
         policy_version: 1,
         reason: rec.decision.reason.clone(),
         at: rec.decision.at.clone(),
+        audit_anchor: None,
     };
     let approval = |rec_file: &[u8]| approval_v(rec_file, false);
     let ap = approval(&rec_bytes).sign(&signer).unwrap();

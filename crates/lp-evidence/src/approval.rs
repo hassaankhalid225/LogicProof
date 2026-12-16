@@ -93,6 +93,21 @@ pub struct Approval {
     pub reason: String,
     /// Time of the approval (RFC 3339, server clock).
     pub at: String,
+    /// The head of the server's audit log when the approval was signed (ADR-0010 decision 4,
+    /// `THREAT_MODEL.md` SR-040; M8 security review F-07): anyone holding the approval can show
+    /// that the log reached this entry, so cutting the log back below it is detected
+    /// (`logicproof audit verify --anchor-from`). Optional: approvals signed before 0.1 and
+    /// those of the CLI carry none.
+    pub audit_anchor: Option<AuditAnchor>,
+}
+
+/// An audit-log position: sequence number and entry hash of one entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuditAnchor {
+    /// Sequence number of the entry.
+    pub seq: u64,
+    /// Its `entry_hash`.
+    pub entry_hash: Sha256Digest,
 }
 
 fn role_ok(r: &str) -> bool {
@@ -209,6 +224,12 @@ impl Approval {
         o.insert("reason", self.reason.as_str());
         o.insert("at", self.at.as_str());
         o.insert("notice", self.notice());
+        if let Some(a) = &self.audit_anchor {
+            let mut x = Object::new();
+            x.insert("seq", Int::try_from(a.seq).map_or(Value::Null, Value::Int));
+            x.insert("entry_hash", a.entry_hash.to_hex());
+            o.insert("audit_anchor", Value::Object(x));
+        }
         Value::Object(o)
     }
 
@@ -303,6 +324,18 @@ impl Approval {
         let policy_id = pol.str("id")?.to_owned();
         let policy_version = pol.uint("version")?;
         pol.done()?;
+        let audit_anchor = match p.opt("audit_anchor") {
+            None => None,
+            Some(v) => {
+                let mut anchor = Fields::new(v, "predicate.audit_anchor")?;
+                let found = AuditAnchor {
+                    seq: anchor.uint("seq")?,
+                    entry_hash: anchor.digest("entry_hash")?,
+                };
+                anchor.done()?;
+                Some(found)
+            }
+        };
         let out = Self {
             record_sha256: subject.sha256,
             record_hash: p.digest("record_hash")?,
@@ -312,6 +345,7 @@ impl Approval {
             policy_version,
             reason: p.str("reason")?.to_owned(),
             at: p.str("at")?.to_owned(),
+            audit_anchor,
         };
         p.done()?;
         Ok(out)
@@ -322,6 +356,7 @@ impl Approval {
 /// envelope form, payload type, signature, statement and approval form, the subject digest
 /// against the record file, and, given the record as read, its `record` hash and the decision
 /// it carries. Check names start with `approval`.
+#[allow(clippy::too_many_lines, reason = "one block per check, in order")]
 pub fn verify_approval(
     bytes: &[u8],
     trusted: &PublicKey,
@@ -410,6 +445,19 @@ pub fn verify_approval(
         ),
         Err(e) => v.failed("approval.reviewer", e.join("; ")),
     }
+    match &ap.audit_anchor {
+        Some(a) => v.ok(
+            "approval.audit-anchor",
+            format!(
+                "the server's audit log had reached seq {} (entry_hash {}) when this was signed; check the log with `logicproof audit verify <log> --anchor-from <this file>`",
+                a.seq, a.entry_hash
+            ),
+        ),
+        None => v.skipped(
+            "approval.audit-anchor",
+            "no audit-log anchor in this approval",
+        ),
+    }
     v.compare(
         "approval.record-file",
         &ap.record_sha256,
@@ -477,6 +525,7 @@ mod tests {
             policy_version: 1,
             reason: "Evidence path checked; re-test planned.".to_owned(),
             at: "2026-12-16T09:30:00Z".to_owned(),
+            audit_anchor: None,
         }
     }
 
@@ -503,6 +552,25 @@ mod tests {
         // No display name, no name of any kind: only the pseudonymous id and the role.
         assert!(!text.contains("display_name"));
         assert!(!text.contains("Rita"));
+    }
+
+    /// M8 review F-07: an approval may carry the audit-log head; it round-trips, and a
+    /// changed anchor breaks the signature like any other member.
+    #[test]
+    fn audit_anchor_round_trips() {
+        let s = FileSigner::from_seed(&[7; 32]);
+        let mut a = sample();
+        a.audit_anchor = Some(AuditAnchor {
+            seq: 41,
+            entry_hash: sha256(b"entry"),
+        });
+        let b = a.sign(&s).unwrap();
+        let (v, back) = verify_approval(&b, &s.public_key(), b"record", None);
+        assert!(v.passed(), "{}", v.render_text());
+        assert_eq!(back.unwrap(), a);
+        assert!(v.render_text().contains("seq 41"));
+        let text = String::from_utf8(Envelope::parse(&b).unwrap().payload).unwrap();
+        assert!(text.contains("\"audit_anchor\":{\"entry_hash\":"));
     }
 
     #[test]
