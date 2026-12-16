@@ -55,8 +55,10 @@ ProtectClock=yes
 ProtectHostname=yes
 
 # Network: lp-server needs TCP (its listening socket) and UNIX sockets (tokio's signal
-# handling); it makes no outbound connections. Only loopback addresses can be reached; a
-# reverse proxy on another host needs IPAddressAllow= extended (deploy/README.md).
+# handling). Without single sign-on it makes no outbound connections; with SSO it connects
+# only to the configured OpenID Connect provider (ADR-0041). Only loopback addresses can be
+# reached: a reverse proxy on another host, or an SSO provider, needs IPAddressAllow=
+# extended with a drop-in (deploy/README.md).
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 IPAddressDeny=any
 IPAddressAllow=localhost

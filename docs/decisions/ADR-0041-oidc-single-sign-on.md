@@ -123,6 +123,25 @@ otherwise makes no outbound connection (NFR-030, CLAUDE.md rule 4).
   instead" and the fail-closed behaviour for providers without `auth_time`.
 - Decision 8: `oidc` in approval v1–v3 versus a new `approval/4`.
 
+## Lead decisions on the open points (2026-12-16, founder's delegation, ADR-0021)
+
+- **Decision 1 accepted** for a Linux concierge pilot **without SSO**. SSO in a pilot needs an
+  external security review of `lp-oidc` (own HTTP/1.1 client and JOSE checks) first, plus fuzz
+  targets for the HTTP response parser and the JWS/JWK parsers (assigned to the platform
+  work). Until then a pilot site uses local accounts.
+- **Decision 5 confirmed:** SSO approvers re-authenticate at the provider (`prompt=login`,
+  `max_age=0`, `auth_time` ≤ 5 min); a password is not accepted instead. A provider that does
+  not return `auth_time` fails closed (`sso.reauth-stale`); such sites keep approvers on local
+  accounts. Whether Entra ID returns `auth_time` for `max_age=0` stays UNVERIFIED until tested
+  against a real tenant.
+- **Decision 8 accepted without `approval/4`:** `oidc` widens the allowed values of an existing
+  field without changing its shape or meaning; older verifiers refuse it with a named error
+  (fail closed), never misread it. The common rule "version every signed schema change" is read
+  as: version when a field is added, removed or its meaning changes.
+- **systemd unit:** the comment "makes no outbound connections" is corrected; with SSO the
+  server connects to the configured provider only, and the site adds the provider's addresses
+  with a drop-in (`deploy/README.md`).
+
 ## Sources (accessed 2026-12-16)
 
 - OpenID Connect Core 1.0, https://openid.net/specs/openid-connect-core-1_0.html (§2, §3.1.2.1,
