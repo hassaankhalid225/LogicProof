@@ -4,24 +4,7 @@
 
 use lp_intake::{IngestOptions, Source};
 
-use crate::{Io, Outcome};
-
-/// Usage text of `inventory`.
-pub(crate) const INVENTORY_USAGE: &str = "\
-USAGE:
-    logicproof inventory [--json] <folder>
-
-Lists every entry of a folder without following symbolic links: each file with its status
-(read, not-supported, unrecognised, skipped), detected format and SHA-256, and a reason for
-every file that is not read. Ends with the counts and the snapshot id over all files read.
-
-OPTIONS:
-    --json   Canonical JSON instead of text
-
-EXIT CODES:
-    0  every entry was listed and no file was skipped for a blocking reason
-    1  some entry is blocking (symbolic link, unsafe or colliding name, limit, read error)
-    2  usage or I/O error";
+use crate::{Io, Outcome, i18n};
 
 /// Output mode for a folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +38,7 @@ pub(crate) fn ir(source: &dyn Source, mode: Mode, nearest: bool) -> Outcome {
     };
     match text {
         Ok(t) => outcome(p.has_blocking(), t),
-        Err(e) => Outcome::Usage(format!("logicproof ir: internal error: {e}")),
+        Err(e) => i18n::internal("ir", &e),
     }
 }
 
@@ -66,30 +49,29 @@ pub(crate) fn inventory(args: &[String], io: &Io<'_>) -> Outcome {
     for a in args {
         match a.as_str() {
             "--json" => json = true,
-            "--help" | "-h" => return Outcome::Stdout(INVENTORY_USAGE.to_owned()),
+            "--help" | "-h" => return Outcome::Stdout(tr!("cli-help-inventory")),
             s if s.starts_with('-') => {
-                return Outcome::Usage(format!(
-                    "logicproof inventory: unknown option: {s}\n\n{INVENTORY_USAGE}"
-                ));
+                return i18n::usage_error("inventory", &tr!("cli-unknown-option", option = s));
             }
             s => {
                 if folder.replace(s.to_owned()).is_some() {
-                    return Outcome::Usage(format!(
-                        "logicproof inventory: only one folder can be given\n\n{INVENTORY_USAGE}"
-                    ));
+                    return i18n::usage_error("inventory", &tr!("cli-one-folder"));
                 }
             }
         }
     }
     let Some(path) = folder else {
-        return Outcome::Usage(format!(
-            "logicproof inventory: no folder given\n\n{INVENTORY_USAGE}"
-        ));
+        return i18n::usage_error("inventory", &tr!("cli-no-folder"));
     };
     let source = match (io.folder)(&path) {
         Some(Ok(s)) => s,
-        Some(Err(e)) => return Outcome::Usage(format!("logicproof inventory: {path}: {e}")),
-        None => return Outcome::Usage(format!("logicproof inventory: {path}: not a folder")),
+        Some(Err(e)) => {
+            return i18n::error(
+                "inventory",
+                &tr!("cli-folder-error", path = path.as_str(), error = e),
+            );
+        }
+        None => return i18n::error("inventory", &tr!("cli-not-folder", path = path.as_str())),
     };
     let inv = lp_intake::walk(source.as_ref(), lp_intake::IntakeLimits::DEFAULT);
     let text = if json {

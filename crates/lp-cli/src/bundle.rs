@@ -17,46 +17,13 @@ use lp_evidence::bundle::{
 };
 use lp_evidence::{FileSigner, PublicKey, Signer as _, Status};
 
-use crate::Outcome;
+use crate::{Outcome, i18n};
 
 /// File with `sha256sum`-style lines, written by `sign-bundle`.
 pub(crate) const SUMS_FILE: &str = "SHA256SUMS";
 
-/// Usage text of `sign-bundle`.
-pub(crate) const SIGN_USAGE: &str = "\
-USAGE:
-    logicproof sign-bundle --key <file> --target <triple> --source-date-epoch <seconds>
-                           [--source-commit <id>] <bundle-folder>
-
-Release step: hashes every file of the bundle folder, writes SHA256SUMS and the signed
-manifest MANIFEST.dsse.json (a DSSE envelope over an in-toto statement listing every file
-with its SHA-256, size and executable bit, and the product version, target, source commit
-and SOURCE_DATE_EPOCH). The same files and key give byte-identical output. The folder may
-hold only regular files and folders. Use the release key handed over for this build; never
-a key stored in the repository.
-
-EXIT CODES:
-    0  manifest written
-    2  usage or I/O error (for example a manifest exists already, or a link in the folder)";
-
-/// Usage text of `verify-bundle`.
-pub(crate) const VERIFY_USAGE: &str = "\
-USAGE:
-    logicproof verify-bundle --pubkey <file> <bundle-folder>
-
-Checks an offline release bundle before installation: the manifest's Ed25519 signature
-against the trusted public key, and every file of the folder against the manifest (nothing
-missing, nothing extra, SHA-256, size and executable bit). Use a logicproof binary you
-already trust (not the one inside the bundle being checked) and a public key received
-separately; compare its key id with the one printed here.
-
-EXIT CODES:
-    0  every check passed
-    1  a check FAILED: do not install this bundle
-    2  usage or I/O error";
-
-fn usage(cmd: &str, text: &str, msg: &str) -> Outcome {
-    Outcome::Usage(format!("logicproof {cmd}: {msg}\n\n{text}"))
+fn usage(cmd: &str, msg: &str) -> Outcome {
+    i18n::usage_error(cmd, msg)
 }
 
 #[cfg(unix)]
@@ -124,25 +91,20 @@ fn walk(root: &Path) -> Result<Vec<BundleFile>, String> {
 /// `--name value` pairs and positional arguments.
 type Parsed<'a> = (Vec<(&'a str, &'a str)>, Vec<&'a str>);
 
-fn opts<'a>(
-    cmd: &str,
-    text: &str,
-    args: &'a [String],
-    with_value: &[&str],
-) -> Result<Parsed<'a>, Outcome> {
+fn opts<'a>(cmd: &str, args: &'a [String], with_value: &[&str]) -> Result<Parsed<'a>, Outcome> {
     let (mut values, mut positional) = (Vec::new(), Vec::new());
     let mut it = args.iter();
     while let Some(a) = it.next() {
         if with_value.contains(&a.as_str()) {
             let Some(v) = it.next() else {
-                return Err(usage(cmd, text, &format!("{a} needs a value")));
+                return Err(usage(cmd, &tr!("cli-needs-value", option = a.as_str())));
             };
             if values.iter().any(|(k, _)| k == a) {
-                return Err(usage(cmd, text, &format!("{a} given twice")));
+                return Err(usage(cmd, &tr!("cli-given-twice", option = a.as_str())));
             }
             values.push((a.as_str(), v.as_str()));
         } else if a.starts_with('-') {
-            return Err(usage(cmd, text, &format!("unknown option: {a}")));
+            return Err(usage(cmd, &tr!("cli-unknown-option", option = a.as_str())));
         } else {
             positional.push(a.as_str());
         }
@@ -154,11 +116,11 @@ fn get<'a>(values: &[(&str, &'a str)], name: &str) -> Option<&'a str> {
     values.iter().find(|(k, _)| *k == name).map(|(_, v)| *v)
 }
 
-fn one_folder<'a>(cmd: &str, text: &str, positional: &[&'a str]) -> Result<&'a str, Outcome> {
+fn one_folder<'a>(cmd: &str, positional: &[&'a str]) -> Result<&'a str, Outcome> {
     match positional {
         [d] => Ok(d),
-        [] => Err(usage(cmd, text, "the bundle folder is required")),
-        _ => Err(usage(cmd, text, "exactly one bundle folder")),
+        [] => Err(usage(cmd, &tr!("cli-bundle-required"))),
+        _ => Err(usage(cmd, &tr!("cli-bundle-one"))),
     }
 }
 
@@ -167,34 +129,39 @@ fn read_key(cmd: &str, path: &str) -> Result<FileSigner, Outcome> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        if let Ok(m) = std::fs::metadata(path)
-            && m.permissions().mode() & 0o077 != 0
-        {
-            return Err(usage(
-                cmd,
-                SIGN_USAGE,
-                &format!(
-                    "{path}: private key file is accessible by other users; run `chmod 600 {path}`"
-                ),
-            ));
+        if let Ok(m) = std::fs::metadata(path) {
+            let mode = m.permissions().mode() & 0o777;
+            if mode & 0o077 != 0 {
+                return Err(usage(
+                    cmd,
+                    &tr!(
+                        "cli-key-permissions",
+                        path = path,
+                        mode = format!("{mode:o}")
+                    ),
+                ));
+            }
         }
     }
     let text = zeroize::Zeroizing::new(
-        std::fs::read_to_string(path)
-            .map_err(|e| usage(cmd, SIGN_USAGE, &format!("{path}: {e}")))?,
+        std::fs::read_to_string(path).map_err(|e| usage(cmd, &i18n::io_error(path, &e)))?,
     );
-    FileSigner::from_pem(&text).map_err(|e| usage(cmd, SIGN_USAGE, &format!("{path}: {e}")))
+    FileSigner::from_pem(&text).map_err(|e| {
+        usage(
+            cmd,
+            &tr!("cli-key-invalid", path = path, error = e.to_string()),
+        )
+    })
 }
 
 /// `logicproof sign-bundle …`.
 pub(crate) fn sign(args: &[String]) -> Outcome {
-    let (cmd, text) = ("sign-bundle", SIGN_USAGE);
+    let cmd = "sign-bundle";
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(SIGN_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-sign-bundle"));
     }
     let (values, positional) = match opts(
         cmd,
-        text,
         args,
         &[
             "--key",
@@ -206,7 +173,7 @@ pub(crate) fn sign(args: &[String]) -> Outcome {
         Ok(x) => x,
         Err(e) => return e,
     };
-    let dir = match one_folder(cmd, text, &positional) {
+    let dir = match one_folder(cmd, &positional) {
         Ok(d) => Path::new(d),
         Err(e) => return e,
     };
@@ -215,14 +182,10 @@ pub(crate) fn sign(args: &[String]) -> Outcome {
         get(&values, "--target"),
         get(&values, "--source-date-epoch"),
     ) else {
-        return usage(
-            cmd,
-            text,
-            "--key, --target and --source-date-epoch are required",
-        );
+        return usage(cmd, &tr!("cli-bundle-sign-required"));
     };
     let Ok(epoch) = epoch.parse::<u64>() else {
-        return usage(cmd, text, "--source-date-epoch: seconds since 1970");
+        return usage(cmd, &tr!("cli-bundle-epoch-invalid"));
     };
     let signer = match read_key(cmd, key) {
         Ok(s) => s,
@@ -230,28 +193,24 @@ pub(crate) fn sign(args: &[String]) -> Outcome {
     };
     for f in [MANIFEST_FILE, SUMS_FILE] {
         if std::fs::symlink_metadata(dir.join(f)).is_ok() {
-            return usage(
-                cmd,
-                text,
-                &format!("{f} exists already in the bundle folder"),
-            );
+            return i18n::error(cmd, &tr!("cli-bundle-exists", file = f));
         }
     }
     // SHA256SUMS first (it is a subject of the manifest itself).
     let files = match walk(dir) {
         Ok(f) => f,
-        Err(e) => return usage(cmd, text, &e),
+        Err(e) => return i18n::error(cmd, &e),
     };
     let mut sums = String::new();
     for f in &files {
         let _ = writeln!(sums, "{}  {}", f.sha256, f.path);
     }
     if let Err(e) = std::fs::write(dir.join(SUMS_FILE), &sums) {
-        return usage(cmd, text, &format!("{SUMS_FILE}: {e}"));
+        return i18n::error(cmd, &i18n::io_error(SUMS_FILE, &e));
     }
     let files = match walk(dir) {
         Ok(f) => f,
-        Err(e) => return usage(cmd, text, &e),
+        Err(e) => return i18n::error(cmd, &e),
     };
     let manifest = BundleManifest {
         info: BundleInfo {
@@ -265,45 +224,49 @@ pub(crate) fn sign(args: &[String]) -> Outcome {
     };
     let bytes = match manifest.sign(&signer) {
         Ok(b) => b,
-        Err(e) => return usage(cmd, text, &e.to_string()),
+        Err(e) => return i18n::error(cmd, &e.to_string()),
     };
     if let Err(e) = std::fs::write(dir.join(MANIFEST_FILE), &bytes) {
-        return usage(cmd, text, &format!("{MANIFEST_FILE}: {e}"));
+        return i18n::error(cmd, &i18n::io_error(MANIFEST_FILE, &e));
     }
-    Outcome::Stdout(format!(
-        "signed {} files ({MANIFEST_FILE}, {SUMS_FILE})\nkey id  {}",
-        manifest.files.len(),
-        signer.public_key().key_id()
+    Outcome::Stdout(tr!(
+        "cli-bundle-signed",
+        files = manifest.files.len(),
+        manifest = MANIFEST_FILE,
+        sums = SUMS_FILE,
+        key_id = signer.public_key().key_id().to_string()
     ))
 }
 
 /// `logicproof verify-bundle …`.
 pub(crate) fn verify(args: &[String]) -> Outcome {
-    let (cmd, text) = ("verify-bundle", VERIFY_USAGE);
+    let cmd = "verify-bundle";
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        return Outcome::Stdout(VERIFY_USAGE.to_owned());
+        return Outcome::Stdout(tr!("cli-help-verify-bundle"));
     }
-    let (values, positional) = match opts(cmd, text, args, &["--pubkey"]) {
+    let (values, positional) = match opts(cmd, args, &["--pubkey"]) {
         Ok(x) => x,
         Err(e) => return e,
     };
-    let dir = match one_folder(cmd, text, &positional) {
+    let dir = match one_folder(cmd, &positional) {
         Ok(d) => Path::new(d),
         Err(e) => return e,
     };
     let Some(pub_path) = get(&values, "--pubkey") else {
-        return usage(cmd, text, "--pubkey is required");
+        return usage(cmd, &tr!("cli-required", option = "--pubkey <file>"));
     };
     let trusted = match std::fs::read_to_string(pub_path)
-        .map_err(|e| e.to_string())
-        .and_then(|t| PublicKey::from_pem(&t).map_err(|e| e.to_string()))
-    {
+        .map_err(|e| i18n::io_error(pub_path, &e))
+        .and_then(|t| {
+            PublicKey::from_pem(&t)
+                .map_err(|e| tr!("cli-pubkey-invalid", path = pub_path, error = e.to_string()))
+        }) {
         Ok(k) => k,
-        Err(e) => return usage(cmd, text, &format!("{pub_path}: {e}")),
+        Err(e) => return usage(cmd, &e),
     };
     let manifest = match std::fs::read(dir.join(MANIFEST_FILE)) {
         Ok(b) => b,
-        Err(e) => return usage(cmd, text, &format!("{MANIFEST_FILE}: {e}")),
+        Err(e) => return i18n::error(cmd, &i18n::io_error(MANIFEST_FILE, &e)),
     };
     let files = match walk(dir) {
         Ok(f) => f,

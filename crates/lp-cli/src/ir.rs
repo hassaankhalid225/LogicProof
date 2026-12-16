@@ -12,47 +12,7 @@ use lp_lower::{StOptions, TextOrigin};
 use lp_model::scope::GlobalScope;
 use lp_st::Dialect;
 
-use crate::{Io, Outcome, project};
-
-/// Usage text of the subcommand.
-pub(crate) const USAGE: &str = "\
-USAGE:
-    logicproof ir [--dialect scl|st] [--body] [--dump | --hashes] [--pres] <file>
-    logicproof ir [--res <file.s7res>] [--dump | --hashes] [--pres] <file.s7dcl>
-    logicproof ir [--dump | --hashes] <file.s7res>
-    logicproof ir [--nearest] [--dump | --hashes] [--pres] <file.xml>
-    logicproof ir [--nearest] [--dump | --hashes] [--pres] <folder>
-
-Lowers an ST/SCL source file, a SimaticML (TIA Portal Openness XML) export or a SIMATIC SD
-file (.s7dcl) into LogicProof IR and prints canonical JSON with the semantic hash (unit.sem)
-of every unit. SimaticML is detected by the .xml extension or by its root element (Document
-or SW.*). SD LAD/FBD networks in the documented subset (contacts, coils, A/O/NOT, branches,
-TON) are folded like SimaticML; any other SD LAD/FBD network is provisional: its graph is
-recorded, its effects are flagged as one opaque op. For an .s7res file, prints its texts.
-
-For a folder, every file is listed (symbolic links are never followed), hashed and detected
-by content; all SimaticML, SD, SCL and ST files are linked into one project (merged global
-symbols, call graph, instance tree, tasks, F-runtime groups) and the JSON carries the snapshot
-id over all files read, `project.sem` and every `unit.sem`. Each .s7res file supplies the
-texts of the .s7dcl file with the same name. ZIP archives and L5X files are listed, not read.
-
-OPTIONS:
-    --dialect scl|st   Source dialect (default: from the extension; .st = IEC ST, else SCL)
-    --body             The file is a bare statement list (lowered as the body of unit BODY)
-    --res <file>       SD only: take titles and comments from this .s7res file (never read
-                       implicitly)
-    --nearest          SimaticML only: read an unsupported namespace version with the nearest
-                       supported one (provisional, widened) instead of making units opaque
-    --dump             Human-readable listing instead of JSON
-    --hashes           Only `<unit.sem>  <unit SIK>` lines (folders: snapshot and
-                       project.sem first)
-    --pres             Include the presentation form of every unit in the JSON
-
-EXIT CODES:
-    0  lowered without blocking diagnostics
-    1  lowered, but some text was made opaque or left unparsed, or (folders) a file was
-       skipped or a symbol is defined twice (blocking diagnostics)
-    2  usage or I/O error";
+use crate::{Io, Outcome, i18n, project};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 enum Mode {
@@ -119,15 +79,16 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 a.dialect = Some(match it.next().map(String::as_str) {
                     Some("scl") => Dialect::SiemensScl,
                     Some("st") => Dialect::Iec61131,
-                    other => return Err(format!("--dialect needs scl or st, got {other:?}")),
+                    Some(other) => return Err(tr!("cli-ir-dialect-invalid", value = other)),
+                    None => return Err(tr!("cli-ir-dialect-needs-value")),
                 });
             }
             "--body" => a.body = true,
             "--nearest" => a.nearest = true,
             "--res" => match it.next() {
                 Some(f) if a.res.is_none() => a.res = Some(f.clone()),
-                Some(_) => return Err("--res can be given once".to_owned()),
-                None => return Err("--res needs a file".to_owned()),
+                Some(_) => return Err(tr!("cli-given-twice", option = "--res")),
+                None => return Err(tr!("cli-needs-file", option = "--res")),
             },
             "--dump" | "--hashes" | "--pres" => {
                 let mode = match arg.as_str() {
@@ -136,14 +97,14 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                     _ => Mode::JsonWithPres,
                 };
                 if a.mode != Mode::Json && a.mode != mode {
-                    return Err("--dump, --hashes and --pres cannot be combined".to_owned());
+                    return Err(tr!("cli-ir-modes-exclusive"));
                 }
                 a.mode = mode;
             }
-            s if s.starts_with('-') => return Err(format!("unknown option: {s}")),
+            s if s.starts_with('-') => return Err(tr!("cli-unknown-option", option = s)),
             s => {
                 if a.file.replace(s.to_owned()).is_some() {
-                    return Err("only one file can be given".to_owned());
+                    return Err(tr!("cli-ir-one-file"));
                 }
             }
         }
@@ -378,13 +339,11 @@ fn default_dialect(path: &str) -> Dialect {
 /// `logicproof ir <folder>`.
 fn run_folder(a: &Args, path: &str, folder: crate::FolderResult) -> Outcome {
     if a.dialect.is_some() || a.body || a.res.is_some() {
-        return Outcome::Usage(format!(
-            "logicproof ir: --dialect, --body and --res apply to single files only\n\n{USAGE}"
-        ));
+        return i18n::usage_error("ir", &tr!("cli-ir-file-options"));
     }
     let source = match folder {
         Ok(s) => s,
-        Err(e) => return Outcome::Usage(format!("logicproof ir: {path}: {e}")),
+        Err(e) => return i18n::error("ir", &tr!("cli-folder-error", path = path, error = e)),
     };
     let mode = match a.mode {
         Mode::Json => project::Mode::Json,
@@ -400,33 +359,36 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     let read = io.read;
     let a = match parse_args(args) {
         Ok(a) => a,
-        Err(e) => return Outcome::Usage(format!("logicproof ir: {e}\n\n{USAGE}")),
+        Err(e) => return i18n::usage_error("ir", &e),
     };
     let Some(path) = a.file.clone() else {
-        return Outcome::Usage(format!("logicproof ir: no file given\n\n{USAGE}"));
+        return i18n::usage_error("ir", &tr!("cli-ir-no-file"));
     };
     if let Some(folder) = (io.folder)(&path) {
         return run_folder(&a, &path, folder);
     }
     let bytes = match read(&path) {
         Ok(b) => b,
-        Err(e) => return Outcome::Usage(format!("logicproof ir: cannot read {path}: {e}")),
+        Err(e) => {
+            return i18n::error(
+                "ir",
+                &tr!(
+                    "cli-cannot-read",
+                    path = path.as_str(),
+                    reason = i18n::io_reason(&e)
+                ),
+            );
+        }
     };
     let kind = detect_kind(&path, &bytes, &a);
     if kind != Kind::SimaticMl && a.nearest {
-        return Outcome::Usage(format!(
-            "logicproof ir: --nearest applies to SimaticML files only\n\n{USAGE}"
-        ));
+        return i18n::usage_error("ir", &tr!("cli-ir-nearest-only"));
     }
     if kind != Kind::Text && (a.dialect.is_some() || a.body) {
-        return Outcome::Usage(format!(
-            "logicproof ir: --dialect and --body apply to ST/SCL files only\n\n{USAGE}"
-        ));
+        return i18n::usage_error("ir", &tr!("cli-ir-dialect-only"));
     }
     if kind != Kind::SdDcl && a.res.is_some() {
-        return Outcome::Usage(format!(
-            "logicproof ir: --res applies to .s7dcl files only\n\n{USAGE}"
-        ));
+        return i18n::usage_error("ir", &tr!("cli-ir-res-only"));
     }
     if kind == Kind::SdRes {
         return run_res(&path, &bytes, &a.mode);
@@ -446,7 +408,14 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
                     Some(r)
                 }
                 Err(e) => {
-                    return Outcome::Usage(format!("logicproof ir: cannot read {rp}: {e}"));
+                    return i18n::error(
+                        "ir",
+                        &tr!(
+                            "cli-cannot-read",
+                            path = rp.as_str(),
+                            reason = i18n::io_reason(&e)
+                        ),
+                    );
                 }
             },
             None => None,
@@ -478,7 +447,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>) -> Outcome {
     };
     let text = match text {
         Ok(t) => t,
-        Err(e) => return Outcome::Usage(format!("logicproof ir: internal error: {e}")),
+        Err(e) => return i18n::internal("ir", &e),
     };
     let blocking = res_blocking
         || lowered

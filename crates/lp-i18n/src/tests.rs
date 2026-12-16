@@ -36,7 +36,15 @@ fn catalogue_loads_with_the_same_ids_in_every_language() {
     let en = c.ids(Lang::En);
     assert!(en.len() > 400, "{}", en.len());
     assert_eq!(c.ids(Lang::De), en, "NFR-070: every key in every locale");
-    for file in ["web.ftl", "render.ftl", "report.ftl", "rules.ftl"] {
+    for file in [
+        "web.ftl",
+        "render.ftl",
+        "report.ftl",
+        "rules.ftl",
+        "cli.ftl",
+        "cli-help.ftl",
+        "server.ftl",
+    ] {
         let ids = |l: Lang| {
             message_ids(
                 SOURCES
@@ -54,14 +62,22 @@ fn catalogue_loads_with_the_same_ids_in_every_language() {
 fn messages_without_arguments_format_cleanly() {
     let c = catalog().unwrap();
     for s in SOURCES {
+        // Each message with its continuation lines (a variable may be on any of them).
+        let mut messages: Vec<(String, bool)> = Vec::new();
         for line in s.text.lines() {
-            let Some(id) = message_ids(line).pop() else {
-                continue;
-            };
+            if let Some(id) = message_ids(line).pop() {
+                messages.push((id, line.contains('$')));
+            } else if line.starts_with(' ')
+                && let Some(last) = messages.last_mut()
+            {
+                last.1 |= line.contains('$');
+            }
+        }
+        for (id, has_variables) in messages {
             let text = c.text(s.lang, &id);
             assert!(!text.starts_with('['), "{id}");
             assert!(!text.contains('\u{2068}') && !text.contains('\u{2069}'));
-            if !line.contains('$') {
+            if !has_variables {
                 assert_eq!(c.problems(s.lang, &Msg::new(&id)), Vec::<String>::new());
             }
         }
@@ -124,6 +140,59 @@ fn report_and_render_files_use_decision_support_wording() {
             }
         }
     }
+}
+
+#[test]
+fn command_line_files_avoid_claims() {
+    // The command line and operator texts never claim safety or conformity (ADR-0048); whole
+    // words, so "safety function" and "Sicherheitsfunktion" stay allowed. Comments are not
+    // shown to anyone.
+    let files = ["cli.ftl", "cli-help.ftl", "server.ftl"];
+    let banned = [
+        "safe",
+        "safely",
+        "proves",
+        "proven",
+        "guarantees",
+        "compliant",
+        "sicher",
+        "sichere",
+        "sicheren",
+        "garantiert",
+        "konform",
+    ];
+    for s in SOURCES.iter().filter(|s| files.contains(&s.file)) {
+        for line in s.text.lines().filter(|l| !l.starts_with('#')) {
+            let words: Vec<String> = line
+                .split(|ch: char| !ch.is_alphanumeric())
+                .map(str::to_lowercase)
+                .collect();
+            for b in banned {
+                assert!(
+                    !words.iter().any(|w| w == b),
+                    "{}/{}: {b} in {line}",
+                    s.lang,
+                    s.file
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn command_line_messages_use_the_shared_wording() {
+    let c = catalog().unwrap();
+    assert!(c.text(Lang::En, "cli-help").contains("flags"));
+    assert!(c.text(Lang::De, "cli-help").contains("markiert"));
+    // The record notice of `logicproof record` is the one the signed records refer to.
+    assert!(
+        c.text(Lang::En, "cli-record-notice")
+            .contains("people decide")
+    );
+    assert!(
+        c.text(Lang::De, "cli-record-notice")
+            .contains("entscheiden müssen Menschen")
+    );
 }
 
 #[test]
