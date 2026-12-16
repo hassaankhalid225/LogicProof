@@ -88,6 +88,8 @@ report-col-text = Text
 report-col-blocking = Blocking
 report-diagrams-heading = Changed networks
 report-diagrams-none = This report contains no network diagrams. Diagrams need the project exports (logicproof report --old … --new …).
+report-diagrams-text-only = None of the changed networks is a LAD or FBD network, so there is no diagram to draw. Changes in text networks (such as SCL) are shown as line diffs above, in the change list.
+report-diagrams-text-also = Changes in text networks (such as SCL) are not drawn: they are shown as line diffs above, in the change list.
 report-diagram-table = Text alternative: elements of the diagram
 report-col-side = Side
 report-col-element = Element
@@ -201,6 +203,40 @@ report-col-result = Result
 report-col-finding = Finding
 report-col-disposition = Disposition
 report-col-by = By
+report-col-findings = Findings
+report-col-not-checked = Not checked
+report-col-source = Source
+report-col-justification = Justification
+report-rules-intro = The rule checks flag code patterns on safety paths that need a person's attention (FR-041). Every rule finding needs a disposition before approval. A rule that was not checked, or only partly checked, can have missed something there: no finding is not evidence that the pattern is absent.
+report-rules-set = Rule set
+report-rules-not-full = { $count ->
+    [one] One rule was not fully checked: see its status and reason below.
+   *[other] { $count } rules were not fully checked: see their status and reason below.
+ }
+report-rules-findings = { $count ->
+    [one] 1 rule finding
+   *[other] { $count } rule findings
+ }, { $blocking } of them blocking (they need a disposition before approval).
+report-rules-no-findings = The rules that were checked flagged nothing.
+report-rule-finding-heading = Rule finding { $n }: { $rule }, { $title }
+report-field-rule-finding-id = Rule finding id
+report-field-finding-id = Finding id (for dispositions)
+report-field-severity = Severity
+report-field-function = Safety function
+report-field-location = Location
+report-field-block = Block
+report-field-message = Finding
+report-field-evidence-path = Evidence path
+report-field-disposition = Disposition
+report-disp-intro = The dispositions below are bound by the signed approval statement (approval/3). LogicProof flags; the disposition and its justification are the reviewer's decision.
+report-disp-confirmed = Change confirmed
+report-disp-not-relevant = Not relevant
+report-disp-product-defect = Product defect (LogicProof is wrong here)
+report-disp-accepted-deviation = Accepted deviation
+report-disp-none = No disposition is bound by an approval in this report.
+report-source-reconciliation = Reconciliation
+report-source-verdict = Impact verdict
+report-source-rule = Rule check
 
 ## H. Disclaimer (PRD §8.3 H, verbatim)
 

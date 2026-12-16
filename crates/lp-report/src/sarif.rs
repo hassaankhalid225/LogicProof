@@ -15,6 +15,10 @@
 //!   and `region.startLine` (1-based, §3.30.2, §3.30.5), from the analysis source locations;
 //! - property bags (`properties`, §3.8) for hashes and LogicProof fields.
 //!
+//! Rule checks (ADR-0038): each rule finding is a `review` result with rule id `rule/RC-nn`
+//! and its disposition, if an approval binds one, in the property bag; each rule that was not
+//! fully checked is an `open` result, so "not checked" is visible in SARIF viewers too.
+//!
 //! Output is canonical JSON, so it is byte-identical for the same report.
 
 use std::fmt::Write as _;
@@ -185,6 +189,86 @@ pub(crate) fn render(r: &Report) -> Vec<u8> {
                 "informational",
                 msg,
                 Vec::new(),
+                props,
+            ));
+        }
+    }
+    // Rule checks (FR-041, ADR-0038): a finding needs review by a person (`review`); a rule
+    // that was not fully checked is `open` ("insufficient information to decide whether a
+    // problem exists"), so "not checked" is never silent.
+    let disp: std::collections::BTreeMap<&str, &crate::Disposition> = r
+        .dispositions
+        .iter()
+        .flatten()
+        .map(|d| (d.finding.as_str(), d))
+        .collect();
+    for c in r.rule_checks.iter().flatten() {
+        if c.result != "checked" {
+            let msg = format!(
+                "Rule {} ({}) {}: {}",
+                c.rule,
+                c.subject,
+                if c.result.is_empty() {
+                    "status not recorded"
+                } else {
+                    c.result.as_str()
+                },
+                c.text
+            );
+            let mut props = Object::new();
+            props.insert("checkStatus", c.result.as_str());
+            props.insert(
+                "notChecked",
+                Value::Array(
+                    c.not_checked
+                        .iter()
+                        .map(|s| Value::from(s.as_str()))
+                        .collect(),
+                ),
+            );
+            results.push(result(
+                &format!("rule/{}", c.rule),
+                "open",
+                msg,
+                Vec::new(),
+                props,
+            ));
+        }
+        for f in &c.findings {
+            let mut props = Object::new();
+            props.insert("ruleFindingId", f.id.as_str());
+            props.insert("findingId", f.finding_id.as_str());
+            props.insert("severity", f.severity.as_str());
+            props.insert("blocking", f.blocking);
+            props.insert("location", f.location.as_str());
+            if let Some(func) = &f.function {
+                props.insert("functionId", func.as_str());
+            }
+            if !f.path.is_empty() {
+                let mut ep = Object::new();
+                ep.insert(
+                    "hops",
+                    Value::Array(f.path.iter().map(|h| Value::from(h.as_str())).collect()),
+                );
+                ep.insert("widened", f.widened);
+                props.insert("evidencePath", Value::Object(ep));
+            }
+            let mut ev = Object::new();
+            for (k, v) in &f.evidence {
+                ev.insert(k.as_str(), v.as_str());
+            }
+            props.insert("evidence", Value::Object(ev));
+            if let Some(d) = disp.get(f.finding_id.as_str()) {
+                props.insert("disposition", d.disposition.as_str());
+                props.insert("dispositionBy", d.by.as_str());
+                props.insert("justification", d.reason.as_str());
+            }
+            let locs = f.source_refs.iter().map(|s| location(s)).collect();
+            results.push(result(
+                &format!("rule/{}", c.rule),
+                "review",
+                f.message.clone(),
+                locs,
                 props,
             ));
         }

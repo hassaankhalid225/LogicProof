@@ -4111,6 +4111,21 @@ async fn report_download_in_every_format_and_language() {
     assert_eq!(v["approvals"].as_array().unwrap().len(), 1);
     assert_eq!(v["workflow"]["status"], "approved");
     assert_eq!(v["result"], detail["result"]);
+    // The rule checks (from the result) and the dispositions (from approval/3) are in the
+    // report (ADR-0038): the press edit's RC-03 finding with its accepted deviation.
+    assert_eq!(v["rule_set"]["id"], "logicproof.safety-rules");
+    let checks = v["rule_checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 4);
+    assert!(
+        checks
+            .iter()
+            .any(|c| c["rule"] == "RC-01" && c["result"] == "not-checked")
+    );
+    let rf = rule_finding(&detail);
+    let ds = v["dispositions"].as_array().unwrap();
+    assert_eq!(ds.len(), detail["findings"].as_array().unwrap().len());
+    let d = ds.iter().find(|d| d["finding"] == rf["id"]).unwrap();
+    assert_eq!(d["rule_finding"], rf["rule_finding_id"]);
     // JSON is language-free and deterministic.
     let j_en = h.get(&format!("{base}?format=json&lang=en"), &vera).await;
     assert_eq!(j.body, j_en.body);
@@ -4135,9 +4150,26 @@ async fn report_download_in_every_format_and_language() {
         let html = String::from_utf8(r.body).unwrap();
         assert!(html.contains(&report_sha));
         assert!(!html.to_lowercase().contains("<script"));
+        assert!(html.contains("id=\"sec-rules\"") && html.contains("id=\"sec-disp\""));
+        assert!(html.contains(if lang == "en" {
+            "Not checked"
+        } else {
+            "Nicht geprüft"
+        }));
     }
     let s = h.get(&format!("{base}?format=sarif"), &vera).await;
     assert_eq!(s.json()["version"], "2.1.0");
+    let results = s.json()["runs"][0]["results"].as_array().unwrap().clone();
+    assert!(
+        results
+            .iter()
+            .any(|r| r["ruleId"] == "rule/RC-03" && r["kind"] == "review")
+    );
+    assert!(
+        results
+            .iter()
+            .any(|r| r["ruleId"] == "rule/RC-01" && r["kind"] == "open")
+    );
     let views = h.get(&format!("{base}?format=views&lang=de"), &vera).await;
     assert_eq!(views.status, StatusCode::OK);
     assert_eq!(views.json()["schema"], "logicproof.report-views/1");

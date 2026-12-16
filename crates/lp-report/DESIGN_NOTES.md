@@ -14,17 +14,18 @@ cross-crate decision is ADR-0035. All fixtures are SYNTHETIC.
 
 ```rust
 pub const REPORT_SCHEMA = "logicproof.report/1";  VIEWS_SCHEMA = "logicproof.report-views/1";
-pub const TEMPLATE_VERSION = "lp-report/1";       MAX_INPUT_BYTES = 64 MiB;
+pub const TEMPLATE_VERSION = "lp-report/2";       MAX_INPUT_BYTES = 64 MiB;
 pub enum Format { Html, Json, Sarif, Pdf }        // parse(), media_type(), extension()
 pub enum ReportError { Input, Inconsistent, Signature, PdfUnavailable, Internal }
 pub struct ResultInput;   // parse(bytes) / from_value(): result document or bare impact report
 pub struct RecordInput;   // read(bytes, Option<&PublicKey>): signed change record
 pub struct ApprovalInput; // read(bytes, Option<&PublicKey>, &RecordInput)
 pub struct Workflow, HistoryStep, ServerApproval; // server data (state, people, history)
-pub struct RuleCheck, Disposition;                // optional sections (RP-06)
+pub struct RuleSetId, RuleCheck, RuleFinding, Disposition; // optional sections (RP-06, RP-12)
 pub struct Diagram { unit, network, old: Option<Network>, new: Option<Network> }
 pub struct Report { generator, result, record, approvals, workflow, diagrams,
-                    rule_checks: Option<Vec<RuleCheck>>, dispositions: Option<Vec<Disposition>> }
+                    rule_set: Option<RuleSetId>, rule_checks: Option<Vec<RuleCheck>>,
+                    dispositions: Option<Vec<Disposition>>, projects_read: bool }
 impl Report { new(), with_record(), add_approval(), to_value(), json_bytes(),
               report_sha256(), render(Format, Lang), views(Lang) }
 ```
@@ -120,11 +121,41 @@ no `rules` array and no `$schema` (optional, §3.13.3), because §3.49 (`reporti
 was not checked in detail. The output is canonical JSON.
 
 **RP-06 Optional sections, so later additions are not schema breaks.** The fields
-`rule_checks` (FR-041, from `lp-rules` when it exists) and `dispositions` (FR-052,
-per-finding agree/disagree with reason) are `Option<Vec<…>>`. They are absent from the JSON
-when `None`, optional in the schema, and rendered as their own HTML sections only when
-present. The test `optional_sections_render_when_present` covers them. Neither section has a
-producer yet.
+`rule_set`, `rule_checks` (FR-041) and `dispositions` (FR-052) are `Option<…>`. They are
+absent from the JSON when `None`, optional in the schema, and rendered as their own HTML
+sections only when present. Additions to their items are optional members only (the schema
+items set no `additionalProperties`). Producers since ADR-0038: see RP-12.
+
+**RP-12 Rule checks and dispositions (ADR-0038).**
+
+- `Report::new` fills `rule_set` and `rule_checks` from the result's `impact.rules`
+  (`logicproof.rules/1`), one `RuleCheck` per rule in rule-report order, with its findings.
+  The rule report is read leniently like the rest of the result. An unknown status is shown
+  as recorded with "?", never as checked. A finding whose `blocking` is not `false` is shown
+  as blocking. A finding of a rule that the rule list does not name is still listed (never
+  dropped). The JSON entries reference findings by rule finding id only, because the
+  findings are in the embedded result.
+- `Report::add_approval` fills `dispositions` from an `approval/3` statement: the entries
+  it binds, linked to the result's findings by finding id (subject and `RF-` id from
+  lp-evidence `findings_of_result`). With several such approvals, the last one wins.
+- HTML: per-rule table (id and name, localized title, status as glyph and text with a help
+  line, finding count, reason and the "not checked" list in English). A warning line counts
+  the rules that were not fully checked, so "not checked" is never hidden. Then one block
+  per finding: the localized message (`rules.ftl`, rendered from rule id and parameters
+  after hashing, only when every parameter is present), the engine's English text as
+  hashed, ids, severity as glyph and text, blocking flag, function, location, block, source,
+  evidence facts, the evidence path as an ordered list (with the "widened" warning), and the
+  disposition. On a rule finding, `confirmed` reads "Accepted deviation". The dispositions
+  section is a table with finding, source, disposition, person and role, time and
+  justification.
+- SARIF: each rule finding is a `review` result `rule/RC-nn`, with source locations and its
+  disposition in the property bag. Each rule that was not fully checked is an `open` result.
+- `projects_read` (set by `logicproof report --old/--new`): with the exports read, an empty
+  diagram list means that no LAD/FBD network changed. The diagram section then says that
+  text networks are shown as line diffs above, instead of asking for the exports again.
+- Template `lp-report/2` (layout and SARIF mapping changed). The goldens were re-blessed
+  deliberately. Existing goldens differ only in CSS, template version and report hash. New
+  goldens `report-rules.*` cover the rule and disposition sections.
 
 **RP-07 Regulation mapping uses verbatim, verified quotes only.** `regulation::QUOTES` holds
 five quotes, with source and access date:
@@ -157,13 +188,14 @@ to PDF. The print CSS is written for that.
 `not_affected` → ○, and *everything else* (including unexpected values) → "?" unknown. Every
 glyph also has a text label. SARIF maps unknown to `open`, never `pass`.
 
-**RP-11 Wording (FR-070).** All report text comes from `locales/*/report.ftl`. The lp-i18n
-wording lint (I18N-05) covers that file. The only exceptions are the PRD §8.3 H disclaimer
+**RP-11 Wording (FR-070).** All report text comes from `locales/*/report.ftl` and, for rule
+titles, statuses and messages, `locales/*/rules.ftl` (shared with the web app). The lp-i18n
+wording lint (I18N-05) covers both files. The only exceptions are the PRD §8.3 H disclaimer
 and section H text, and verbatim regulation quotes; all of them state what the record is not.
 
 ## Tests
 
-`src/tests.rs`: 15 tests and 1 property test (48 cases). They cover:
+`src/tests.rs`: 18 tests and 1 property test (48 cases). They cover:
 
 - input checks;
 - record and approval binding;
@@ -174,9 +206,13 @@ and section H text, and verbatim regulation quotes; all of them state what the r
 - PDF unavailable;
 - SARIF kinds and locations;
 - optional sections;
+- rule checks and dispositions from the result and an approval/3 (EN/DE HTML, JSON, SARIF);
+- an unreadable rule section is shown, not dropped;
+- the diagram text when the project exports were read;
 - views;
 - the EN/DE message set;
-- golden outputs (`tests/golden/`: HTML EN, HTML DE, JSON, SARIF, DE views);
+- golden outputs (`tests/golden/`: HTML EN, HTML DE, JSON, SARIF, DE views; and
+  `report-rules.*` with rule checks and dispositions);
 - the published schema against the golden JSON.
 
 To re-bless the golden outputs: `LP_BLESS=1 cargo test -p lp-report golden`.

@@ -26,9 +26,11 @@ use lp_evidence::{
 };
 use lp_i18n::Lang;
 use lp_ir::Network;
+pub use rules::{RuleFinding, RuleSetId};
 
 mod html;
 pub mod regulation;
+mod rules;
 mod sarif;
 mod views;
 
@@ -37,7 +39,7 @@ pub const REPORT_SCHEMA: &str = "logicproof.report/1";
 /// Schema id of the language-specific view document the web app reads.
 pub const VIEWS_SCHEMA: &str = "logicproof.report-views/1";
 /// Version of the report templates (HTML layout, SARIF mapping). Part of the report JSON.
-pub const TEMPLATE_VERSION: &str = "lp-report/1";
+pub const TEMPLATE_VERSION: &str = "lp-report/2";
 /// The impact-report schema this version reads.
 pub const IMPACT_SCHEMA: &str = "logicproof.impact/1";
 /// Largest input this crate reads (result documents, records, approvals).
@@ -644,32 +646,51 @@ impl Workflow {
     }
 }
 
-/// A rule-check result (FR-041, from `lp-rules`; optional section, RP-06).
+/// The result of one rule of the rule set (FR-041; optional section, RP-06). Filled from the
+/// result's `impact.rules` by [`Report::new`] (ADR-0038).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleCheck {
-    /// Rule id.
+    /// Rule id (`RC-01`).
     pub rule: String,
-    /// `pass`, `fail` or `unknown`.
+    /// Check status: `checked`, `partial` or `not-checked` (RULES.md §1.3). Anything else is
+    /// shown as recorded, never as checked.
     pub result: String,
-    /// What was checked.
+    /// Rule name (`external-write-on-safety-path`).
     pub subject: String,
-    /// Explanation.
+    /// Why the rule is partial or not checked (engine text, English; empty when checked).
     pub text: String,
+    /// Rule version.
+    pub version: u32,
+    /// What could not be checked.
+    pub not_checked: Vec<String>,
+    /// The rule's findings, in rule-report order.
+    pub findings: Vec<RuleFinding>,
 }
 
-/// A per-finding disposition by a person (optional section, RP-06).
+/// A per-finding disposition by a person (optional section, RP-06), as bound by a signed
+/// `approval/3` statement (filled by [`Report::add_approval`], ADR-0038).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Disposition {
-    /// Finding id (function id or change id).
+    /// Finding id (`f-` and 64 hex digits).
     pub finding: String,
-    /// Disposition (e.g. `agree`, `disagree`).
+    /// Disposition (`confirmed`, `not-relevant`, `product-defect`).
     pub disposition: String,
-    /// Who.
+    /// Who (pseudonymous id).
     pub by: String,
     /// When.
     pub at: String,
-    /// Reason.
+    /// Justification as entered.
     pub reason: String,
+    /// Finding source (`reconciliation`, `verdict`, `rule`).
+    pub source: String,
+    /// Finding kind (`R1`, `affected`, `RC-03`, ...).
+    pub finding_kind: String,
+    /// Role the person acted in.
+    pub role: String,
+    /// What the finding is about, when the result names it (block, function id, location).
+    pub subject: Option<String>,
+    /// The rule finding id (`RF-…`) of a rule finding.
+    pub rule_finding: Option<String>,
 }
 
 /// One network to draw, old and new version (either may be absent).
@@ -700,15 +721,27 @@ pub struct Report {
     pub workflow: Option<Workflow>,
     /// Network diagrams of changed networks.
     pub diagrams: Vec<Diagram>,
+    /// The rule set the result was checked with, when the rule checks ran.
+    pub rule_set: Option<RuleSetId>,
     /// Rule checks (FR-041), when a rule set ran.
     pub rule_checks: Option<Vec<RuleCheck>>,
-    /// Dispositions of findings, when recorded.
+    /// Dispositions of findings, when an approval binds them.
     pub dispositions: Option<Vec<Disposition>>,
+    /// The project exports were read for diagrams (`--old`/`--new`): an empty diagram list then
+    /// means that no LAD/FBD network changed, not that diagrams were not asked for.
+    pub projects_read: bool,
 }
 
 impl Report {
     /// A report of a result only.
+    ///
+    /// The rule set and rule checks are taken from the result (`impact.rules`), when the rule
+    /// checks ran.
     pub fn new(generator: impl Into<String>, result: ResultInput) -> Self {
+        let (rule_set, rule_checks) = match rules::rule_checks_of(&result.doc) {
+            Some((s, c)) => (Some(s), Some(c)),
+            None => (None, None),
+        };
         Self {
             generator: generator.into(),
             result,
@@ -716,8 +749,10 @@ impl Report {
             approvals: Vec::new(),
             workflow: None,
             diagrams: Vec::new(),
-            rule_checks: None,
+            rule_set,
+            rule_checks,
             dispositions: None,
+            projects_read: false,
         }
     }
 
@@ -762,7 +797,9 @@ impl Report {
         Ok(self)
     }
 
-    /// Reads and adds an approval of the record (needs [`Report::with_record`] first).
+    /// Reads and adds an approval of the record (needs [`Report::with_record`] first). The
+    /// dispositions an `approval/3` binds become the report's dispositions (those of the last
+    /// approval that binds any).
     ///
     /// # Errors
     /// No record, or see [`ApprovalInput::read`].
@@ -777,6 +814,9 @@ impl Report {
             ));
         };
         let a = ApprovalInput::read(bytes, key, rec)?;
+        if let Some(ds) = rules::dispositions_of(&a.approval, &self.result.doc) {
+            self.dispositions = Some(ds);
+        }
         self.approvals.push(a);
         Ok(())
     }
@@ -839,40 +879,23 @@ impl Report {
             "limitations",
             Value::Array(LIMITATIONS.iter().map(|l| Value::from(*l)).collect()),
         );
+        if let Some(rs) = &self.rule_set {
+            o.insert("rule_set", rs.to_value());
+        }
         if let Some(rc) = &self.rule_checks {
             o.insert(
                 "rule_checks",
-                Value::Array(
-                    rc.iter()
-                        .map(|c| {
-                            let mut x = Object::new();
-                            x.insert("rule", c.rule.as_str());
-                            x.insert("result", c.result.as_str());
-                            x.insert("subject", c.subject.as_str());
-                            x.insert("text", c.text.as_str());
-                            Value::Object(x)
-                        })
-                        .collect(),
-                ),
+                Value::Array(rc.iter().map(rules::rule_check_value).collect()),
             );
         }
         if let Some(ds) = &self.dispositions {
             o.insert(
                 "dispositions",
-                Value::Array(
-                    ds.iter()
-                        .map(|d| {
-                            let mut x = Object::new();
-                            x.insert("finding", d.finding.as_str());
-                            x.insert("disposition", d.disposition.as_str());
-                            x.insert("by", d.by.as_str());
-                            x.insert("at", d.at.as_str());
-                            x.insert("reason", d.reason.as_str());
-                            Value::Object(x)
-                        })
-                        .collect(),
-                ),
+                Value::Array(ds.iter().map(rules::disposition_value).collect()),
             );
+        }
+        if self.projects_read {
+            o.insert("projects_read", true);
         }
         Value::Object(o)
     }
