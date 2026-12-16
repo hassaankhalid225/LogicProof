@@ -4,6 +4,7 @@ import { api, setCsrfToken, UNAUTHORIZED_EVENT } from "./api/client";
 import type { SessionInfo, UserInfo } from "./api/types";
 import { createLocalization, type Locale, SUPPORTED_LOCALES } from "./i18n";
 import { useT } from "./i18n/useT";
+import { AccountPage } from "./pages/AccountPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -85,6 +86,7 @@ function Shell({
       dashboard: t("dashboard-heading"),
       projects: t("projects-heading"),
       users: t("users-heading"),
+      account: t("account-heading"),
       project: t("project-heading-fallback"),
       analysis: t("analysis-title-suffix"),
       "not-found": t("not-found-heading"),
@@ -166,6 +168,13 @@ function Shell({
                 {session.user.display_name}
                 {session.user.admin && <span className="lp-chip">{t("admin")}</span>}
               </span>
+              <a
+                className="lp-button"
+                href={href({ name: "account" })}
+                aria-current={route.name === "account" ? "page" : undefined}
+              >
+                {t("nav-account")}
+              </a>
               <button type="button" className="lp-button" onClick={() => void logout()}>
                 {t("logout")}
               </button>
@@ -219,7 +228,9 @@ function Page({ route, user }: { route: Route; user: UserInfo }) {
     case "projects":
       return <ProjectsPage user={user} />;
     case "users":
-      return user.admin ? <AdminUsersPage /> : <NotFound />;
+      return user.admin ? <AdminUsersPage me={user} /> : <NotFound />;
+    case "account":
+      return <AccountPage user={user} />;
     case "project":
       return <ProjectPage key={route.pid} pid={route.pid} user={user} />;
     case "analysis":

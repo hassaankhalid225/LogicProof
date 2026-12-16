@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, downloads } from "../api/client";
-import type { AnalysisDetail, DiffChange, FunctionResult, Incompleteness } from "../api/types";
+import type {
+  AccountHistory,
+  AnalysisDetail,
+  DiffChange,
+  FunctionResult,
+  Incompleteness,
+  Person,
+} from "../api/types";
 import { Hash, isVerdict, StatusBadge, VERDICT_ORDER, VerdictBadge } from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { EvidencePathView } from "../components/EvidencePath";
@@ -28,6 +35,29 @@ const CATEGORIES = new Set([
 ]);
 const HISTORY = new Set(["created", "submit", "approve", "reject", "needs-analysis"]);
 const KNOWN_RULES = new Set(["V1", "V2", "V3", "V4", "V5"]);
+
+/** Actor id of accounts added offline by the host operator (`lp-server user-add`). */
+const LOCAL_OPERATOR = "lp-server.local-operator";
+
+/** Who set up an account (M8 review F-05): creator, password setter, role granter. */
+function AccountHistoryText({ history }: { history: AccountHistory }) {
+  const t = useT();
+  const who = (p: Person | null) =>
+    p === null
+      ? t("account-unknown")
+      : p.actor_id === LOCAL_OPERATOR
+        ? t("account-local-operator")
+        : p.display_name;
+  return (
+    <>
+      {t("account-history", {
+        created: who(history.created_by),
+        password: who(history.password_set_by),
+        roles: who(history.roles_granted_by),
+      })}
+    </>
+  );
+}
 
 function sortFunctions(fs: FunctionResult[]): FunctionResult[] {
   const rank = (f: FunctionResult) => (isVerdict(f.verdict) ? VERDICT_ORDER[f.verdict] : 0);
@@ -630,6 +660,22 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
                   <dt>{t("approval-reason")}</dt>
                   <dd>{approval.reason}</dd>
                 </div>
+                {approval.author_account && (
+                  <div>
+                    <dt>{t("approval-author-account")}</dt>
+                    <dd>
+                      <AccountHistoryText history={approval.author_account} />
+                    </dd>
+                  </div>
+                )}
+                {approval.approver_account && (
+                  <div>
+                    <dt>{t("approval-approver-account")}</dt>
+                    <dd>
+                      <AccountHistoryText history={approval.approver_account} />
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>{t("approval-policy")}</dt>
                   <dd>

@@ -13,6 +13,10 @@ export interface UserInfo {
   username: string;
   display_name: string;
   admin: boolean;
+  /** Disabled accounts cannot sign in (M8 review F-11). */
+  disabled?: boolean;
+  /** The password in force was set by an administrator or the host operator, not the holder. */
+  password_set_by_other?: boolean;
 }
 
 export interface SessionInfo {
@@ -154,6 +158,16 @@ export interface ApprovalInfo {
   policy: string;
   /** SHA-256 of the signed approval statement (approval/v1); absent on older approvals. */
   approval_sha256?: string | null;
+  /** Who set up the author's and the approver's account (M8 review F-05); absent on older approvals. */
+  author_account?: AccountHistory | null;
+  approver_account?: AccountHistory | null;
+}
+
+/** Who created an account, set its password and granted its project roles (null: not recorded). */
+export interface AccountHistory {
+  created_by: Person | null;
+  password_set_by: Person | null;
+  roles_granted_by: Person | null;
 }
 
 export interface AnalysisDetail {
@@ -368,4 +382,14 @@ export interface ResultDoc {
   register_hash: string;
   old_project_sem: string;
   new_project_sem: string;
+}
+
+export interface UpdateUser {
+  disabled?: boolean;
+  admin?: boolean;
+}
+
+export interface ChangePassword {
+  current_password: string;
+  new_password: string;
 }

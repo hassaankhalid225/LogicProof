@@ -2,6 +2,7 @@
 import type {
   AnalysisDetail,
   AnalysisJob,
+  ChangePassword,
   CreateAnalysis,
   CreateUser,
   Dashboard,
@@ -11,6 +12,7 @@ import type {
   ProjectSummary,
   Role,
   SessionInfo,
+  UpdateUser,
   UserInfo,
 } from "./types";
 
@@ -111,6 +113,14 @@ export const api = {
   dashboard: () => request<Dashboard>("GET", `${base}/dashboard`),
   users: () => request<UserInfo[]>("GET", `${base}/users`),
   createUser: (body: CreateUser) => request<UserInfo>("POST", `${base}/users`, body),
+  /** Disable or enable an account, grant or revoke the admin flag (not your own account). */
+  updateUser: (username: string, body: UpdateUser) =>
+    request<UserInfo>("PUT", `${base}/users/${enc(username)}`, body),
+  /** Admin password reset for another account. */
+  resetPassword: (username: string, password: string) =>
+    request<void>("PUT", `${base}/users/${enc(username)}/password`, { password }),
+  /** The signed-in user changes their own password. */
+  changePassword: (body: ChangePassword) => request<void>("PUT", `${base}/session/password`, body),
   setMemberRoles: (pid: string, username: string, roles: Role[]) =>
     request<void>("PUT", `${base}/projects/${enc(pid)}/members/${enc(username)}`, { roles }),
   serverKey: () => request<KeyInfo>("GET", `${base}/keys/server`),
