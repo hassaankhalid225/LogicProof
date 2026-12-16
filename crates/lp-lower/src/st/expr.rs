@@ -139,6 +139,21 @@ impl Lowerer<'_, '_, '_, '_> {
             }
             return None;
         }
+        // The DB's own members: referred to by SIK (`Scopes::members` reads them from the
+        // symbol) instead of copying every member into a struct type on each access. The
+        // type only steers member lookup and call targets in this crate; it is never
+        // written to the IR. If the SIK leads to another symbol (conflicting definitions),
+        // the members are copied as before.
+        if self
+            .u
+            .scopes
+            .by_sik(&sym.sik)
+            .is_some_and(|s| std::ptr::eq(s, sym))
+        {
+            return Some(Type::UserType {
+                sik: sym.sik.clone(),
+            });
+        }
         Some(Type::Struct {
             fields: members
                 .iter()
@@ -214,10 +229,10 @@ impl Lowerer<'_, '_, '_, '_> {
                 };
                 return Place::new(Location::decl(t.sik.clone(), &[]), ty);
             }
-            if let Some(b) = found(self.u.scopes.block(name)).cloned()
+            if let Some(b) = found(self.u.scopes.block(name))
                 && matches!(b.kind, GlobalKind::DataBlock { .. })
             {
-                let ty = self.db_type(&b);
+                let ty = self.db_type(b);
                 return Place::new(Location::db(b.sik.clone(), &[]), ty);
             }
         }

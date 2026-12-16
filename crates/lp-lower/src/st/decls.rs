@@ -83,9 +83,12 @@ impl<'s> Scopes<'s> {
             Type::UserType { sik } | Type::FbInstance { fb: sik } => {
                 match &self.by_sik(sik)?.kind {
                     GlobalKind::Type { ty } => self.members(ty),
-                    GlobalKind::Block { members, .. } => {
-                        Some(members.iter().map(|p| (p.name.as_str(), &p.ty)).collect())
-                    }
+                    GlobalKind::Block { members, .. }
+                    | GlobalKind::DataBlock {
+                        based_on: None,
+                        members,
+                        ..
+                    } => Some(members.iter().map(|p| (p.name.as_str(), &p.ty)).collect()),
                     _ => None,
                 }
             }
