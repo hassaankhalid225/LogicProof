@@ -113,7 +113,12 @@
 - 2026-12-16: **M8 gate passed with open conditions** (delegated; `docs/decisions/ADR-0030-m8-gate.md`): Linux-only single-site concierge pilot. Conditions: fresh install on a clean VM with systemd, no Windows sandbox, accepted security residuals (same uid, `stat`, `two_admin_rule` off by default, RR-2), pnpm audit/SSO/PostgreSQL/TLS proxy untested, carried-over conditions (a11y, German review, WEB-09, GuardLogix flag, Rockwell manuals, real exports), release root-key custody.
 
 ## In progress (parallel agents)
-- (none)
+Pre-pilot conditions (ADR-0030), started 2026-12-16:
+- Clean-machine install (systemd container if dockerd runs here, else founder VM runbook + check script), bundle reproducibility, CI step printing sandbox status
+- Web: WEB-09 vendor reconciliation on the analysis page, admin-chain/pending-admin UI, WCAG 2.2 AA accessibility pass (screen-reader test by a human remains)
+- Rockwell: GuardLogix standard-writes-safety flags + alias resolution in lp-safety (flags only; verdicts unchanged, L-45)
+- SD graphical networks read precisely where cited (lower holdout2 unexpected unknown; no tuning against holdout2)
+- Ops: sandbox state per analysis, fd-based lp-intake walk, Windows Job Objects (compile-checked only), pnpm audit + OpenVEX, release key custody proposal (D-09)
 
 ## Next steps
 1. Before the first pilot (ADR-0030 conditions): fresh install on a clean VM with systemd (time it); manual a11y pass; GuardLogix standard-writes-safety flag + alias use in lp-safety (ADR-0028); WEB-09 reconciliation on the page; Windows Job Objects (or keep pilots Linux-only); persist sandbox state per analysis; npm VEX / `pnpm audit` with network; lower holdout2 unexpected unknown (SD graphical networks); lp-intake CLI walk by fd.
