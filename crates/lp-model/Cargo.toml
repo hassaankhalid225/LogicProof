@@ -9,6 +9,7 @@ publish.workspace = true
 authors.workspace = true
 
 [dependencies]
+lp-canon = { workspace = true }
 lp-ir = { workspace = true }
 
 [lints]

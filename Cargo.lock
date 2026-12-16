@@ -453,6 +453,7 @@ dependencies = [
 name = "lp-model"
 version = "0.1.0"
 dependencies = [
+ "lp-canon",
  "lp-ir",
 ]
 

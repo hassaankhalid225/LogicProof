@@ -1,0 +1,556 @@
+//! Multi-file linking: lower every artefact with the global symbols of all the others, merge
+//! the units and tags into one device, and detect duplicate and conflicting definitions
+//! (`DESIGN_NOTES.md` LM-01..LM-04).
+//!
+//! The lowering itself is supplied by the caller (`lp-intake` dispatches to `lp-simaticml`,
+//! `lp-sd` and `lp-lower`): this crate sits below the frontends, which use [`GlobalScope`].
+//!
+//! # Passes
+//! Pass 1 lowers every file with an empty scope. Pass *k* + 1 lowers every file with the scope
+//! collected from pass *k*. The build stops when the collected scope no longer changes (a
+//! fixpoint: a DB member typed with a UDT from a third file needs pass 3), or after
+//! [`LinkOptions::max_passes`] passes, with a warning. Files are always processed in the order
+//! given, which the caller sorts by normalised path (`ANALYSIS_SPEC.md` D-06).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use lp_canon::{HashKind, Object, Sha256Digest, Value, hash_value};
+use lp_ir::{
+    ArtefactFormat, AttrClass, Body, ContentStatus, Declaration, Diagnostic, Fact, OpaqueBody,
+    OpaqueReason, Safety, SafetyClass, Severity, Sik, SourceRef, ToCanonical, Type, Unit, UnitKind,
+};
+
+use crate::scope::{GlobalScope, fold_key};
+
+/// Default and ceiling of [`LinkOptions::max_passes`].
+pub const MAX_PASSES: usize = 8;
+
+/// Link options.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkOptions {
+    /// Maximum number of lowering passes (at least 2, at most [`MAX_PASSES`]).
+    pub max_passes: usize,
+}
+
+impl Default for LinkOptions {
+    fn default() -> Self {
+        Self { max_passes: 4 }
+    }
+}
+
+impl LinkOptions {
+    /// The pass limit, clamped to `2..=MAX_PASSES`.
+    pub fn passes(&self) -> usize {
+        self.max_passes.clamp(2, MAX_PASSES)
+    }
+}
+
+/// One input artefact, as the caller identifies it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceFile {
+    /// Normalised relative path (IR-07a).
+    pub path: String,
+    /// Plain SHA-256 of the raw bytes.
+    pub sha256: Sha256Digest,
+    /// Format.
+    pub format: ArtefactFormat,
+}
+
+/// What a frontend produced for one artefact in one pass.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoweredArtefact {
+    /// Units in source order.
+    pub units: Vec<Unit>,
+    /// Global tags by SIK.
+    pub tags: BTreeMap<Sik, Declaration>,
+    /// File-level diagnostics (unit diagnostics stay on the units).
+    pub diagnostics: Vec<Diagnostic>,
+    /// Format keys (namespace URIs ...) by key name.
+    pub format_keys: BTreeMap<String, BTreeSet<String>>,
+    /// `Engineering version`, when the format has one (presentation).
+    pub engineering_version: Option<String>,
+}
+
+impl LoweredArtefact {
+    /// Adds this artefact's global symbols to `scope` (first definition wins for lookup).
+    pub fn register(&self, scope: &mut GlobalScope) {
+        for u in &self.units {
+            let _ = scope.add_unit(u);
+        }
+        for (sik, d) in &self.tags {
+            let _ = scope.add_tag(sik.clone(), d);
+        }
+    }
+}
+
+/// One artefact after linking.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedFile {
+    /// Identity.
+    pub source: SourceFile,
+    /// The final lowering (last pass).
+    pub lowered: LoweredArtefact,
+}
+
+/// How many artefacts define a symbol, and whether the definitions agree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Definition {
+    /// Exactly one definition.
+    Single {
+        /// The defining artefact.
+        path: String,
+    },
+    /// Several definitions with the same semantic form: kept, blocking diagnostic.
+    Identical {
+        /// Defining artefacts in path order.
+        paths: Vec<String>,
+    },
+    /// Several definitions that differ: replaced by an opaque stand-in, blocking diagnostic.
+    Conflicting {
+        /// Defining artefacts in path order.
+        paths: Vec<String>,
+        /// Digest over the sorted semantic hashes of the definitions.
+        digest: Sha256Digest,
+    },
+}
+
+impl Definition {
+    /// The defining artefacts.
+    pub fn paths(&self) -> Vec<&str> {
+        match self {
+            Self::Single { path } => vec![path.as_str()],
+            Self::Identical { paths } | Self::Conflicting { paths, .. } => {
+                paths.iter().map(String::as_str).collect()
+            }
+        }
+    }
+
+    /// The canonical status word.
+    pub const fn status(&self) -> &'static str {
+        match self {
+            Self::Single { .. } => "single",
+            Self::Identical { .. } => "duplicate-identical",
+            Self::Conflicting { .. } => "conflicting",
+        }
+    }
+}
+
+/// The result of linking: merged units and tags of one device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Linked {
+    /// Artefacts in input order with their final lowering.
+    pub files: Vec<LinkedFile>,
+    /// The global scope of the final pass (merged over all artefacts).
+    pub scope: GlobalScope,
+    /// Number of lowering passes run.
+    pub passes: usize,
+    /// `true` if the scope reached a fixpoint within the pass limit.
+    pub converged: bool,
+    /// Merged units by SIK (conflicts replaced, see [`Definition`]).
+    pub units: BTreeMap<Sik, Unit>,
+    /// Merged tags by SIK.
+    pub tags: BTreeMap<Sik, Declaration>,
+    /// Where each unit and tag SIK is defined.
+    pub definitions: BTreeMap<Sik, Definition>,
+    /// Link diagnostics (duplicates, conflicts, case clashes, convergence).
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Linked {
+    /// `true` if any link, file or unit diagnostic is blocking.
+    pub fn has_blocking(&self) -> bool {
+        self.diagnostics
+            .iter()
+            .chain(self.files.iter().flat_map(|f| f.lowered.diagnostics.iter()))
+            .chain(self.units.values().flat_map(|u| u.diagnostics.iter()))
+            .any(|d| d.severity == Severity::Blocking)
+    }
+}
+
+fn scope_of(lowered: &[LoweredArtefact]) -> GlobalScope {
+    let mut scope = GlobalScope::new();
+    for l in lowered {
+        l.register(&mut scope);
+    }
+    scope
+}
+
+/// Links `files`: lowers each with `lower(index, externals)` until the global scope is stable,
+/// then merges units and tags. `lower` must be deterministic.
+pub fn link<F>(files: &[SourceFile], options: &LinkOptions, mut lower: F) -> Linked
+where
+    F: FnMut(usize, &GlobalScope) -> LoweredArtefact,
+{
+    let empty = GlobalScope::new();
+    let mut lowered: Vec<LoweredArtefact> = (0..files.len()).map(|i| lower(i, &empty)).collect();
+    let mut scope = scope_of(&lowered);
+    let mut passes = 1;
+    let mut converged = false;
+    while passes < options.passes() {
+        lowered = (0..files.len()).map(|i| lower(i, &scope)).collect();
+        passes += 1;
+        let next = scope_of(&lowered);
+        let stable = next == scope;
+        scope = next;
+        if stable {
+            converged = true;
+            break;
+        }
+    }
+    let mut diagnostics = Vec::new();
+    if !converged {
+        diagnostics.push(Diagnostic {
+            code: "link.scope-not-converged".to_owned(),
+            severity: Severity::Warning,
+            message: format!(
+                "the global symbol scope still changed after {passes} lowering passes; \
+                 names that need more passes stay unresolved (widened)"
+            ),
+            source: None,
+        });
+    }
+    let linked_files: Vec<LinkedFile> = files
+        .iter()
+        .cloned()
+        .zip(lowered)
+        .map(|(source, lowered)| LinkedFile { source, lowered })
+        .collect();
+    let (units, tags, definitions) = merge(&linked_files, &mut diagnostics);
+    case_clashes(&units, &tags, &mut diagnostics);
+    Linked {
+        files: linked_files,
+        scope,
+        passes,
+        converged,
+        units,
+        tags,
+        definitions,
+        diagnostics,
+    }
+}
+
+type Merged = (
+    BTreeMap<Sik, Unit>,
+    BTreeMap<Sik, Declaration>,
+    BTreeMap<Sik, Definition>,
+);
+
+fn src_ref(f: &SourceFile) -> SourceRef {
+    SourceRef::artefact(f.sha256, f.path.clone(), f.format)
+}
+
+fn merge(files: &[LinkedFile], diagnostics: &mut Vec<Diagnostic>) -> Merged {
+    let mut unit_defs: BTreeMap<Sik, Vec<(&SourceFile, &Unit)>> = BTreeMap::new();
+    let mut tag_defs: BTreeMap<Sik, Vec<(&SourceFile, &Declaration)>> = BTreeMap::new();
+    for f in files {
+        for u in &f.lowered.units {
+            unit_defs
+                .entry(u.sik.clone())
+                .or_default()
+                .push((&f.source, u));
+        }
+        for (sik, d) in &f.lowered.tags {
+            tag_defs
+                .entry(sik.clone())
+                .or_default()
+                .push((&f.source, d));
+        }
+    }
+    let mut units = BTreeMap::new();
+    let mut tags = BTreeMap::new();
+    let mut definitions = BTreeMap::new();
+    for (sik, defs) in unit_defs {
+        let (unit, def) = merge_unit(&sik, &defs, diagnostics);
+        units.insert(sik.clone(), unit);
+        definitions.insert(sik, def);
+    }
+    for (sik, defs) in tag_defs {
+        let (decl, def) = merge_tag(&sik, &defs, diagnostics);
+        tags.insert(sik.clone(), decl);
+        if let Some(prev) = definitions.insert(sik.clone(), def) {
+            // A unit and a tag with one SIK cannot happen (different SIK prefixes); keep the
+            // unit's entry and report it rather than lose it.
+            diagnostics.push(blocking(
+                "link.sik-collision",
+                format!("{} is both a unit and a tag", sik.as_str()),
+                None,
+            ));
+            definitions.insert(sik, prev);
+        }
+    }
+    (units, tags, definitions)
+}
+
+fn blocking(code: &str, message: String, source: Option<SourceRef>) -> Diagnostic {
+    Diagnostic {
+        code: code.to_owned(),
+        severity: Severity::Blocking,
+        message,
+        source,
+    }
+}
+
+fn paths_of<T>(defs: &[(&SourceFile, &T)]) -> Vec<String> {
+    defs.iter().map(|(f, _)| f.path.clone()).collect()
+}
+
+fn digest_of(hashes: &BTreeSet<String>) -> Sha256Digest {
+    let list = hashes.iter().map(|h| Value::from(h.as_str())).collect();
+    hash_value(HashKind::UnitSem, &Value::Array(list))
+}
+
+fn unit_hash(u: &Unit) -> String {
+    // A structurally broken unit has no hash; its debug form still separates it from others.
+    u.sem_hash().map_or_else(
+        |e| {
+            format!(
+                "error:{e}:{}",
+                lp_canon::sha256(format!("{u:?}").as_bytes()).to_hex()
+            )
+        },
+        |h| h.to_hex(),
+    )
+}
+
+fn merge_unit(
+    sik: &Sik,
+    defs: &[(&SourceFile, &Unit)],
+    diagnostics: &mut Vec<Diagnostic>,
+) -> (Unit, Definition) {
+    let Some((first_file, first)) = defs.first() else {
+        return (
+            Unit::new(sik.clone(), UnitKind::Fc, ""),
+            Definition::Single {
+                path: String::new(),
+            },
+        );
+    };
+    if defs.len() == 1 {
+        return (
+            (*first).clone(),
+            Definition::Single {
+                path: first_file.path.clone(),
+            },
+        );
+    }
+    let paths = paths_of(defs);
+    let hashes: BTreeSet<String> = defs.iter().map(|(_, u)| unit_hash(u)).collect();
+    let source = Some(src_ref(first_file));
+    if hashes.len() == 1 {
+        let mut unit = (*first).clone();
+        for (f, u) in defs.iter().skip(1) {
+            unit.provenance.extend(u.provenance.iter().cloned());
+            unit.provenance.push(src_ref(f));
+        }
+        diagnostics.push(blocking(
+            "link.duplicate-unit",
+            format!(
+                "{} is defined {} times with the same semantic form in: {}",
+                sik.as_str(),
+                defs.len(),
+                paths.join(", ")
+            ),
+            source,
+        ));
+        return (unit, Definition::Identical { paths });
+    }
+    let digest = digest_of(&hashes);
+    diagnostics.push(blocking(
+        "link.conflicting-definitions",
+        format!(
+            "{} is defined differently in: {}; the unit is opaque (reads and writes Top)",
+            sik.as_str(),
+            paths.join(", ")
+        ),
+        source,
+    ));
+    (
+        conflict_unit(sik, defs, digest),
+        Definition::Conflicting { paths, digest },
+    )
+}
+
+/// The fail-closed stand-in for conflicting definitions: no definition is preferred.
+fn conflict_unit(sik: &Sik, defs: &[(&SourceFile, &Unit)], digest: Sha256Digest) -> Unit {
+    let first = defs.first().map(|(_, u)| *u);
+    let kinds: BTreeSet<UnitKind> = defs.iter().map(|(_, u)| u.kind).collect();
+    let kind = first.map_or(UnitKind::Fc, |u| u.kind);
+    let name = first.map_or_else(String::new, |u| u.name.clone());
+    let mut unit = Unit::new(sik.clone(), kind, name);
+    unit.namespace = first.and_then(|u| u.namespace.clone());
+    unit.language = Fact::unknown("conflicting-definitions");
+    unit.protection = Fact::unknown("conflicting-definitions");
+    let classes: BTreeSet<SafetyClass> = defs.iter().map(|(_, u)| u.safety.class).collect();
+    unit.safety = match classes.iter().next() {
+        Some(c) if classes.len() == 1 => Safety::new(*c, "conflicting-definitions:agree"),
+        _ => Safety::new(SafetyClass::Unknown, "conflicting-definitions"),
+    };
+    let interfaces: BTreeSet<String> = defs
+        .iter()
+        .map(|(_, u)| {
+            let v: Vec<Value> = u
+                .interface
+                .iter()
+                .map(|d| d.to_canonical(lp_ir::Form::Semantic))
+                .collect();
+            lp_canon::to_canonical_string(&Value::Array(v))
+        })
+        .collect();
+    if interfaces.len() == 1 {
+        unit.interface = first.map(|u| u.interface.clone()).unwrap_or_default();
+    }
+    unit.attributes
+        .insert("lp.link.conflict", digest.to_hex(), AttrClass::Semantic);
+    let kinds: Vec<&str> = kinds.iter().map(|k| k.as_str()).collect();
+    unit.attributes
+        .insert("lp.link.kinds", kinds.join(","), AttrClass::Semantic);
+    let code = matches!(
+        kind,
+        UnitKind::Ob
+            | UnitKind::Fb
+            | UnitKind::Fc
+            | UnitKind::Function
+            | UnitKind::Program
+            | UnitKind::Routine
+            | UnitKind::Aoi
+    );
+    if code || kinds.len() > 1 {
+        unit.body = Some(Body::Opaque(OpaqueBody {
+            reason: OpaqueReason::Other("conflicting-definitions".to_owned()),
+            operand_set: Fact::unknown("conflicting-definitions"),
+            content_status: ContentStatus::Invisible,
+            content_digest: Some(digest),
+        }));
+    }
+    for (f, u) in defs {
+        unit.provenance.extend(u.provenance.iter().cloned());
+        unit.provenance.push(src_ref(f));
+    }
+    unit
+}
+
+fn merge_tag(
+    sik: &Sik,
+    defs: &[(&SourceFile, &Declaration)],
+    diagnostics: &mut Vec<Diagnostic>,
+) -> (Declaration, Definition) {
+    let Some((first_file, first)) = defs.first() else {
+        return (
+            Declaration::new(
+                "",
+                lp_ir::Scope::GlobalTag,
+                Type::Opaque {
+                    reason: "missing".to_owned(),
+                },
+            ),
+            Definition::Single {
+                path: String::new(),
+            },
+        );
+    };
+    if defs.len() == 1 {
+        return (
+            (*first).clone(),
+            Definition::Single {
+                path: first_file.path.clone(),
+            },
+        );
+    }
+    let paths = paths_of(defs);
+    let forms: BTreeSet<String> = defs
+        .iter()
+        .map(|(_, d)| lp_canon::to_canonical_string(&d.to_canonical(lp_ir::Form::Semantic)))
+        .collect();
+    let source = Some(src_ref(first_file));
+    if forms.len() == 1 {
+        diagnostics.push(blocking(
+            "link.duplicate-tag",
+            format!(
+                "tag {} is defined {} times with the same semantic form in: {}",
+                sik.as_str(),
+                defs.len(),
+                paths.join(", ")
+            ),
+            source,
+        ));
+        return ((*first).clone(), Definition::Identical { paths });
+    }
+    let digest = digest_of(
+        &forms
+            .iter()
+            .map(|f| lp_canon::sha256(f.as_bytes()).to_hex())
+            .collect(),
+    );
+    diagnostics.push(blocking(
+        "link.conflicting-definitions",
+        format!(
+            "tag {} is defined differently in: {}; its type is opaque and its address unknown",
+            sik.as_str(),
+            paths.join(", ")
+        ),
+        source,
+    ));
+    let mut decl = Declaration::new(
+        first.name.clone(),
+        first.scope,
+        Type::Opaque {
+            reason: format!("conflicting-definitions:{}", digest.to_hex()),
+        },
+    );
+    decl.address = Some(Fact::unknown("conflicting-definitions"));
+    decl.safety = Safety::new(SafetyClass::Unknown, "conflicting-definitions");
+    (decl, Definition::Conflicting { paths, digest })
+}
+
+/// Different SIKs whose names are equal after ASCII case folding: references with another
+/// spelling are ambiguous (unresolved, widened), so this is a warning (IR-05, L-03).
+fn case_clashes(
+    units: &BTreeMap<Sik, Unit>,
+    tags: &BTreeMap<Sik, Declaration>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut by_key: BTreeMap<(bool, String), BTreeSet<&str>> = BTreeMap::new();
+    for (sik, u) in units {
+        let is_type = u.kind == UnitKind::Udt;
+        by_key
+            .entry((is_type, fold_key(&u.name)))
+            .or_default()
+            .insert(sik.as_str());
+    }
+    for (sik, d) in tags {
+        by_key
+            .entry((false, format!("tag:{}", fold_key(&d.name))))
+            .or_default()
+            .insert(sik.as_str());
+    }
+    for siks in by_key.values().filter(|s| s.len() > 1) {
+        diagnostics.push(Diagnostic {
+            code: "link.case-clash".to_owned(),
+            severity: Severity::Warning,
+            message: format!(
+                "names differ only in letter case: {}; references in another spelling are \
+                 ambiguous and stay unresolved",
+                siks.iter().copied().collect::<Vec<_>>().join(", ")
+            ),
+            source: None,
+        });
+    }
+}
+
+/// Canonical summary of the definitions table (for outputs).
+pub fn definitions_value(defs: &BTreeMap<Sik, Definition>) -> Value {
+    let mut o = Object::new();
+    for (sik, d) in defs {
+        let mut e = Object::new();
+        e.insert("status", d.status());
+        e.insert(
+            "paths",
+            Value::Array(d.paths().into_iter().map(Value::from).collect()),
+        );
+        if let Definition::Conflicting { digest, .. } = d {
+            e.insert("digest", digest.to_hex());
+        }
+        o.insert(sik.as_str(), Value::Object(e));
+    }
+    Value::Object(o)
+}
