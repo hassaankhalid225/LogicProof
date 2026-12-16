@@ -1,0 +1,44 @@
+/* LogicProof static demo: the notice bar above the app. Uses the app's design tokens, so it
+ * follows the light and dark theme. */
+.lpdemo-bar {
+  padding: 0.5rem 1rem;
+  background: var(--lp-warning-bg, #fff1de);
+  color: var(--lp-text, #141922);
+  border-bottom: 2px solid var(--lp-warning-fg, #8a5300);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.lpdemo-bar p {
+  margin: 0;
+}
+
+.lpdemo-bar__text {
+  font-weight: 600;
+}
+
+.lpdemo-bar__accounts {
+  color: var(--lp-text-muted, #465061);
+}
+
+.lpdemo-toast {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 1000;
+  max-width: min(32rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  border-left: 4px solid var(--lp-warning-fg, #8a5300);
+  background: var(--lp-bg-overlay, #ffffff);
+  color: var(--lp-text, #141922);
+  box-shadow: var(--lp-shadow-3, 0 12px 32px rgba(16, 24, 40, 0.18));
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.lpdemo-toast:empty {
+  display: none;
+}
