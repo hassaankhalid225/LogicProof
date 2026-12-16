@@ -71,6 +71,12 @@ pub struct Summary {
     pub flagged: Vec<Flagged>,
     /// The operating-system sandbox the analyzer ran in (outside every hashed document).
     pub sandbox: SandboxReport,
+    /// The project's result cache (ADR-0042), when the job ran with one: `hit` (result,
+    /// binding and counts of an earlier job with the same inputs and analyzer build), `miss`
+    /// or `corrupt` (computed and stored). Absent without a cache. Outside every hashed
+    /// document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<String>,
 }
 
 /// `schema` of a sandbox report (`/2`: adds `kernel` and `landlock_abi`).

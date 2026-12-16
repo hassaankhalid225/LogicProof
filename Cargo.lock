@@ -548,6 +548,7 @@ dependencies = [
  "lp-canon",
  "lp-evidence",
  "lp-impact",
+ "lp-incr",
  "lp-intake",
  "lp-pipeline",
  "lp-safety",
@@ -555,6 +556,7 @@ dependencies = [
  "rlimit",
  "rustix",
  "seccompiler",
+ "serde_json",
  "windows-sys",
 ]
 

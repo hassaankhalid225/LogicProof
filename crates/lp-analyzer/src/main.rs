@@ -8,13 +8,17 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use lp_analyzer::RunOptions;
 use lp_analyzer::sandbox::Mode;
+use lp_analyzer::{CacheOptions, RunOptions};
+
+/// Default size limit of a project's result cache (MiB).
+const DEFAULT_CACHE_MIB: u64 = 2048;
 
 const USAGE: &str = "\
 USAGE:
     lp-analyzer run <job-folder> [--sandbox required|best-effort]
                     [--max-memory-mib <n>] [--max-output-mib <n>] [--max-cpu-secs <n>]
+                    [--cache <dir> [--cache-max-mib <n>]]
     lp-analyzer sandbox-status [--sandbox required|best-effort]
     lp-analyzer --version
 
@@ -26,6 +30,10 @@ run             Analyses one job written by lp-server (job.json and blobs/ in th
                 low integrity, never reported as enforced). --sandbox required (the default)
                 refuses the job with sandbox.unavailable if a core layer cannot be enforced;
                 best-effort runs it and reports the gaps in out/summary.json.
+                --cache <dir> uses the project's result cache in <dir> (lp-incr): a job
+                with the same inputs, options and analyzer build as an earlier one gets that
+                job's result (summary.json says cache hit); --cache-max-mib (after --cache,
+                default 2048) bounds the folder, oldest entries first.
 sandbox-status  Applies the sandbox to this process alone and prints what the system enforces
                 (JSON). Exit 0, or 3 when --sandbox required (the default) cannot be met.
 
@@ -86,6 +94,17 @@ fn parse(args: &[String]) -> Command {
                     "--max-cpu-secs" => match secs(v) {
                         Some(n) => o.max_cpu_secs = Some(n),
                         None => return unknown(),
+                    },
+                    "--cache" if !v.is_empty() && !v.starts_with("--") => {
+                        let max_mib = o.cache.as_ref().map_or(DEFAULT_CACHE_MIB, |c| c.max_mib);
+                        o.cache = Some(CacheOptions {
+                            dir: PathBuf::from(v),
+                            max_mib,
+                        });
+                    }
+                    "--cache-max-mib" => match (mib(v), o.cache.as_mut()) {
+                        (Some(n), Some(c)) => c.max_mib = n,
+                        _ => return unknown(),
                     },
                     _ => return unknown(),
                 }
@@ -181,6 +200,7 @@ mod tests {
                     max_memory_mib: Some(64),
                     max_output_mib: Some(8),
                     max_cpu_secs: Some(1800),
+                    cache: None,
                 }
             )
         );
@@ -191,6 +211,9 @@ mod tests {
             &["run", "j", "--max-cpu-secs", "0"],
             &["run", "--sandbox", "required"],
             &["sandbox-status", "--sandbox", "none"],
+            &["run", "j", "--cache-max-mib", "64"],
+            &["run", "j", "--cache", "--sandbox"],
+            &["run", "j", "--cache"],
         ] {
             let a: Vec<String> = bad.iter().map(|s| (*s).to_owned()).collect();
             assert!(matches!(parse(&a), Command::Unknown(_)), "{bad:?}");
@@ -199,6 +222,43 @@ mod tests {
             parse(&["sandbox-status".into()]),
             Command::Status(Mode::Required)
         );
+        let c: Vec<String> = [
+            "run",
+            "j",
+            "--cache",
+            "/data/cache/p1",
+            "--cache-max-mib",
+            "64",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(
+            parse(&c),
+            Command::Run(
+                PathBuf::from("j"),
+                RunOptions {
+                    cache: Some(CacheOptions {
+                        dir: PathBuf::from("/data/cache/p1"),
+                        max_mib: 64
+                    }),
+                    ..RunOptions::default()
+                }
+            )
+        );
+        let c: Vec<String> = ["run", "j", "--cache", "d"].map(String::from).to_vec();
+        assert!(matches!(
+            parse(&c),
+            Command::Run(
+                _,
+                RunOptions {
+                    cache: Some(CacheOptions {
+                        max_mib: DEFAULT_CACHE_MIB,
+                        ..
+                    }),
+                    ..
+                }
+            )
+        ));
         assert_eq!(parse(&["x".into()]), Command::Unknown("x".into()));
         assert_eq!(parse(&["run".into()]), Command::Unknown("run".into()));
     }
