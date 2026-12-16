@@ -273,7 +273,7 @@ fn db_fb(scope: &GlobalScope, types: &TypeTable, db: &Unit) -> InstanceType {
     let Some(based) = db.attributes.get(ATTR_DB_BASED_ON) else {
         return InstanceType::Unresolved(String::new());
     };
-    match scope.blocks.lookup(&based.value).found() {
+    match scope.block_in(db.namespace.as_deref(), &based.value) {
         Some(sym)
             if matches!(sym.kind, GlobalKind::Block { .. })
                 && types.fb_interface(&sym.sik).is_some() =>
@@ -375,7 +375,7 @@ impl InstanceTree {
                         Target::Unit(fb) => InstanceType::Fb(fb),
                         Target::Unknown(_) => InstanceType::Unresolved(callee_name.clone()),
                     };
-                    match access_location(acc, scope) {
+                    match access_location(acc, scope, unit.namespace.as_deref()) {
                         Some(loc) => {
                             self.attach_one(units, &by_type, unit, &site, &loc, Some(&ty));
                         }
@@ -570,7 +570,7 @@ impl InstanceTree {
 
 /// The location of an L2 instance access: a global DB (first component) or a local member,
 /// with field components only.
-fn access_location(acc: &Access, scope: &GlobalScope) -> Option<Location> {
+fn access_location(acc: &Access, scope: &GlobalScope, ns: Option<&str>) -> Option<Location> {
     let mut fields = acc.path.iter().map(|s| match s {
         AccessSeg::Field(f) => Some(f.clone()),
         AccessSeg::Index(_) => None,
@@ -579,7 +579,7 @@ fn access_location(acc: &Access, scope: &GlobalScope) -> Option<Location> {
     let path: Vec<Sel> = fields.map(|f| f.map(Sel::Field)).collect::<Option<_>>()?;
     let root = match acc.scope {
         AccessScope::GlobalVariable => {
-            let sym = scope.blocks.lookup(&head).found()?;
+            let sym = scope.block_in(ns, &head)?;
             Root::Db {
                 sik: sym.sik.clone(),
             }

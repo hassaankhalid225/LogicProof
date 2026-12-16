@@ -72,10 +72,13 @@ pub struct LoweredArtefact {
 }
 
 impl LoweredArtefact {
-    /// Adds this artefact's global symbols to `scope` (first definition wins for lookup).
+    /// Adds this artefact's global symbols to `scope` (first definition wins for lookup). A
+    /// unit in a namespace is registered under its qualified name `N.X` (the rule of
+    /// `lp_lower::namespace::register_unit`, `lp-lower` L-17, which this crate cannot call:
+    /// `lp-lower` depends on it), so equal names in different namespaces never merge.
     pub fn register(&self, scope: &mut GlobalScope) {
         for u in &self.units {
-            let _ = scope.add_unit(u);
+            let _ = register_unit(scope, u);
         }
         for (sik, d) in &self.tags {
             let _ = scope.add_tag(sik.clone(), d);
@@ -165,6 +168,20 @@ impl Linked {
             .chain(self.units.values().flat_map(|u| u.diagnostics.iter()))
             .any(|d| d.severity == Severity::Blocking)
     }
+}
+
+/// Adds `unit` under its namespace-qualified name (`N.X`; the plain name in the root
+/// namespace). Must stay equal to `lp_lower::namespace::register_unit` (checked by a test in
+/// `lp-intake`).
+pub fn register_unit(scope: &mut GlobalScope, unit: &Unit) -> crate::scope::InsertOutcome {
+    let ns = unit.namespace.as_deref().unwrap_or("");
+    if ns.is_empty() {
+        return scope.add_unit(unit);
+    }
+    let mut renamed = Unit::new(unit.sik.clone(), unit.kind, format!("{ns}.{}", unit.name));
+    renamed.interface.clone_from(&unit.interface);
+    renamed.attributes.clone_from(&unit.attributes);
+    scope.add_unit(&renamed)
 }
 
 fn scope_of(lowered: &[LoweredArtefact]) -> GlobalScope {
@@ -502,7 +519,7 @@ fn merge_tag(
     (decl, Definition::Conflicting { paths, digest })
 }
 
-/// Different SIKs whose names are equal after ASCII case folding: references with another
+/// Different SIKs whose (namespace-qualified) names are equal after ASCII case folding: references with another
 /// spelling are ambiguous (unresolved, widened), so this is a warning (IR-05, L-03).
 fn case_clashes(
     units: &BTreeMap<Sik, Unit>,
@@ -512,8 +529,12 @@ fn case_clashes(
     let mut by_key: BTreeMap<(bool, String), BTreeSet<&str>> = BTreeMap::new();
     for (sik, u) in units {
         let is_type = u.kind == UnitKind::Udt;
+        let name = match u.namespace.as_deref() {
+            Some(ns) if !ns.is_empty() => format!("{ns}.{}", u.name),
+            _ => u.name.clone(),
+        };
         by_key
-            .entry((is_type, fold_key(&u.name)))
+            .entry((is_type, fold_key(&name)))
             .or_default()
             .insert(sik.as_str());
     }

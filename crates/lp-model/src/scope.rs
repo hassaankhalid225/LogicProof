@@ -243,6 +243,30 @@ fn attr(attrs: &Attributes, name: &str) -> Option<String> {
 }
 
 impl GlobalScope {
+    /// A block (code or data) named `name` as written inside `namespace` (`None` or `""` for the
+    /// root), following `lp-lower` L-17: a plain name may mean `namespace.name` or the root
+    /// `name`; if both exist the lookup is ambiguous (`None`), never merged. A name with a `.`
+    /// is looked up as written. Units must have been added under their qualified names
+    /// (`crate::link::register_unit`).
+    pub fn block_in(&self, namespace: Option<&str>, name: &str) -> Option<&GlobalSymbol> {
+        let ns = namespace.unwrap_or("");
+        if ns.is_empty() || name.contains('.') {
+            return self.blocks.lookup(name).found();
+        }
+        let q = format!("{ns}.{name}");
+        let exists = |n: &str| {
+            !matches!(self.blocks.lookup(n), Lookup::Missing)
+                || !matches!(self.types.lookup(n), Lookup::Missing)
+        };
+        let inner = exists(&q);
+        let root = exists(name) || !matches!(self.tags.lookup(name), Lookup::Missing);
+        match (inner, root) {
+            (true, true) => None,
+            (true, false) => self.blocks.lookup(&q).found(),
+            _ => self.blocks.lookup(name).found(),
+        }
+    }
+
     /// An empty scope.
     pub fn new() -> Self {
         Self::default()

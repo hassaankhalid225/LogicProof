@@ -147,14 +147,19 @@ fn opaque_op_may_call(reason: &OpaqueReason, graph: bool) -> Option<String> {
 }
 
 /// Resolves a global block name to a callable unit: a code block, or the FB of an instance DB.
-fn callable(scope: &GlobalScope, name: &str) -> Option<Sik> {
-    let sym = scope.blocks.lookup(name).found()?;
+/// The namespace of a symbol registered under a qualified name (`N.X` → `N`).
+fn sym_ns(registered: &str) -> Option<&str> {
+    registered.rsplit_once('.').map(|(ns, _)| ns)
+}
+
+fn callable(scope: &GlobalScope, ns: Option<&str>, name: &str) -> Option<Sik> {
+    let sym = scope.block_in(ns, name)?;
     match &sym.kind {
         GlobalKind::Block { kind, .. } if is_code(*kind) => Some(sym.sik.clone()),
         GlobalKind::DataBlock {
             based_on: Some(b), ..
         } => {
-            let fb = scope.blocks.lookup(b).found()?;
+            let fb = scope.block_in(sym_ns(&sym.name), b)?;
             match fb.kind {
                 GlobalKind::Block { kind, .. } if is_code(kind) => Some(fb.sik.clone()),
                 _ => None,
@@ -188,7 +193,7 @@ pub(crate) fn graph_call(
         return Target::Unknown("not-a-call".to_owned());
     };
     if !callee_name.is_empty() {
-        return callable(scope, callee_name).map_or_else(
+        return callable(scope, unit.namespace.as_deref(), callee_name).map_or_else(
             || Target::Unknown(format!("graph-call-unresolved:{callee_name}")),
             Target::Unit,
         );
@@ -200,7 +205,7 @@ pub(crate) fn graph_call(
         return Target::Unknown("graph-call-without-callee".to_owned());
     };
     let found = match acc.scope {
-        AccessScope::GlobalVariable => callable(scope, root),
+        AccessScope::GlobalVariable => callable(scope, unit.namespace.as_deref(), root),
         AccessScope::LocalVariable => unit
             .interface
             .iter()

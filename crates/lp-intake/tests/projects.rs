@@ -351,3 +351,64 @@ fn real_symlinks_are_never_followed() {
     std::os::unix::fs::symlink(&root, base.join("root-link")).unwrap();
     assert!(FsSource::new(base.join("root-link")).is_err());
 }
+
+const NS_A: &str = "NAMESPACE Plant.A\nFUNCTION_BLOCK \"Valve\"\nVAR_INPUT open : Bool; END_VAR\nBEGIN\nEND_FUNCTION_BLOCK\nEND_NAMESPACE\n";
+const NS_B: &str = "NAMESPACE Plant.B\nFUNCTION_BLOCK \"Valve\"\nVAR_INPUT open : Bool; shut : Bool; END_VAR\nBEGIN\nEND_FUNCTION_BLOCK\nEND_NAMESPACE\n";
+const NS_USE: &str = "NAMESPACE Plant.B\nFUNCTION_BLOCK \"User\"\nVAR v : \"Valve\"; END_VAR\nBEGIN\n#v(open := TRUE);\nEND_FUNCTION_BLOCK\nEND_NAMESPACE\n\
+                      FUNCTION_BLOCK \"Root\"\nVAR x : \"Plant.A.Valve\"; END_VAR\nBEGIN\n#x(open := TRUE);\nEND_FUNCTION_BLOCK\n";
+
+const NS_DB: &str =
+    "NAMESPACE Plant.B\nDATA_BLOCK \"Valve_DB\"\n\"Valve\"\nBEGIN\nEND_DATA_BLOCK\nEND_NAMESPACE\n";
+
+#[test]
+fn same_block_name_in_two_namespaces_in_two_files_stays_apart() {
+    let p = ingest(
+        &mem(&[
+            ("a.scl", NS_A),
+            ("b.scl", NS_B),
+            ("use.scl", NS_USE),
+            ("db.scl", NS_DB),
+        ]),
+        &IngestOptions::default(),
+    );
+    assert!(p.linked.diagnostics.is_empty(), "{:?}", codes(&p));
+    assert!(!p.has_blocking(), "{}", p.dump().unwrap());
+    let dev = Sik::device("cpu0");
+    let a = Sik::siemens_unit(&dev, "Plant.A", "Valve");
+    let b = Sik::siemens_unit(&dev, "Plant.B", "Valve");
+    assert_ne!(a, b);
+    assert!(p.linked.units.contains_key(&a) && p.linked.units.contains_key(&b));
+    let callees = |u: &Sik| p.model.calls.callees.get(u).cloned().unwrap_or_default();
+    let user = Sik::siemens_unit(&dev, "Plant.B", "User");
+    assert_eq!(callees(&user).into_iter().collect::<Vec<_>>(), std::slice::from_ref(&b));
+    assert_eq!(callees(&unit("Root")).into_iter().collect::<Vec<_>>(), [a]);
+    // The instance DB inside Plant.B is an instance of Plant.B's Valve, not Plant.A's.
+    let db = p
+        .model
+        .instances
+        .nodes
+        .values()
+        .find(|n| n.path == ["Valve_DB"])
+        .unwrap();
+    assert_eq!(db.ty, lp_model::instances::InstanceType::Fb(b));
+}
+
+#[test]
+fn link_registration_matches_lp_lower_namespace_rule() {
+    let p = ingest(
+        &mem(&[("a.scl", NS_A), ("b.scl", NS_B), ("use.scl", NS_USE)]),
+        &IngestOptions::default(),
+    );
+    let mut ours = lp_model::scope::GlobalScope::new();
+    let mut theirs = lp_model::scope::GlobalScope::new();
+    for f in &p.linked.files {
+        f.lowered.register(&mut ours);
+        for u in &f.lowered.units {
+            let _ = lp_lower::namespace::register_unit(&mut theirs, u);
+        }
+        for (sik, d) in &f.lowered.tags {
+            let _ = theirs.add_tag(sik.clone(), d);
+        }
+    }
+    assert_eq!(ours, theirs);
+}

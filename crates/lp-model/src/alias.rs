@@ -136,7 +136,7 @@ impl AliasModel {
                 let fb = u
                     .attributes
                     .get(ATTR_DB_BASED_ON)
-                    .and_then(|b| scope.blocks.lookup(&b.value).found())
+                    .and_then(|b| scope.block_in(u.namespace.as_deref(), &b.value))
                     .filter(|s| matches!(s.kind, GlobalKind::Block { .. }))
                     .map(|s| s.sik.clone());
                 if let Some(fb) = fb {
