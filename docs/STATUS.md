@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-16
-**Current phase:** M8 pilot-ready release (hardening, installer, security review)
-**Next gate:** M8 gate (security review with no critical findings; fresh install < 30 min on a clean machine)
+**Current phase:** M8 passed (Linux-only concierge pilot). Next: first pilot preparation and the open conditions of ADR-0030
+**Next gate:** none defined after M8 in the master prompt; first concierge pilot (founder: NDA, real exports)
 
 ## Task list
 
@@ -109,11 +109,14 @@
 
 - 2026-12-16: Independent security re-check (new reviewer; `docs/security/M8_SECURITY_REVIEW.md` §8): **0 Critical, 0 High open**. Closed: F-02, F-03, F-04, F-06 (server), F-08, F-09, F-11, F-14..F-16, F-10/F-18/F-19 (by reading). Partly: F-01, F-05, F-07. New: N-01 Low (seccomp denylist misses `file_getattr`/`file_setattr`, Linux 6.17+; lead checked the PoC output: IMMUTABLE set on a file outside the sandbox when run as root), N-02 Medium (fallocate bypasses the output cap → disk full, torn audit log), N-03 Medium (deep folder chain breaks job clean-up), N-04 Medium (second admin account defeats `two_admin_rule`), N-05 Medium (rollback/deletion of state or checkpoint by data-folder write), N-06 Medium (installer follows a symlink at `$VAR/data` as root; lead read the code and the PoC output), N-07..N-09 Info. Lead decision: fix N-01..N-08 before recording the M8 gate; seccomp moves to an allowlist.
 
+- 2026-12-16: Re-check fixes merged (ADR-0032; `M8_SECURITY_REVIEW.md` §9): seccomp allowlist (default EPERM; 0 EPERM over 2,965 eval runs and 65 public samples under strace, per fix agent), fallocate/mkdir/setsid/setpgid denied, output cap counts allocated blocks, iterative fd-based job clean-up, audit writer one write per line + torn-tail rule, seal bound to the audit head, fail-closed start-up rules, journal checkpoint heads + `audit verify --expect-head`, admin chains + second-admin confirmation under `two_admin_rule`, installer refuses links and foreign owners. Lead re-ran: `just ci` 737 Rust tests (+10 ignored), 29 web tests; `just e2e` 9/9; `just bundle`; `just fresh-install-test` 1.1 s incl. installer link test; F-01 and N-01 PoCs → EPERM, nothing changed outside the sandbox.
+- 2026-12-16: **M8 gate passed with open conditions** (delegated; `docs/decisions/ADR-0030-m8-gate.md`): Linux-only single-site concierge pilot. Conditions: fresh install on a clean VM with systemd, no Windows sandbox, accepted security residuals (same uid, `stat`, `two_admin_rule` off by default, RR-2), pnpm audit/SSO/PostgreSQL/TLS proxy untested, carried-over conditions (a11y, German review, WEB-09, GuardLogix flag, Rockwell manuals, real exports), release root-key custody.
+
 ## In progress (parallel agents)
-- M8: fixes for re-check findings N-01..N-08 (seccomp allowlist, installer symlinks, fallocate/disk-full, deep trees, admin chain, state rollback), then the M8 gate (ADR-0030)
+- (none)
 
 ## Next steps
-1. M8: after part A, part B (installer/packaging, offline bundle, SBOM, hardening docs) and an independent security review; fresh install < 30 min. Before v0.5: ADR-0027 condition 1 (manual a11y), fresh `lp-eval` hold-out by a new evaluator (incl. L5X cases), GuardLogix flag (ADR-0028).
+1. Before the first pilot (ADR-0030 conditions): fresh install on a clean VM with systemd (time it); manual a11y pass; GuardLogix standard-writes-safety flag + alias use in lp-safety (ADR-0028); WEB-09 reconciliation on the page; Windows Job Objects (or keep pilots Linux-only); persist sandbox state per analysis; npm VEX / `pnpm audit` with network; lower holdout2 unexpected unknown (SD graphical networks); lp-intake CLI walk by fd.
 2. Follow-ups: add an analysis/lowering version to snapshot metadata so lowering changes that alter `unit.sem` force a rebuild (before first pilot); wire `Incompleteness` reasons into lp-impact's V3 explanations; S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
 3. Then M6-lite (record + verify), M7 web, M3 Rockwell, M8 (PRD §12.2 order).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
