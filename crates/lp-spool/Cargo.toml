@@ -16,3 +16,9 @@ serde_json = { workspace = true }
 
 [lints]
 workspace = true
+
+# Descriptor-relative walking of input folders (M8 review F-06; ADR-0031): `openat` with
+# `O_NOFOLLOW`, `fstatat`, `getdents` through a safe API. The `unsafe` stays inside rustix;
+# this crate keeps `#![forbid(unsafe_code)]`.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["std", "fs"] }

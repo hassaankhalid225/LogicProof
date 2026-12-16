@@ -28,11 +28,13 @@
 //! folders the caller names.
 #![forbid(unsafe_code)]
 
+pub mod beneath;
 pub mod capture;
 pub mod job;
 pub mod output;
 
-pub use capture::{CaptureError, Limits, capture, write_blob};
+pub use beneath::{BeneathError, InputDir, InputRoot};
+pub use capture::{CaptureError, Limits, capture, capture_dir, write_blob};
 pub use job::{FileContent, Job, Listing, Node, NodeKind, ReadFailure, Tree, VendorCompareInput};
 
 /// The job description file in a job folder.
