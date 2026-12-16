@@ -164,3 +164,12 @@ No output says "certifies", "guarantees", "ensures" or "proves". The lp-cli test
    the safety summary list or reported separately.
 7. Opaque provisional networks give read+write over their operand set. Is that over-approximation
    acceptable until the SD graphical frontend is complete?
+
+## Lead decisions (2026-12-16, merge)
+1. Register is JSON in v0.5; a CSV/XLSX importer that produces the same JSON (and the same `sf.register` hash) follows with the web app (M7). FR-020 is met in substance (strict, all-or-nothing load); the import format is a later convenience.
+2. `sf.register` adopted in IR_SPEC §11.
+3. `Criterion` types move to `lp-slice` (owner); `lp-safety` re-uses them (the slicing agent was asked to do this when rebasing).
+4. Caller-local actuals: decided by the slicing work per ANALYSIS_SPEC §c/§d (frame-qualified only if the slice needs it).
+5. Hints file: raw SHA-256 of the file is enough for now (customers can recompute it with standard tools); a canonical hash kind only if hints become part of the record hash composition (ADR-0011).
+6. §11.9 scope (DB members, parameter actuals): keep the conservative superset (include them); `UNVERIFIED` until checked against the Siemens safety summary on a real project.
+7. Provisional opaque SD networks as read+write of all operands: accepted until the IR-39 differential test lifts the provisional status.

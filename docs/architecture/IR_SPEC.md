@@ -505,6 +505,7 @@ LPIR is serialised as canonical JSON.
 | `record` | canonical change-record binding document; composition in ADR-0011 | approval binding, stale-approval check (FR-053, FR-054) |
 | `audit.entry` | canonical audit-log entry including the previous `entry_hash`; composition in ADR-0010 | hash chain (FR-065) |
 | `catalogue` | canonical instruction-catalogue content (version, spec reference, flags, entries sorted by id); composition in `crates/lp-catalog/README.md` | catalogue stamp in every output (FR-015, IR-35); added 2026-12-15 (additive, no `canon` bump) |
+| `sf.register` | canonical safety-function register (`logicproof.sf-register/1`; field order, whitespace, null vs absent, list order and plain-name quoting normalised); composition in `crates/lp-safety/REGISTER_FORMAT.md` | register version in analysis outputs and the record hash; added 2026-12-16 (additive, no `canon` bump) |
 
 - **IR-34.** Hashes never include wall-clock time, host names, absolute paths, user names or random values (NFR-010).
 - Location references inside hashed content use SIKs (stable across versions), not NIDs, so that an unchanged op in a renumbered network hashes the same.
