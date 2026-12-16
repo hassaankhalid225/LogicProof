@@ -39,6 +39,9 @@ lp-evidence = { path = "crates/lp-evidence" }
 lp-pipeline = { path = "crates/lp-pipeline" }
 lp-spool = { path = "crates/lp-spool" }
 lp-analyzer = { path = "crates/lp-analyzer" }
+lp-i18n = { path = "crates/lp-i18n" }
+lp-render = { path = "crates/lp-render" }
+lp-report = { path = "crates/lp-report" }
 lp-api-types = { path = "services/api/crates/lp-api-types" }
 lp-auth = { path = "services/api/crates/lp-auth" }
 lp-workflow = { path = "services/api/crates/lp-workflow" }
@@ -65,6 +68,9 @@ tokio = { version = "1.54.2", default-features = false }
 tower = { version = "0.5.3", default-features = false }
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 http-body-util = "0.1"
+# Fluent message bundles (ADR-0017, ADR-0035): Apache-2.0 OR MIT.
+fluent-bundle = { version = "0.16.0", default-features = false }
+unic-langid = { version = "0.9.6", default-features = false }
 logos = "0.16.2"
 rowan = "0.17.0"
 

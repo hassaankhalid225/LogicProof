@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fbd-title fbd-desc" viewBox="0 0 730 388" width="730" height="388" font-family="DejaVu Sans Mono, Consolas, monospace"><title id="fbd-title">S01_Safety, Netzwerk 1 (FBD)</title>
+<desc id="fbd-desc">Darstellung mit 7 Elementen.</desc>
+<rect x="0" y="0" width="730" height="388" fill="#ffffff"/><g transform="translate(0 0)"><polyline points="200,108 252,108 252,76 270,76" fill="none" stroke="#4b5563" stroke-width="1"/><polyline points="200,220 252,220 252,172 270,172" fill="none" stroke="#4b5563" stroke-width="1"/><polyline points="200,332 252,332 252,268 270,268" fill="none" stroke="#4b5563" stroke-width="1"/><polyline points="430,300 482,300 482,76 500,76" fill="none" stroke="#4b5563" stroke-width="1"/><g data-element="E1"><title>E1 Box-Anweisung NBox</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="40" y="44" width="160" height="78"/><text x="120" y="59" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">NBox</text>
+<text x="46" y="78" font-size="11" text-anchor="start" fill="#111827">bit: #last_ack</text>
+<text x="46" y="94" font-size="11" text-anchor="start" fill="#111827">in: &quot;ack_button&quot;</text>
+<text x="194" y="110" font-size="11" text-anchor="end" fill="#111827">out</text>
+</g>
+<g data-element="E2"><title>E2 Box-Anweisung RCoil</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="270" y="44" width="160" height="62"/><text x="350" y="59" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">RCoil</text>
+<text x="276" y="78" font-size="11" text-anchor="start" fill="#111827">in</text>
+<text x="276" y="94" font-size="11" text-anchor="start" fill="#111827">operand: #fault_latch</text>
+</g>
+<g data-element="E3"><title>E3 Box-Anweisung PBox</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="40" y="156" width="160" height="78"/><text x="120" y="171" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">PBox</text>
+<text x="46" y="190" font-size="11" text-anchor="start" fill="#111827">bit: #last_reset</text>
+<text x="46" y="206" font-size="11" text-anchor="start" fill="#111827">in: &quot;reset_button&quot;</text>
+<text x="194" y="222" font-size="11" text-anchor="end" fill="#111827">out</text>
+</g>
+<g data-element="E4"><title>E4 Box-Anweisung SCoil</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="270" y="140" width="160" height="62"/><text x="350" y="155" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">SCoil</text>
+<text x="276" y="174" font-size="11" text-anchor="start" fill="#111827">in</text>
+<text x="276" y="190" font-size="11" text-anchor="start" fill="#111827">operand: #fault_latch</text>
+</g>
+<g data-element="E5"><title>E5 Box-Anweisung A</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="40" y="268" width="160" height="78"/><text x="120" y="283" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">A</text>
+<text x="46" y="302" font-size="11" text-anchor="start" fill="#111827">in1: &quot;SafeIn&quot;.ok</text>
+<text x="46" y="318" font-size="11" text-anchor="start" fill="#111827">in2: #fault_latch</text>
+<text x="194" y="334" font-size="11" text-anchor="end" fill="#111827">out</text>
+</g>
+<g data-element="E6"><title>E6 Box-Anweisung Coil</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="270" y="236" width="160" height="78"/><text x="350" y="251" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">Coil</text>
+<text x="276" y="270" font-size="11" text-anchor="start" fill="#111827">in</text>
+<text x="276" y="286" font-size="11" text-anchor="start" fill="#111827">operand: &quot;SafeOut&quot;.e…</text>
+<text x="424" y="302" font-size="11" text-anchor="end" fill="#111827">out</text>
+</g>
+<g data-element="E7"><title>E7 Box-Anweisung Coil</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="500" y="44" width="160" height="62"/><text x="580" y="59" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">Coil</text>
+<text x="506" y="78" font-size="11" text-anchor="start" fill="#111827">in</text>
+<text x="506" y="94" font-size="11" text-anchor="start" fill="#111827">operand: &quot;Lamp&quot;</text>
+</g>
+</g>
+</svg>

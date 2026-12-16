@@ -8,5 +8,15 @@ license.workspace = true
 publish.workspace = true
 authors.workspace = true
 
+[dependencies]
+lp-i18n = { workspace = true }
+lp-ir = { workspace = true }
+
+[dev-dependencies]
+lp-l5x = { workspace = true }
+lp-sd = { workspace = true }
+lp-simaticml = { workspace = true }
+proptest = { workspace = true }
+
 [lints]
 workspace = true

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lad2-title lad2-desc" viewBox="0 0 730 220" width="730" height="220" font-family="DejaVu Sans Mono, Consolas, monospace"><title id="lad2-title">M2_Lad, network 3 (LAD)</title>
+<desc id="lad2-desc">Diagram with 4 elements.</desc>
+<rect x="0" y="0" width="730" height="220" fill="#ffffff"/><g transform="translate(0 0)"><path d="M16 30V212" stroke="#111827" stroke-width="3"/><polyline points="200,158 252,158 252,76 270,76" fill="none" stroke="#4b5563" stroke-width="1"/><polyline points="430,124 482,124 482,78 500,78" fill="none" stroke="#4b5563" stroke-width="1"/><path d="M16 158H40" stroke="#4b5563" stroke-width="1"/><g data-element="E1"><title>E1 Jump label L_b</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="40" y="44" width="160" height="46"/><text x="120" y="59" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">L_b</text>
+</g>
+<g data-element="E2"><title>E2 Contact (normally open) Contact #call_on</title>
+<path d="M40 158H112M128 158H200" stroke="#111827" stroke-width="1"/><path fill="none" stroke="#1f2937" d="M112 147V169M128 147V169" stroke-width="2"/><text x="120" y="138" font-size="12" text-anchor="middle" fill="#111827">#call_on</text>
+</g>
+<g data-element="E3"><title>E3 Block call M2_Helper (FC)</title>
+<rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="270" y="44" width="160" height="94" rx="8"/><text x="350" y="59" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">M2_Helper (FC)</text>
+<text x="276" y="78" font-size="11" text-anchor="start" fill="#111827">en</text>
+<text x="276" y="94" font-size="11" text-anchor="start" fill="#111827">x: #level</text>
+<text x="424" y="110" font-size="11" text-anchor="end" fill="#111827">Ret_Val: #fc_result</text>
+<text x="424" y="126" font-size="11" text-anchor="end" fill="#111827">eno</text>
+</g>
+<g data-element="E4"><title>E4 Coil Coil #fc_done</title>
+<path d="M500 78H571M589 78H660" stroke="#111827" stroke-width="1"/><path fill="none" stroke="#1f2937" d="M575 67A12 12 0 0 0 575 89M585 67A12 12 0 0 1 585 89" stroke-width="2"/><text x="580" y="58" font-size="12" text-anchor="middle" fill="#111827">#fc_done</text>
+</g>
+</g>
+</svg>
