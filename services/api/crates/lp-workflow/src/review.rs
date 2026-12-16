@@ -51,7 +51,10 @@ pub fn allowed_kinds(f: &Finding) -> &'static [DispositionKind] {
 /// kind on reconciliation (FR-040) and rule findings (FR-041: accepted deviations).
 pub fn justification_required(f: &Finding, kind: DispositionKind) -> bool {
     kind != DispositionKind::Confirmed
-        || matches!(f.source, FindingSource::Reconciliation | FindingSource::Rule)
+        || matches!(
+            f.source,
+            FindingSource::Reconciliation | FindingSource::Rule
+        )
 }
 
 /// `true` when `kind` on `f` needs at least one sentence ([`is_sentence`]): `not-relevant`
@@ -271,7 +274,8 @@ mod tests {
             text: "text".to_owned(),
             candidates: Vec::new(),
             blocking: true,
-            rule_finding_id: (source == FindingSource::Rule).then(|| "RF-0123456789abcdef".to_owned()),
+            rule_finding_id: (source == FindingSource::Rule)
+                .then(|| "RF-0123456789abcdef".to_owned()),
         }
     }
 
@@ -298,7 +302,10 @@ mod tests {
         let p = Policy::default_policy();
         let r = finding(FindingSource::Rule, "RC-01");
         assert_eq!(allowed_kinds(&r), &DispositionKind::ALL);
-        assert_eq!(kinds_needing_justification(&r), DispositionKind::ALL.to_vec());
+        assert_eq!(
+            kinds_needing_justification(&r),
+            DispositionKind::ALL.to_vec()
+        );
         assert_eq!(
             check_disposition(&p, &r, DispositionKind::Confirmed, None),
             vec![Violation::JustificationMissing]
@@ -322,7 +329,13 @@ mod tests {
         );
         // A rule that flagged wrongly: any non-empty reason, as for every product defect.
         assert!(
-            check_disposition(&p, &r, DispositionKind::ProductDefect, Some("Not a bypass.")).is_empty()
+            check_disposition(
+                &p,
+                &r,
+                DispositionKind::ProductDefect,
+                Some("Not a bypass.")
+            )
+            .is_empty()
         );
         assert!(sentence_required(&r, DispositionKind::Confirmed));
         assert!(!sentence_required(

@@ -153,8 +153,8 @@ fn run_bin(job_dir: &Path) -> std::process::Output {
 }
 
 /// The in-process pipeline on the folders themselves: what `logicproof impact --json
-/// --revalidation [--vendor-compare]` prints (without the newline) and the `logicproof record`
-/// binding.
+/// --revalidation --rules [--vendor-compare]` prints (without the newline) and the
+/// `logicproof record --rules` binding (ADR-0038: the analyzer always runs the rule checks).
 fn direct(
     old: &Path,
     new: &Path,
@@ -172,7 +172,9 @@ fn direct(
     let o = lp_pipeline::ingest(&FsSource::new(old).unwrap(), &h);
     let n = lp_pipeline::ingest(&FsSource::new(new).unwrap(), &h);
     let pair = lp_pipeline::Pair::new(o, n).unwrap();
-    let run = lp_pipeline::analyse(pair, reg, vc, lp_pipeline::Options::default()).unwrap();
+    let run =
+        lp_pipeline::analyse_with_rules(pair, reg, vc, lp_pipeline::Options::default(), Some(&h))
+            .unwrap();
     let scope = run.revalidation();
     let result = run.result_bytes(Some(&scope)).unwrap();
     let binding = run
@@ -291,6 +293,10 @@ fn the_analyzer_process_gives_the_cli_bytes_with_and_without_a_vendor_list() {
         assert_eq!(done.binding.record_hash(), binding.record_hash());
         assert_eq!(done.summary.affected, 1);
         assert_eq!(done.binding.vendor_compare.is_some(), vendor.is_some());
+        // ADR-0038: the rule checks ran; the binding is record-binding/3 with the rule set.
+        let rules = done.binding.rules.as_ref().expect("rule checks ran");
+        assert_eq!(rules.set_id, "logicproof.safety-rules");
+        assert!(String::from_utf8_lossy(&done.result).contains("\"rules\":{"));
         // Determinism: the same job again gives the same bytes.
         let again = d.join(format!("again{i}"));
         let (_, sha2) = spool(&again, &old, &new, &register, Some(&hints), vendor);

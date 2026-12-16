@@ -257,6 +257,7 @@ impl AppState {
         log_sandbox(&sandbox);
         analyzer.reset_spool()?;
         let slots = Arc::new(tokio::sync::Semaphore::new(config.analyzer.max_parallel));
+        let approver_may_disposition = config.approver_may_disposition;
         let hasher: Arc<dyn PasswordHasher> = Arc::new(Argon2idHasher);
         let dummy_hash = hasher
             .hash(&lp_auth::random_token().map_err(|e| e.to_string())?)
@@ -269,7 +270,7 @@ impl AppState {
             public_key,
             clock,
             hasher,
-            policy: Policy::default_policy(),
+            policy: Policy::site(approver_may_disposition),
             dummy_hash,
             analyzer,
             sandbox_probe: analyzer::sandbox_state(&sandbox),
@@ -286,6 +287,20 @@ impl AppState {
                 state_sha256: data.state_sha256,
             }),
         }))
+        .and_then(|s| {
+            // FR-054: approvals made with another rule set than this server's are withdrawn
+            // (audited) before the server answers requests (ADR-0038).
+            let mut inner = s.lock();
+            match review::invalidate_changed_rule_sets(&s, &mut inner) {
+                Ok(0) => {}
+                Ok(n) => log_line(&format!(
+                    "{n} approval(s) withdrawn: made with another safety rule set (FR-054)"
+                )),
+                Err(e) => return Err(format!("withdrawing approvals of another rule set: {e}")),
+            }
+            drop(inner);
+            Ok(s)
+        })
         .inspect(|s| {
             // A start-up checkpoint: the trail as this run found it.
             let mut inner = s.lock();

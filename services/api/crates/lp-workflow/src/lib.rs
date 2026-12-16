@@ -630,7 +630,10 @@ mod tests {
             evaluate(&p, approver, s, Action::Approve, ok_attempt()),
             vec![Violation::DispositionedByApprover]
         );
-        assert_eq!(Violation::DispositionedByApprover.code(), "four-eyes.disposition");
+        assert_eq!(
+            Violation::DispositionedByApprover.code(),
+            "four-eyes.disposition"
+        );
         assert!(Violation::DispositionedByApprover.is_authorisation());
         // Sending back stays possible.
         for a in [Action::Reject, Action::NeedsAnalysis] {
@@ -640,7 +643,16 @@ mod tests {
         let other = actor("person-q", &[Role::SafetyApprover]);
         assert!(evaluate(&p, other, s, Action::Approve, ok_attempt()).is_empty());
         // The site switch allows it.
-        assert!(evaluate(&Policy::site(true), approver, s, Action::Approve, ok_attempt()).is_empty());
+        assert!(
+            evaluate(
+                &Policy::site(true),
+                approver,
+                s,
+                Action::Approve,
+                ok_attempt()
+            )
+            .is_empty()
+        );
     }
 
     #[test]

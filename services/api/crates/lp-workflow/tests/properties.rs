@@ -162,7 +162,10 @@ fn step(m: &mut Model, p: &Policy, o: &Op, round: usize) -> Result<(), TestCaseE
             }
             // P5
             if f.source == FindingSource::Rule && k == DispositionKind::Confirmed {
-                prop_assert!(is_sentence(p, &text), "accepted deviation without a sentence");
+                prop_assert!(
+                    is_sentence(p, &text),
+                    "accepted deviation without a sentence"
+                );
             }
             let before = m.status;
             let new = (k, text);
@@ -310,8 +313,8 @@ fn ids_from_a_result_are_stable() {
     let b = lp_evidence::findings_of_result(&v).unwrap();
     assert_eq!(a, b);
     assert_eq!(a.len(), 2);
-    let r = lp_evidence::findings_of_result(&lp_canon::Value::from_json(&with_rules).unwrap())
-        .unwrap();
+    let r =
+        lp_evidence::findings_of_result(&lp_canon::Value::from_json(&with_rules).unwrap()).unwrap();
     assert_eq!(r.len(), 3);
     // Adding the rule section leaves the ids of the other findings as they were.
     assert_eq!(r[..2], a[..]);

@@ -427,8 +427,7 @@ pub fn check_dispositions(
                         d.finding_id
                     ));
                 }
-                if (always || d.disposition != "confirmed") && d.justification.trim().is_empty()
-                {
+                if (always || d.disposition != "confirmed") && d.justification.trim().is_empty() {
                     problems.push(format!(
                         "disposition {} for {} has no justification",
                         d.disposition, d.finding_id
@@ -570,7 +569,12 @@ mod tests {
         // Without the rules section nothing changes for the other sources.
         assert_eq!(findings_of_result(&result(RESULT)).unwrap().len(), 3);
         assert!(rule_finding_id_ok("RF-0123456789abcdef"));
-        for bad in ["RF-0123", "rf-0123456789abcdef", "RF-0123456789ABCDEF", "f-00"] {
+        for bad in [
+            "RF-0123",
+            "rf-0123456789abcdef",
+            "RF-0123456789ABCDEF",
+            "f-00",
+        ] {
             assert!(!rule_finding_id_ok(bad), "{bad}");
         }
     }
@@ -579,7 +583,10 @@ mod tests {
     fn unreadable_rule_sections_fail_closed() {
         for (from, to) in [
             (r#""findings": ["#, r#""findings": 1, "x": ["#),
-            (r#""source": "rule", "rule": "RC-03""#, r#""source": "verdict", "rule": "RC-03""#),
+            (
+                r#""source": "rule", "rule": "RC-03""#,
+                r#""source": "verdict", "rule": "RC-03""#,
+            ),
             ("RF-7c851d3e81238956", "RF-7C851D3E81238956"),
             (r#""blocking": true"#, r#""blocking": "yes""#),
             (r#""rule": "RC-03""#, r#""rule": 3"#),

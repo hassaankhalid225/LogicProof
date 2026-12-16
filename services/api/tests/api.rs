@@ -131,15 +131,21 @@ fn sandbox_mode() -> lp_server::config::SandboxMode {
     })
 }
 
-/// `logicproof impact --json --revalidation` on the harness inputs (with the vendor-compare
+/// `logicproof impact --json --revalidation --rules` on the harness inputs (with the vendor-compare
 /// list if given): the bytes the server must store (the CLI adds a newline).
 fn cli_impact(root: &Path, vendor: Option<&str>) -> Vec<u8> {
     let p = |x: &str| root.join(x);
     let mut cmd = Command::new(logicproof_bin());
-    cmd.args(["impact", "--json", "--revalidation", "--register"])
-        .arg(p("press/register.json"))
-        .arg("--hints")
-        .arg(p("press/hints.json"));
+    cmd.args([
+        "impact",
+        "--json",
+        "--revalidation",
+        "--rules",
+        "--register",
+    ])
+    .arg(p("press/register.json"))
+    .arg("--hints")
+    .arg(p("press/hints.json"));
     if let Some(v) = vendor {
         cmd.arg("--vendor-compare").arg(p(v));
     }
@@ -165,7 +171,7 @@ fn cli_record_hash(h: &H, vendor: Option<(&str, &str)>) -> lp_canon::Sha256Diges
     let n = RECORDS.fetch_add(1, Ordering::SeqCst);
     let out = h.dir.join(format!("cli-record-{n}.json"));
     let mut cmd = Command::new(logicproof_bin());
-    cmd.args(["record", "--register"])
+    cmd.args(["record", "--rules", "--register"])
         .arg(p("press/register.json"))
         .arg("--hints")
         .arg(p("press/hints.json"))
@@ -291,6 +297,7 @@ fn harness_users(
         behind_tls: false,
         audit_checkpoint_copy: None,
         two_admin_rule: false,
+        approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
@@ -914,7 +921,9 @@ async fn four_eyes_and_signed_record() {
     assert_eq!(d["actions"]["submit"]["reason"], "disposition.missing");
     assert_eq!(d["actions"]["approve"]["reason"], "workflow.status");
     let open = d["findings_status"]["open_blocking"].clone();
-    assert_eq!(open.as_array().unwrap().len(), 1);
+    // ADR-0038: the safety rule checks ran; RC-03 flags the standard write of the F-DB member
+    // "SafeData".release (blocking), next to the SF-03 verdict.
+    assert_eq!(open.as_array().unwrap().len(), 2);
     let sf03 = d["findings"]
         .as_array()
         .unwrap()
@@ -922,7 +931,28 @@ async fn four_eyes_and_signed_record() {
         .find(|f| f["subject"] == "SF-03")
         .unwrap()
         .clone();
+    let rc03 = d["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["source"] == "rule")
+        .unwrap()
+        .clone();
+    assert_eq!(rc03["kind"], "RC-03");
+    assert_eq!(rc03["subject"], "\"SafeData\".release");
+    assert_eq!(rc03["blocking"], true);
+    assert_eq!(
+        rc03["justification_required"],
+        json!(["confirmed", "not-relevant", "product-defect"])
+    );
+    let rf = rc03["rule_finding_id"].as_str().unwrap();
+    assert!(lp_evidence::rule_finding_id_ok(rf));
+    assert_eq!(d["result"]["impact"]["rules"]["findings"][0]["id"], rf);
+    assert_eq!(d["rule_set"]["id"], "logicproof.safety-rules");
+    assert_eq!(d["rule_set"]["current"], true);
+    assert_eq!(d["policy"]["approver_may_disposition"], false);
     assert_eq!(open[0], sf03["id"]);
+    assert_eq!(open[1], rc03["id"]);
     let r = h
         .decide(&pid, &aid, &alice, json!({"action": "submit"}))
         .await;
@@ -1045,7 +1075,7 @@ async fn four_eyes_and_signed_record() {
     let ap = &d["approval"];
     assert_eq!(ap["approver"]["display_name"], "bob Example");
     assert_eq!(ap["role"], "safety-approver");
-    assert_eq!(ap["policy"], "lp.four-eyes.default@1");
+    assert_eq!(ap["policy"], "lp.four-eyes.default@2");
     assert_eq!(ap["record_hash"], d["record_hash"]);
     assert_eq!(ap["key_id"], h.key.key_id());
     // Final: nothing more can be decided.
@@ -1112,12 +1142,13 @@ async fn four_eyes_and_signed_record() {
             "role-change",
             "import",
             "disposition",
+            "disposition",
             "decision",
             "approval",
             "export"
         ]
     );
-    let approval = &entries[15];
+    let approval = &entries[16];
     assert_eq!(approval.input.actor_id, bob_id);
     assert_eq!(approval.input.object_hash, rec.binding.record_hash());
     let text = String::from_utf8(log).unwrap();
@@ -1125,10 +1156,14 @@ async fn four_eyes_and_signed_record() {
         !text.contains("Example"),
         "names stay out of the audit chain"
     );
-    assert!(text.contains("lp.four-eyes.default@1"));
+    assert!(text.contains("lp.four-eyes.default@2"));
     let hist = d["history"].as_array().unwrap();
     assert_eq!(hist.len(), 3);
-    assert_eq!(hist[2]["audit_seq"], 15);
+    assert_eq!(hist[2]["audit_seq"], 16);
+    assert_eq!(
+        approval.input.details.get("approver_may_disposition"),
+        Some(&lp_canon::Value::Bool(false))
+    );
     assert_eq!(
         approval.input.details.get("approval_sha256"),
         Some(&lp_canon::Value::from(
@@ -1164,10 +1199,22 @@ async fn four_eyes_and_signed_record() {
     assert_eq!(st.version(), 3);
     assert_eq!(ap["statement_version"], 3);
     let ds = st.dispositions.clone().unwrap();
-    assert_eq!(ds.len(), 1);
-    assert_eq!(ds[0].finding_id, sf03["id"].as_str().unwrap());
-    assert_eq!(ds[0].finding_kind, "affected");
-    assert_eq!(ds[0].disposition, "confirmed");
+    assert_eq!(ds.len(), 2);
+    let d03 = ds
+        .iter()
+        .find(|x| x.finding_id == sf03["id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(d03.finding_kind, "affected");
+    assert_eq!(d03.disposition, "confirmed");
+    // The rule finding's accepted deviation and its justification are signed (FR-041).
+    let drule = ds.iter().find(|x| x.source == "rule").unwrap();
+    assert_eq!(drule.finding_id, rc03["id"].as_str().unwrap());
+    assert_eq!(drule.finding_kind, "RC-03");
+    assert_eq!(drule.disposition, "confirmed");
+    assert!(!drule.justification.is_empty());
+    // The record binds the rule checks (record-binding/3).
+    assert_eq!(rec.binding.schema(), lp_evidence::BINDING_SCHEMA_V3);
+    assert_eq!(rec.binding.rules.as_ref().unwrap().findings[0].id, rf);
     assert_eq!(
         lp_evidence::dispositions_sha256(&ds).to_hex(),
         ap["dispositions_sha256"].as_str().unwrap()
@@ -1182,7 +1229,7 @@ async fn four_eyes_and_signed_record() {
     }
     assert_eq!(st.reviewer.role, "safety-approver");
     assert_eq!(st.policy_id, "lp.four-eyes.default");
-    assert_eq!(st.policy_version, 1);
+    assert_eq!(st.policy_version, 2);
     assert_eq!(st.reauthentication, "password");
     assert_eq!(st.reason, REASON);
     assert_eq!(st.record_hash, rec.binding.record_hash());
@@ -1798,7 +1845,8 @@ async fn vendor_compare_list_is_bound_into_the_record() {
     let (checks, rec) = lp_evidence::verify_record(&r.body, &h.key);
     assert!(checks.passed(), "{}", checks.render_text());
     let rec = rec.unwrap();
-    assert_eq!(rec.binding.schema(), lp_evidence::BINDING_SCHEMA_V2);
+    // With the rule checks (ADR-0038) the binding is schema 3, which keeps the list.
+    assert_eq!(rec.binding.schema(), lp_evidence::BINDING_SCHEMA_V3);
     let vc = rec.binding.vendor_compare.unwrap();
     assert_eq!(vc.sha256, lp_canon::sha256(VENDOR_LIST.as_bytes()));
     assert_eq!(vc.typed_by, alice_id);
@@ -1844,6 +1892,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         behind_tls: false,
         audit_checkpoint_copy: None,
         two_admin_rule: false,
+        approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             sandbox: sandbox_mode(),
@@ -1891,6 +1940,7 @@ fn offline_config(h: &H) -> lp_server::Config {
         behind_tls: false,
         audit_checkpoint_copy: None,
         two_admin_rule: false,
+        approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
@@ -3003,6 +3053,7 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         behind_tls: false,
         audit_checkpoint_copy: None,
         two_admin_rule: false,
+        approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(fake.clone()),
@@ -3390,15 +3441,19 @@ async fn dispositions_gate_submission_and_are_bound_into_the_approval() {
         h.login("vera").await,
     );
     let (aid, d) = ghost_analysis(&h, &pid, &alice).await;
-    // Two blocking findings: R1 for the ghost block (reconciliation) and SF-03 (verdict).
+    // Three blocking findings: R1 for the ghost block (reconciliation), SF-03 (verdict) and
+    // the RC-03 rule finding (ADR-0038).
     assert_eq!(
         d["findings"].as_array().unwrap().len(),
-        2,
+        3,
         "{}",
         d["findings"]
     );
     let r1 = finding_of(&d, "FB_Ghost").clone();
     let sf = finding_of(&d, "SF-03").clone();
+    let rule = finding_of(&d, "\"SafeData\".release").clone();
+    assert_eq!(rule["source"], "rule");
+    let rule_id = rule["id"].as_str().unwrap().to_owned();
     assert_eq!(r1["source"], "reconciliation");
     assert_eq!(r1["kind"], "R1");
     assert_eq!(r1["blocking"], true);
@@ -3417,8 +3472,8 @@ async fn dispositions_gate_submission_and_are_bound_into_the_approval() {
     assert_eq!(
         d["findings_status"],
         json!({
-            "total": 2, "blocking": 2, "dispositioned": 0,
-            "open_blocking": [r1["id"], sf["id"]],
+            "total": 3, "blocking": 3, "dispositioned": 0,
+            "open_blocking": [r1["id"], sf["id"], rule["id"]],
             "dispositions_sha256": d["findings_status"]["dispositions_sha256"]
         })
     );
@@ -3427,6 +3482,7 @@ async fn dispositions_gate_submission_and_are_bound_into_the_approval() {
     assert_ne!(aid, aid2);
     assert_eq!(finding_of(&d2, "FB_Ghost")["id"], r1["id"]);
     assert_eq!(finding_of(&d2, "SF-03")["id"], sf["id"]);
+    assert_eq!(finding_of(&d2, "\"SafeData\".release")["id"], rule["id"]);
     let r1_id = r1["id"].as_str().unwrap();
     let sf_id = sf["id"].as_str().unwrap();
 
@@ -3527,7 +3583,10 @@ async fn dispositions_gate_submission_and_are_bound_into_the_approval() {
     );
     let d = r.json();
     assert_eq!(d["findings_status"]["dispositioned"], 1);
-    assert_eq!(d["findings_status"]["open_blocking"], json!([sf_id]));
+    assert_eq!(
+        d["findings_status"]["open_blocking"],
+        json!([sf_id, rule_id])
+    );
     assert_eq!(d["actions"]["submit"]["reason"], "disposition.missing");
     let disp = &finding_of(&d, "FB_Ghost")["disposition"];
     assert_eq!(disp["kind"], "product-defect");
@@ -3558,7 +3617,7 @@ async fn dispositions_gate_submission_and_are_bound_into_the_approval() {
         (r.status, r.code().as_str()),
         (StatusCode::CONFLICT, "disposition.missing")
     );
-    assert_eq!(r.json()["findings"], json!([sf_id]));
+    assert_eq!(r.json()["findings"], json!([sf_id, rule_id]));
     // SF-03 confirmed by the author: no justification needed for a verdict.
     let r = h
         .dispose(&pid, &aid, sf_id, &alice, json!({"kind": "confirmed"}))
@@ -3568,6 +3627,51 @@ async fn dispositions_gate_submission_and_are_bound_into_the_approval() {
         StatusCode::OK,
         "{}",
         String::from_utf8_lossy(&r.body)
+    );
+    // The rule finding still blocks submission (FR-041).
+    let r = h
+        .decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "disposition.missing")
+    );
+    assert_eq!(r.json()["findings"], json!([rule_id]));
+    // An accepted deviation (confirmed on a rule finding) needs a sentence.
+    for (body, code) in [
+        (json!({"kind": "confirmed"}), "justification.missing"),
+        (
+            json!({"kind": "confirmed", "justification": "ok"}),
+            "justification.sentence",
+        ),
+    ] {
+        let r = h.dispose(&pid, &aid, &rule_id, &alice, body).await;
+        assert_eq!(
+            (r.status, r.code().as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, code)
+        );
+    }
+    let r = h
+        .dispose(
+            &pid,
+            &aid,
+            &rule_id,
+            &alice,
+            json!({"kind": "confirmed", "justification": "Accepted: the line program sets the release on purpose."}),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let last = audit_actions(&h).pop().unwrap();
+    assert_eq!(
+        last.input.details.get("rule_finding"),
+        Some(&lp_canon::Value::from(
+            rule["rule_finding_id"].as_str().unwrap()
+        ))
     );
     let seen = r.json()["findings_status"]["dispositions_sha256"].clone();
     let r = h
@@ -3621,7 +3725,11 @@ async fn dispositions_gate_submission_and_are_bound_into_the_approval() {
     assert!(checks.passed(), "{}", checks.render_text());
     let st = st.unwrap();
     let ds = st.dispositions.clone().unwrap();
-    assert_eq!(ds.len(), 2);
+    assert_eq!(ds.len(), 3);
+    assert!(
+        ds.iter()
+            .any(|x| x.finding_id == rule_id && x.source == "rule" && x.finding_kind == "RC-03")
+    );
     assert!(ds.iter().any(|x| x.finding_id == r1_id
         && x.disposition == "product-defect"
         && x.finding_kind == "R1"));
@@ -4058,4 +4166,351 @@ async fn report_download_in_every_format_and_language() {
         .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), &olga)
         .await;
     assert_ne!(r.status, StatusCode::OK);
+}
+
+// ---------------------------------------------------------------- rules in review (ADR-0038)
+
+/// The rule finding of the press edit (RC-03 on `"SafeData".release`).
+fn rule_finding(d: &Value) -> Value {
+    d["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["source"] == "rule")
+        .unwrap_or_else(|| panic!("no rule finding in {}", d["findings"]))
+        .clone()
+}
+
+/// Q-34-2: an approver who recorded (or last changed) the disposition of a blocking finding
+/// cannot approve; a second approver can; the person who first recorded it stays bound even
+/// after someone else changed it.
+#[tokio::test]
+async fn an_approver_who_dispositioned_a_blocking_finding_cannot_approve() {
+    let h = harness("four-eyes-disposition", false);
+    let pid = h.setup_project().await;
+    let admin = h.login("admin").await;
+    grant(&h, &admin, &pid, "olga", json!(["safety-approver"])).await;
+    let (alice, bob, rita, olga) = (
+        h.login("alice").await,
+        h.login("bob").await,
+        h.login("rita").await,
+        h.login("olga").await,
+    );
+    let r = h.create(&pid, &alice, PRESS).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let d = r.json();
+    let aid = d["summary"]["id"].as_str().unwrap().to_owned();
+    let rule = rule_finding(&d);
+    let rid = rule["id"].as_str().unwrap();
+    // bob (Safety approver, a reviewer role of the policy) records the rule disposition.
+    let r = h
+        .dispose(
+            &pid,
+            &aid,
+            rid,
+            &bob,
+            json!({"kind": "not-relevant", "justification": "The release bit is also checked in the safety program."}),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(
+        rule_finding(&r.json())["disposition"]["role"],
+        "safety-approver"
+    );
+    h.dispose_all(&pid, &aid, &alice).await;
+    let r = h
+        .decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let d = h
+        .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), &bob)
+        .await
+        .json();
+    assert_eq!(d["actions"]["approve"]["allowed"], false);
+    assert_eq!(d["actions"]["approve"]["reason"], "four-eyes.disposition");
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "four-eyes.disposition")
+    );
+    // rita changes the disposition: bob recorded it first and stays bound.
+    let r = h
+        .dispose(
+            &pid,
+            &aid,
+            rid,
+            &rita,
+            json!({"kind": "confirmed", "justification": "Accepted: the line program sets the release on purpose."}),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let last = audit_actions(&h).pop().unwrap();
+    assert_eq!(last.input.action, "disposition");
+    assert!(last.input.details.get("first_by").is_some());
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(r.code(), "four-eyes.disposition");
+    // Sending back stays possible for bob; another approver may approve.
+    let r = h
+        .decide(&pid, &aid, &olga, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(r.json()["approval"]["policy"], "lp.four-eyes.default@2");
+}
+
+/// Q-34-2 site switch: with `approver_may_disposition` the approver may approve their own
+/// dispositions; the policy id says so in the signed statement and the audit entry. Q-34-4:
+/// product-defect entries are exported by an administrator as a file (no telemetry).
+#[tokio::test]
+async fn the_site_switch_allows_it_and_product_defects_are_exported_by_hand() {
+    let h = harness_config("approver-dispositions", |c| {
+        c.approver_may_disposition = true
+    });
+    let pid = h.setup_project().await;
+    let (alice, bob, vera) = (
+        h.login("alice").await,
+        h.login("bob").await,
+        h.login("vera").await,
+    );
+    let r = h.create(&pid, &alice, PRESS).await;
+    let d = r.json();
+    assert_eq!(d["policy"]["id"], "lp.four-eyes.approver-dispositions");
+    assert_eq!(d["policy"]["approver_may_disposition"], true);
+    let aid = d["summary"]["id"].as_str().unwrap().to_owned();
+    let rid = rule_finding(&d)["id"].as_str().unwrap().to_owned();
+    let r = h
+        .dispose(
+            &pid,
+            &aid,
+            &rid,
+            &bob,
+            json!({"kind": "product-defect", "justification": "The rule flags a member the safety program never reads."}),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    h.dispose_all(&pid, &aid, &alice).await;
+    h.decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    let r = h
+        .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let ap = r.json()["approval"].clone();
+    assert_eq!(ap["policy"], "lp.four-eyes.approver-dispositions@2");
+    let apf = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/approval"),
+            &bob,
+        )
+        .await
+        .body;
+    let rec = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/record"),
+            &bob,
+        )
+        .await
+        .body;
+    let (checks, st) = lp_evidence::verify_approval(&apf, &h.key, &rec, None);
+    assert!(checks.passed(), "{}", checks.render_text());
+    assert_eq!(st.unwrap().policy_id, "lp.four-eyes.approver-dispositions");
+    let approval = audit_actions(&h)
+        .into_iter()
+        .rfind(|e| e.input.action == "approval")
+        .unwrap();
+    assert_eq!(
+        approval.input.details.get("approver_may_disposition"),
+        Some(&lp_canon::Value::Bool(true))
+    );
+
+    // Q-34-4: the audit export with the product-defect filter.
+    let admin = h.login("admin").await;
+    let r = h
+        .get("/api/v1/audit/export?action=product-defect", &admin)
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert!(
+        r.headers[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .contains("logicproof-audit-product-defect.jsonl")
+    );
+    let text = String::from_utf8(r.body.clone()).unwrap();
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 1, "{text}");
+    assert_eq!(lines[0]["action"], "product-defect");
+    assert_eq!(lines[0]["details"]["source"], "rule");
+    assert_eq!(lines[0]["details"]["priority"], "unrated");
+    // Each exported line is the line of the log, byte for byte.
+    let log = std::fs::read_to_string(h.state.data_dir().join("audit.log")).unwrap();
+    assert!(log.contains(text.trim_end()));
+    let last = audit_actions(&h).pop().unwrap();
+    assert_eq!(last.input.action, "export");
+    assert_eq!(
+        last.input.details.get("filter_action"),
+        Some(&lp_canon::Value::from("product-defect"))
+    );
+    assert_eq!(last.input.object_hash, lp_canon::sha256(&r.body));
+    // Everything, refusals.
+    let all = h.get("/api/v1/audit/export", &admin).await;
+    assert_eq!(all.status, StatusCode::OK);
+    assert!(String::from_utf8_lossy(&all.body).lines().count() > 10);
+    for (q, code) in [
+        ("?action=telemetry", "audit.action-unknown"),
+        ("?action=", "audit.query-invalid"),
+        ("?who=x", "audit.query-invalid"),
+        ("?action=Approval", "audit.query-invalid"),
+    ] {
+        let r = h.get(&format!("/api/v1/audit/export{q}"), &admin).await;
+        assert_eq!(
+            (r.status, r.code().as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, code),
+            "{q}"
+        );
+    }
+    let r = h
+        .get("/api/v1/audit/export?action=product-defect", &vera)
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}
+
+/// FR-054: an approval made with another rule set (a rule-set version or content change,
+/// or no rule checks at all) is withdrawn when the server starts, with an audit entry; the
+/// analysis can no longer be approved (`rule-set.changed`).
+#[tokio::test]
+async fn a_rule_set_change_withdraws_approvals_at_start_up() {
+    let h = harness("rule-set-change", false);
+    let pid = h.setup_project().await;
+    let (alice, bob) = (h.login("alice").await, h.login("bob").await);
+    let mut approved = Vec::new();
+    for _ in 0..3 {
+        let aid = submitted(&h, &pid, &alice).await;
+        let r = h
+            .decide(&pid, &aid, &bob, approve_body(REASON, PW, true))
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&r.body)
+        );
+        approved.push(aid);
+    }
+    // Restarting with the same rule set changes nothing.
+    let config = offline_config(&h);
+    let clock = || Arc::new(FixedClock(AtomicU64::new(1_797_413_900)));
+    let n = audit_actions(&h).len();
+    drop(lp_server::AppState::open(config.clone(), clock()).unwrap());
+    let entries = audit_actions(&h);
+    assert!(
+        entries[n..]
+            .iter()
+            .all(|e| e.input.action != "invalidation")
+    );
+    // As if the first analysis had run an older rule set and the second no rule checks.
+    let state_path = h.state.data_dir().join("state.json");
+    let mut st: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    let set = st["analyses"][&approved[0]]["rule_set"].clone();
+    assert_eq!(set["id"], "logicproof.safety-rules");
+    st["analyses"][&approved[0]]["rule_set"]["version"] = json!("2025.9");
+    st["analyses"][&approved[0]]["rule_set"]["content_hash"] = json!("0".repeat(64));
+    st["analyses"][&approved[1]]
+        .as_object_mut()
+        .unwrap()
+        .remove("rule_set");
+    std::fs::write(&state_path, serde_json::to_vec(&st).unwrap()).unwrap();
+    lp_server::reseal(&config, clock().as_ref()).unwrap();
+    let state = lp_server::AppState::open(config, clock()).unwrap();
+    let h2 = H {
+        app: lp_server::app(Arc::clone(&state)),
+        dir: h.dir.clone(),
+        state,
+        key: h.key.clone(),
+    };
+    let bob = h2.login("bob").await;
+    for (i, aid) in approved.iter().enumerate() {
+        let d = h2
+            .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), &bob)
+            .await
+            .json();
+        if i == 2 {
+            assert_eq!(d["summary"]["status"], "approved", "same rule set: kept");
+            assert_eq!(d["rule_set"]["current"], true);
+            continue;
+        }
+        assert_eq!(d["summary"]["status"], "in-review", "{aid}");
+        assert!(d["approval"].is_null());
+        let sup = &d["superseded_approvals"][0];
+        assert_eq!(sup["invalidated"]["change"], "rule-set");
+        assert_eq!(sup["invalidated"]["by"]["actor_id"], "lp-server");
+        let last = d["history"].as_array().unwrap().last().unwrap().clone();
+        assert_eq!(last["action"], "invalidated");
+        assert!(
+            last["reason"]
+                .as_str()
+                .unwrap()
+                .starts_with("rule set changed: ")
+        );
+        assert_eq!(d["actions"]["approve"]["reason"], "rule-set.changed");
+        let r = h2
+            .decide(&pid, aid, &bob, approve_body(REASON, PW, true))
+            .await;
+        assert_eq!(
+            (r.status, r.code().as_str()),
+            (StatusCode::CONFLICT, "rule-set.changed")
+        );
+        if i == 0 {
+            assert_eq!(d["rule_set"]["version"], "2025.9");
+            assert_eq!(d["rule_set"]["current"], false);
+        } else {
+            assert!(d["rule_set"].is_null());
+        }
+    }
+    let invalidations: Vec<_> = audit_actions(&h2)
+        .into_iter()
+        .filter(|e| e.input.action == "invalidation")
+        .collect();
+    assert_eq!(invalidations.len(), 2);
+    let x = details_json(&invalidations[0].input.details);
+    assert_eq!(invalidations[0].input.actor_id, "lp-server");
+    assert_eq!(x["change"], "rule-set");
+    assert_eq!(x["from_rule_set"]["version"], "2025.9");
+    assert_eq!(x["to_rule_set"], set);
+    assert!(details_json(&invalidations[1].input.details)["from_rule_set"].is_null());
 }

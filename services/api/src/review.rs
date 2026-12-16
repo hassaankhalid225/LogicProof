@@ -24,7 +24,7 @@ use axum::{Json, Router};
 use lp_api_types::{
     API_BASE, AnalysisDetail, CommentInfo, CommentRequest, DispositionInfo, DispositionKind,
     DispositionRequest, FindingInfo, FindingSource, FindingsStatus, MarkNotificationsRead,
-    NotificationKind, NotificationList, Role,
+    NotificationKind, NotificationList, Role, RuleSetInfo, Status,
 };
 use lp_canon::{Object, Value, sha256, to_canonical_bytes};
 use lp_evidence::{DispositionEntry, Finding};
@@ -41,7 +41,7 @@ use crate::api::{
 };
 use crate::clock::rfc3339;
 use crate::store::{
-    Analysis, Comment, Disposition, Invalidation, MAX_NOTIFICATIONS, Notification, Step,
+    Analysis, Comment, Disposition, Invalidation, MAX_NOTIFICATIONS, Notification, RuleSetRef, Step,
 };
 use crate::{AppState, Inner};
 
@@ -63,6 +63,7 @@ pub(crate) fn routes() -> Router<Shared> {
         )
         .route(&format!("{b}/notifications"), get(list_notifications))
         .route(&format!("{b}/notifications/read"), post(mark_read))
+        .route(&format!("{b}/audit/export"), get(audit_export))
 }
 
 // ---------------------------------------------------------------- findings
@@ -82,10 +83,59 @@ fn findings_of(s: &AppState, a: &Analysis) -> ApiResult<Result<Vec<Finding>, Str
 }
 
 /// Blocking findings without a disposition: their number (1 when the findings cannot be
-/// read: fail closed) and the list.
+/// read: fail closed) and the list; and who recorded or last changed a disposition of a
+/// blocking finding (four-eyes per disposition, ADR-0034 Q-34-2).
 pub(crate) struct OpenFindings {
     pub(crate) count: usize,
     pub(crate) list: Vec<Finding>,
+    pub(crate) by: Vec<String>,
+}
+
+/// Everyone who first recorded or last changed the disposition in force of a blocking
+/// finding of `a`.
+pub(crate) fn by_of(findings: &[Finding], a: &Analysis) -> Vec<String> {
+    lp_workflow::review::dispositioned_by(findings, |id| {
+        a.dispositions
+            .get(id)
+            .map(|d| (d.first_by.as_deref().unwrap_or(&d.by), d.by.as_str()))
+    })
+}
+
+/// The rule set this server's analyzer runs (`None` if the built-in set does not load: then
+/// every analysis counts as changed, so nothing is approved, fail closed).
+pub(crate) fn current_rule_set() -> Option<RuleSetRef> {
+    lp_rules::RuleSet::builtin().ok().map(|r| RuleSetRef {
+        id: r.id.clone(),
+        version: r.version.clone(),
+        content_hash: r.content_hash.to_hex(),
+    })
+}
+
+/// The analysis ran another rule set than the server's, or none (FR-054, ADR-0038).
+pub(crate) fn rule_set_changed(a: &Analysis) -> bool {
+    let now = current_rule_set();
+    now.is_none() || a.rule_set != now
+}
+
+/// The rule set of an analysis for the API.
+pub(crate) fn rule_set_info(a: &Analysis) -> Option<RuleSetInfo> {
+    a.rule_set.as_ref().map(|r| RuleSetInfo {
+        id: r.id.clone(),
+        version: r.version.clone(),
+        content_hash: r.content_hash.clone(),
+        current: !rule_set_changed(a),
+    })
+}
+
+/// The canonical JSON object of a rule set (audit details).
+pub(crate) fn rule_set_object(r: Option<&RuleSetRef>) -> Value {
+    r.map_or(Value::Null, |r| {
+        let mut o = Object::new();
+        o.insert("id", r.id.as_str());
+        o.insert("version", r.version.as_str());
+        o.insert("content_hash", r.content_hash.as_str());
+        Value::Object(o)
+    })
 }
 
 pub(crate) fn open_count(findings: Result<&[Finding], &String>, a: &Analysis) -> usize {
@@ -105,6 +155,7 @@ pub(crate) fn open_findings(s: &AppState, a: &Analysis) -> ApiResult<OpenFinding
             OpenFindings {
                 count: list.len(),
                 list,
+                by: by_of(&fs, a),
             }
         }
         Err(e) => {
@@ -115,6 +166,7 @@ pub(crate) fn open_findings(s: &AppState, a: &Analysis) -> ApiResult<OpenFinding
             OpenFindings {
                 count: 1,
                 list: Vec::new(),
+                by: Vec::new(),
             }
         }
     })
@@ -214,6 +266,7 @@ pub(crate) fn finding_infos(
             text: f.text.clone(),
             candidates: f.candidates.clone(),
             blocking: f.blocking,
+            rule_finding_id: f.rule_finding_id.clone(),
             allowed: allowed_kinds(f).to_vec(),
             justification_required: kinds_needing_justification(f),
             disposition: a.dispositions.get(&f.id).map(|d| DispositionInfo {
@@ -299,6 +352,8 @@ async fn put_disposition(
         author_id: &a.author_id,
         reviewer_ids: &a.reviewer_ids,
         undispositioned: 0,
+        dispositioned_by: &[],
+        rule_set_changed: false,
     };
     let v = disposition_availability(&s.policy, actor, subject);
     if !v.is_empty() {
@@ -336,6 +391,11 @@ async fn put_disposition(
         role,
         at: at.clone(),
         audit_seq: 0,
+        // The first recorder stays on record (four-eyes per disposition, Q-34-2).
+        first_by: previous
+            .as_ref()
+            .map(|p| p.first_by.clone().unwrap_or_else(|| p.by.clone()))
+            .filter(|first| *first != c.actor_id),
     };
     let e = entry(&fid, &d);
     let content_hash = sha256(&to_canonical_bytes(&e.to_value()));
@@ -350,6 +410,12 @@ async fn put_disposition(
     details.insert("justification", d.justification.as_str());
     details.insert("role", role.as_str());
     details.insert("status", a.status.as_str());
+    if let Some(r) = &f.rule_finding_id {
+        details.insert("rule_finding", r.as_str());
+    }
+    if let Some(first) = &d.first_by {
+        details.insert("first_by", first.as_str());
+    }
     details.insert(
         "previous",
         previous.as_ref().map_or(Value::Null, |p| {
@@ -491,6 +557,234 @@ async fn put_disposition(
     save(&s, &mut inner)?;
     let a = analysis_of(&inner, &pid, &aid)?;
     Ok(Json(detail(&s, &inner, &c, &roles, a)?))
+}
+
+// ---------------------------------------------------------------- rule-set change (FR-054)
+
+/// At start-up: every approved analysis whose rule set is not the one this server runs (a
+/// new rule-set version or content after an update, or an approval made before the rule
+/// checks ran) loses its approval (FR-054, ADR-0038): the approval moves to
+/// `superseded_approvals` with `invalidated.change = "rule-set"`, the status returns to in
+/// review, a history step `invalidated` is added and an `invalidation` audit entry (actor
+/// `lp-server`) states the old and the new rule set. Answers how many were invalidated.
+///
+/// # Errors
+/// The audit log or the state cannot be written.
+pub(crate) fn invalidate_changed_rule_sets(
+    s: &AppState,
+    inner: &mut Inner,
+) -> Result<usize, String> {
+    let to = current_rule_set();
+    let ids: Vec<String> = inner
+        .state
+        .analyses
+        .values()
+        .filter(|a| a.status == Status::Approved && a.approval.is_some() && rule_set_changed(a))
+        .map(|a| a.id.clone())
+        .collect();
+    for aid in &ids {
+        let Some(a) = inner.state.analyses.get(aid).cloned() else {
+            continue;
+        };
+        let at = rfc3339(s.now());
+        let mut x = Object::new();
+        x.insert("project", a.project_id.as_str());
+        x.insert("analysis", aid.as_str());
+        x.insert("change", "rule-set");
+        x.insert("from_rule_set", rule_set_object(a.rule_set.as_ref()));
+        x.insert("to_rule_set", rule_set_object(to.as_ref()));
+        x.insert("from", a.status.as_str());
+        x.insert("to", Status::InReview.as_str());
+        if let Some(p) = &a.approval {
+            x.insert("approver", p.approver_id.as_str());
+            if let Some(h) = &p.approval_sha256 {
+                x.insert("approval_sha256", h.as_str());
+            }
+            if let Some(h) = &p.dispositions_sha256 {
+                x.insert("approved_dispositions_sha256", h.as_str());
+            }
+        }
+        let record_hash = a
+            .record_hash
+            .parse()
+            .map_err(|_| format!("analysis {aid}: bad record hash"))?;
+        let e = inner
+            .audit
+            .append(lp_evidence::audit::EntryInput {
+                ts: at.clone(),
+                actor_id: crate::SERVER_ACTOR.to_owned(),
+                action: "invalidation".to_owned(),
+                object_type: "change-record".to_owned(),
+                object_id: aid.clone(),
+                object_hash: record_hash,
+                details: x,
+            })
+            .map_err(|e| e.to_string())?;
+        let name = |r: Option<&RuleSetRef>| {
+            r.map_or_else(
+                || "no rule checks".to_owned(),
+                |r| format!("{} {}", r.id, r.version),
+            )
+        };
+        let reason = format!(
+            "rule set changed: {} -> {}",
+            name(a.rule_set.as_ref()),
+            name(to.as_ref())
+        );
+        crate::log_line(&format!(
+            "analysis {aid}: approval withdrawn, {reason} (audit entry {})",
+            e.seq
+        ));
+        if let Some(x) = inner.state.analyses.get_mut(aid) {
+            if let Some(mut old) = x.approval.take() {
+                old.invalidated = Some(Invalidation {
+                    at: at.clone(),
+                    by: crate::SERVER_ACTOR.to_owned(),
+                    change: "rule-set".to_owned(),
+                    finding_id: None,
+                    audit_seq: e.seq,
+                });
+                x.superseded_approvals.push(old);
+            }
+            x.status = Status::InReview;
+            x.history.push(Step {
+                at,
+                actor_id: crate::SERVER_ACTOR.to_owned(),
+                action: "invalidated".to_owned(),
+                role: None,
+                status: Status::InReview,
+                reason: Some(reason),
+                audit_seq: e.seq,
+            });
+        }
+    }
+    if !ids.is_empty() {
+        s.persist(inner)?;
+        s.write_checkpoint(inner)?;
+    }
+    Ok(ids.len())
+}
+
+// ---------------------------------------------------------------- audit export (Q-34-4)
+
+/// `GET /api/v1/audit/export[?action=<code>]`: the audit entries, optionally of one action,
+/// as a JSON Lines file (each line exactly as in `audit.log`), for an administrator or an
+/// auditor to send on by hand: `action=product-defect` is the FR-040 defect report to the
+/// vendor (ADR-0034 Q-34-4; no telemetry). The export is itself audited (`export`).
+async fn audit_export(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> ApiResult<axum::response::Response> {
+    let q = ExportQuery::parse(raw.as_deref())?;
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, false)?;
+    let auditor = inner.state.projects.values().any(|p| {
+        p.members
+            .get(&c.actor_id)
+            .is_some_and(|r| r.contains(&Role::Auditor))
+    });
+    if !c.admin && !auditor {
+        return Err(problem(
+            StatusCode::FORBIDDEN,
+            "rbac.role",
+            "the Auditor role or an administrator account is needed",
+        ));
+    }
+    if let Some(a) = &q.action
+        && !lp_evidence::audit::ACTIONS.contains(&a.as_str())
+    {
+        return Err(problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "audit.action-unknown",
+            format!(
+                "unknown audit action; one of {}",
+                lp_evidence::audit::ACTIONS.join(", ")
+            ),
+        ));
+    }
+    let bytes = std::fs::read(inner.audit.path()).map_err(|e| internal(e.to_string()))?;
+    let entries = lp_evidence::audit::verify_chain(&bytes).map_err(|e| {
+        problem(
+            StatusCode::CONFLICT,
+            "audit.broken",
+            format!("the audit log does not verify: {e}"),
+        )
+    })?;
+    let mut out = Vec::new();
+    let mut n: u64 = 0;
+    for e in entries
+        .iter()
+        .filter(|e| q.action.as_deref().is_none_or(|a| e.input.action == a))
+    {
+        out.extend_from_slice(&e.line());
+        n += 1;
+    }
+    let mut d = Object::new();
+    d.insert("what", "audit export");
+    d.insert(
+        "filter_action",
+        q.action.as_deref().map_or(Value::Null, Value::from),
+    );
+    d.insert(
+        "entries",
+        lp_canon::Int::try_from(n).map_or(Value::Null, Value::Int),
+    );
+    let h = sha256(&out);
+    audit(
+        &s,
+        &mut inner,
+        &c.actor_id,
+        "export",
+        ("audit-log", "audit.log", h),
+        d,
+    )?;
+    save(&s, &mut inner)?;
+    let name = format!(
+        "logicproof-audit-{}.jsonl",
+        q.action.as_deref().unwrap_or("all")
+    );
+    let mut res = axum::response::IntoResponse::into_response(axum::body::Body::from(out));
+    let hd = res.headers_mut();
+    hd.insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("application/jsonl"),
+    );
+    if let Ok(v) = axum::http::HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        hd.insert(axum::http::header::CONTENT_DISPOSITION, v);
+    }
+    Ok(res)
+}
+
+/// Query of the audit export: nothing, or `action=<code>` (no other parameter).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ExportQuery {
+    /// Only entries of this action (one of `lp_evidence::audit::ACTIONS`).
+    action: Option<String>,
+}
+
+impl ExportQuery {
+    fn parse(raw: Option<&str>) -> ApiResult<Self> {
+        let bad = || {
+            problem(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "audit.query-invalid",
+                "the only query parameter is action=<audit action>",
+            )
+        };
+        match raw {
+            None | Some("") => Ok(Self { action: None }),
+            Some(q) => {
+                let v = q.strip_prefix("action=").ok_or_else(bad)?;
+                if v.is_empty() || !v.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+                    return Err(bad());
+                }
+                Ok(Self {
+                    action: Some(v.to_owned()),
+                })
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- comments
