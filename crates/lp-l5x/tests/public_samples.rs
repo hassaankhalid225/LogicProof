@@ -142,7 +142,10 @@ struct Tally {
 
 #[test]
 #[ignore = "needs LP_PUBLIC_SAMPLES_DIR with the fetched public samples"]
-#[allow(clippy::too_many_lines, reason = "one pass over the manifest with its report")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pass over the manifest with its report"
+)]
 fn public_samples_coverage() {
     let Some(dir) = samples_dir() else {
         println!("LP_PUBLIC_SAMPLES_DIR not set: nothing checked");

@@ -26,6 +26,7 @@ lp-model = { path = "../crates/lp-model" }
 lp-sd = { path = "../crates/lp-sd" }
 lp-simaticml = { path = "../crates/lp-simaticml" }
 lp-intake = { path = "../crates/lp-intake" }
+lp-l5x = { path = "../crates/lp-l5x" }
 
 [workspace]
 members = ["."]
@@ -75,6 +76,13 @@ bench = false
 [[bin]]
 name = "intake_link"
 path = "fuzz_targets/intake_link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "l5x_reader"
+path = "fuzz_targets/l5x_reader.rs"
 test = false
 doc = false
 bench = false
