@@ -11,7 +11,7 @@ default:
     @just --list --unsorted
 
 # One-time setup: enable the repo's git hooks (pre-commit runs `just precommit`).
-setup:
+setup: secrets-install
     git config core.hooksPath .githooks
     pnpm install --frozen-lockfile
 
@@ -62,6 +62,18 @@ determinism:
     git diff --no-index --exit-code target/canon-run1.txt target/canon-run2.txt
     git diff --no-index --exit-code tests/determinism/canon-vectors.txt target/canon-run1.txt
 
+# Python 3 on PATH (`python` on Windows runners).
+python := if os_family() == "windows" { "python" } else { "python3" }
+
+# Output: target/determinism/analysis-hashes.tsv (one SHA-256 per command; compared across OSes in CI).
+# End-to-end analysis determinism (FR-042): CLI over the SYNTHETIC fixtures, `runs` times, shuffled input order.
+determinism-e2e runs="2":
+    cargo build --locked --release -p lp-cli
+    {{python}} -I tools/determinism/analysis-hashes.py --cli target/release/logicproof --runs {{runs}} --out target/determinism/analysis-hashes.tsv
+
+# FR-042 acceptance: 100 runs, every output hash identical.
+determinism-100: (determinism-e2e "100")
+
 # Only with a reviewed change to canonical form or hashing, which also bumps the `canon`
 # version (IR_SPEC IR-35).
 # Rewrite the determinism golden file.
@@ -84,9 +96,40 @@ fuzz target="xml_reader":
 fuzz-build:
     cd fuzz && cargo +nightly fuzz build
 
-# Secret scan of the working tree (needs gitleaks; SECURE_DEVELOPMENT SH-2).
+# Hours per target go to docs/security/FUZZING.md (from fuzz/campaign-log.tsv).
+# Long fuzzing: each target `secs` seconds, one after another, nice 19, corpus seeded from fixtures.
+[unix]
+fuzz-campaign secs="1800" +targets="--all":
+    fuzz/campaign.sh --secs {{secs}} {{targets}}
+
+# ---------------------------------------------------------------- Supply chain and secrets
+
+# Downloads the pinned gitleaks release into target/tools/ and checks its SHA-256 (network once).
+[unix]
+secrets-install:
+    tools/secret-scan/gitleaks.sh install
+
+# Uses .gitleaks.toml (narrow, reviewed allowlist).
+# Secret scan (SECURE_DEVELOPMENT SH-2): full git history plus uncommitted changes (pinned gitleaks).
+[unix]
 secrets:
-    gitleaks dir . --redact
+    tools/secret-scan/gitleaks.sh git . --redact --no-banner
+    tools/secret-scan/gitleaks.sh git . --pre-commit --redact --no-banner
+
+# Secret scan of the staged changes only (pre-commit hook; about 0.1 s).
+[unix]
+secrets-staged:
+    tools/secret-scan/gitleaks.sh git . --pre-commit --staged --redact --no-banner
+
+# Development/CI only: sends public package names and versions to the npm registry, never customer data.
+# npm advisory gate (ADR-0037): `pnpm audit --prod` fails at moderate, full `pnpm audit` at high, unless waived.
+npm-audit:
+    {{python}} -I tools/supply-chain/npm-audit-gate.py --record target/npm-audit-record.json
+
+# Unit tests of the Python supply-chain and determinism tooling (no network).
+tools-test:
+    {{python}} -I -m unittest discover -s tools/supply-chain/tests
+    {{python}} -I -m unittest discover -s deploy/backup/tests
 
 # ---------------------------------------------------------------- Web (apps/web)
 
@@ -177,6 +220,22 @@ container-install-test distro:
 fresh-install-test:
     deploy/bundle/fresh-install-test.sh
 
+# Online backup under load, restore onto a second empty install root, negative cases (damaged, edited, forged).
+# Backup/restore test of the newest dist/ bundle (FR-084; deploy/backup/README.md). Run `just bundle` first.
+[unix]
+backup-restore-test:
+    deploy/backup/backup-restore-test.sh
+
+# LIMITED evidence: qemu-user has no Landlock/seccomp (ENOSYS) and ignores memory rlimits; see docs/security/AARCH64.md.
+# Needs qemu-user, gcc-aarch64-linux-gnu, libc6-dev-arm64-cross and the Rust target aarch64-unknown-linux-gnu.
+# aarch64 cross-build of lp-analyzer/lp-server/lp-spool and their tests under qemu-user (local).
+[linux]
+aarch64-test:
+    CARGO_TARGET_DIR=/tmp/lp-aarch64-target \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-feature=+crt-static" \
+    tools/aarch64/qemu-ns.sh cargo test --locked --target aarch64-unknown-linux-gnu -p lp-analyzer -p lp-spool -p lp-server
+
 # Needs no build (stub bundle); as root it uses the `nobody` account, else a user namespace.
 # install.sh/uninstall.sh never follow a link planted by the service user (M8 re-check N-06).
 [unix]
@@ -185,8 +244,9 @@ install-links-test:
 
 # ---------------------------------------------------------------- Aggregates
 
-# Fast checks for the pre-commit hook.
-precommit: fmt-check clippy web-lint web-typecheck
+# Fast checks for the pre-commit hook (the secret scan needs `just secrets-install` once).
+precommit: fmt-check clippy web-lint web-typecheck secrets-staged
 
+# `npm-audit` (network), the cross-OS comparison and fuzzing run in CI only.
 # Everything CI runs (except the OS matrix and the optional fuzz smoke).
-ci: web-install fmt-check clippy test-rust determinism deny web-lint web-typecheck e2e-check web-test web-licenses
+ci: web-install fmt-check clippy test-rust determinism determinism-e2e deny secrets tools-test web-lint web-typecheck e2e-check web-test web-licenses

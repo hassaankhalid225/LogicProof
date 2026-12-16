@@ -3,10 +3,19 @@
 # Actions are pinned to full commit SHAs, resolved with `git ls-remote` on 2026-12-15 from
 # the tag named in the trailing comment. Update them deliberately (Dependabot or by hand).
 #
-# Not yet in this pipeline (tracked for later milestones): gitleaks secret scan (SH-2;
-# TODO pick a runner that does not need a gitleaks-action licence), wording lint (FR-070),
-# Playwright E2E with egress blocked (NFR-030), OpenAPI diff, nightly long fuzzing,
-# 100-run full-analysis determinism (needs the analyzer).
+# Supply chain, secrets, cross-OS determinism and aarch64 (ADR-0037): `pnpm audit` gate with
+# expiring, reviewed waivers; gitleaks (pinned release + SHA-256, no gitleaks-action licence);
+# FR-042 100-run end-to-end determinism on Linux x86-64, Windows x86-64 and Linux arm64 with a
+# cross-OS hash comparison; analyzer sandbox and fresh-install test on a real arm64 kernel.
+# Scheduled advisory checks and long fuzzing: .github/workflows/scheduled.yml.
+#
+# Not yet in this pipeline: wording lint (FR-070), Playwright E2E with egress blocked
+# (NFR-030), OpenAPI diff.
+#
+# arm64 jobs use the GitHub-hosted `ubuntu-24.04-arm` runner (listed for public and private
+# repositories in https://docs.github.com/en/actions/reference/runners/github-hosted-runners,
+# read 2026-12-16). Whether its kernel enforces every analyzer sandbox layer is UNVERIFIED
+# until the first run; the aarch64 job fails if it does not.
 name: CI
 
 on:
@@ -32,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,6 +82,58 @@ jobs:
       # makes Linux and Windows results comparable (FR-042).
       - name: canonical-hash vectors, two runs vs golden file
         run: just determinism
+      # FR-042: the CLI over the SYNTHETIC fixtures 100 times (shuffled file creation order,
+      # varying thread settings); every command's output hash must be the same in every run.
+      - name: end-to-end analysis, 100 runs (FR-042)
+        run: just determinism-100
+      - name: keep the hash table for the cross-OS comparison
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: analysis-hashes-${{ matrix.os }}
+          path: target/determinism/analysis-hashes.tsv
+          if-no-files-found: error
+          retention-days: 30
+
+  determinism-cross-os:
+    name: Determinism across OSes (FR-042)
+    needs: determinism
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: analysis-hashes-*
+          path: hashes
+      # Linux x86-64, Windows x86-64 and Linux arm64 must print the same hash for every command.
+      - name: compare the hash tables
+        run: python3 -I tools/determinism/analysis-hashes.py --compare hashes/*/analysis-hashes.tsv
+
+  aarch64-sandbox:
+    name: Analyzer sandbox (Linux arm64, real kernel)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: kernel facts
+        run: |
+          uname -a
+          cat /sys/kernel/security/lsm 2>/dev/null && echo || echo "(no /sys/kernel/security/lsm)"
+      - run: cargo build --locked -p lp-analyzer
+      # ADR-0030 condition 2: the seccomp allowlist (aarch64 system-call numbers, AUDIT_ARCH
+      # aarch64) and Landlock must be enforced by a real arm64 kernel, not only checked by the
+      # BPF interpreter test. Exit 3 = a layer is not enforced: this job fails.
+      - name: sandbox status must be enforced
+        run: target/debug/lp-analyzer sandbox-status
+      # With the sandbox enforceable, the escape test and the spool tests run in `required`
+      # mode (they only fall back to best-effort where sandbox-status fails).
+      - name: analyzer, spool and server tests
+        run: cargo test --locked -p lp-analyzer -p lp-spool -p lp-server
 
   supply-chain:
     name: cargo-deny
@@ -86,6 +147,51 @@ jobs:
           command: check
           arguments: --all-features
           rust-version: "1.97.0"
+
+  npm-audit:
+    name: npm advisories (pnpm audit gate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: just
+      - name: gate and waiver tooling tests (no network)
+        run: just tools-test
+      # Sends the public package names and versions of pnpm-lock.yaml to the npm registry.
+      # Fails on --prod >= moderate or full >= high without an unexpired, reviewed waiver in
+      # docs/security/vex-assessments.json (docs/security/DEPENDENCY_AUDIT.md).
+      - name: pnpm audit gate
+        run: just npm-audit
+      - name: keep the audit record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-audit-record
+          path: target/npm-audit-record.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  secrets:
+    name: Secret scan (gitleaks, full history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: just
+      # Downloads gitleaks 8.30.1 from its GitHub release and checks the pinned SHA-256.
+      - run: just secrets-install
+      - run: just secrets
 
   web:
     name: Web (lint, typecheck, test, licences)
@@ -111,8 +217,14 @@ jobs:
       - run: just web-build
 
   bundle:
-    name: Offline bundle + fresh-install test (Linux)
-    runs-on: ubuntu-latest
+    name: Offline bundle + fresh-install test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # arm64: the real-kernel end-to-end check of the aarch64 sandbox (server start with
+        # every layer required, analysis job, record verification).
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,6 +261,11 @@ jobs:
       # (UNVERIFIED on GitHub-hosted runners until the first run).
       - name: fresh-install test (offline namespace)
         run: sudo --preserve-env=TMPDIR "$(command -v just)" fresh-install-test
+      # FR-084: verified online backup under load, restore onto a second empty install root
+      # (new key), server start with every integrity rule, record and audit checks, and three
+      # refused archives (damaged, edited state, forged seal signature).
+      - name: backup/restore test (offline namespace)
+        run: sudo --preserve-env=TMPDIR "$(command -v just)" backup-restore-test
 
   fuzz-smoke:
     name: Fuzz smoke (nightly, Linux)
