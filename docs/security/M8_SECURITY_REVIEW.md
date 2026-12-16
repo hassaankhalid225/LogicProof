@@ -253,3 +253,115 @@ captured at attempt 689; after, **0 hits**.
 **F-10** (synthetic bundle; another user swaps `bin/lp-analyzer` and `SHA256SUMS` during the
 signature check): before, `installed …/9.9.9` with the swapped binary; after, "copy check
 failed: the bundle changed while it was copied", nothing installed.
+
+## 8. Re-check
+
+| | |
+|---|---|
+| **Date** | 2026-12-16 |
+| **Commit re-checked** | `668ae02` (branch `claude/admiring-allen-rf1fdz`) |
+| **Reviewer** | A second independent reviewer (Claude), who wrote neither the code, the first review nor the fixes |
+| **Result** | **No Critical and no High finding open.** F-01's High-impact escapes are closed. Six new findings: **5 Medium** (N-02 to N-06), **1 Low** (N-01, Medium where lp-server runs as root) and 3 Info (N-07 to N-09). F-01, F-05 and F-07 are only partly closed; what remains of them is N-01 to N-05. |
+
+This re-check flags issues and suggests fixes. It does not certify the product as secure. The
+§7 fix claims were treated as claims to test. The first review's PoCs were run again, and
+bypasses were looked for.
+
+### 8.1 Method
+
+- Debug builds of `lp-server`, `lp-analyzer` and `logicproof` at `668ae02`. Linux 6.18 (ext4,
+  Landlock ABI 7), in the shared review container.
+- Servers ran on private loopback ports with throwaway keys and were probed with `curl` only.
+- The sandbox PoCs ran as root and as uid 65534 (`setpriv`, no capabilities), with the same
+  results except where noted.
+- Disk-full tests used a 16 MiB tmpfs. Memory tests ran at reduced scale. Nothing was sent
+  beyond localhost.
+- Some tests need a compromised analyzer. For these, `analyzer.program` pointed to a small
+  stand-in script that does what attacker code could do after the sandbox is applied. The
+  real sandbox was shown separately to allow each of those calls (`sandbox-poc2`).
+- PoCs are not committed. They are under
+  `/tmp/claude-0/s/794236087564/scratchpad/recheck/` (paths in §8.5).
+
+### 8.2 Verdict per finding
+
+| ID (first rating) | Verdict | Evidence |
+|---|---|---|
+| F-01 (High) | **Partly closed.** No High left; N-01, N-02, N-03 and N-07 remain. | The first PoC was re-run as root and as uid 65534. All of these are refused with `EPERM`/`EACCES`: chmod of a 0600 file outside the job folder (mode stays 600), `readlink`, `prlimit64(ppid)`, `setpriority(ppid)` and `shmget`.<br>New probes, also refused: `kill(ppid)` and `kill(-1)`, `pidfd_send_signal`, `io_uring_setup`, `ptrace`, `keyctl`, `bpf`, `userfaultfd`, `perf_event_open`, `unshare(CLONE_NEWUSER)`, `personality`, and `execveat` of a memfd. Sockets of the `AF_UNIX`, `AF_NETLINK`, `AF_PACKET` and `AF_INET` families are refused, as are `ioctl(TIOCSTI)` and opening `/proc/self/mem`, `/proc/self/oom_score_adj` or `/proc/<ppid>/oom_score_adj` for writing. Linking an `O_PATH` handle of an outside file into `out.tmp` fails with `EXDEV` (Landlock refer), and so does `link`.<br>The analyzer inherits only fds 0 and 1 (`/dev/null`) and 2 (its stderr file in the job folder). Every server descriptor is close-on-exec, including the `rustix` ones.<br>x86-64 x32 numbers and the arch check were read in `sandbox.rs` and look complete for the listed calls. aarch64 was checked by reading only.<br>**Residual `stat`** outside the job folder (`stat /etc/shadow` = Ok): **Low.** It probes metadata by path; directories cannot be listed (`getdents` needs an open that Landlock refuses). `file_getattr` (N-01) adds the inode flags to what can be probed. |
+| F-02 (Medium) | **Closed** | `lockout_race.sh`, 100 parallel wrong passwords: **5 × 401, 95 × 429**. 40 parallel case variants (`BOB`, `bOb` …): 40 × 429, because the lockout key is lower-cased like the lookup.<br>A Unicode variant is not a bypass. `"Kate"` (Kelvin sign) with Kate's correct password gets 401: the account lookup compares ASCII only, and the name maps to the same lockout key. |
+| F-03 (Medium) | **Closed** | 3 waves of 100 parallel logins for unknown names: 68, 70 and 68 × 401 plus 32, 30 and 32 × 503. RSS peaked at 129.7 MB, and an admin login afterwards got 200. The trade-off is N-09. |
+| F-04 (Medium) | **Closed** | A 200 KB user name gets **413** (16 KiB body cap). A 65-byte name gets 401 before any hash or table entry. The documented eviction residual stands. |
+| F-05 (Medium) | **Partly closed.** N-04 remains. | The first PoC, re-run: `approve 403`, approval download 404. A single admin still gets through with a second admin account, even with `two_admin_rule` on (N-04). The documented residual (log in as the puppet and change its password) is unchanged.<br>Checked and OK: disabling and enabling an account does not reset `password_set_by`; role changes are re-checked at decision time; an admin cannot change their own account (409). |
+| F-06 (Medium) | **Closed (server)** | `capture_race` (naive swapper, 2000 captures): **0 hits**. A new `renameat2(RENAME_EXCHANGE)` swapper (1.65 M atomic dir/symlink swaps, 3000 captures): **0 hits, 0 errors**. Every step is `openat(O_NOFOLLOW)` relative to a descriptor; only the web app's static files (admin-owned folder) are still resolved by path.<br>A **hard link** to an outside file is captured. This is not a bypass: it needs the same file system, and under `fs.protected_hardlinks` the share writer must own the target or be able to read and write it. The CLI `FsSource` remains open, as stated (Low). |
+| F-07 (Medium) | **Partly closed.** N-05 remains. | These are now refused: a deleted log, a log cut below the checkpoint, a deleted `state.seal` ("no state seal … run `lp-server reseal`"), and an edited state.<br>Not refused, without the signing key: putting back an older state or an older consistent set of files, deleting `audit.checkpoint`, and deleting `state.json` (N-05). |
+| F-08 (Low) | **Closed (opt-in)** | `input_folder` is opened at project creation with `open_dir` (no links). Each request path passes `check_relative` before it is joined, so `..` cannot climb out. |
+| F-09 (Low) | **Closed** | Data folder 0700; `state.json`, `state.seal`, `audit.log`, `audit.checkpoint` and objects 0600 (umask 0022 in the test). |
+| F-10 (Low) | **Closed** (by reading; the swap PoC was not re-run) | `SHA256SUMS` and the manifest are read once into a private folder. The copy is checked against them, and `verify-bundle` runs on the copy. Bundle files writable by others, or owned by another user, are refused.<br>The installer has a separate, older problem, missed in the first review: N-06. |
+| F-11 (Low) | **Closed** | A non-admin calling `PUT /users/admin` or `/users/admin/password` gets 403. A request without CSRF gets 403, and so does a password change without CSRF. An admin changing their own account gets 409 `user.self`.<br>Disabling `BOB` (case variant) gives 200; Bob's existing session then gets 401, and a new login 401. |
+| F-12 (Low) | Accepted (unchanged) | — |
+| F-13 (Low) | **Closed for the direct child.** N-07 remains (Info). | The analyzer runs as a group leader. The server kills its group and also kills it by pid. |
+| F-14 (Low) | **Closed** | A valid `lp_session` plus a planted second one gives 401; one valid cookie gives 200. `__Host-` is used behind TLS (by reading). |
+| F-15 (Info) | **Closed** | 421 for `Host:` `evil.example`, `localhost.`, `localhost:80@evil` and `evil.example:80, localhost`. 200 for `LOCALHOST`, `127.0.0.1:1` and `[::1]:80`. HTTP/1.0 without `Host` gets 200 (documented). |
+| F-16 (Info) | **Closed** | In the N-02 run, the 500 answers carried only an error id; the detail ("audit log changed outside the server …") went only to the server log. |
+| F-17 (Info) | Accepted (unchanged) | — |
+| F-18 (Info) | **Closed** (by reading) | `queue_room` (4 per author, 32 in all) is checked before capture, under the same lock as the insert. |
+| F-19 (Info) | **Closed** (by reading and the API test) | — |
+
+### 8.3 New findings
+
+Severity uses the scale of §3.
+
+| ID | Title | Severity (rationale) | Affected | PoC / evidence | Recommended fix |
+|---|---|---|---|---|---|
+| **N-01** | The analyzer can change inode flags of files outside its job folder with `file_setattr` (Linux 6.17+). The F-01 denylist misses this call. | **Low** under the shipped unit (non-root): only flags without privilege. **Medium** where `lp-server` runs as root: the immutable flag stops the server writing its audit log. It needs code execution in the analyzer, like F-01. | `crates/lp-analyzer/src/sandbox.rs` `denied()`: `file_getattr`/`file_setattr` (468/469, path based) are not listed. Landlock does not control them. | `recheck/sandbox-poc2/src/bin/fileattr.rs`, run under the real sandbox on a file outside the job folder:<br>• as uid 65534: `NODUMP`\|`NOATIME` set (xflags 0 → 192); `IMMUTABLE` refused (`EPERM`);<br>• as root: `IMMUTABLE` set, and the "server" then gets `EPERM` opening `audit.log` for append.<br>Under the unit, the analyzer can mark `audit.log` and `state.json` `nodump`, so dump-style backups skip them, and it can change their project id (quota). `/etc` is read-only under `ProtectSystem=strict`. This is the third time a gap of this kind has appeared (after F-01 and the 6.6+ calls added in the fix). New system calls are allowed by default. | Deny 468 and 469 now. Also deny every number above the highest reviewed one (for example 468–600) so that calls added by newer kernels are refused by default. Revisit the allowlist (ADR-0029). |
+| **N-02** | The F-01 output cap can be bypassed. A compromised analyzer fills the data file system, the audit log gets a partial last line, and the server then refuses to start. | **Medium.** Availability only: no disclosure or forgery, and the server fails safe. It needs code execution in the analyzer. Recovery needs an operator to cut the partial line by hand. | `analyzer.rs` `output_usage` (counts `st_size` of `out.tmp`/`out` only); `sandbox.rs` (`fallocate` allowed; `RLIMIT_FSIZE` is not checked for `FALLOC_FL_KEEP_SIZE`); `lp-audit` `append` (a failed `write_all` leaves the partial bytes); the spool is in `data_dir`. | **Sandbox:** `fallocate(KEEP_SIZE, 64 MiB)` with `RLIMIT_FSIZE` = 1 MiB → 0. The file has `st_size` 0 and 64 MiB allocated, and the server's cap counts 0 bytes (`f01-root.txt`).<br>**Server** (`n02_disk_fill.sh`, data folder on a 16 MiB tmpfs, stand-in analyzer `fake/fake-analyzer`):<br>• while the job runs, the file system is 100 % full and 10 admin actions get **500**;<br>• after the job, the space is back, but every audited action still gets 500 "audit log changed outside the server since the last append";<br>• on restart: "audit log broken … line 10 (seq 9): **incomplete last line** … partial write", and the server **refuses to start**. | Refuse `fallocate` in the seccomp filter, or allow only mode 0. Count allocated blocks (`st_blocks`), not `st_size`. Put the spool on its own file system or quota.<br>In `AuditLog::append`, `ftruncate` back to the last good length when a write fails. Keep refusing a broken tail at start-up, but offer an audited repair command. |
+| **N-03** | The analyzer can create unlimited folders anywhere in its job folder, outside the output cap. A deep chain crashes `lp-server` or can never be removed. | **Medium.** Availability, after code execution in the analyzer.<br>• If the open-file limit is about 14 k or more: the server process **aborts** (stack overflow).<br>• Under the shipped `LimitNOFILE=4096`: the folder is **never removed**, neither after the job nor at start-up. A breadth of folders inside it then exhausts inodes or disk for good, with the N-02 effect on the audit log. | `sandbox.rs` `restrict()`: `MakeDir` and `RemoveDir` are granted beneath the whole job folder; `chdir` is not restricted. `analyzer.rs` `remove` / `reset_spool` use `std::fs::remove_dir_all`, which holds one descriptor and one stack frame per level. | **Sandbox:** 500 folders made in `job/blobs/`, plus a 20 000-deep chain through `mkdir`+`chdir`; not counted by `output_usage`.<br>**`deep_rm`:** `remove_dir_all` on a 2 MiB thread overflows at a depth between 12 000 and 16 000. With an 8 MiB stack at depth 20 000 it fails with `EMFILE` instead.<br>**`n03_deep_tree.sh`** (stand-in `fake/fake-analyzer-deep`):<br>• `ulimit -n 20000`: "thread 'tokio-rt-worker' has overflowed its stack … aborting", and lp-server dies;<br>• `ulimit -n 4096`: no crash, but 1 job folder is left in the spool after the job **and after the restart's clean-up**. | Grant `MakeDir`/`RemoveDir` only on a dedicated parent of `out.tmp` (for example `<job>/o/out.tmp` → `<job>/o/out`), and keep the rest of the job folder read-only.<br>Count entries and blocks of the whole job folder. Remove job folders with an iterative, descriptor-bounded walk (`openat`/`unlinkat`, or a depth cap with a "cannot remove" alarm), not `remove_dir_all`. |
+| **N-04** | One administrator can still produce a four-eyes approval alone, **even with `two_admin_rule` on**: they create a second admin account and use it for one side. | **Medium**, insider admin (as F-05). Worse than the documented residual: the approval view and the audit entry show **two different admins**, so the opt-in rule meant for stricter sites gives a false impression of independence. | `api.rs` `same_admin()` compares only the direct `created_by` / `password_set_by` / `roles_granted_by` of the two accounts. It does not follow that the second admin's own password and admin flag were set by the first. Creating an admin needs only one admin. | `n04_puppet_admin.sh`, with `two_admin_rule: true`:<br>1. `admin` creates `admin2` (admin) → 201;<br>2. logged in as `admin2` (password chosen by `admin`), it creates `author2` and grants Author → 201 / 204;<br>3. `admin` creates `approver1` and grants Safety approver;<br>4. submit 200, **approve 200**, signed approval download **200**.<br>The stored account history shows `author_account` = admin2/admin2/admin2 and `approver_account` = Admin/Admin/Admin. The same works without the rule, and also by resetting a real second admin's password. | Make control transitive: an account counts as controlled by every admin in the chain of `created_by` / `password_set_by` / admin-grant behind it, the admin accounts included. Under the two-admin rule, require a second admin (or the host operator) to grant the admin flag.<br>Refuse author and decision actions while `password_set_by_other` is true (forced first-login change). Show the full chain in the approval view. |
+| **N-05** | The F-07 integrity checks can be got round without the signing key: an older consistent data folder (or `state.json` alone, one step back) is accepted, a deleted `audit.checkpoint` lets entries after the last state save be cut, and a deleted `state.json` restarts the server empty. | **Medium.** It needs write access to the data folder but not the key, so it is outside the RR-2 residual the ADR names ("with the key … can re-sign"). Example: a disabled leaver's account is re-enabled. | `lib.rs` `DataFolder::open`:<br>• a missing checkpoint is skipped (`NotFound => {}`);<br>• `state.json` absent → empty state, with no seal check, although a seal and a log exist;<br>• `SealMatch::Previous` is accepted with a log line only.<br>`audit_checkpoint_copy` is off in the bundle `server.json`. | `f07_rollback.sh`:<br>**(a)** `leaver` created, then disabled (login 401); `state.json` alone put back from before the disable → server starts ("state before the last seal … continuing"), and the **leaver logs in (200)**. The log still says "disabled".<br>**(b)** the older set of `state.json`, `state.seal`, `audit.log` and `audit.checkpoint` put back → starts; leaver 200; `/audit/status` "intact"; `logicproof audit verify --checkpoint` exit 0.<br>**(c)** with `audit_checkpoint_copy` configured → **refused**: the copy works, if the attacker cannot write it.<br>`f07_cut_after_seal.sh`: `audit.checkpoint` deleted and the `export` entry after the seal's head (seq 5) cut → starts; "intact"; verify exit 0.<br>`state.json` deleted (seal kept) → starts with no users. After `user-add`, the new project is again **`P-0001`**: analysis and project ids are reused under the same key. | Refuse to start when state exists but `audit.checkpoint` is missing, and when `state.json` is missing but a seal or a non-genesis log exists.<br>Write the state hash into the audit log at each save (for example a `state-commit` entry, or in the entry details), so that the log names the current state and a state-only rollback is caught. Keep the crash case by writing the state before its commit entry.<br>Turn on `audit_checkpoint_copy` by default, to a place the service user can add to but not overwrite (another account, WORM or remote syslog), and put the checkpoint into exported packs. Take ids from the log, not from `next_*`. |
+| **N-06** | `install.sh`, re-run as root (upgrade or repair), follows a symbolic link at `$VAR/data` that the service user planted. It runs `install -d -m 0750`, `chown` to the service user and `chmod 0700` on the link's target. | **Medium.** Privilege escalation from the service user to root: point the link at `/etc`, and `/etc` becomes owned by the service user. It needs code running as the service user, which owns `$VAR` and may write it under the unit (`ReadWritePaths`). Root must also re-run the installer, which is the documented upgrade path. This is older code (unchanged since `fd23b01`), missed in the first review. | `deploy/bundle/install.sh` step 4: `install -d -m 0750 … "$VAR/data"`, `own … "$VAR" "$VAR/data"` (`chown` follows links), `chmod 0700 "$VAR/data"`. The same pattern applies to `$ETC/keys` (owned by the service user). | `n06_installer_symlink.sh` (synthetic bundle, `--prefix` install, `--user nobody`). After the first install, `$VAR` is `nobody 750`. `data` is replaced by a link to a root-owned 0755 folder, and `install.sh` is re-run as root. The folder is then **`nobody:nogroup 700`**. | Before touching them, refuse if `$VAR`, `$VAR/data`, `$ETC/keys` or the key files are symbolic links (`[ -L … ]`). Use `chown -h` and `chmod` only on paths just created. Better, keep `$VAR` root-owned and give the service user only `data/`. `uninstall.sh` was not reviewed for the same pattern. |
+| **N-07** | The analyzer can leave its process group (`setpgid` into the server's group, then `setsid`). | **Info.** The server also kills the analyzer by pid, so the analyzer itself cannot outlive a limit. With a launcher that does not exec in place, the analyzer survives the group kill (the F-13 case). | `sandbox.rs` `denied()` lacks `setpgid` and `setsid`. | `sandbox-poc2`: `setpgid(0, server's pgid)` → 0 (pgrp 10429 → 10426); `setsid` → new session. | Deny `setpgid` and `setsid`. |
+| **N-08** | The shutdown log says "audit checkpoint written" when the final checkpoint failed. | **Info.** It misleads the operator. | `main.rs` shutdown path, after `checkpoint_now()` | N-02 run log: "audit checkpoint: audit log changed outside …", then "stopped; audit checkpoint written". | Print the success line only on success. |
+| **N-09** | A login flood makes logins of legitimate users fail with `503 server.busy`. | **Info.** Availability; this is the trade-off of the F-03 bound and better than the earlier OOM kill. | `api.rs` `hashing` (64 waiters, 10 s) | About a third of each 100-request wave got 503. | Per-source limits at the reverse proxy (deploy README); optionally a reserved slot for re-authentication of signed-in users. |
+
+### 8.4 Overall statement
+
+- **Critical:** none open, none found.
+- **High:** none open. F-01's High-impact paths are closed under both root and an unprivileged
+  uid: permission changes of keys or state, killing or slowing `lp-server` through `prlimit`
+  or `setpriority`, and IPC with server processes. What remains of F-01 is availability and
+  metadata (N-01 to N-03, N-07). By the §3 scale that is Medium or lower, because no
+  confidentiality or integrity boundary is broken.
+- **Medium open:** N-02, N-03, N-04, N-05 and N-06. N-01 is Medium only for root-run servers.
+  N-04 and N-05 mean that F-05 and F-07, which the product's evidence promise rests on, are
+  **only partly closed**.
+- **Gate:** "no Critical finding" is met, and "no open High" is met. I would not describe
+  F-05 and F-07 as "fixed" in customer-facing material until N-04 and N-05 are addressed, or
+  documented as residuals next to the existing ones.
+
+**Limits of this re-check:**
+- About half a day, one reviewer.
+- Not re-run: `just ci`, fuzzing, the F-10 swap PoC and `just fresh-install-test`.
+- aarch64 was not executed.
+- No systemd run (the container has no systemd); `LimitNOFILE` was reproduced with `ulimit`.
+- The disk-full effect was shown on tmpfs. On ext4 the same partial write is expected whenever
+  a line crosses into an unallocated block, but this was not measured.
+
+### 8.5 PoC files
+
+None are committed. All paths are under
+`/tmp/claude-0/s/794236087564/scratchpad/recheck/`. The PoC crate's `Cargo.toml` points at the
+re-check worktree; repoint it to rebuild.
+
+| File | Finding |
+|---|---|
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/sandbox-poc2/src/main.rs` (output `f01-root.txt`, `f01-root-tail.txt`, `f01_65534.out`) | F-01 re-run, N-02 (`fallocate`), N-03 (folders), N-07 |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/sandbox-poc2/src/bin/fileattr.rs` (`n01_fileattr_root.out`, `n01_fileattr_65534.out`) | N-01 |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/sandbox-poc2/src/bin/deep_rm.rs` | N-03 (depth thresholds) |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/sandbox-poc2/src/bin/capture_race.rs`, `capture_exchange.rs` (`f06_*.out`) | F-06 |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/lib.sh` | server harness used by the scripts below |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/n02_disk_fill.sh` + `fake/fake-analyzer` | N-02 |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/n03_deep_tree.sh` + `fake/fake-analyzer-deep` | N-03 |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/n04_puppet_admin.sh`, `f05_original_rerun.out` | N-04, F-05 |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/f07_rollback.sh`, `f07_cut_after_seal.sh` | N-05, F-07 |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/n06_installer_symlink.sh` | N-06 |
+| `/tmp/claude-0/s/794236087564/scratchpad/recheck/fake/fake-analyzer-fds` | inherited descriptors (F-01) |
+| first review's `secreview/poc/lockout_race.sh` and `admin_four_eyes_bypass.sh`; inline loops for F-03, F-04, F-11, F-14 and F-15 | F-02 to F-05, F-11, F-14, F-15 |
