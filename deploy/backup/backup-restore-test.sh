@@ -179,7 +179,7 @@ new = base64.b64encode(bytes(s)).decode()
 assert len(new) == len(old) and b.count(old.encode()) == 1
 p.write_bytes(b.replace(old.encode(), new.encode()))
 '
-neg forged-seal "$(repack seal "$EDIT_SIG")" "start check FAILED"
+neg forged-seal "$(repack seal "$EDIT_SIG")" "verify-store FAILED"
 
 # The real restore.
 "$RB/lp-restore.sh" --archive "$ARCH" --config "$CB" --bin "$BB" --yes --ignore-running > "$W/restore.txt"

@@ -148,6 +148,12 @@ start_check() { # <data copy> <key> <log file>
     cp -p "${key%.key}.pub" "$SCRATCH/server.pub"
     cfg="$SCRATCH/server.json"
     "${CHECK[@]}" scratch-config "$CONFIG" "$cfg" "$SCRATCH/data" "$SCRATCH/server.key" "$SCRATCH/inputs" "$SCRATCH/web"
+    # Every object the state names: read through lp-cas (zstd decoded, SHA-256 checked), plus
+    # the audit chain, checkpoints and seal (ADR-0044 `verify-store`).
+    if ! "$BIN/lp-server" verify-store --config "$cfg" >> "$logf" 2>&1; then
+        rm -rf "$SCRATCH"; SCRATCH=""
+        return 1
+    fi
     "$BIN/lp-server" serve --config "$cfg" 2> "$logf" &
     SPID=$!
     for i in $(seq 1 600); do

@@ -149,7 +149,7 @@ class ObjectsTest(unittest.TestCase):
             (f.d / "objects" / k[:2] / ".x.tmp").write_bytes(b"in progress")
             rc, out, err = run("objects", f.d)
             self.assertEqual(rc, 0, err)
-            self.assertEqual(json.loads(out), {"objects": 1, "referenced": 1})
+            self.assertEqual(json.loads(out), {"objects": 1, "compressed": 0, "referenced": 1})
             (f.d / "objects" / k[:2] / k[2:]).write_bytes(b"changed")
             rc, _, err = run("objects", f.d)
             self.assertEqual(rc, 1)
@@ -158,6 +158,28 @@ class ObjectsTest(unittest.TestCase):
             rc, _, err = run("objects", f.d)
             self.assertEqual(rc, 1)
             self.assertIn("named by the state is missing", err)
+
+    def test_lp_cas_zstd_objects_are_named_checked_and_counted(self):
+        # lp-cas stores most objects as objects/ab/cdef….zst (ADR-0040, ADR-0044); their
+        # content is checked by `lp-server verify-store`, their names here.
+        with tempfile.TemporaryDirectory() as t:
+            k = h(b"SYNTHETIC result")
+            state = json.dumps({"analyses": {"CA-1": {"result_sha256": k}}}).encode()
+            f = Folder(t, state=state)
+            (f.d / "objects" / k[:2]).mkdir(parents=True)
+            (f.d / "objects" / k[:2] / (k[2:] + ".zst")).write_bytes(b"(zstd frame)")
+            rc, out, err = run("objects", f.d)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(json.loads(out), {"objects": 1, "compressed": 1, "referenced": 1})
+            (f.d / "objects" / k[:2] / k[2:]).write_bytes(b"SYNTHETIC result")
+            rc, _, err = run("objects", f.d)
+            self.assertEqual(rc, 1)
+            self.assertIn("stored twice", err)
+            (f.d / "objects" / k[:2] / k[2:]).unlink()
+            (f.d / "objects" / k[:2] / "zz.zst").write_bytes(b"x")
+            rc, _, err = run("objects", f.d)
+            self.assertEqual(rc, 1)
+            self.assertIn("not an object name", err)
 
     def test_release_objects_are_references_too(self):
         # release.rs: register_sha256, pack_sha256 and logic[].sha256 name objects.
@@ -174,7 +196,7 @@ class ObjectsTest(unittest.TestCase):
                 (f.d / "objects" / k[:2] / k[2:]).write_bytes(b)
             rc, out, err = run("objects", f.d)
             self.assertEqual(rc, 0, err)
-            self.assertEqual(json.loads(out), {"objects": 3, "referenced": 3})
+            self.assertEqual(json.loads(out), {"objects": 3, "compressed": 0, "referenced": 3})
             for k in (pack, logic):
                 (f.d / "objects" / k[:2] / k[2:]).rename(f.d / "gone")
                 rc, _, err = run("objects", f.d)

@@ -116,6 +116,10 @@ if [ "$START_CHECK" -eq 1 ]; then
     cp -p "$TOP/etc/keys/server.key" "$TOP/etc/keys/server.pub" "$SCRATCH/"
     chmod 0600 "$SCRATCH/server.key"
     "${CHECK[@]}" scratch-config "$CONFIG" "$SCRATCH/server.json" "$SCRATCH/data" "$SCRATCH/server.key" "$SCRATCH/inputs" "$SCRATCH/web"
+    # Every object the state names: read through lp-cas (zstd decoded, SHA-256 checked), plus
+    # the audit chain, checkpoints and seal (ADR-0044 `verify-store`).
+    "$BIN/lp-server" verify-store --config "$SCRATCH/server.json" > "$STAGE/verify-store.log" 2>&1 \
+        || die "verify-store FAILED on the backup: $(grep -v '^$' "$STAGE/verify-store.log" | tail -n 5)"
     LOGF="$STAGE/start-check.log"
     "$BIN/lp-server" serve --config "$SCRATCH/server.json" 2> "$LOGF" &
     SPID=$!

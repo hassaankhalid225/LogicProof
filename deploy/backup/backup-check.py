@@ -14,7 +14,8 @@ Subcommands (all offline, standard library only, never print key material or sta
                           `logicproof audit verify` and by starting lp-server on a scratch copy.
                           Exit 0 consistent (JSON summary on stdout), 3 inconsistent (take the
                           copy again), 2 unusable.
-  objects <data-dir>      Every object file's SHA-256 equals its name, and every object the
+  objects <data-dir>      Every raw object file's SHA-256 equals its name (a .zst object's
+                          content is checked by `lp-server verify-store`), and every object the
                           state refers to (result, signed record, approval statement) exists.
                           Exit 0 or 1.
   config <server.json> <key>
@@ -166,7 +167,7 @@ def walk_refs(v, out):
 def objects(data):
     data = pathlib.Path(data)
     root = data / "objects"
-    bad, have = [], set()
+    bad, have, compressed = [], set(), 0
     if root.is_dir():
         for f in sorted(root.rglob("*")):
             if f.is_symlink():
@@ -177,11 +178,21 @@ def objects(data):
             rel = f.relative_to(root).as_posix()
             if rel.startswith(".") or "/." in rel or rel.endswith(".tmp"):
                 continue  # a temporary file of a write in progress; not an object
-            key = rel.replace("/", "")
+            # lp-cas layout (ADR-0040, ADR-0044): objects/ab/cdef… (raw) or objects/ab/cdef….zst
+            # (one Zstandard frame). Python has no zstd decoder in its standard library, so a
+            # .zst object's name is checked here and its content by `lp-server verify-store`
+            # (decompress + SHA-256 + fsck), which lp-backup/lp-restore run on the copy.
+            zst = rel.endswith(".zst")
+            key = (rel[: -len(".zst")] if zst else rel).replace("/", "")
             if not HEX64.match(key) or len(rel.split("/")[0]) != 2:
                 bad.append(f"objects/{rel}: not an object name")
                 continue
-            if sha256(f.read_bytes()) != key:
+            if key in have:
+                bad.append(f"objects/{rel}: object stored twice (raw and compressed)")
+                continue
+            if zst:
+                compressed += 1
+            elif sha256(f.read_bytes()) != key:
                 bad.append(f"objects/{rel}: content does not match its name")
             have.add(key)
     refs = set()
@@ -193,7 +204,8 @@ def objects(data):
     missing = sorted(refs - have)
     for m in missing:
         bad.append(f"object {m} named by the state is missing")
-    return {"objects": len(have), "referenced": len(refs), "problems": bad}
+    return {"objects": len(have), "compressed": compressed, "referenced": len(refs),
+            "problems": bad}
 
 
 def cfg(path):
