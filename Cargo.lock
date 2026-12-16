@@ -562,6 +562,7 @@ dependencies = [
  "lp-lower",
  "lp-model",
  "lp-pipeline",
+ "lp-rules",
  "lp-safety",
  "lp-sd",
  "lp-simaticml",
@@ -718,6 +719,7 @@ dependencies = [
  "lp-graph",
  "lp-impact",
  "lp-intake",
+ "lp-rules",
  "lp-safety",
  "lp-slice",
 ]

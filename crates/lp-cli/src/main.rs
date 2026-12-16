@@ -18,6 +18,7 @@ mod change;
 mod evidence;
 mod ir;
 mod project;
+mod rules;
 mod safety;
 mod slice;
 
@@ -48,6 +49,9 @@ USAGE:
                                        flags which confirmed safety functions the changes
                                        may affect, with evidence (see
                                        `logicproof impact --help`)
+    logicproof rules list|check [OPTIONS] ...
+                                       safety rule checks that flag patterns for review (see
+                                       `logicproof rules --help`)
     logicproof keygen --out <prefix>   Ed25519 key pair for signing evidence
     logicproof record [OPTIONS] <old-folder> <new-folder>
                                        runs the impact analysis and writes a signed change
@@ -108,6 +112,7 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("slice") => slice::run(args.get(1..).unwrap_or_default(), io, out),
         Some("diff") => change::diff(args.get(1..).unwrap_or_default(), io),
         Some("impact") => change::impact(args.get(1..).unwrap_or_default(), io),
+        Some("rules") => rules::run(args.get(1..).unwrap_or_default(), io),
         Some("keygen") => evidence::keygen(args.get(1..).unwrap_or_default()),
         Some("record") => evidence::record(args.get(1..).unwrap_or_default(), io),
         Some("verify") => evidence::verify(args.get(1..).unwrap_or_default(), io),

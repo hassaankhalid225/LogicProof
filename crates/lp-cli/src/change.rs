@@ -61,6 +61,14 @@ unchanged for rule V4, and the report names this source. This output is not boun
 evidence: to bind the list (its SHA-256, its content hash and who typed it) into a signed
 record, use `logicproof record --vendor-compare <file> --vendor-compare-typed-by <id>`.
 
+With --rules, LogicProof also runs the safety rule checks of rule set
+logicproof.safety-rules on the new version (see `logicproof rules list`): RC-01 HMI- or
+communication-writable location on a safety path (writability from the export or from
+external_access in the hints file), RC-02 bypass, muting or override signal written in
+standard code on a safety path, RC-03 safety data written by standard code, RC-04 timer
+preset change on a safety path. Rules flag patterns for review; they never change a verdict.
+A rule that lacks a fact it needs says \"not checked\" and why.
+
 OPTIONS:
     --register <file>         Safety-function register (JSON); only confirmed functions are used
     --hints <file>            Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
@@ -68,14 +76,17 @@ OPTIONS:
     --no-kills                Analysis option analysis.kills = off (A-08)
     --revalidation            Also suggest the revalidation scope (tests of the register)
     --vendor-compare <file>   Also reconcile with a typed vendor-compare list (JSON)
+    --rules                   Also run the safety rule checks (rule set logicproof.safety-rules)
     --json                    Canonical JSON instead of text
 
 EXIT CODES:
     0  done: every confirmed function is not affected (and, with the options above, nothing
-       is suggested or flagged and the reconciliation has no finding)
+       is suggested or flagged, the reconciliation has no finding and every rule was
+       checked without a finding)
     1  done, with findings to review: a function is affected or unknown, the project is
        incomplete (calls of unknown code), a version has blocking diagnostics, a test or
-       check is suggested or a function flagged, or the reconciliation has a finding
+       check is suggested or a function flagged, the reconciliation has a finding, or a
+       rule has a finding or was not fully checked
     2  usage or I/O error, invalid hints, register or vendor-compare list, or an internal
        graph error";
 
@@ -83,6 +94,10 @@ EXIT CODES:
 const VENDOR_NOT_BOUND: &str = "\nThis reconciliation is not bound as evidence. To bind the vendor-compare list (its SHA-256, its content hash and who typed it) into a signed change record, use `logicproof record --vendor-compare <file> --vendor-compare-typed-by <id>`.\n";
 
 #[derive(Debug, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "one field per command-line flag"
+)]
 struct Args {
     register: Option<String>,
     hints: Option<String>,
@@ -90,6 +105,7 @@ struct Args {
     no_kills: bool,
     revalidation: bool,
     vendor_compare: Option<String>,
+    rules: bool,
     json: bool,
     folders: Vec<String>,
 }
@@ -112,6 +128,7 @@ fn parse_args(cmd: &str, text: &str, args: &[String]) -> Result<Args, Outcome> {
             "--mode" if cmd == "impact" => a.mode = Some(value("--mode")?),
             "--no-kills" if cmd == "impact" => a.no_kills = true,
             "--revalidation" if cmd == "impact" => a.revalidation = true,
+            "--rules" if cmd == "impact" => a.rules = true,
             "--vendor-compare" if cmd == "impact" => {
                 a.vendor_compare = Some(value("--vendor-compare")?);
             }
@@ -147,8 +164,9 @@ fn read_hints(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Hints, Out
     }
 }
 
-/// Both versions, ingested with the same tool and hints, and the change set (`lp-pipeline`).
-fn load(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Pair, Outcome> {
+/// Both versions, ingested with the same tool and hints, and the change set (`lp-pipeline`),
+/// with the hints.
+fn load(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<(Pair, Hints), Outcome> {
     let hints = read_hints(cmd, text, a, io)?;
     let mut out = Vec::new();
     for path in &a.folders {
@@ -162,7 +180,9 @@ fn load(cmd: &str, text: &str, a: &Args, io: &Io<'_>) -> Result<Pair, Outcome> {
     let (Some(new), Some(old)) = (out.pop(), out.pop()) else {
         return Err(usage(cmd, text, "expected an old and a new folder"));
     };
-    Pair::new(old, new).map_err(|e| internal(cmd, e))
+    Pair::new(old, new)
+        .map(|p| (p, hints))
+        .map_err(|e| internal(cmd, e))
 }
 
 fn project_sems(p: &Pair, cmd: &str) -> Result<(String, String), Outcome> {
@@ -181,7 +201,7 @@ pub(crate) fn diff(args: &[String], io: &Io<'_>) -> Outcome {
         Err(o) => return o,
     };
     let p = match load("diff", DIFF_USAGE, &a, io) {
-        Ok(p) => p,
+        Ok((p, _)) => p,
         Err(o) => return o,
     };
     let (sem_old, sem_new) = match project_sems(&p, "diff") {
@@ -298,8 +318,8 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
         Ok(x) => x,
         Err(o) => return o,
     };
-    let p = match load(cmd, text, &a, io) {
-        Ok(p) => p,
+    let (p, hints) = match load(cmd, text, &a, io) {
+        Ok(x) => x,
         Err(o) => return o,
     };
     let (sem_old, sem_new) = match project_sems(&p, cmd) {
@@ -310,7 +330,13 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
         mode,
         kills: !a.no_kills,
     };
-    let run = match lp_pipeline::analyse(p, register, vendor, options) {
+    let run = match lp_pipeline::analyse_with_rules(
+        p,
+        register,
+        vendor,
+        options,
+        a.rules.then_some(&hints),
+    ) {
         Ok(r) => r,
         Err(e) => return internal(cmd, e),
     };
@@ -617,5 +643,52 @@ mod tests {
                 "banned word {banned} in the report"
             );
         }
+    }
+
+    #[test]
+    fn impact_rules_add_a_section_and_change_nothing_else() {
+        let related = OLD.replace("\"a\" AND \"b\"", "\"a\" OR \"b\"");
+        let plain = run_args(
+            &["impact", "--register", "reg.json", "old", "new"],
+            &related,
+        );
+        let with = run_args(
+            &["impact", "--rules", "--register", "reg.json", "old", "new"],
+            &related,
+        );
+        let (p, w) = (text(&plain), text(&with));
+        assert!(w.contains("# safety rule checks (rule set logicproof.safety-rules 2026.1"));
+        assert!(!p.contains("safety rule checks"));
+        // Same verdict lines; only the impact hash line and the rule section differ.
+        let body = |t: &str| {
+            t.lines()
+                .filter(|l| !l.starts_with("impact hash"))
+                .take_while(|l| !l.starts_with("# safety rule checks"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert_eq!(body(p).trim_end(), body(w).trim_end());
+        let j = run_args(
+            &[
+                "impact",
+                "--json",
+                "--rules",
+                "--register",
+                "reg.json",
+                "old",
+                "new",
+            ],
+            &related,
+        );
+        assert!(
+            text(&j).contains("\"rules\":{\"findings\":"),
+            "{}",
+            text(&j)
+        );
+        let pj = run_args(
+            &["impact", "--json", "--register", "reg.json", "old", "new"],
+            &related,
+        );
+        assert!(!text(&pj).contains("\"rules\":"));
     }
 }
