@@ -48,3 +48,6 @@ Thumbs.db
 
 # Offline bundle outputs (`just bundle`); never commit bundles or keys
 /dist/
+
+# Static web demo build output (tools/static-demo/build-demo.sh)
+/tools/static-demo/dist-demo/
