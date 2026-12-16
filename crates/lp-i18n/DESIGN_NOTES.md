@@ -1,7 +1,8 @@
 # lp-i18n design notes
 
 `lp-i18n` turns language-neutral messages (a Fluent id and its arguments) into English or
-German text for reports, `logicproof render` and API error texts. It reads the same
+German text for reports, `logicproof render`, the `logicproof` and `lp-server` command-line
+messages (ADR-0048) and API error texts. It reads the same
 `locales/{en,de}/*.ftl` files as the web app (ADR-0017). Decisions are I18N-xx; ADR-0035
 records the report and rendering decisions that depend on this crate.
 
@@ -17,6 +18,11 @@ pub struct Catalog;                            // load(), from_sources(), format
 pub fn catalog() -> Result<&'static Catalog, I18nError>;    // loaded once
 pub fn format_int(Lang, i64) -> String;        // 1,234 / 1.234
 pub fn message_ids(&str) -> Vec<String>;
+pub mod select {                               // language choice of a command line (I18N-06)
+    pub fn choose(Option<&str>, &dyn Fn(&str) -> Option<String>) -> Result<Choice, ChoiceError>;
+    pub fn fallback(&dyn Fn(&str) -> Option<String>) -> Lang;
+    pub fn lang_of_locale(&str) -> Option<Lang>;
+}
 ```
 
 ## Decisions
@@ -63,6 +69,15 @@ section H text (`report-h-text`); both say what LogicProof does *not* do. `web.f
 by the web app and its own review. Quoted regulation text lives in `lp-report` (RP-07), not
 in Fluent files.
 
+**I18N-06 Language of a command line (ADR-0048).** `select::choose` applies a fixed order:
+the command-line option, then `LOGICPROOF_LANG`, then the first set and non-empty of `LC_ALL`,
+`LC_MESSAGES`, `LANG` (POSIX §8.2 precedence), then English. Its language part decides
+(`de_DE.UTF-8` → German; `C`, `POSIX` and other languages → English). An invalid option or
+`LOGICPROOF_LANG` is an error, never ignored; `fallback` gives the language to report it in.
+The crate still reads no environment: callers pass a lookup function. The CLI files
+(`cli.ftl`, `cli-help.ftl`, `server.ftl`) are also checked for the whole words safe, proves,
+guarantees, compliant, sicher, garantiert and konform (`command_line_files_avoid_claims`).
+
 ## Dependencies
 
 - `fluent-bundle` 0.16 (Apache-2.0 OR MIT) and `unic-langid` 0.9 (Apache-2.0 OR MIT).
@@ -73,7 +88,7 @@ in Fluent files.
 
 ## Tests
 
-`src/tests.rs`: 8 unit tests and 2 property tests. They cover embedding, the same ids in
+`src/tests.rs`: 10 unit tests and 2 property tests; `src/select.rs`: 7 unit tests. They cover embedding, the same ids in
 both languages, formatting without arguments, arguments and fallback, the wording lint, the
 `Msg` canonical form, digit grouping, error reporting for a broken source, and purity.
 
@@ -81,5 +96,5 @@ both languages, formatting without arguments, arguments and fallback, the wordin
 
 - Only `en` and `de`. A third language needs a `Lang` variant and its files. Region tags such
   as `de-AT` are refused on purpose, so that a record's language has exactly two spellings.
-- Most CLI and API error texts are still English strings in code. Moving them to Fluent ids is
-  later work; this crate is ready for it.
+- CLI and operator-command messages are Fluent messages (ADR-0048). API error texts and the
+  analysis text output of the CLI are still English strings in code.

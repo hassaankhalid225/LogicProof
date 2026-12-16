@@ -116,11 +116,11 @@ Output of a run on a small data folder:
 
 ```
 lp-server: PostgreSQL store: migration 1 (init) applied
-imported 2 audit entries and the state (sha256 2fc4a7bc…cf704); 0 object(s) copied. Run `lp-server verify-store --config <file>` next.
+imported 2 audit entries and the state (sha256 2fc4a7bc…cf704); 0 objects copied. Run `lp-server verify-store --config <file>` next.
 lp-server: PostgreSQL store: schema version 1, 2 audit entries, 0 analyses
 store postgres: audit log 2 entries, head seq 1 entry_hash 2745520e…0283d; chain, checkpoints and state seal verified
 state sha256 2fc4a7bc…cf704
-objects referenced by the state: 0, 0 problem(s)
+objects referenced by the state: 0, 0 problems
 verify-store: ok
 ```
 
@@ -188,7 +188,7 @@ it like the file-store backup and keep copies off the host.
    ```
    store postgres: audit log 3 entries, head seq 2 entry_hash eb6cef63…f92e1a; chain, checkpoints and state seal verified
    state sha256 54a0cbca…31fa3
-   objects referenced by the state: 0, 0 problem(s)
+   objects referenced by the state: 0, 0 problems
    verify-store: ok
    ```
 

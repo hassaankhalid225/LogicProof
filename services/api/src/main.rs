@@ -313,7 +313,7 @@ async fn main() -> ExitCode {
     let Some(cfg_path) = &a.config else {
         log(&usage_error(&t(
             "server-required",
-            &[("option", Arg::from("--config <file>"))],
+            &[("option", Arg::from("--config"))],
         )));
         return ExitCode::from(2);
     };
