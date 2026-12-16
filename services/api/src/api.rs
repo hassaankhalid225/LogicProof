@@ -18,23 +18,24 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use lp_api_types::{
-    API_BASE, Action, Allowed, AnalysisActions, AnalysisDetail, AnalysisInputs, AnalysisSummary,
-    ApprovalInfo, AuditStatus, CSRF_HEADER, CreateAnalysis, CreateProject, CreateUser, Dashboard,
-    DecisionRequest, FlaggedVerdict, HistoryEntry, KeyInfo, LoginRequest, Member, Person, Problem,
-    ProjectDashboard, ProjectDetail, ProjectSummary, Role, SESSION_COOKIE, SessionInfo,
-    SetMemberRoles, Status, StatusCounts, UserInfo, VerdictCounts,
+    API_BASE, Action, Allowed, AnalysisActions, AnalysisDetail, AnalysisInputs, AnalysisJob,
+    AnalysisSummary, ApprovalInfo, AuditStatus, CSRF_HEADER, CreateAnalysis, CreateProject,
+    CreateUser, Dashboard, DecisionRequest, FlaggedVerdict, HistoryEntry, JobError, JobState,
+    KeyInfo, LoginRequest, Member, Person, Problem, ProjectDashboard, ProjectDetail,
+    ProjectSummary, Role, SESSION_COOKIE, SessionInfo, SetMemberRoles, Status, StatusCounts,
+    UserInfo, VerdictCounts,
 };
 use lp_auth::Permission;
 use lp_canon::{Object, Sha256Digest, Value};
 use lp_evidence::audit::EntryInput;
-use lp_evidence::{ChangeRecord, Decision, DecisionKind, MAX_TYPED_BY_CHARS, Reviewer};
+use lp_evidence::{ChangeRecord, Decision, DecisionKind, Reviewer};
 use lp_workflow::{Actor, Attempt, Subject, Violation};
 
-use crate::analysis::{self, AnalysisError};
+use crate::analyzer::{self, AnalysisError};
 use crate::clock::rfc3339;
 use crate::paths::{self, Kind, PathError};
 use crate::store::{Analysis, Approval, Flagged, Project, Step, User};
-use crate::{AppState, Inner};
+use crate::{AppState, Inner, JobEntry, MAX_FINISHED_JOBS};
 
 /// Maximum size of a register or hints file.
 const MAX_INPUT_FILE: u64 = 4 * 1024 * 1024;
@@ -143,6 +144,7 @@ pub(crate) fn router(state: Shared) -> Router {
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}"),
             get(get_analysis),
         )
+        .route(&format!("{b}/projects/{{pid}}/jobs/{{jid}}"), get(get_job))
         .route(
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}/decisions"),
             post(decide),
@@ -846,6 +848,11 @@ fn detail(
             new_blocking: a.new_blocking,
             vendor_compare_path: a.vendor_compare_path.clone(),
             vendor_compare_typed_by: a.vendor_compare_typed_by.clone(),
+            vendor_compare_typist: a
+                .vendor_compare_typed_by
+                .as_deref()
+                .filter(|id| inner.state.users.contains_key(*id))
+                .map(|id| person(inner, id)),
         },
         result,
         result_sha256: a.result_sha256.clone(),
@@ -940,29 +947,194 @@ fn resolve_inputs(s: &AppState, p: &InputPaths) -> ApiResult<Resolved> {
     })
 }
 
-async fn run_analysis(r: Resolved) -> ApiResult<analysis::Output> {
-    tokio::task::spawn_blocking(move || {
-        analysis::run(&analysis::Inputs {
-            old: &r.old,
-            new: &r.new,
-            register: &r.register,
-            hints: r.hints.as_deref(),
-            vendor_compare: r
-                .vendor_compare
-                .as_ref()
-                .map(|(b, by)| (b.as_slice(), by.as_str())),
-        })
-    })
-    .await
-    .map_err(|e| internal(e.to_string()))?
-    .map_err(|e: AnalysisError| {
-        let status = if matches!(e, AnalysisError::Internal(_)) {
-            StatusCode::INTERNAL_SERVER_ERROR
-        } else {
-            StatusCode::UNPROCESSABLE_ENTITY
-        };
-        problem(status, e.code(), e.detail())
-    })
+fn analysis_problem(e: &AnalysisError) -> ApiError {
+    let status = if e.is_input() {
+        StatusCode::UNPROCESSABLE_ENTITY
+    } else {
+        StatusCode::INTERNAL_SERVER_ERROR
+    };
+    problem(status, e.code(), e.detail())
+}
+
+/// A new job id (random, not guessable; jobs are also checked against the project).
+fn new_job_id() -> Result<String, AnalysisError> {
+    let t = lp_auth::random_token().map_err(|e| AnalysisError::Internal(e.to_string()))?;
+    Ok(format!("job-{}", t.get(..24).unwrap_or(&t)))
+}
+
+fn set_job(s: &AppState, job_id: &str, f: impl FnOnce(&mut JobEntry)) {
+    let mut inner = s.lock();
+    if let Some(j) = inner.jobs.get_mut(job_id) {
+        f(j);
+    }
+}
+
+/// Runs one analysis in an `lp-analyzer` process, after waiting for a free slot. A job entry
+/// with this id (if any) moves to `running` when the process starts.
+async fn run_analysis(
+    s: &Shared,
+    job_id: &str,
+    r: Resolved,
+) -> Result<analyzer::Output, AnalysisError> {
+    let permit = Arc::clone(&s.slots)
+        .acquire_owned()
+        .await
+        .map_err(|e| AnalysisError::Internal(e.to_string()))?;
+    set_job(s, job_id, |j| j.state = JobState::Running);
+    let req = analyzer::Request {
+        old: r.old,
+        new: r.new,
+        register: r.register,
+        hints: r.hints,
+        vendor_compare: r.vendor_compare,
+    };
+    let st = Arc::clone(s);
+    let id = job_id.to_owned();
+    let out = tokio::task::spawn_blocking(move || st.analyzer.run(&id, &req))
+        .await
+        .map_err(|e| AnalysisError::Internal(e.to_string()))?;
+    drop(permit);
+    out
+}
+
+fn job_view(id: &str, j: &JobEntry) -> AnalysisJob {
+    AnalysisJob {
+        id: id.to_owned(),
+        project_id: j.project_id.clone(),
+        state: j.state,
+        created_at: j.created_at.clone(),
+        analysis_id: j.analysis_id.clone(),
+        error: j.error.clone(),
+    }
+}
+
+/// Keeps at most [`MAX_FINISHED_JOBS`] finished jobs (oldest dropped first).
+fn prune_jobs(inner: &mut Inner) {
+    let finished = |j: &JobEntry| matches!(j.state, JobState::Done | JobState::Failed);
+    let mut done: Vec<(u64, String)> = inner
+        .jobs
+        .iter()
+        .filter(|(_, j)| finished(j))
+        .map(|(id, j)| (j.created, id.clone()))
+        .collect();
+    if done.len() <= MAX_FINISHED_JOBS {
+        return;
+    }
+    done.sort();
+    let excess = done.len() - MAX_FINISHED_JOBS;
+    for (_, id) in done.into_iter().take(excess) {
+        inner.jobs.remove(&id);
+    }
+}
+
+/// `GET …/projects/{pid}/jobs/{jid}`: the state of an analysis job, for the person who
+/// started it while they can read the project (others get `404 job.not-found`).
+async fn get_job(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    UrlPath((pid, jid)): UrlPath<(String, String)>,
+) -> ApiResult<Json<AnalysisJob>> {
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, false)?;
+    read_roles(&inner, &c, &pid)?;
+    let j = inner
+        .jobs
+        .get(&jid)
+        .filter(|j| j.project_id == pid && j.author_id == c.actor_id)
+        .ok_or_else(|| {
+            problem(
+                StatusCode::NOT_FOUND,
+                "job.not-found",
+                "no such analysis job (jobs are not kept across a server restart)",
+            )
+        })?;
+    Ok(Json(job_view(&jid, j)))
+}
+
+/// Stores a finished analysis: audit entry `import`, then the state (as before jobs).
+fn store_analysis(
+    s: &AppState,
+    inner: &mut Inner,
+    author_id: &str,
+    pid: &str,
+    title: &str,
+    paths: InputPaths,
+    out: &analyzer::Output,
+) -> ApiResult<String> {
+    let result_sha256 = s.objects.put(&out.result).map_err(internal)?;
+    inner.state.next_analysis += 1;
+    let id = format!("CA-{:04}", inner.state.next_analysis);
+    let record_hash = out.binding.record_hash().to_hex();
+    let mut d = Object::new();
+    d.insert("project", pid);
+    d.insert("record_hash", record_hash.as_str());
+    d.insert("result_sha256", result_sha256.as_str());
+    d.insert("old_snapshot", out.binding.old.snapshot_id.to_hex());
+    d.insert("new_snapshot", out.binding.new.snapshot_id.to_hex());
+    if let Some(v) = &out.binding.vendor_compare {
+        d.insert("vendor_compare_sha256", v.sha256.to_hex());
+    }
+    let hash: Sha256Digest = result_sha256
+        .parse()
+        .map_err(|_| internal("bad result hash"))?;
+    let seq = audit(
+        s,
+        inner,
+        author_id,
+        "import",
+        ("change-analysis", &id, hash),
+        d,
+    )?;
+    let now = rfc3339(s.now());
+    let b = &out.binding;
+    let files = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let a = Analysis {
+        id: id.clone(),
+        project_id: pid.to_owned(),
+        title: title.trim().to_owned(),
+        author_id: author_id.to_owned(),
+        created_at: now.clone(),
+        status: Status::Draft,
+        old_path: paths.old,
+        new_path: paths.new,
+        register_path: paths.register,
+        hints_path: paths.hints,
+        vendor_compare_path: paths.vendor_compare.as_ref().map(|(p, _)| p.clone()),
+        vendor_compare_typed_by: paths.vendor_compare.map(|(_, by)| by),
+        old_snapshot: b.old.snapshot_id.to_hex(),
+        new_snapshot: b.new.snapshot_id.to_hex(),
+        old_files: files(b.old.files.len()),
+        new_files: files(b.new.files.len()),
+        old_blocking: b.old.blocking,
+        new_blocking: b.new.blocking,
+        result_sha256,
+        record_hash,
+        counts: out.counts,
+        unresolved_calls: out.unresolved_calls,
+        reviewer_ids: Vec::new(),
+        history: vec![Step {
+            at: now,
+            actor_id: author_id.to_owned(),
+            action: "created".to_owned(),
+            role: Some(Role::Author),
+            status: Status::Draft,
+            reason: None,
+            audit_seq: seq,
+        }],
+        approval: None,
+        flagged: out
+            .flagged
+            .iter()
+            .map(|f| Flagged {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                verdict: f.verdict.clone(),
+            })
+            .collect(),
+    };
+    inner.state.analyses.insert(id.clone(), a);
+    save(s, inner)?;
+    Ok(id)
 }
 
 #[allow(
@@ -1004,135 +1176,99 @@ async fn create_analysis(
     }
     let blank = |x: &Option<String>| x.clone().filter(|h| !h.trim().is_empty());
     let hints = blank(&req.hints_path);
-    let vendor_compare = match (
-        blank(&req.vendor_compare_path),
-        blank(&req.vendor_compare_typed_by),
-    ) {
-        (None, None) => None,
-        (Some(p), Some(by)) => {
-            let by = by.trim().to_owned();
-            if !text_ok(&by, MAX_TYPED_BY_CHARS) {
-                return Err(problem(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "input.vendor-compare-typed-by",
-                    "who typed the vendor-compare list: 1 to 200 characters without control characters",
-                ));
-            }
-            Some((p, by))
-        }
-        (Some(_), None) => {
-            return Err(problem(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "input.vendor-compare-typed-by",
-                "a vendor-compare list needs the name or id of the person who typed it",
-            ));
-        }
-        (None, Some(_)) => {
-            return Err(problem(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "input.vendor-compare-path",
-                "who typed the list was given, but no vendor-compare list",
-            ));
-        }
-    };
+    // The person who typed a vendor-compare list is the authenticated author (ADR-0027
+    // condition 3): the server binds the author's pseudonymous id and refuses a stated name,
+    // which only the CLI accepts ("stated, not authenticated").
+    if blank(&req.vendor_compare_typed_by).is_some() {
+        return Err(problem(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "input.vendor-compare-typed-by",
+            "the server records the signed-in author as the person who typed the vendor-compare list; do not send vendor_compare_typed_by",
+        ));
+    }
+    let vendor_compare = blank(&req.vendor_compare_path).map(|p| (p, author.actor_id.clone()));
     let paths_in = InputPaths {
         old: req.old_path.clone(),
         new: req.new_path.clone(),
         register: req.register_path.clone(),
-        hints: hints.clone(),
-        vendor_compare: vendor_compare.clone(),
+        hints,
+        vendor_compare,
     };
     let r = resolve_inputs(&s, &paths_in)?;
-    let vendor_sha256 = r
-        .vendor_compare
-        .as_ref()
-        .map(|(b, _)| lp_canon::sha256(b).to_hex());
-    let out = run_analysis(r).await?;
-    let result_sha256 = s.objects.put(&out.result).map_err(internal)?;
-    let mut inner = s.lock();
-    // The caller may have been removed from the project meanwhile.
-    let roles = member_roles(&inner, &author, &pid)?;
-    if !lp_auth::permits(&roles, Permission::Author) {
-        return Err(problem(
-            StatusCode::FORBIDDEN,
-            "rbac.role",
-            "the Author role is needed",
-        ));
-    }
-    inner.state.next_analysis += 1;
-    let id = format!("CA-{:04}", inner.state.next_analysis);
-    let record_hash = out.binding.record_hash().to_hex();
-    let mut d = Object::new();
-    d.insert("project", pid.as_str());
-    d.insert("record_hash", record_hash.as_str());
-    d.insert("result_sha256", result_sha256.as_str());
-    d.insert("old_snapshot", out.binding.old.snapshot_id.to_hex());
-    d.insert("new_snapshot", out.binding.new.snapshot_id.to_hex());
-    if let Some(v) = &vendor_sha256 {
-        d.insert("vendor_compare_sha256", v.as_str());
-    }
-    let hash: Sha256Digest = result_sha256
-        .parse()
-        .map_err(|_| internal("bad result hash"))?;
-    let seq = audit(
-        &s,
-        &mut inner,
-        &author.actor_id,
-        "import",
-        ("change-analysis", &id, hash),
-        d,
-    )?;
-    let now = rfc3339(s.now());
-    let b = &out.binding;
-    let files = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    let a = Analysis {
-        id: id.clone(),
-        project_id: pid.clone(),
-        title: req.title.trim().to_owned(),
-        author_id: author.actor_id.clone(),
-        created_at: now.clone(),
-        status: Status::Draft,
-        old_path: req.old_path.clone(),
-        new_path: req.new_path.clone(),
-        register_path: req.register_path.clone(),
-        hints_path: hints,
-        vendor_compare_path: vendor_compare.as_ref().map(|(p, _)| p.clone()),
-        vendor_compare_typed_by: vendor_compare.map(|(_, by)| by),
-        old_snapshot: b.old.snapshot_id.to_hex(),
-        new_snapshot: b.new.snapshot_id.to_hex(),
-        old_files: files(b.old.files.len()),
-        new_files: files(b.new.files.len()),
-        old_blocking: b.old.blocking,
-        new_blocking: b.new.blocking,
-        result_sha256,
-        record_hash,
-        counts: out.counts,
-        unresolved_calls: out.unresolved_calls,
-        reviewer_ids: Vec::new(),
-        history: vec![Step {
-            at: now,
-            actor_id: author.actor_id.clone(),
-            action: "created".to_owned(),
-            role: Some(Role::Author),
-            status: Status::Draft,
-            reason: None,
-            audit_seq: seq,
-        }],
-        approval: None,
-        flagged: out
-            .flagged
-            .iter()
-            .map(|f| Flagged {
-                id: f.id.clone(),
-                name: f.name.clone(),
-                verdict: f.verdict.clone(),
-            })
-            .collect(),
+    let job_id = new_job_id().map_err(|e| analysis_problem(&e))?;
+    let view = {
+        let mut inner = s.lock();
+        prune_jobs(&mut inner);
+        let now = s.now();
+        let j = JobEntry {
+            project_id: pid.clone(),
+            author_id: author.actor_id.clone(),
+            created_at: rfc3339(now),
+            created: now,
+            state: JobState::Queued,
+            analysis_id: None,
+            error: None,
+        };
+        let v = job_view(&job_id, &j);
+        inner.jobs.insert(job_id.clone(), j);
+        v
     };
-    inner.state.analyses.insert(id, a.clone());
-    save(&s, &inner)?;
-    let body = detail(&s, &inner, &author, &roles, &a)?;
-    Ok((StatusCode::CREATED, Json(body)).into_response())
+    let st = Arc::clone(&s);
+    let id = job_id.clone();
+    tokio::spawn(async move {
+        let outcome = match run_analysis(&st, &id, r).await {
+            Ok(out) => {
+                let mut inner = st.lock();
+                // The author may have lost the role while the job ran.
+                let still_author = lp_auth::permits(
+                    &inner.state.roles(&pid, &author.actor_id),
+                    Permission::Author,
+                );
+                if still_author {
+                    store_analysis(
+                        &st,
+                        &mut inner,
+                        &author.actor_id,
+                        &pid,
+                        &req.title,
+                        paths_in,
+                        &out,
+                    )
+                    .map_err(|e| JobError {
+                        code: e.code,
+                        detail: e.detail,
+                    })
+                } else {
+                    Err(JobError {
+                        code: "rbac.role".to_owned(),
+                        detail: "the Author role was removed while the analysis ran".to_owned(),
+                    })
+                }
+            }
+            Err(e) => Err(JobError {
+                code: e.code().to_owned(),
+                detail: e.detail(),
+            }),
+        };
+        set_job(&st, &id, |j| match outcome {
+            Ok(aid) => {
+                j.state = JobState::Done;
+                j.analysis_id = Some(aid);
+            }
+            Err(err) => {
+                j.state = JobState::Failed;
+                j.error = Some(err);
+            }
+        });
+    });
+    let location = HeaderValue::from_str(&format!(
+        "{API_BASE}/projects/{}/jobs/{job_id}",
+        view.project_id
+    ))
+    .map_err(|e| internal(e.to_string()))?;
+    let mut res = (StatusCode::ACCEPTED, Json(view)).into_response();
+    res.headers_mut().insert(header::LOCATION, location);
+    Ok(res)
 }
 
 fn analysis_of<'a>(inner: &'a Inner, pid: &str, aid: &str) -> ApiResult<&'a Analysis> {
@@ -1274,7 +1410,12 @@ async fn decide(
         }
         let r = resolve_inputs(&s, &inputs)
             .map_err(|e| problem(StatusCode::CONFLICT, "inputs.changed", e.detail))?;
-        Some(run_analysis(r).await?)
+        let rerun_id = new_job_id().map_err(|e| analysis_problem(&e))?;
+        Some(
+            run_analysis(&s, &rerun_id, r)
+                .await
+                .map_err(|e| analysis_problem(&e))?,
+        )
     } else {
         None
     };
@@ -1339,14 +1480,15 @@ async fn decide(
         };
         let envelope = rec.sign(&s.signer).map_err(|e| internal(e.to_string()))?;
         let approver_role = role.unwrap_or(s.policy.approver_role);
-        // approval/v1 (ADR-0009, FR-053; EV-18): the server attests the authenticated
-        // approver, role, policy, reason and time, bound to the record file and record hash.
+        // approval/v2 (ADR-0009, FR-053; EV-18, EV-20): the server attests the authenticated
+        // approver (pseudonymous id and role only: no name in the signed file, D-02/L-31),
+        // policy, reason and time, bound to the record file and record hash.
         let statement = lp_evidence::Approval {
             record_sha256: lp_canon::sha256(&envelope),
             record_hash,
             reviewer: Reviewer {
                 id: c.actor_id.clone(),
-                display_name: inner.state.display_name(&c.actor_id),
+                display_name: None,
                 role: approver_role.as_str().to_owned(),
             },
             reauthentication: "password".to_owned(),

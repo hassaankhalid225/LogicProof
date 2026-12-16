@@ -1,18 +1,19 @@
-# lp-server — LogicProof server (M7 first slice)
+# lp-server — LogicProof server (M7, M8 part A)
 
 On-premises HTTP server for the review and approval workflow: projects, change analyses
 created from two server-side project folders, review with the four-eyes rule, signed change
 records and a hash-chained audit log. It serves the web app (`apps/web`) from the same
 origin. It makes **no outbound network connections and sends no telemetry**. Decision
 support only: an approval in LogicProof is a recorded human decision with evidence, not a
-certification.
+certification. Customer files are parsed only by the separate `lp-analyzer` process, one per
+analysis job (`DESIGN_NOTES.md` API-14).
 
 Design decisions and open points: [`DESIGN_NOTES.md`](DESIGN_NOTES.md).
 
 ## Quick start (local, loopback only)
 
 ```sh
-cargo build --release -p lp-server -p lp-cli
+cargo build --release -p lp-server -p lp-analyzer -p lp-cli   # keep lp-analyzer next to lp-server
 pnpm --filter @logicproof/web build            # apps/web/dist
 
 mkdir -p /srv/logicproof/keys /srv/logicproof/inputs
@@ -52,6 +53,29 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `signing_key` | Ed25519 private key (PEM) from `logicproof keygen`; must not be group/world-readable. |
 | `web_dist` | Built web app to serve (optional). |
 | `behind_tls` | Set when a TLS reverse proxy fronts the server: cookies get `Secure`. |
+| `analyzer.program` | The `lp-analyzer` binary; default: next to `lp-server`. Must be the same version. |
+| `analyzer.launcher` | Optional argv in front of the analyzer for OS sandboxing (Linux examples below). |
+| `analyzer.timeout_secs` | Wall-clock limit per analysis, default 1800; the process is killed after it. |
+| `analyzer.memory_mib` | Resident-memory limit, default 8192 (Linux; 0 = off); killed above it. |
+| `analyzer.max_parallel` | Analyses at the same time, default 2; further jobs are queued. |
+| `analyzer.max_output_mib` | Size cap per analyzer output file, default 512. |
+
+Analyses run as jobs in `data_dir/spool/<job>/` (inputs copied there, deleted after the job).
+On Linux an administrator can add kernel-level limits with a launcher that executes the
+analyzer in place, for example:
+
+```json
+"analyzer": {
+  "launcher": ["/usr/bin/unshare", "--user", "--net", "--"],
+  "timeout_secs": 1800,
+  "memory_mib": 8192
+}
+```
+
+`unshare --net` gives the analyzer a network namespace without interfaces (`--user` lets a
+non-root service account do that where unprivileged user namespaces are enabled);
+`["/usr/bin/prlimit", "--as=17179869184", "--nofile=256", "--"]` sets rlimits. What is
+enforced on Linux and on Windows: `DESIGN_NOTES.md` API-14.
 
 ## Roles (ADR-0011)
 
@@ -72,7 +96,8 @@ comes with `GET/POST /api/v1/session`). Errors are problem objects with a stable
 | `GET/POST /api/v1/projects` | Projects of the caller / create (Admin) |
 | `GET /api/v1/projects/{pid}` | Project with members and analyses |
 | `PUT /api/v1/projects/{pid}/members/{username}` | Set a member's roles (Admin) |
-| `POST /api/v1/projects/{pid}/analyses` | New change analysis from input paths (Author) |
+| `POST /api/v1/projects/{pid}/analyses` | Start a change analysis from input paths (Author): `202` + job |
+| `GET /api/v1/projects/{pid}/jobs/{jid}` | Job state `queued`, `running`, `done` (`analysis_id`) or `failed` (`error`) |
 | `GET /api/v1/projects/{pid}/analyses/{aid}` | Result, history, allowed actions, policy |
 | `POST /api/v1/projects/{pid}/analyses/{aid}/decisions` | submit, approve, reject, needs-analysis |
 | `GET …/analyses/{aid}/record` | Signed change record (after approval) |
@@ -95,7 +120,8 @@ every check that could run passed.
 
 ## Tests
 
-- `cargo test -p lp-server -p lp-auth -p lp-workflow -p lp-audit -p lp-api-types`
+- `cargo test -p lp-server -p lp-auth -p lp-workflow -p lp-audit -p lp-api-types` (the API
+  tests build and run the real `lp-analyzer` and `logicproof` binaries)
 - `just e2e`: Playwright + axe against the real server and the built web app
   (see [`../../tests/e2e/README.md`](../../tests/e2e/README.md)). Not part of CI, because CI
   runners have no browser and downloading one needs network access.

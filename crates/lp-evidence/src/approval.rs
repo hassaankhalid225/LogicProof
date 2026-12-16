@@ -1,15 +1,23 @@
-//! The `approval/v1` statement (ADR-0009 decision 2, ADR-0011, FR-053; EV-18): the server's
+//! The approval statement (ADR-0009 decision 2, ADR-0011, FR-053; EV-18, EV-20): the server's
 //! attestation that an authenticated person approved one change record under a four-eyes
 //! policy. It is a separate DSSE envelope next to the change record:
 //!
 //! - one subject, `change-record`, whose digest is the plain SHA-256 of the record file (the
 //!   DSSE envelope bytes of the `change-record/v1` statement);
-//! - the predicate names the record's `record` hash, the approver as authenticated (pseudonymous
-//!   person id, display name, role), `reviewer_authenticated: true`, how the approver
-//!   re-authenticated, the policy id and version in force, the reason and the time.
+//! - the predicate names the record's `record` hash, the approver as authenticated, how the
+//!   approver re-authenticated, the policy id and version in force, the reason and the time.
+//!
+//! Two versions (EV-20, ADR-0027 condition 3, D-02/L-31):
+//!
+//! - `approval/v2` (schema `logicproof.approval/2`, written by the server): the approver is
+//!   only the pseudonymous person id and the role. No name is inside the signed file, so the
+//!   personal data stays in the identity register, where it can be redacted.
+//! - `approval/v1` (schema `logicproof.approval/1`, M7): also the display name. Still read and
+//!   verified; no longer written by the server.
 //!
 //! The change record itself is unchanged (M6-lite records stay valid; ADR-0026 on EV-01).
-//! [`verify_approval`] checks an approval file against the record file it names.
+//! [`verify_approval`] checks an approval file of either version against the record file it
+//! names.
 
 use lp_canon::{Int, Object, Sha256Digest, Value, sha256};
 
@@ -22,8 +30,11 @@ use crate::statement::{PREDICATE_BASE, Statement, Subject};
 use crate::time::check_rfc3339;
 use crate::verify::Verification;
 
-/// `schema` of the approval predicate.
+/// `schema` of the `approval/v1` predicate (with display name; read only).
 pub const APPROVAL_SCHEMA: &str = "logicproof.approval/1";
+/// `schema` of the `approval/v2` predicate (pseudonymous id and role only; written by the
+/// server).
+pub const APPROVAL_SCHEMA_V2: &str = "logicproof.approval/2";
 /// Subject name of the change-record file.
 pub const SUBJECT_CHANGE_RECORD: &str = "change-record";
 /// Maximum length of the approver's display name, in characters.
@@ -33,12 +44,20 @@ const MAX_POLICY_CHARS: usize = 200;
 /// Re-authentication methods this version writes and reads.
 const REAUTH_METHODS: [&str; 1] = ["password"];
 
-/// What an approval statement shows and what it does not. Part of every approval.
+/// What an `approval/v1` statement shows and what it does not. Part of every v1 approval.
 pub const APPROVAL_NOTICE: &str = "This statement records that the named person, as authenticated by the LogicProof server that signed it, approved the change record named in its subject under the stated four-eyes policy. It is a server attestation of a human decision, not a qualified electronic signature. It does not show that the analysis is correct or complete. LogicProof flags and suggests; people decide.";
 
-/// The predicate type of an approval.
+/// What an `approval/v2` statement shows and what it does not. Part of every v2 approval.
+pub const APPROVAL_NOTICE_V2: &str = "This statement records that the person with the pseudonymous id stated in it, as authenticated by the LogicProof server that signed it, approved the change record named in its subject under the stated four-eyes policy. The person's name is not part of this statement; it is resolved from the identity register of that server. It is a server attestation of a human decision, not a qualified electronic signature. It does not show that the analysis is correct or complete. LogicProof flags and suggests; people decide.";
+
+/// The predicate type of an `approval/v1` statement.
 pub fn approval_type() -> String {
     format!("{PREDICATE_BASE}/approval/v1")
+}
+
+/// The predicate type of an `approval/v2` statement.
+pub fn approval_type_v2() -> String {
+    format!("{PREDICATE_BASE}/approval/v2")
 }
 
 /// The approver as authenticated by the server.
@@ -46,13 +65,16 @@ pub fn approval_type() -> String {
 pub struct Reviewer {
     /// Pseudonymous person id (ADR-0010; the same id as the record's `decision.reviewer`).
     pub id: String,
-    /// Display name from the server's identity register at the time of approval.
-    pub display_name: String,
+    /// Display name from the server's identity register at the time of approval: `Some` only
+    /// in an `approval/v1` statement, `None` in `approval/v2` (EV-20). The version of the
+    /// statement follows from it ([`Approval::version`]).
+    pub display_name: Option<String>,
     /// Role the person acted in (`safety-approver`).
     pub role: String,
 }
 
-/// An approval statement (`approval/v1`).
+/// An approval statement (`approval/v2`, or `approval/v1` when the reviewer carries a display
+/// name).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Approval {
     /// Plain SHA-256 of the change-record file (the subject).
@@ -78,6 +100,42 @@ fn role_ok(r: &str) -> bool {
 }
 
 impl Approval {
+    /// The statement version: 1 with a display name, 2 without (EV-20).
+    pub const fn version(&self) -> u8 {
+        if self.reviewer.display_name.is_some() {
+            1
+        } else {
+            2
+        }
+    }
+
+    /// The predicate schema of this version.
+    pub const fn schema(&self) -> &'static str {
+        if self.version() == 1 {
+            APPROVAL_SCHEMA
+        } else {
+            APPROVAL_SCHEMA_V2
+        }
+    }
+
+    /// The predicate type of this version.
+    pub fn predicate_type(&self) -> String {
+        if self.version() == 1 {
+            approval_type()
+        } else {
+            approval_type_v2()
+        }
+    }
+
+    /// The notice of this version.
+    pub const fn notice(&self) -> &'static str {
+        if self.version() == 1 {
+            APPROVAL_NOTICE
+        } else {
+            APPROVAL_NOTICE_V2
+        }
+    }
+
     /// Checks the fields.
     ///
     /// # Errors
@@ -86,13 +144,15 @@ impl Approval {
         let mut errors = Vec::new();
         let r = &self.reviewer;
         text_field(&mut errors, "reviewer.id", &r.id, MAX_REVIEWER_CHARS, false);
-        text_field(
-            &mut errors,
-            "reviewer.display_name",
-            &r.display_name,
-            MAX_DISPLAY_NAME_CHARS,
-            false,
-        );
+        if let Some(dn) = &r.display_name {
+            text_field(
+                &mut errors,
+                "reviewer.display_name",
+                dn,
+                MAX_DISPLAY_NAME_CHARS,
+                false,
+            );
+        }
         if !role_ok(&r.role) {
             errors.push("reviewer.role: 1 to 64 characters a-z and '-'".to_owned());
         }
@@ -127,12 +187,14 @@ impl Approval {
     /// The predicate.
     pub fn predicate(&self) -> Value {
         let mut o = Object::new();
-        o.insert("schema", APPROVAL_SCHEMA);
+        o.insert("schema", self.schema());
         o.insert("decision", DecisionKind::Approved.as_str());
         o.insert("record_hash", self.record_hash.to_hex());
         let mut r = Object::new();
         r.insert("id", self.reviewer.id.as_str());
-        r.insert("display_name", self.reviewer.display_name.as_str());
+        if let Some(dn) = &self.reviewer.display_name {
+            r.insert("display_name", dn.as_str());
+        }
         r.insert("role", self.reviewer.role.as_str());
         o.insert("reviewer", Value::Object(r));
         o.insert("reviewer_authenticated", true);
@@ -146,7 +208,7 @@ impl Approval {
         o.insert("policy", Value::Object(p));
         o.insert("reason", self.reason.as_str());
         o.insert("at", self.at.as_str());
-        o.insert("notice", APPROVAL_NOTICE);
+        o.insert("notice", self.notice());
         Value::Object(o)
     }
 
@@ -157,7 +219,7 @@ impl Approval {
                 name: SUBJECT_CHANGE_RECORD.to_owned(),
                 sha256: self.record_sha256,
             }],
-            predicate_type: approval_type(),
+            predicate_type: self.predicate_type(),
             predicate: self.predicate(),
         }
     }
@@ -173,19 +235,25 @@ impl Approval {
         Ok(env.to_bytes())
     }
 
-    /// Reads an approval back from a statement.
+    /// Reads an approval back from a statement (`approval/v1` or `approval/v2`).
     ///
     /// # Errors
-    /// [`EvidenceError::Format`] if the statement is not an approval of this schema.
+    /// [`EvidenceError::Format`] if the statement is not an approval of either version, or
+    /// mixes them (a v2 statement with a display name, a v1 statement without).
     pub fn from_statement(st: &Statement) -> Result<Self, EvidenceError> {
         let fmt = |m: String| EvidenceError::Format(m);
-        if st.predicate_type != approval_type() {
+        let (schema_expected, notice_expected, v1) = if st.predicate_type == approval_type() {
+            (APPROVAL_SCHEMA, APPROVAL_NOTICE, true)
+        } else if st.predicate_type == approval_type_v2() {
+            (APPROVAL_SCHEMA_V2, APPROVAL_NOTICE_V2, false)
+        } else {
             return Err(fmt(format!(
-                "predicateType {:?}, expected {:?}",
+                "predicateType {:?}, expected {:?} or {:?}",
                 st.predicate_type,
+                approval_type_v2(),
                 approval_type()
             )));
-        }
+        };
         let [subject] = st.subjects.as_slice() else {
             return Err(fmt(format!(
                 "expected exactly one subject ({SUBJECT_CHANGE_RECORD:?}), found {}",
@@ -200,9 +268,9 @@ impl Approval {
         }
         let mut p = Fields::new(&st.predicate, "predicate")?;
         let schema = p.str("schema")?;
-        if schema != APPROVAL_SCHEMA {
+        if schema != schema_expected {
             return Err(fmt(format!(
-                "predicate.schema {schema:?}, expected {APPROVAL_SCHEMA:?}"
+                "predicate.schema {schema:?}, expected {schema_expected:?}"
             )));
         }
         if p.str("decision")? != DecisionKind::Approved.as_str() {
@@ -214,13 +282,20 @@ impl Approval {
                     .to_owned(),
             ));
         }
-        if p.str("notice")? != APPROVAL_NOTICE {
+        if p.str("notice")? != notice_expected {
             return Err(fmt("predicate.notice: not the expected text".to_owned()));
         }
         let mut r = Fields::new(p.get("reviewer")?, "predicate.reviewer")?;
+        let id = r.str("id")?.to_owned();
+        // v1 names the person; v2 must not (EV-20). `done` refuses any extra member.
+        let display_name = if v1 {
+            Some(r.str("display_name")?.to_owned())
+        } else {
+            None
+        };
         let reviewer = Reviewer {
-            id: r.str("id")?.to_owned(),
-            display_name: r.str("display_name")?.to_owned(),
+            id,
+            display_name,
             role: r.str("role")?.to_owned(),
         };
         r.done()?;
@@ -296,7 +371,7 @@ pub fn verify_approval(
         Ok(a) => {
             v.ok(
                 "approval",
-                format!("approval statement, schema {APPROVAL_SCHEMA}"),
+                format!("approval statement, schema {}", a.schema()),
             );
             a
         }
@@ -320,9 +395,12 @@ pub fn verify_approval(
         Ok(()) => v.ok(
             "approval.reviewer",
             format!(
-                "approved by {} ({:?}) as {}, authenticated by the server ({} re-authentication), policy {}@{}, at {}",
+                "approved by {}{} as {}, authenticated by the server ({} re-authentication), policy {}@{}, at {}",
                 ap.reviewer.id,
-                ap.reviewer.display_name,
+                ap.reviewer
+                    .display_name
+                    .as_ref()
+                    .map_or_else(String::new, |n| format!(" ({n:?})")),
                 ap.reviewer.role,
                 ap.reauthentication,
                 ap.policy_id,
@@ -391,7 +469,7 @@ mod tests {
             record_hash: sha256(b"hash"),
             reviewer: Reviewer {
                 id: "p-0123456789abcdef".to_owned(),
-                display_name: "Rita Reviewer".to_owned(),
+                display_name: None,
                 role: "safety-approver".to_owned(),
             },
             reauthentication: "password".to_owned(),
@@ -402,10 +480,17 @@ mod tests {
         }
     }
 
+    fn sample_v1() -> Approval {
+        let mut a = sample();
+        a.reviewer.display_name = Some("Rita Reviewer".to_owned());
+        a
+    }
+
     #[test]
     fn round_trip_and_determinism() {
         let s = FileSigner::from_seed(&[7; 32]);
         let a = sample();
+        assert_eq!(a.version(), 2);
         let b1 = a.sign(&s).unwrap();
         assert_eq!(b1, a.sign(&s).unwrap());
         let (v, back) = verify_approval(&b1, &s.public_key(), b"record", None);
@@ -413,7 +498,65 @@ mod tests {
         assert_eq!(back.unwrap(), a);
         let text = String::from_utf8(Envelope::parse(&b1).unwrap().payload).unwrap();
         assert!(text.contains("\"reviewer_authenticated\":true"));
+        assert!(text.contains("/approval/v2"));
+        assert!(text.contains(APPROVAL_SCHEMA_V2));
+        // No display name, no name of any kind: only the pseudonymous id and the role.
+        assert!(!text.contains("display_name"));
+        assert!(!text.contains("Rita"));
+    }
+
+    #[test]
+    fn v1_statements_still_verify() {
+        let s = FileSigner::from_seed(&[7; 32]);
+        let a = sample_v1();
+        assert_eq!(a.version(), 1);
+        let b = a.sign(&s).unwrap();
+        let (v, back) = verify_approval(&b, &s.public_key(), b"record", None);
+        assert!(v.passed(), "{}", v.render_text());
+        assert_eq!(back.unwrap(), a);
+        let text = String::from_utf8(Envelope::parse(&b).unwrap().payload).unwrap();
         assert!(text.contains("/approval/v1"));
+        assert!(text.contains("\"display_name\":\"Rita Reviewer\""));
+    }
+
+    #[test]
+    fn mixed_versions_are_refused() {
+        // A v2 predicate type with a display name, and a v1 type without one, both validly
+        // signed: neither reads as an approval.
+        let s = FileSigner::from_seed(&[7; 32]);
+        let mut st = sample_v1().statement();
+        st.predicate_type = approval_type_v2();
+        let b = Envelope::sign(PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &s)
+            .unwrap()
+            .to_bytes();
+        assert!(
+            !verify_approval(&b, &s.public_key(), b"record", None)
+                .0
+                .passed()
+        );
+        let mut st = sample().statement();
+        st.predicate_type = approval_type();
+        let b = Envelope::sign(PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &s)
+            .unwrap()
+            .to_bytes();
+        assert!(
+            !verify_approval(&b, &s.public_key(), b"record", None)
+                .0
+                .passed()
+        );
+        // v2 type and schema, but the v1 notice.
+        let mut st = sample().statement();
+        if let Value::Object(o) = &mut st.predicate {
+            o.insert("notice", APPROVAL_NOTICE);
+        }
+        let b = Envelope::sign(PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &s)
+            .unwrap()
+            .to_bytes();
+        assert!(
+            !verify_approval(&b, &s.public_key(), b"record", None)
+                .0
+                .passed()
+        );
     }
 
     #[test]
@@ -437,7 +580,8 @@ mod tests {
         let s = FileSigner::from_seed(&[7; 32]);
         for f in [
             |a: &mut Approval| a.reviewer.id = String::new(),
-            |a: &mut Approval| a.reviewer.display_name = "x\u{7}".to_owned(),
+            |a: &mut Approval| a.reviewer.display_name = Some("x\u{7}".to_owned()),
+            |a: &mut Approval| a.reviewer.display_name = Some(String::new()),
             |a: &mut Approval| a.reviewer.role = "Safety Approver".to_owned(),
             |a: &mut Approval| a.reauthentication = "none".to_owned(),
             |a: &mut Approval| a.policy_version = 0,
@@ -452,12 +596,14 @@ mod tests {
 
     #[test]
     fn notice_uses_decision_support_wording() {
-        let lower = APPROVAL_NOTICE.to_lowercase();
-        for w in lower.split(|c: char| !c.is_alphanumeric()) {
-            for banned in ["certif", "guarant", "ensur", "compliant"] {
-                assert!(!w.starts_with(banned), "{w}");
+        for notice in [APPROVAL_NOTICE, APPROVAL_NOTICE_V2] {
+            let lower = notice.to_lowercase();
+            for w in lower.split(|c: char| !c.is_alphanumeric()) {
+                for banned in ["certif", "guarant", "ensur", "compliant"] {
+                    assert!(!w.starts_with(banned), "{w}");
+                }
+                assert!(!matches!(w, "prove" | "proves" | "proven"), "{w}");
             }
-            assert!(!matches!(w, "prove" | "proves" | "proven"), "{w}");
         }
     }
 }

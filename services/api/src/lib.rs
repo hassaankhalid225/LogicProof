@@ -7,16 +7,19 @@
 //! - **No outbound network.** The server contains no HTTP client; `deny.toml` bans client
 //!   crates. There is no telemetry. Single sign-on is a stub ([`lp_auth::OidcStub`]).
 //! - Binds to loopback by default; a non-loopback bind needs TLS in front (`behind_tls`).
-//! - Analyses read only folders and files under the configured input root
-//!   ([`paths`]); folders are walked with `lp-intake`'s safe walk.
+//! - Analyses read only folders and files under the configured input root ([`paths`]).
+//! - **The server parses no input file.** Each analysis runs in a separate `lp-analyzer`
+//!   process with an empty environment and wall-clock and memory limits; the server copies
+//!   the inputs into a job folder and checks the output ([`analyzer`], ADR-0006). Analysis
+//!   requests are jobs: `202 Accepted`, then the client polls the job.
 //!
-//! First M7 slice (`services/api/DESIGN_NOTES.md`): local accounts, sessions with CSRF
-//! tokens, per-project roles, change analyses run in-process through the library APIs,
-//! review workflow with the four-eyes policy of `lp-workflow`, signed change records
-//! (`lp-evidence`) on approval, and the hash-chained audit log (`lp-audit`).
+//! `services/api/DESIGN_NOTES.md`: local accounts, sessions with CSRF tokens, per-project
+//! roles, change analyses through `lp-analyzer`, review workflow with the four-eyes policy of
+//! `lp-workflow`, signed change records and `approval/v2` statements (`lp-evidence`) on
+//! approval, and the hash-chained audit log (`lp-audit`).
 #![forbid(unsafe_code)]
 
-pub mod analysis;
+pub mod analyzer;
 mod api;
 pub mod clock;
 pub mod config;
@@ -24,6 +27,7 @@ pub mod paths;
 pub mod store;
 mod web;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -44,6 +48,10 @@ pub const DEFAULT_BIND: &str = "127.0.0.1:8080";
 /// Actor id of the server itself in the audit log (genesis entry).
 pub const SERVER_ACTOR: &str = "lp-server";
 
+/// Actor id in the audit log for accounts added offline with `lp-server user-add`: the
+/// operator at the host, who is not authenticated by the server (the server is stopped).
+pub const LOCAL_OPERATOR: &str = "lp-server.local-operator";
+
 /// Body of `GET /healthz`. Deliberately reveals no version, host or configuration details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Health {
@@ -60,12 +68,29 @@ pub fn health_router() -> Router {
     Router::new().route("/healthz", get(healthz))
 }
 
+/// An analysis job (in memory: jobs do not survive a restart; the spool is cleared at
+/// start-up and a client polling a lost job gets `404 job.not-found`).
+#[derive(Debug, Clone)]
+pub(crate) struct JobEntry {
+    pub(crate) project_id: String,
+    pub(crate) author_id: String,
+    pub(crate) created_at: String,
+    pub(crate) created: u64,
+    pub(crate) state: lp_api_types::JobState,
+    pub(crate) analysis_id: Option<String>,
+    pub(crate) error: Option<lp_api_types::JobError>,
+}
+
+/// Finished jobs kept for polling.
+pub(crate) const MAX_FINISHED_JOBS: usize = 500;
+
 /// Mutable server state behind one lock.
 pub(crate) struct Inner {
     pub(crate) state: State,
     pub(crate) sessions: SessionStore,
     pub(crate) lockout: Lockout,
     pub(crate) audit: AuditLog,
+    pub(crate) jobs: BTreeMap<String, JobEntry>,
 }
 
 /// Everything the handlers share.
@@ -82,6 +107,10 @@ pub struct AppState {
     /// A valid hash of a random password, verified when a login names an unknown user so
     /// that response time does not reveal which names exist.
     pub(crate) dummy_hash: String,
+    /// The analysis worker.
+    pub(crate) analyzer: analyzer::Analyzer,
+    /// Free analyzer slots (`analyzer.max_parallel`).
+    pub(crate) slots: Arc<tokio::sync::Semaphore>,
     inner: Mutex<Inner>,
 }
 
@@ -117,9 +146,31 @@ pub fn read_signing_key(path: &Path) -> Result<FileSigner, String> {
     FileSigner::from_pem(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The configured analyzer, or `lp-analyzer` next to the running binary.
+fn analyzer_of(config: &Config) -> Result<analyzer::Analyzer, String> {
+    let a = &config.analyzer;
+    let program = match &a.program {
+        Some(p) => p.clone(),
+        None => std::env::current_exe()
+            .map_err(|e| format!("cannot locate lp-analyzer: {e}"))?
+            .parent()
+            .ok_or("cannot locate lp-analyzer")?
+            .join(format!("lp-analyzer{}", std::env::consts::EXE_SUFFIX)),
+    };
+    Ok(analyzer::Analyzer {
+        program,
+        launcher: a.launcher.clone(),
+        timeout: std::time::Duration::from_secs(a.timeout_secs),
+        memory_bytes: (a.memory_mib > 0).then(|| a.memory_mib.saturating_mul(1024 * 1024)),
+        max_output_bytes: a.max_output_mib.saturating_mul(1024 * 1024),
+        spool: config.data_dir.join(analyzer::SPOOL_DIR),
+    })
+}
+
 impl AppState {
     /// Opens the server: creates the data folder, loads the state, verifies the audit chain
-    /// (refusing to start on a broken chain, ADR-0010) and reads the signing key.
+    /// (refusing to start on a broken chain, ADR-0010), reads the signing key, checks that the
+    /// analyzer is an `lp-analyzer` of this version and clears the spool.
     ///
     /// # Errors
     /// A message naming the problem.
@@ -145,6 +196,10 @@ impl AppState {
             &clock::rfc3339(clock.now()),
         )
         .map_err(|e| e.to_string())?;
+        let analyzer = analyzer_of(&config)?;
+        analyzer.check_program()?;
+        analyzer.reset_spool()?;
+        let slots = Arc::new(tokio::sync::Semaphore::new(config.analyzer.max_parallel));
         let hasher: Arc<dyn PasswordHasher> = Arc::new(Argon2idHasher);
         let dummy_hash = hasher
             .hash(&lp_auth::random_token().map_err(|e| e.to_string())?)
@@ -159,11 +214,14 @@ impl AppState {
             hasher,
             policy: Policy::default_policy(),
             dummy_hash,
+            analyzer,
+            slots,
             inner: Mutex::new(Inner {
                 state,
                 sessions: SessionStore::new(),
                 lockout: Lockout::new(),
                 audit,
+                jobs: BTreeMap::new(),
             }),
         }))
     }
@@ -262,27 +320,64 @@ pub(crate) fn check_new_user(
     Ok(dn.to_owned())
 }
 
-/// Adds a local account to the state file of `data_dir` (CLI `lp-server user-add`; run it
-/// while the server is stopped). Returns the new person id. Accounts can also be added by an
-/// administrator through the API (`POST /api/v1/users`), which also logs `user-create`.
+/// Adds a local account to the state file of the configured data folder (CLI
+/// `lp-server user-add`; run it while the server is stopped). Returns the new person id.
+///
+/// Like an account created by an administrator through the API (`POST /api/v1/users`), the
+/// creation is written to the audit log as `user-create` (ADR-0027 condition 3, lp-evidence
+/// Q-EV-7): actor [`LOCAL_OPERATOR`], details `{person, admin, channel: "offline"}`, no name and
+/// no password. The audit log is verified first (a broken chain refuses, ADR-0010) and created
+/// with its genesis entry if missing, so the signing key must be readable. The entry is
+/// written before the state, as in the server (API-09).
 ///
 /// # Errors
-/// Invalid name or password, duplicate name, I/O.
+/// Invalid name or password, duplicate name, a broken audit log, an unreadable key, I/O.
 pub fn add_user(
-    data_dir: &Path,
+    config: &Config,
+    clock: &dyn Clock,
     username: &str,
     display_name: &str,
     password: &str,
     admin: bool,
 ) -> Result<String, String> {
+    let data_dir = &config.data_dir;
     std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
     let mut state = State::load(data_dir)?;
     let dn = check_new_user(&state, username, display_name, password).map_err(|e| match e {
         NewUserError::Exists => format!("user {username:?} exists already"),
         other => other.detail(),
     })?;
+    let public_key = read_signing_key(&config.signing_key)?.public_key();
+    let now = clock::rfc3339(clock.now());
+    let mut audit = AuditLog::open(
+        &data_dir.join("audit.log"),
+        &public_key,
+        env!("CARGO_PKG_VERSION"),
+        SERVER_ACTOR,
+        &now,
+    )
+    .map_err(|e| e.to_string())?;
     let actor_id = lp_auth::new_actor_id().map_err(|e| e.to_string())?;
     let password_hash = Argon2idHasher.hash(password).map_err(|e| e.to_string())?;
+    let mut d = lp_canon::Object::new();
+    d.insert("person", actor_id.as_str());
+    d.insert("admin", admin);
+    d.insert("channel", "offline");
+    let hash = lp_canon::hash_value(
+        lp_canon::HashKind::AuditEntry,
+        &lp_canon::Value::Object(d.clone()),
+    );
+    audit
+        .append(lp_evidence::audit::EntryInput {
+            ts: now,
+            actor_id: LOCAL_OPERATOR.to_owned(),
+            action: "user-create".to_owned(),
+            object_type: "person".to_owned(),
+            object_id: actor_id.clone(),
+            object_hash: hash,
+            details: d,
+        })
+        .map_err(|e| e.to_string())?;
     state.users.insert(
         actor_id.clone(),
         store::User {

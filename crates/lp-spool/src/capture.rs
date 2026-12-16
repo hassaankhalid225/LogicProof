@@ -1,0 +1,387 @@
+//! Server side: list an input folder and copy its files into the job's blob folder, without
+//! parsing them.
+//!
+//! The capture records what `lp_intake::FsSource` reports for the same folder (the entry kinds
+//! from `lstat`, names that are not UTF-8, the messages of listing and read errors), for every
+//! entry intake may look at. It lists and reads a superset of what intake's walk uses, with
+//! two exceptions where intake never descends: directories whose names start with `.` and
+//! directories deeper than the depth ceiling (recorded as [`Listing::NotListed`]). Names that
+//! are not UTF-8 are neither listed nor read, as in intake. `crates/lp-analyzer` tests that a
+//! walk over the capture gives the same inventory as a walk over the folder.
+//!
+//! The capture refuses a folder over the intake ceilings (entries, total bytes) instead of
+//! copying it: the server answers `input.too-large` where the CLI would report a blocking
+//! diagnostic (`crates/lp-analyzer/DESIGN_NOTES.md` AZ-04).
+
+use std::io::{Read as _, Write as _};
+use std::path::{Path, PathBuf};
+
+use crate::job::{FileContent, Listing, Node, NodeKind, ReadFailure, Tree};
+
+/// Ceilings of a capture. The defaults equal `lp_intake::IntakeLimits::DEFAULT` (checked by a
+/// test in `lp-analyzer`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Maximum entries listed in one folder (all directories together).
+    pub max_entries: usize,
+    /// Files larger than this are listed but not read (intake skips them by their size).
+    pub max_file_bytes: u64,
+    /// Maximum bytes read from one folder.
+    pub max_total_bytes: u64,
+    /// Directories deeper than this are not listed.
+    pub max_depth: usize,
+}
+
+const MIB: u64 = 1024 * 1024;
+
+impl Limits {
+    /// The intake ceilings.
+    pub const DEFAULT: Self = Self {
+        max_entries: 100_000,
+        max_file_bytes: 256 * MIB,
+        max_total_bytes: 4 * 1024 * MIB,
+        max_depth: 64,
+    };
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// Why a capture stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CaptureError {
+    /// The folder is over a ceiling.
+    TooLarge(String),
+    /// Writing the job folder failed.
+    Io(String),
+}
+
+impl std::fmt::Display for CaptureError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooLarge(m) | Self::Io(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for CaptureError {}
+
+/// Writes `bytes` as a blob (named by its SHA-256) unless it exists; returns the blob id.
+///
+/// # Errors
+/// [`CaptureError::Io`].
+pub fn write_blob(blobs: &Path, bytes: &[u8]) -> Result<String, CaptureError> {
+    let id = lp_canon::sha256(bytes).to_hex();
+    let path = blobs.join(&id);
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+    {
+        Ok(mut f) => f
+            .write_all(bytes)
+            .and_then(|()| f.sync_all())
+            .map_err(|e| CaptureError::Io(format!("blob {id}: {e}")))?,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(CaptureError::Io(format!("blob {id}: {e}"))),
+    }
+    Ok(id)
+}
+
+fn kind_message(e: &std::io::Error) -> String {
+    // As lp_intake::FsSource: the error kind only, never a path.
+    e.kind().to_string()
+}
+
+#[cfg(unix)]
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+#[cfg(not(unix))]
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    a.is_file() && b.is_file() && a.len() == b.len()
+}
+
+/// Reads a regular file as `FsSource::read` does (no link followed, swapped entry detected,
+/// at most `max` bytes).
+fn read_file(path: &Path, max: u64) -> Result<Vec<u8>, ReadFailure> {
+    let io = |e: &std::io::Error| ReadFailure::Io {
+        message: kind_message(e),
+    };
+    let before = std::fs::symlink_metadata(path).map_err(|e| io(&e))?;
+    if !before.file_type().is_file() {
+        return Err(ReadFailure::Changed);
+    }
+    if before.len() > max {
+        return Err(ReadFailure::TooLarge);
+    }
+    let f = std::fs::File::open(path).map_err(|e| io(&e))?;
+    let after = f.metadata().map_err(|e| io(&e))?;
+    if !same_file(&before, &after) {
+        return Err(ReadFailure::Changed);
+    }
+    let mut bytes = Vec::new();
+    f.take(max.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| io(&e))?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max {
+        return Err(ReadFailure::TooLarge);
+    }
+    Ok(bytes)
+}
+
+struct Listed {
+    name: Result<String, String>,
+    path: PathBuf,
+    meta: Option<std::fs::Metadata>,
+}
+
+fn list(dir: &Path) -> Result<Vec<Listed>, String> {
+    let rd = std::fs::read_dir(dir).map_err(|e| kind_message(&e))?;
+    let mut out = Vec::new();
+    for e in rd {
+        let e = e.map_err(|e| kind_message(&e))?;
+        let name = e
+            .file_name()
+            .into_string()
+            .map_err(|os| os.to_string_lossy().into_owned());
+        let path = e.path();
+        // `symlink_metadata` never follows a link.
+        let meta = std::fs::symlink_metadata(&path).ok();
+        out.push(Listed { name, path, meta });
+    }
+    // Sorted as intake sorts (valid names first, by bytes), so the job bytes do not depend on
+    // the order the file system returns.
+    out.sort_by(|a, b| match (&a.name, &b.name) {
+        (Ok(x), Ok(y)) | (Err(x), Err(y)) => x.as_bytes().cmp(y.as_bytes()),
+        (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+        (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+    });
+    Ok(out)
+}
+
+/// Lists `root` (an existing folder; the caller has refused links and paths outside its input
+/// root) and copies every file intake may read into `blobs`.
+///
+/// # Errors
+/// [`CaptureError::TooLarge`] over a ceiling, [`CaptureError::Io`] when a blob cannot be
+/// written.
+pub fn capture(root: &Path, blobs: &Path, limits: &Limits) -> Result<Tree, CaptureError> {
+    let mut tree = Tree {
+        root: Listing::Listed,
+        nodes: Vec::new(),
+    };
+    let mut total: u64 = 0;
+    // (directory path on disk, node index or None for the root, depth of that directory)
+    let mut stack: Vec<(PathBuf, Option<u32>, usize)> = vec![(root.to_owned(), None, 0)];
+    while let Some((dir, parent, depth)) = stack.pop() {
+        let entries = match list(&dir) {
+            Ok(l) => l,
+            Err(message) => {
+                match parent.and_then(|p| tree.nodes.get_mut(usize::try_from(p).ok()?)) {
+                    Some(n) => {
+                        n.entry = NodeKind::Dir {
+                            listing: Listing::Error { message },
+                        };
+                    }
+                    None => tree.root = Listing::Error { message },
+                }
+                continue;
+            }
+        };
+        let mut subdirs = Vec::new();
+        for e in entries {
+            if tree.nodes.len() >= limits.max_entries {
+                return Err(CaptureError::TooLarge(format!(
+                    "more than {} entries in one folder",
+                    limits.max_entries
+                )));
+            }
+            let index = u32::try_from(tree.nodes.len())
+                .map_err(|_| CaptureError::TooLarge("too many entries".to_owned()))?;
+            let (name, bad_name) = match &e.name {
+                Ok(n) => (n.clone(), false),
+                Err(lossy) => (lossy.clone(), true),
+            };
+            let ft = e.meta.as_ref().map(std::fs::Metadata::file_type);
+            let entry = match (ft, &e.meta) {
+                (Some(t), _) if t.is_symlink() => NodeKind::Symlink,
+                (Some(t), _) if t.is_dir() => {
+                    let descend = !bad_name && !name.starts_with('.') && depth < limits.max_depth;
+                    if descend {
+                        subdirs.push((e.path.clone(), Some(index), depth + 1));
+                        NodeKind::Dir {
+                            listing: Listing::Listed,
+                        }
+                    } else {
+                        NodeKind::Dir {
+                            listing: Listing::NotListed,
+                        }
+                    }
+                }
+                (Some(t), Some(m)) if t.is_file() => {
+                    let size = m.len();
+                    let content = if bad_name || size > limits.max_file_bytes {
+                        FileContent::NotRead
+                    } else {
+                        match read_file(&e.path, limits.max_file_bytes) {
+                            Ok(bytes) => {
+                                let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                                total = total.saturating_add(len);
+                                if total > limits.max_total_bytes {
+                                    return Err(CaptureError::TooLarge(format!(
+                                        "more than {} bytes in one folder",
+                                        limits.max_total_bytes
+                                    )));
+                                }
+                                FileContent::Blob {
+                                    sha256: write_blob(blobs, &bytes)?,
+                                    len,
+                                }
+                            }
+                            Err(failure) => FileContent::Error { failure },
+                        }
+                    };
+                    NodeKind::File { size, content }
+                }
+                _ => NodeKind::Other,
+            };
+            tree.nodes.push(Node {
+                parent,
+                name,
+                bad_name,
+                entry,
+            });
+        }
+        // Reverse so that the first directory in name order is listed first.
+        for s in subdirs.into_iter().rev() {
+            stack.push(s);
+        }
+    }
+    // Parents must come before children; depth-first order with indexes assigned on push
+    // guarantees it (a directory's node is pushed before it is listed).
+    Ok(tree)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d =
+            std::env::temp_dir().join(format!("lp-spool-capture-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn captures_files_dirs_and_dedupes_blobs() {
+        let d = tmp("basic");
+        let root = d.join("in");
+        let blobs = d.join("blobs");
+        std::fs::create_dir_all(root.join("a/b")).unwrap();
+        std::fs::create_dir_all(root.join(".git/objects")).unwrap();
+        std::fs::create_dir_all(&blobs).unwrap();
+        std::fs::write(root.join("a/x.scl"), b"same").unwrap();
+        std::fs::write(root.join("a/b/y.scl"), b"same").unwrap();
+        std::fs::write(root.join(".git/objects/o"), b"git").unwrap();
+        std::fs::write(root.join("big.bin"), vec![0_u8; 10]).unwrap();
+        let t = capture(
+            &root,
+            &blobs,
+            &Limits {
+                max_file_bytes: 5,
+                ..Limits::DEFAULT
+            },
+        )
+        .unwrap();
+        let files = t.files();
+        assert_eq!(
+            files.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
+            ["a/x.scl", "a/b/y.scl"]
+        );
+        assert_eq!(files[0].1, files[1].1);
+        assert_eq!(std::fs::read_dir(&blobs).unwrap().count(), 1);
+        let git = t.nodes.iter().find(|n| n.name == ".git").unwrap();
+        assert_eq!(
+            git.entry,
+            NodeKind::Dir {
+                listing: Listing::NotListed
+            }
+        );
+        let big = t.nodes.iter().find(|n| n.name == "big.bin").unwrap();
+        assert!(matches!(
+            big.entry,
+            NodeKind::File {
+                size: 10,
+                content: FileContent::NotRead
+            }
+        ));
+        // Deterministic: the same folder gives the same tree.
+        assert_eq!(
+            capture(
+                &root,
+                &blobs,
+                &Limits {
+                    max_file_bytes: 5,
+                    ..Limits::DEFAULT
+                }
+            )
+            .unwrap(),
+            t
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ceilings_refuse() {
+        let d = tmp("ceil");
+        let root = d.join("in");
+        let blobs = d.join("blobs");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&blobs).unwrap();
+        for i in 0..5 {
+            std::fs::write(root.join(format!("f{i}")), [i]).unwrap();
+        }
+        let few = Limits {
+            max_entries: 4,
+            ..Limits::DEFAULT
+        };
+        assert!(matches!(
+            capture(&root, &blobs, &few),
+            Err(CaptureError::TooLarge(_))
+        ));
+        let small = Limits {
+            max_total_bytes: 3,
+            ..Limits::DEFAULT
+        };
+        assert!(matches!(
+            capture(&root, &blobs, &small),
+            Err(CaptureError::TooLarge(_))
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_recorded_not_followed() {
+        let d = tmp("links");
+        let root = d.join("in");
+        let blobs = d.join("blobs");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&blobs).unwrap();
+        std::fs::write(d.join("secret"), b"outside").unwrap();
+        std::os::unix::fs::symlink(d.join("secret"), root.join("link")).unwrap();
+        std::os::unix::fs::symlink(&d, root.join("dirlink")).unwrap();
+        let t = capture(&root, &blobs, &Limits::DEFAULT).unwrap();
+        assert!(t.nodes.iter().all(|n| n.entry == NodeKind::Symlink));
+        assert_eq!(std::fs::read_dir(&blobs).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

@@ -281,10 +281,54 @@ pub struct CreateAnalysis {
     /// When given, it is reconciled with the changes and bound into the signed record.
     #[serde(default)]
     pub vendor_compare_path: Option<String>,
-    /// Who typed the vendor-compare list (required with `vendor_compare_path`; stated, not
-    /// authenticated; 1 to 200 characters).
+    /// Refused when given (`input.vendor-compare-typed-by`): the server records the signed-in
+    /// author as the person who typed the vendor-compare list (ADR-0027 condition 3). Kept in
+    /// the type so that an old client gets a clear error, not a silently ignored value.
     #[serde(default)]
     pub vendor_compare_typed_by: Option<String>,
+}
+
+/// State of an analysis job (`POST …/analyses` answers `202` with the job; the client polls
+/// `GET …/jobs/{id}`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum JobState {
+    /// Waiting for a free analyzer slot.
+    Queued,
+    /// The `lp-analyzer` process runs.
+    Running,
+    /// Finished: `analysis_id` names the new change analysis.
+    Done,
+    /// Failed: `error` says why.
+    Failed,
+}
+
+/// Why an analysis job failed: a stable code (`input.register-invalid`, `analysis.timeout`,
+/// `analysis.crashed`, `analysis.memory`, `analysis.output-too-large`,
+/// `analysis.output-invalid`, `input.too-large`, …) and an English detail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobError {
+    /// Stable code (also a Fluent message id suffix in the web app).
+    pub code: String,
+    /// Detail text.
+    pub detail: String,
+}
+
+/// An analysis job.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnalysisJob {
+    /// Job id.
+    pub id: String,
+    /// Project id.
+    pub project_id: String,
+    /// State.
+    pub state: JobState,
+    /// When the job was accepted (RFC 3339).
+    pub created_at: String,
+    /// The change analysis created, once done.
+    pub analysis_id: Option<String>,
+    /// Why it failed, once failed.
+    pub error: Option<JobError>,
 }
 
 /// The inputs of an analysis, as analysed.
@@ -313,9 +357,14 @@ pub struct AnalysisInputs {
     /// Vendor-compare list (relative), if any.
     #[serde(default)]
     pub vendor_compare_path: Option<String>,
-    /// Who typed the vendor-compare list, as stated.
+    /// Who typed the vendor-compare list, as bound into the record: the author's pseudonymous
+    /// id for analyses created by this server version (free text for older ones).
     #[serde(default)]
     pub vendor_compare_typed_by: Option<String>,
+    /// The person who typed the vendor-compare list, when `vendor_compare_typed_by` is the
+    /// id of an account (the signed-in author).
+    #[serde(default)]
+    pub vendor_compare_typist: Option<Person>,
 }
 
 /// Whether the caller may perform an action, and if not, why (stable code).

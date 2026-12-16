@@ -440,6 +440,15 @@ dependencies = [
 [[package]]
 name = "lp-analyzer"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-evidence",
+ "lp-impact",
+ "lp-intake",
+ "lp-pipeline",
+ "lp-safety",
+ "lp-spool",
+]
 
 [[package]]
 name = "lp-api-types"
@@ -719,10 +728,7 @@ dependencies = [
  "lp-auth",
  "lp-canon",
  "lp-evidence",
- "lp-impact",
- "lp-intake",
- "lp-pipeline",
- "lp-safety",
+ "lp-spool",
  "lp-workflow",
  "serde",
  "serde_json",
@@ -757,6 +763,16 @@ dependencies = [
  "lp-ir",
  "lp-model",
  "proptest",
+]
+
+[[package]]
+name = "lp-spool"
+version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-evidence",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

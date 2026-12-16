@@ -1,0 +1,399 @@
+//! Runs a change analysis in a separate `lp-analyzer` process (ADR-0006, NFR-022; ADR-0027
+//! condition 4; `services/api/DESIGN_NOTES.md` API-14, `crates/lp-analyzer/DESIGN_NOTES.md`).
+//!
+//! For each analysis the server:
+//!
+//! 1. creates `<data_dir>/spool/<job id>/` and copies the two input folders (`lp_spool::capture`,
+//!    which lists and copies bytes but parses nothing) and the register, hints and
+//!    vendor-compare list into its content-addressed `blobs/`, then writes `job.json`;
+//! 2. starts `lp-analyzer run <job folder>` (optionally behind an admin-configured launcher
+//!    such as `prlimit`, `unshare` or `systemd-run`) with an **empty environment**, standard
+//!    input and output closed, standard error to a file in the job folder, the job folder as
+//!    working directory; every handle the server holds (listening socket, audit log, state)
+//!    is opened close-on-exec by the Rust standard library, so none is inherited; the signing
+//!    key is only in the server's memory;
+//! 3. waits with a **wall-clock limit** and, on Linux, a **memory limit** on the resident set
+//!    read from `/proc/<pid>/status`; over either limit the process is killed;
+//! 4. reads `out/` through `lp_spool::output::read_output` (size cap, canonical form, job
+//!    hash, binding and result cross-checked against what the server captured), and maps
+//!    every other ending (signal, unexpected exit code, missing or broken output) to a
+//!    structured error;
+//! 5. deletes the job folder (it holds copies of customer files) whatever happened.
+//!
+//! The server itself never parses an input file any more: `lp-server` does not link
+//! `lp-intake`, the parsers or the analysis crates.
+
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
+
+use lp_evidence::Binding;
+use lp_spool::output::{OutputError, Produced, read_output};
+use lp_spool::{BLOBS_DIR, CaptureError, JOB_FILE, Job, Limits};
+
+/// Name of the spool folder in the data folder.
+pub const SPOOL_DIR: &str = "spool";
+
+/// File in a job folder that receives the analyzer's standard error.
+const STDERR_FILE: &str = "analyzer.stderr";
+
+/// The analyzer program and its limits, resolved from the configuration.
+#[derive(Debug, Clone)]
+pub struct Analyzer {
+    /// The `lp-analyzer` binary.
+    pub program: PathBuf,
+    /// Optional launcher argv put in front of the program (admin-configured OS sandbox).
+    pub launcher: Vec<String>,
+    /// Wall-clock limit per job.
+    pub timeout: Duration,
+    /// Resident-memory limit per job in bytes (enforced on Linux).
+    pub memory_bytes: Option<u64>,
+    /// Size cap of each output file.
+    pub max_output_bytes: u64,
+    /// The spool folder.
+    pub spool: PathBuf,
+}
+
+/// What an analysis reads: folders resolved under the input root, file bytes already read.
+#[derive(Debug, Clone)]
+pub struct Request {
+    /// Old folder.
+    pub old: PathBuf,
+    /// New folder.
+    pub new: PathBuf,
+    /// Register file bytes.
+    pub register: Vec<u8>,
+    /// Hints file bytes, if any.
+    pub hints: Option<Vec<u8>>,
+    /// Vendor-compare list bytes and who typed it (the author's id), if any.
+    pub vendor_compare: Option<(Vec<u8>, String)>,
+}
+
+/// A function the analysis did not find "not affected" (for the dashboard).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Flagged {
+    /// Function id.
+    pub id: String,
+    /// Function name.
+    pub name: String,
+    /// `affected` or `unknown`.
+    pub verdict: String,
+}
+
+/// A finished analysis, checked.
+#[derive(Debug, Clone)]
+pub struct Output {
+    /// Canonical JSON of the result document (as `logicproof impact --json --revalidation`,
+    /// plus `--vendor-compare` when a list was given).
+    pub result: Vec<u8>,
+    /// Everything a record binds; `binding.record_hash()` is what an approval binds (FR-054).
+    pub binding: Binding,
+    /// Verdict counts: affected, not affected, unknown.
+    pub counts: (u32, u32, u32),
+    /// Calls of unknown code that limit verdicts.
+    pub unresolved_calls: u32,
+    /// Functions flagged affected or unknown, in report order.
+    pub flagged: Vec<Flagged>,
+}
+
+/// Why an analysis did not give a result. [`AnalysisError::code`] is stable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnalysisError {
+    /// The analyzer refused the job (an input error such as `input.register-invalid`, or
+    /// `job.*` / `analysis.internal`).
+    Refused {
+        /// Code from `lp_spool::output::REFUSAL_CODES`.
+        code: String,
+        /// Detail (cleaned).
+        detail: String,
+    },
+    /// An input folder is over the intake ceilings.
+    TooLarge(String),
+    /// Over the wall-clock limit; killed.
+    Timeout(u64),
+    /// Over the memory limit; killed.
+    Memory(u64),
+    /// Ended by a signal, an unexpected exit code, or without output.
+    Crashed(String),
+    /// An output file over the size cap.
+    OutputTooLarge(String),
+    /// The output is malformed or does not match the job.
+    OutputInvalid(String),
+    /// The job could not be prepared or the analyzer not started.
+    Internal(String),
+}
+
+impl AnalysisError {
+    /// Stable code.
+    pub fn code(&self) -> &str {
+        match self {
+            Self::Refused { code, .. } => code,
+            Self::TooLarge(_) => "input.too-large",
+            Self::Timeout(_) => "analysis.timeout",
+            Self::Memory(_) => "analysis.memory",
+            Self::Crashed(_) => "analysis.crashed",
+            Self::OutputTooLarge(_) => "analysis.output-too-large",
+            Self::OutputInvalid(_) => "analysis.output-invalid",
+            Self::Internal(_) => "analysis.internal",
+        }
+    }
+
+    /// English detail (no host paths).
+    pub fn detail(&self) -> String {
+        match self {
+            Self::Refused { detail, .. } => detail.clone(),
+            Self::TooLarge(m) => format!("an input folder is too large to analyse: {m}"),
+            Self::Timeout(s) => {
+                format!("the analysis took longer than {s} s and was stopped")
+            }
+            Self::Memory(mib) => {
+                format!("the analysis used more than {mib} MiB of memory and was stopped")
+            }
+            Self::Crashed(m) => format!("the analysis process ended abnormally ({m})"),
+            Self::OutputTooLarge(m) => format!("the analysis output is too large ({m})"),
+            Self::OutputInvalid(m) => format!("the analysis output was refused ({m})"),
+            Self::Internal(m) => m.clone(),
+        }
+    }
+
+    /// The error is the caller's input, not the server's.
+    pub fn is_input(&self) -> bool {
+        self.code().starts_with("input.")
+    }
+}
+
+fn internal(e: impl std::fmt::Display) -> AnalysisError {
+    AnalysisError::Internal(e.to_string())
+}
+
+/// Resident set size of a process in bytes (Linux; `None` elsewhere or when unreadable).
+fn resident_bytes(pid: u32) -> Option<u64> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;
+    let kib: u64 = line
+        .trim_start_matches("VmRSS:")
+        .trim()
+        .trim_end_matches("kB")
+        .trim()
+        .parse()
+        .ok()?;
+    kib.checked_mul(1024)
+}
+
+#[allow(clippy::print_stderr, reason = "server log (stderr), as main.rs")]
+fn log(msg: &str) {
+    eprintln!("lp-server: {msg}");
+}
+
+/// Removes a folder tree, ignoring errors (best effort; logged by the caller if needed).
+fn remove(dir: &Path) {
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The first bytes of the analyzer's standard error, made printable (for the server log).
+fn stderr_excerpt(job_dir: &Path) -> String {
+    let mut b = Vec::new();
+    if let Ok(f) = std::fs::File::open(job_dir.join(STDERR_FILE)) {
+        let _ = f.take(2048).read_to_end(&mut b);
+    }
+    String::from_utf8_lossy(&b)
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+impl Analyzer {
+    /// Removes job folders left by a previous run (a crash or a stop during a job). Called once
+    /// at start-up.
+    ///
+    /// # Errors
+    /// The spool folder cannot be created.
+    pub fn reset_spool(&self) -> Result<(), String> {
+        if let Ok(rd) = std::fs::read_dir(&self.spool) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if e.file_type().is_ok_and(|t| t.is_dir()) {
+                    remove(&p);
+                } else {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+        std::fs::create_dir_all(&self.spool).map_err(|e| format!("{}: {e}", self.spool.display()))
+    }
+
+    /// Checks that the program is an `lp-analyzer` of this version (`--version`).
+    ///
+    /// # Errors
+    /// A message naming the problem.
+    pub fn check_program(&self) -> Result<(), String> {
+        let out = Command::new(&self.program)
+            .arg("--version")
+            .env_clear()
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|e| format!("analyzer {}: {e}", self.program.display()))?;
+        let want = format!("lp-analyzer {}", env!("CARGO_PKG_VERSION"));
+        let got = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        if out.status.success() && got == want {
+            Ok(())
+        } else {
+            Err(format!(
+                "analyzer {}: expected {want:?}, got {got:?}",
+                self.program.display()
+            ))
+        }
+    }
+
+    /// Runs one analysis (blocking; call it off the async runtime). The job folder is deleted
+    /// before this returns.
+    ///
+    /// # Errors
+    /// See [`AnalysisError`].
+    pub fn run(&self, job_id: &str, req: &Request) -> Result<Output, AnalysisError> {
+        let dir = self.spool.join(job_id);
+        let r = self.run_in(&dir, req);
+        remove(&dir);
+        r
+    }
+
+    fn prepare(dir: &Path, req: &Request) -> Result<(Job, String), AnalysisError> {
+        let blobs = dir.join(BLOBS_DIR);
+        std::fs::create_dir_all(&blobs).map_err(internal)?;
+        let cap = |e: CaptureError| match e {
+            CaptureError::TooLarge(m) => AnalysisError::TooLarge(m),
+            CaptureError::Io(m) => AnalysisError::Internal(m),
+        };
+        let blob = |b: &[u8]| lp_spool::write_blob(&blobs, b).map_err(cap);
+        let job = Job {
+            schema: lp_spool::job::JOB_SCHEMA.to_owned(),
+            tool_version: env!("CARGO_PKG_VERSION").to_owned(),
+            old: lp_spool::capture(&req.old, &blobs, &Limits::DEFAULT).map_err(cap)?,
+            new: lp_spool::capture(&req.new, &blobs, &Limits::DEFAULT).map_err(cap)?,
+            register: blob(&req.register)?,
+            hints: req.hints.as_deref().map(blob).transpose()?,
+            vendor_compare: req
+                .vendor_compare
+                .as_ref()
+                .map(|(b, by)| {
+                    Ok::<_, AnalysisError>(lp_spool::job::VendorCompareInput {
+                        list: blob(b)?,
+                        typed_by: by.clone(),
+                    })
+                })
+                .transpose()?,
+        };
+        let bytes = job.to_bytes().map_err(|e| AnalysisError::TooLarge(e.0))?;
+        let tmp = dir.join("job.json.tmp");
+        std::fs::write(&tmp, &bytes).map_err(internal)?;
+        std::fs::rename(&tmp, dir.join(JOB_FILE)).map_err(internal)?;
+        Ok((job, lp_canon::sha256(&bytes).to_hex()))
+    }
+
+    fn command(&self, dir: &Path) -> Result<Command, AnalysisError> {
+        let mut cmd = match self.launcher.split_first() {
+            Some((first, rest)) => {
+                let mut c = Command::new(first);
+                c.args(rest).arg(&self.program);
+                c
+            }
+            None => Command::new(&self.program),
+        };
+        let stderr = std::fs::File::create(dir.join(STDERR_FILE)).map_err(internal)?;
+        cmd.arg("run")
+            .arg(dir)
+            .current_dir(dir)
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(stderr);
+        Ok(cmd)
+    }
+
+    /// Starts the process and waits under the limits.
+    fn supervise(&self, mut cmd: Command) -> Result<ExitStatus, AnalysisError> {
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| AnalysisError::Internal(format!("cannot start lp-analyzer: {e}")))?;
+        let start = Instant::now();
+        let mut pause = Duration::from_millis(2);
+        loop {
+            if let Some(st) = child.try_wait().map_err(internal)? {
+                return Ok(st);
+            }
+            let over_time = start.elapsed() > self.timeout;
+            let over_memory = self
+                .memory_bytes
+                .is_some_and(|limit| resident_bytes(child.id()).is_some_and(|rss| rss > limit));
+            if over_time || over_memory {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(if over_time {
+                    AnalysisError::Timeout(self.timeout.as_secs())
+                } else {
+                    AnalysisError::Memory(self.memory_bytes.unwrap_or(0) / (1024 * 1024))
+                });
+            }
+            std::thread::sleep(pause);
+            pause = (pause * 2).min(Duration::from_millis(50));
+        }
+    }
+
+    fn run_in(&self, dir: &Path, req: &Request) -> Result<Output, AnalysisError> {
+        if std::fs::symlink_metadata(dir).is_ok() {
+            return Err(internal("job folder exists already"));
+        }
+        let (job, job_sha256) = Self::prepare(dir, req)?;
+        let status = self.supervise(self.command(dir)?)?;
+        let produced = read_output(dir, &job, &job_sha256, self.max_output_bytes);
+        match (status.code(), produced) {
+            (Some(lp_spool::EXIT_DONE), Ok(Produced::Done(d))) => {
+                let s = d.summary;
+                Ok(Output {
+                    result: d.result,
+                    binding: d.binding,
+                    counts: (s.affected, s.not_affected, s.unknown),
+                    unresolved_calls: s.unresolved_calls,
+                    flagged: s
+                        .flagged
+                        .into_iter()
+                        .map(|f| Flagged {
+                            id: f.id,
+                            name: f.name,
+                            verdict: f.verdict,
+                        })
+                        .collect(),
+                })
+            }
+            (Some(lp_spool::EXIT_REFUSED), Ok(Produced::Refused { code, detail })) => {
+                Err(AnalysisError::Refused { code, detail })
+            }
+            (Some(0 | 3), Err(OutputError::TooLarge(m))) => Err(AnalysisError::OutputTooLarge(m)),
+            (Some(0 | 3), Err(e @ (OutputError::Invalid(_) | OutputError::Missing(_)))) => {
+                Err(AnalysisError::OutputInvalid(e.to_string()))
+            }
+            (Some(0 | 3), Ok(_)) => Err(AnalysisError::OutputInvalid(
+                "the exit code does not match the output".to_owned(),
+            )),
+            (code, _) => {
+                let how = code.map_or_else(
+                    || "ended by a signal".to_owned(),
+                    |c| format!("exit code {c}"),
+                );
+                // The analyzer's standard error goes to the server log only, never to the client.
+                let err = stderr_excerpt(dir);
+                if !err.is_empty() {
+                    log(&format!("lp-analyzer {how}; standard error: {err}"));
+                }
+                Err(AnalysisError::Crashed(how))
+            }
+        }
+    }
+}

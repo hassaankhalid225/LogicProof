@@ -237,16 +237,21 @@ test("engineer creates change analyses; own approval is refused", async ({ page 
   await page.getByLabel(/^New version folder/).fill("press/new");
   await page.getByLabel(/^Safety-function register/).fill("press/register.json");
   await page.getByLabel(/^Model hints/).fill("press/hints.json");
-  // The vendor-compare list the engineer typed, and who typed it (bound into the record).
+  // The vendor-compare list the engineer typed; the server binds the signed-in author as the
+  // person who typed it (ADR-0027 condition 3), so there is no field for a name.
   await page.getByLabel(/^Vendor compare list \(JSON\)/).fill("press/vc.json");
-  await page.getByLabel(/^Typed by/).fill("Erik Engineer");
+  await expect(page.getByLabel(/^Typed by/)).toHaveCount(0);
   await page.getByRole("button", { name: "Run analysis" }).click();
   await expect(page.getByText(/The path is not valid/)).toBeVisible();
 
   await page.getByLabel(/^Old version folder/).fill("press/old");
   await shot(page, "02-project-new-analysis");
+  // The analysis runs as a job in a separate lp-analyzer process; the page polls it and opens
+  // the result when it is done.
   await page.getByRole("button", { name: "Run analysis" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: new RegExp(FIRST) })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: new RegExp(FIRST) })).toBeVisible({
+    timeout: 60_000,
+  });
   analysisUrl = page.url();
   await expect(page.getByText("typed by Erik Engineer")).toBeVisible();
 
@@ -300,7 +305,9 @@ test("engineer creates change analyses; own approval is refused", async ({ page 
   await page.getByLabel(/^Safety-function register/).fill("press/register.json");
   await page.getByLabel(/^Model hints/).fill("press/hints.json");
   await page.getByRole("button", { name: "Run analysis" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: new RegExp(SECOND) })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: new RegExp(SECOND) })).toBeVisible({
+    timeout: 60_000,
+  });
   await page.getByRole("button", { name: "Send to review" }).click();
   await expect(page.getByText("Sent to review.")).toBeVisible();
 });
@@ -396,7 +403,9 @@ test("keyboard only: the reviewer signs in and approves the second analysis", as
   const link = waiting.getByRole("link", { name: new RegExp(SECOND) });
   await tabTo(page, link, "waiting review link");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 2, name: new RegExp(SECOND) })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: new RegExp(SECOND) })).toBeVisible({
+    timeout: 60_000,
+  });
   // After navigation the main region has focus, so reading starts at the new page.
   await expect(page.locator("#main")).toBeFocused();
 
@@ -470,7 +479,9 @@ test("the downloaded record and approval pass logicproof verify offline", () => 
   ]) {
     expect(r.out, check).toMatch(new RegExp(`^ok\\s+${check.replace(".", "\\.")}\\b`, "m"));
   }
-  expect(r.out).toContain("Rita Reviewer");
+  // approval/v2: the statement carries the reviewer's pseudonymous id and role, not the name.
+  expect(r.out).toContain("logicproof.approval/2");
+  expect(r.out).not.toContain("Rita Reviewer");
 
   // Second analysis (keyboard approval): record-binding/1 without a list.
   const r2 = verify(["--pubkey", keyPath, ...inputs, "--approval", approval2Path, record2Path]);

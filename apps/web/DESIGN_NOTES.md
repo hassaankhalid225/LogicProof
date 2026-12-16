@@ -85,7 +85,8 @@ page side panel at narrow widths.
 ## WEB-09 Not in this slice
 
 Analysis comparison across versions, pagination, SSO sign-in button (the stub reports "not
-configured"), live progress for long analyses, display of the vendor-compare reconciliation
+configured"), a progress percentage for long analyses (the job only reports its state,
+WEB-13), display of the vendor-compare reconciliation
 inside the analysis page (it is in the downloadable result), disabling or deleting accounts,
 password change.
 
@@ -112,3 +113,17 @@ Next to the change record the approval card offers "Download approval statement"
 (`<aid>.approval.json`) when the server stored one; the verify command then adds
 `--approval <aid>.approval.json` (and `--vendor-compare <path>` when the analysis bound a
 list).
+
+## WEB-13 Analysis jobs and the vendor-list typist (M8 part A)
+
+"Run analysis" starts a job (`202`, services/api API-05). The page polls
+`GET …/jobs/{jid}` every 500 ms (`JOB_POLL_MS`), shows the state in a polite live region that
+is in the DOM from the start ("queued … starts when an analysis slot is free", "running …
+opens the result when it is ready"), opens the analysis when the job is done and shows the
+failure by its code otherwise (`error-analysis-timeout`, `-memory`, `-crashed`,
+`-output-too-large`, `-output-invalid`, `error-input-too-large`, `error-job-*`). The button
+stays focusable while busy and a second submit is ignored. Polling stops when the page is
+left. There is no "Typed by" field any more: the server binds the signed-in author as the
+person who typed the vendor-compare list (ADR-0027 condition 3), and the analysis page shows
+that person's display name (`inputs.vendor_compare_typist`), falling back to the stored text
+for analyses made before.

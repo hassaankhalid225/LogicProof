@@ -442,41 +442,112 @@ pub fn snapshot_of(files: &[(String, Sha256Digest)]) -> Result<Sha256Digest, Str
     lp_ir::snapshot_id(paths.iter().map(|(p, h)| (p, h))).map_err(|e| e.to_string())
 }
 
+/// `schema` of the binding transfer document ([`Binding::to_transfer_value`], EV-21).
+pub const BINDING_TRANSFER_SCHEMA: &str = "logicproof.binding-transfer/1";
+
+impl Binding {
+    /// The binding with its subjects as one canonical document, for handing a binding from one
+    /// process to another (`lp-analyzer` → `lp-server`, EV-21): `{schema, binding, subjects}`,
+    /// where `subjects` is the list a record would carry (`[{name, sha256}]`). Not signed and
+    /// not evidence by itself: the server signs a record built from it.
+    pub fn to_transfer_value(&self) -> Value {
+        let mut o = Object::new();
+        o.insert("schema", BINDING_TRANSFER_SCHEMA);
+        o.insert("binding", self.to_value());
+        o.insert(
+            "subjects",
+            Value::Array(
+                binding_subjects(self)
+                    .iter()
+                    .map(|s| {
+                        let mut x = Object::new();
+                        x.insert("name", s.name.as_str());
+                        x.insert("sha256", digest_value(&s.sha256));
+                        Value::Object(x)
+                    })
+                    .collect(),
+            ),
+        );
+        Value::Object(o)
+    }
+
+    /// Reads a transfer document back, strictly: unknown members are refused, the binding must
+    /// pass [`Binding::check`] and the document must be exactly what the binding re-serialises
+    /// to (so the subjects are exactly the ones the binding implies).
+    ///
+    /// # Errors
+    /// [`EvidenceError::Format`] or [`EvidenceError::Invalid`] naming the problem.
+    pub fn from_transfer_value(v: &Value) -> Result<Self, EvidenceError> {
+        let fmt = |m: String| EvidenceError::Format(m);
+        let mut f = Fields::new(v, "transfer")?;
+        let schema = f.str("schema")?;
+        if schema != BINDING_TRANSFER_SCHEMA {
+            return Err(fmt(format!(
+                "transfer.schema {schema:?}, expected {BINDING_TRANSFER_SCHEMA:?}"
+            )));
+        }
+        let mut subjects = Vec::new();
+        for (i, x) in f.array("subjects")?.iter().enumerate() {
+            let mut g = Fields::new(x, &format!("transfer.subjects[{i}]"))?;
+            subjects.push(Subject {
+                name: g.str("name")?.to_owned(),
+                sha256: g.digest("sha256")?,
+            });
+            g.done()?;
+        }
+        let binding = parse_binding(f.get("binding")?, &subjects)?;
+        f.done()?;
+        binding.check().map_err(EvidenceError::Invalid)?;
+        if binding.to_transfer_value() != *v {
+            return Err(fmt(
+                "transfer: not the form the binding re-serialises to (subjects or member order)"
+                    .to_owned(),
+            ));
+        }
+        Ok(binding)
+    }
+}
+
+/// The subjects a record of this binding carries: input files (`old/…`, `new/…`), the
+/// register, the hints file (if any), the vendor-compare list (if any) and the impact report.
+fn binding_subjects(b: &Binding) -> Vec<Subject> {
+    let mut out = Vec::new();
+    for (side, v) in [("old", &b.old), ("new", &b.new)] {
+        for (p, h) in &v.files {
+            out.push(Subject {
+                name: format!("{side}/{p}"),
+                sha256: *h,
+            });
+        }
+    }
+    out.push(Subject {
+        name: SUBJECT_REGISTER.to_owned(),
+        sha256: b.register_sha256,
+    });
+    if let Some(h) = b.hints_sha256 {
+        out.push(Subject {
+            name: SUBJECT_HINTS.to_owned(),
+            sha256: h,
+        });
+    }
+    if let Some(vc) = &b.vendor_compare {
+        out.push(Subject {
+            name: SUBJECT_VENDOR_COMPARE.to_owned(),
+            sha256: vc.sha256,
+        });
+    }
+    out.push(Subject {
+        name: SUBJECT_REPORT.to_owned(),
+        sha256: b.impact_sha256,
+    });
+    out
+}
+
 impl ChangeRecord {
     /// The subjects: input files (`old/…`, `new/…`), the register, the hints file (if any), the
     /// vendor-compare list (if any) and the impact report, in that order.
     pub fn subjects(&self) -> Vec<Subject> {
-        let b = &self.binding;
-        let mut out = Vec::new();
-        for (side, v) in [("old", &b.old), ("new", &b.new)] {
-            for (p, h) in &v.files {
-                out.push(Subject {
-                    name: format!("{side}/{p}"),
-                    sha256: *h,
-                });
-            }
-        }
-        out.push(Subject {
-            name: SUBJECT_REGISTER.to_owned(),
-            sha256: b.register_sha256,
-        });
-        if let Some(h) = b.hints_sha256 {
-            out.push(Subject {
-                name: SUBJECT_HINTS.to_owned(),
-                sha256: h,
-            });
-        }
-        if let Some(vc) = &b.vendor_compare {
-            out.push(Subject {
-                name: SUBJECT_VENDOR_COMPARE.to_owned(),
-                sha256: vc.sha256,
-            });
-        }
-        out.push(Subject {
-            name: SUBJECT_REPORT.to_owned(),
-            sha256: b.impact_sha256,
-        });
-        out
+        binding_subjects(&self.binding)
     }
 
     /// The predicate.

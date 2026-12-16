@@ -1,0 +1,245 @@
+//! `lp-analyzer`: the analysis worker (ADR-0006, NFR-022; `DESIGN_NOTES.md` AZ-xx).
+//!
+//! `lp-server` never parses customer files. For each change analysis it captures the two input
+//! folders and the register, hints and vendor-compare list into a job folder (`lp-spool`) and
+//! starts `lp-analyzer run <job folder>` as a separate process with an empty environment, no
+//! inherited handles, a wall-clock and a memory limit. This crate is that process:
+//!
+//! 1. reads `job.json` (size cap, canonical, strict) and refuses another tool version;
+//! 2. reads every input through [`SpoolSource`] (blobs re-hashed, names never turned into
+//!    paths), so the folder walk sees exactly what `lp_intake::FsSource` saw in the server;
+//! 3. runs the shared pipeline (`lp-pipeline`: intake, diff, reconciliation, impact,
+//!    revalidation scope, record binding) with the options of `logicproof impact --json
+//!    --revalidation` and `logicproof record`;
+//! 4. writes `out/result.json`, `out/binding.json` and `out/summary.json` (or `out/error.json`)
+//!    through `out.tmp/` and one rename.
+//!
+//! The result bytes are those of `logicproof impact --json --revalidation [--vendor-compare]`
+//! for the same inputs (without the trailing newline), and the binding is the one `logicproof
+//! record` builds. The crate opens no socket, reads no key, no clock and no environment, and
+//! touches no file outside the job folder.
+#![forbid(unsafe_code)]
+
+pub mod source;
+
+use std::io::Read as _;
+use std::path::Path;
+
+use lp_impact::Verdict;
+use lp_impact::reconcile::VendorCompare;
+use lp_safety::{Hints, Register};
+use lp_spool::job::MAX_JOB_BYTES;
+use lp_spool::output::{Flagged, REFUSAL_SCHEMA, Refusal, SUMMARY_SCHEMA, Summary, canonical};
+use lp_spool::{BINDING_FILE, BLOBS_DIR, ERROR_FILE, JOB_FILE, Job, RESULT_FILE, SUMMARY_FILE};
+
+pub use source::SpoolSource;
+
+/// Maximum size of the register, hints or vendor-compare blob (as the server's input cap).
+pub const MAX_SIDE_FILE: u64 = 4 * 1024 * 1024;
+
+/// Why a job could not be analysed: a stable code (`lp_spool::output::REFUSAL_CODES`) and a
+/// detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    /// Stable code.
+    pub code: &'static str,
+    /// Detail.
+    pub detail: String,
+}
+
+fn refused(code: &'static str, detail: impl Into<String>) -> Refused {
+    Refused {
+        code,
+        detail: detail.into(),
+    }
+}
+
+/// The outputs of a finished job, as written to `out/`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finished {
+    /// `result.json`.
+    pub result: Vec<u8>,
+    /// `binding.json`.
+    pub binding: Vec<u8>,
+    /// `summary.json`.
+    pub summary: Vec<u8>,
+}
+
+fn read_regular(path: &Path, cap: u64, what: &str) -> Result<Vec<u8>, Refused> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| refused("job.invalid", format!("{what}: {}", e.kind())))?;
+    if !meta.file_type().is_file() {
+        return Err(refused(
+            "job.invalid",
+            format!("{what}: not a regular file"),
+        ));
+    }
+    if meta.len() > cap {
+        return Err(refused("job.invalid", format!("{what}: over {cap} bytes")));
+    }
+    let f = std::fs::File::open(path)
+        .map_err(|e| refused("job.invalid", format!("{what}: {}", e.kind())))?;
+    let mut b = Vec::new();
+    f.take(cap.saturating_add(1))
+        .read_to_end(&mut b)
+        .map_err(|e| refused("job.invalid", format!("{what}: {}", e.kind())))?;
+    if u64::try_from(b.len()).unwrap_or(u64::MAX) > cap {
+        return Err(refused("job.invalid", format!("{what}: over {cap} bytes")));
+    }
+    Ok(b)
+}
+
+fn read_side_blob(job_dir: &Path, id: &str, what: &str) -> Result<Vec<u8>, Refused> {
+    let b = read_regular(&job_dir.join(BLOBS_DIR).join(id), MAX_SIDE_FILE, what)?;
+    if lp_canon::sha256(&b).to_hex() != id {
+        return Err(refused(
+            "job.invalid",
+            format!("{what}: blob does not match its id"),
+        ));
+    }
+    Ok(b)
+}
+
+fn text<'a>(b: &'a [u8], code: &'static str) -> Result<&'a str, Refused> {
+    std::str::from_utf8(b).map_err(|_| refused(code, "not UTF-8"))
+}
+
+fn u32_of(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// Reads and checks `job.json`; returns the job and the SHA-256 of its bytes (hex).
+///
+/// # Errors
+/// `job.invalid` for an unreadable or invalid job, `job.version` for another tool version.
+pub fn read_job(job_dir: &Path) -> Result<(Job, String), (Refused, Option<String>)> {
+    let bytes =
+        read_regular(&job_dir.join(JOB_FILE), MAX_JOB_BYTES, JOB_FILE).map_err(|e| (e, None))?;
+    let sha = lp_canon::sha256(&bytes).to_hex();
+    let job = Job::parse(&bytes).map_err(|e| (refused("job.invalid", e.0), Some(sha.clone())))?;
+    if job.tool_version != lp_pipeline::TOOL_VERSION {
+        return Err((
+            refused(
+                "job.version",
+                format!(
+                    "the job was written by version {}, this analyzer is {}",
+                    job.tool_version,
+                    lp_pipeline::TOOL_VERSION
+                ),
+            ),
+            Some(sha),
+        ));
+    }
+    Ok((job, sha))
+}
+
+/// Analyses a job in this process (the body of `lp-analyzer run`).
+///
+/// # Errors
+/// See [`Refused`].
+pub fn analyse(job_dir: &Path, job: &Job, job_sha256: &str) -> Result<Finished, Refused> {
+    let internal = |e: lp_pipeline::PipelineError| refused("analysis.internal", e.0);
+    let register_bytes = read_side_blob(job_dir, &job.register, "register")?;
+    let hints_bytes = job
+        .hints
+        .as_deref()
+        .map(|h| read_side_blob(job_dir, h, "hints"))
+        .transpose()?;
+    let vendor_bytes = job
+        .vendor_compare
+        .as_ref()
+        .map(|v| read_side_blob(job_dir, &v.list, "vendor-compare list"))
+        .transpose()?;
+    let register = Register::parse(text(&register_bytes, "input.register-invalid")?)
+        .map_err(|e| refused("input.register-invalid", e.join("; ")))?;
+    let hints = match &hints_bytes {
+        Some(b) => Hints::parse(text(b, "input.hints-invalid")?)
+            .map_err(|e| refused("input.hints-invalid", e.join("; ")))?,
+        None => Hints::none(),
+    };
+    let vendor = match &vendor_bytes {
+        Some(b) => Some(
+            VendorCompare::parse(text(b, "input.vendor-compare-invalid")?)
+                .map_err(|e| refused("input.vendor-compare-invalid", e.join("; ")))?,
+        ),
+        None => None,
+    };
+    let blobs = job_dir.join(BLOBS_DIR);
+    let old = lp_pipeline::ingest(&SpoolSource::new(&job.old, &blobs), &hints);
+    let new = lp_pipeline::ingest(&SpoolSource::new(&job.new, &blobs), &hints);
+    let pair = lp_pipeline::Pair::new(old, new).map_err(internal)?;
+    let run = lp_pipeline::analyse(pair, register, vendor, lp_pipeline::Options::default())
+        .map_err(internal)?;
+    let scope = run.revalidation();
+    let result = run.result_bytes(Some(&scope)).map_err(internal)?;
+    let binding = run
+        .binding(&lp_pipeline::BoundFiles {
+            register: &register_bytes,
+            hints: hints_bytes.as_deref(),
+            vendor_compare: vendor_bytes
+                .as_deref()
+                .zip(job.vendor_compare.as_ref().map(|v| v.typed_by.as_str())),
+        })
+        .map_err(internal)?;
+    let c = run.counts();
+    let summary = Summary {
+        schema: SUMMARY_SCHEMA.to_owned(),
+        job_sha256: job_sha256.to_owned(),
+        affected: u32_of(c.affected),
+        not_affected: u32_of(c.not_affected),
+        unknown: u32_of(c.unknown),
+        unresolved_calls: u32_of(run.report.unresolved_calls()),
+        flagged: run
+            .report
+            .functions
+            .iter()
+            .filter(|f| f.verdict != Verdict::NotAffected)
+            .map(|f| Flagged {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                verdict: f.verdict.as_str().to_owned(),
+            })
+            .collect(),
+    };
+    Ok(Finished {
+        result,
+        binding: lp_canon::to_canonical_bytes(&binding.to_transfer_value()),
+        summary: canonical(&summary).map_err(|e| refused("analysis.internal", e))?,
+    })
+}
+
+/// Runs one job and writes its output folder. Returns the process exit code
+/// (`lp_spool::EXIT_DONE` or `lp_spool::EXIT_REFUSED`).
+///
+/// # Errors
+/// The output could not be written (the server treats the job as crashed).
+pub fn run_job(job_dir: &Path) -> std::io::Result<i32> {
+    let (outcome, sha) = match read_job(job_dir) {
+        Ok((job, sha)) => (analyse(job_dir, &job, &sha), Some(sha)),
+        Err((r, sha)) => (Err(r), sha),
+    };
+    match outcome {
+        Ok(f) => {
+            lp_spool::output::write_output(
+                job_dir,
+                &[
+                    (RESULT_FILE, &f.result),
+                    (BINDING_FILE, &f.binding),
+                    (SUMMARY_FILE, &f.summary),
+                ],
+            )?;
+            Ok(lp_spool::EXIT_DONE)
+        }
+        Err(r) => {
+            let doc = Refusal {
+                schema: REFUSAL_SCHEMA.to_owned(),
+                job_sha256: sha.unwrap_or_default(),
+                code: r.code.to_owned(),
+                detail: r.detail,
+            };
+            let bytes = canonical(&doc).map_err(std::io::Error::other)?;
+            lp_spool::output::write_output(job_dir, &[(ERROR_FILE, &bytes)])?;
+            Ok(lp_spool::EXIT_REFUSED)
+        }
+    }
+}

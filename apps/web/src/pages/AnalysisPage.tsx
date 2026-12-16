@@ -352,7 +352,12 @@ export function AnalysisPage({ pid, aid }: { pid: string; aid: string }) {
             <dt>{t("meta-vendor-compare")}</dt>
             <dd>
               <code className="lp-code">{vendorPath}</code> ·{" "}
-              {t("meta-typed-by", { name: inputs.vendor_compare_typed_by ?? "" })}
+              {t("meta-typed-by", {
+                name:
+                  inputs.vendor_compare_typist?.display_name ??
+                  inputs.vendor_compare_typed_by ??
+                  "",
+              })}
             </dd>
           </div>
         )}
