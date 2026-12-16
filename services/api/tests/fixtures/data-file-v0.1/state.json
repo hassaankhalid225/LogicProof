@@ -1,0 +1,522 @@
+{
+  "schema": "logicproof.server-state/1",
+  "users": {
+    "person-0cf8b51505b99cc8": {
+      "username": "alice",
+      "actor_id": "person-0cf8b51505b99cc8",
+      "display_name": "alice Example",
+      "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$5N2Nr7G0nVjzkZ15F6W7JA$/mpf5V3dTUChbNo7b4CWDjff/LcuR1gIjgY1f+mhyF8",
+      "admin": false,
+      "disabled": false,
+      "created_by": "lp-server.local-operator",
+      "password_set_by": "lp-server.local-operator"
+    },
+    "person-3357cdd9397cf6f5": {
+      "username": "olga",
+      "actor_id": "person-3357cdd9397cf6f5",
+      "display_name": "olga Example",
+      "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$7fnmZMpcaX6ZzxPIKb3trw$9+qj4/e4HCDaC9uyafPzqON4gdF3hejGr1zvFZmRQiQ",
+      "admin": false,
+      "disabled": false,
+      "created_by": "lp-server.local-operator",
+      "password_set_by": "lp-server.local-operator"
+    },
+    "person-3aa7af6e2512c68f": {
+      "username": "bob",
+      "actor_id": "person-3aa7af6e2512c68f",
+      "display_name": "bob Example",
+      "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$081KH45mVbdcNyN+c3LCJg$zOYIkkMo3iXEC0LqgpAv5AKwX5kPK4AtMDl8ftHr+Zg",
+      "admin": false,
+      "disabled": false,
+      "created_by": "lp-server.local-operator",
+      "password_set_by": "lp-server.local-operator"
+    },
+    "person-78b6b96d22e7cd84": {
+      "username": "rita",
+      "actor_id": "person-78b6b96d22e7cd84",
+      "display_name": "rita Example",
+      "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$AZGAttNGUtGyV9O6FZmdHA$Q5kwhy5mfgk1NV8D/rLmd3DOZVJ3Bk/Fk6d5BwODzJ8",
+      "admin": false,
+      "disabled": false,
+      "created_by": "lp-server.local-operator",
+      "password_set_by": "lp-server.local-operator"
+    },
+    "person-837091be9064b56d": {
+      "username": "admin",
+      "actor_id": "person-837091be9064b56d",
+      "display_name": "admin Example",
+      "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$KBudUmgc8vFS8nkOOrKMdg$pwW16QHV6VextoqkQPeH9XwDtMmv/eP6f7ivTHN3DoQ",
+      "admin": true,
+      "disabled": false,
+      "created_by": "lp-server.local-operator",
+      "password_set_by": "lp-server.local-operator",
+      "admin_granted_by": [
+        "lp-server.local-operator"
+      ]
+    },
+    "person-f2999717acb0f080": {
+      "username": "vera",
+      "actor_id": "person-f2999717acb0f080",
+      "display_name": "vera Example",
+      "password_hash": "$argon2id$v=19$m=19456,t=2,p=1$pOL7MsTT8IWO+FEIP5cjBw$RfLKYqA9lQzSirQdJwjlJWk3zpon8MOZZ029LCjrDHI",
+      "admin": false,
+      "disabled": false,
+      "created_by": "lp-server.local-operator",
+      "password_set_by": "lp-server.local-operator"
+    }
+  },
+  "projects": {
+    "P-0001": {
+      "id": "P-0001",
+      "name": "Press line",
+      "members": {
+        "person-0cf8b51505b99cc8": [
+          "author",
+          "safety-approver"
+        ],
+        "person-3aa7af6e2512c68f": [
+          "safety-approver"
+        ],
+        "person-78b6b96d22e7cd84": [
+          "safety-reviewer"
+        ],
+        "person-f2999717acb0f080": [
+          "viewer"
+        ]
+      },
+      "granted_by": {
+        "person-0cf8b51505b99cc8": "person-837091be9064b56d",
+        "person-3aa7af6e2512c68f": "person-837091be9064b56d",
+        "person-78b6b96d22e7cd84": "person-837091be9064b56d",
+        "person-f2999717acb0f080": "person-837091be9064b56d"
+      },
+      "input_folder": null
+    }
+  },
+  "analyses": {
+    "CA-0001": {
+      "id": "CA-0001",
+      "project_id": "P-0001",
+      "title": "Release logic edit",
+      "author_id": "person-0cf8b51505b99cc8",
+      "created_at": "2026-12-16T09:30:00Z",
+      "status": "approved",
+      "old_path": "press/old",
+      "new_path": "press/new",
+      "register_path": "press/register.json",
+      "hints_path": "press/hints.json",
+      "vendor_compare_path": null,
+      "vendor_compare_typed_by": null,
+      "old_snapshot": "cfd6664bdc0aabc844fe64d5b631ae91a2deb164876982ba3cd7631439c9ac86",
+      "new_snapshot": "2012142dda3365eafce0fb611f386e8d5be50105360a7f876a4e1bbfdf32b03b",
+      "old_files": 13,
+      "new_files": 13,
+      "old_blocking": false,
+      "new_blocking": false,
+      "result_sha256": "15f6f2ed2e9c564a8491f834f081330dc326d00dd4f67ea7cba38a3101c476dc",
+      "record_hash": "cb5bab1ada4d2c7b9a55704444df9a29663f37c232fa26f3c6bd76796be82d71",
+      "counts": [
+        1,
+        1,
+        0
+      ],
+      "unresolved_calls": 0,
+      "reviewer_ids": [],
+      "history": [
+        {
+          "at": "2026-12-16T09:30:00Z",
+          "actor_id": "person-0cf8b51505b99cc8",
+          "action": "created",
+          "role": "author",
+          "status": "draft",
+          "reason": null,
+          "audit_seq": 12
+        },
+        {
+          "at": "2026-12-16T09:30:00Z",
+          "actor_id": "person-0cf8b51505b99cc8",
+          "action": "submit",
+          "role": "author",
+          "status": "in-review",
+          "reason": null,
+          "audit_seq": 15
+        },
+        {
+          "at": "2026-12-16T09:30:00Z",
+          "actor_id": "person-3aa7af6e2512c68f",
+          "action": "approve",
+          "role": "safety-approver",
+          "status": "approved",
+          "reason": "Reviewed the path to SF-03 and the suggested re-test VT-03.",
+          "audit_seq": 16
+        }
+      ],
+      "approval": {
+        "approver_id": "person-3aa7af6e2512c68f",
+        "role": "safety-approver",
+        "at": "2026-12-16T09:30:00Z",
+        "reason": "Reviewed the path to SF-03 and the suggested re-test VT-03.",
+        "record_hash": "cb5bab1ada4d2c7b9a55704444df9a29663f37c232fa26f3c6bd76796be82d71",
+        "record_sha256": "8a7bf4b021bfae83fca737b4146ef4bb75178c43fe15656656cd32fe173703b7",
+        "key_id": "5e3dc044c49e00e0a435a277126d8a4e1fced3d0b1f781686df24139ac528a4b",
+        "policy": "lp.four-eyes.default@2",
+        "approval_sha256": "424fb2bb398f9dc8f8aeea03a522ad1e5fb82c6c29d2b724f522aae62f25c60a",
+        "author_account": {
+          "created_by": "lp-server.local-operator",
+          "password_set_by": "lp-server.local-operator",
+          "roles_granted_by": "person-837091be9064b56d"
+        },
+        "approver_account": {
+          "created_by": "lp-server.local-operator",
+          "password_set_by": "lp-server.local-operator",
+          "roles_granted_by": "person-837091be9064b56d"
+        },
+        "sandbox": {
+          "job": {
+            "platform": "linux",
+            "mode": "required",
+            "enforced": true,
+            "layers": [
+              {
+                "name": "rlimits",
+                "state": "enforced"
+              },
+              {
+                "name": "no-new-privs",
+                "state": "enforced"
+              },
+              {
+                "name": "landlock-fs",
+                "state": "enforced"
+              },
+              {
+                "name": "landlock-net",
+                "state": "enforced"
+              },
+              {
+                "name": "landlock-scope",
+                "state": "enforced"
+              },
+              {
+                "name": "seccomp",
+                "state": "enforced"
+              }
+            ],
+            "gaps": [],
+            "kernel": "Linux 6.18.44-fc-v2641 x86_64",
+            "landlock_abi": 7
+          },
+          "server_probe": {
+            "platform": "linux",
+            "mode": "required",
+            "enforced": true,
+            "layers": [
+              {
+                "name": "rlimits",
+                "state": "enforced"
+              },
+              {
+                "name": "no-new-privs",
+                "state": "enforced"
+              },
+              {
+                "name": "landlock-fs",
+                "state": "enforced"
+              },
+              {
+                "name": "landlock-net",
+                "state": "enforced"
+              },
+              {
+                "name": "landlock-scope",
+                "state": "enforced"
+              },
+              {
+                "name": "seccomp",
+                "state": "enforced"
+              }
+            ],
+            "gaps": [],
+            "kernel": "Linux 6.18.44-fc-v2641 x86_64",
+            "landlock_abi": 7
+          },
+          "server_probe_at": "2026-12-16T09:30:00Z",
+          "matches_probe": true,
+          "self_attested": true
+        },
+        "statement_version": 3,
+        "dispositions_sha256": "51fa91b817a07559dc40b44c4299861dce2aba03754b32ff4cc179ac1bfe97e2"
+      },
+      "flagged": [
+        {
+          "id": "SF-03",
+          "name": "Release from standard code",
+          "verdict": "affected"
+        }
+      ],
+      "sandbox": {
+        "job": {
+          "platform": "linux",
+          "mode": "required",
+          "enforced": true,
+          "layers": [
+            {
+              "name": "rlimits",
+              "state": "enforced"
+            },
+            {
+              "name": "no-new-privs",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-fs",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-net",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-scope",
+              "state": "enforced"
+            },
+            {
+              "name": "seccomp",
+              "state": "enforced"
+            }
+          ],
+          "gaps": [],
+          "kernel": "Linux 6.18.44-fc-v2641 x86_64",
+          "landlock_abi": 7
+        },
+        "server_probe": {
+          "platform": "linux",
+          "mode": "required",
+          "enforced": true,
+          "layers": [
+            {
+              "name": "rlimits",
+              "state": "enforced"
+            },
+            {
+              "name": "no-new-privs",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-fs",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-net",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-scope",
+              "state": "enforced"
+            },
+            {
+              "name": "seccomp",
+              "state": "enforced"
+            }
+          ],
+          "gaps": [],
+          "kernel": "Linux 6.18.44-fc-v2641 x86_64",
+          "landlock_abi": 7
+        },
+        "server_probe_at": "2026-12-16T09:30:00Z",
+        "matches_probe": true,
+        "self_attested": true
+      },
+      "dispositions": {
+        "f-c7b6bedb63515fcc3fea490212d413147d7f91b02d8c383acdcff1077da3d2bb": {
+          "source": "rule",
+          "finding_kind": "RC-03",
+          "subject": "\"SafeData\".release",
+          "kind": "confirmed",
+          "justification": "Checked against the evidence path during the review.",
+          "by": "person-0cf8b51505b99cc8",
+          "role": "author",
+          "at": "2026-12-16T09:30:00Z",
+          "audit_seq": 14
+        },
+        "f-feda690819350187619eb73f88775a7b67cc9edc809832f0a9621ad06f67e779": {
+          "source": "verdict",
+          "finding_kind": "affected",
+          "subject": "SF-03",
+          "kind": "confirmed",
+          "justification": "Checked against the evidence path during the review.",
+          "by": "person-0cf8b51505b99cc8",
+          "role": "author",
+          "at": "2026-12-16T09:30:00Z",
+          "audit_seq": 13
+        }
+      },
+      "rule_set": {
+        "id": "logicproof.safety-rules",
+        "version": "2026.1",
+        "content_hash": "a9d3febc910547bcb573793fec6d969e9188b781b85bc6afa58bdafe7c70613a"
+      }
+    },
+    "CA-0002": {
+      "id": "CA-0002",
+      "project_id": "P-0001",
+      "title": "Release logic edit",
+      "author_id": "person-0cf8b51505b99cc8",
+      "created_at": "2026-12-16T09:30:00Z",
+      "status": "in-review",
+      "old_path": "press/old",
+      "new_path": "press/new",
+      "register_path": "press/register.json",
+      "hints_path": "press/hints.json",
+      "vendor_compare_path": null,
+      "vendor_compare_typed_by": null,
+      "old_snapshot": "cfd6664bdc0aabc844fe64d5b631ae91a2deb164876982ba3cd7631439c9ac86",
+      "new_snapshot": "2012142dda3365eafce0fb611f386e8d5be50105360a7f876a4e1bbfdf32b03b",
+      "old_files": 13,
+      "new_files": 13,
+      "old_blocking": false,
+      "new_blocking": false,
+      "result_sha256": "15f6f2ed2e9c564a8491f834f081330dc326d00dd4f67ea7cba38a3101c476dc",
+      "record_hash": "cb5bab1ada4d2c7b9a55704444df9a29663f37c232fa26f3c6bd76796be82d71",
+      "counts": [
+        1,
+        1,
+        0
+      ],
+      "unresolved_calls": 0,
+      "reviewer_ids": [],
+      "history": [
+        {
+          "at": "2026-12-16T09:30:00Z",
+          "actor_id": "person-0cf8b51505b99cc8",
+          "action": "created",
+          "role": "author",
+          "status": "draft",
+          "reason": null,
+          "audit_seq": 17
+        },
+        {
+          "at": "2026-12-16T09:30:00Z",
+          "actor_id": "person-0cf8b51505b99cc8",
+          "action": "submit",
+          "role": "author",
+          "status": "in-review",
+          "reason": null,
+          "audit_seq": 20
+        }
+      ],
+      "approval": null,
+      "flagged": [
+        {
+          "id": "SF-03",
+          "name": "Release from standard code",
+          "verdict": "affected"
+        }
+      ],
+      "sandbox": {
+        "job": {
+          "platform": "linux",
+          "mode": "required",
+          "enforced": true,
+          "layers": [
+            {
+              "name": "rlimits",
+              "state": "enforced"
+            },
+            {
+              "name": "no-new-privs",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-fs",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-net",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-scope",
+              "state": "enforced"
+            },
+            {
+              "name": "seccomp",
+              "state": "enforced"
+            }
+          ],
+          "gaps": [],
+          "kernel": "Linux 6.18.44-fc-v2641 x86_64",
+          "landlock_abi": 7
+        },
+        "server_probe": {
+          "platform": "linux",
+          "mode": "required",
+          "enforced": true,
+          "layers": [
+            {
+              "name": "rlimits",
+              "state": "enforced"
+            },
+            {
+              "name": "no-new-privs",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-fs",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-net",
+              "state": "enforced"
+            },
+            {
+              "name": "landlock-scope",
+              "state": "enforced"
+            },
+            {
+              "name": "seccomp",
+              "state": "enforced"
+            }
+          ],
+          "gaps": [],
+          "kernel": "Linux 6.18.44-fc-v2641 x86_64",
+          "landlock_abi": 7
+        },
+        "server_probe_at": "2026-12-16T09:30:00Z",
+        "matches_probe": true,
+        "self_attested": true
+      },
+      "dispositions": {
+        "f-c7b6bedb63515fcc3fea490212d413147d7f91b02d8c383acdcff1077da3d2bb": {
+          "source": "rule",
+          "finding_kind": "RC-03",
+          "subject": "\"SafeData\".release",
+          "kind": "confirmed",
+          "justification": "Checked against the evidence path during the review.",
+          "by": "person-0cf8b51505b99cc8",
+          "role": "author",
+          "at": "2026-12-16T09:30:00Z",
+          "audit_seq": 19
+        },
+        "f-feda690819350187619eb73f88775a7b67cc9edc809832f0a9621ad06f67e779": {
+          "source": "verdict",
+          "finding_kind": "affected",
+          "subject": "SF-03",
+          "kind": "confirmed",
+          "justification": "Checked against the evidence path during the review.",
+          "by": "person-0cf8b51505b99cc8",
+          "role": "author",
+          "at": "2026-12-16T09:30:00Z",
+          "audit_seq": 18
+        }
+      },
+      "rule_set": {
+        "id": "logicproof.safety-rules",
+        "version": "2026.1",
+        "content_hash": "a9d3febc910547bcb573793fec6d969e9188b781b85bc6afa58bdafe7c70613a"
+      }
+    }
+  },
+  "next_project": 1,
+  "next_analysis": 2
+}
