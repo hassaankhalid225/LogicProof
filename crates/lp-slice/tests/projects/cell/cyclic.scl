@@ -1,0 +1,6 @@
+// Synthetic fixture authored for lp-slice tests (not a vendor export).
+// A second OB: its write of "Cell".enable reaches "Out".motor in the other task (X edge).
+ORGANIZATION_BLOCK "Cyclic"
+BEGIN
+  "Cell".enable := "Cell".auto AND NOT "Out".unused;
+END_ORGANIZATION_BLOCK

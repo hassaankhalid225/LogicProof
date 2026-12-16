@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC LogicProof test fixture (lp-slice). Not a TIA Portal export. -->
+<Document>
+  <Engineering version="V19" />
+  <SW.Tags.PlcTagTable ID="0">
+    <AttributeList><Name>IO</Name></AttributeList>
+    <ObjectList>
+      <SW.Tags.PlcTag ID="1" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.0</LogicalAddress><Name>estop</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="2" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.1</LogicalAddress><Name>guard_closed</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="3" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.2</LogicalAddress><Name>start_btn</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="4" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q0.0</LogicalAddress><Name>motor_q</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="5" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q1.0</LogicalAddress><Name>safe_q</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="6" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%M10.0</LogicalAddress><Name>mode_tag</Name></AttributeList></SW.Tags.PlcTag>
+    </ObjectList>
+  </SW.Tags.PlcTagTable>
+</Document>

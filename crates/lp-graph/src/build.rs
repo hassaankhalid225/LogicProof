@@ -1714,6 +1714,7 @@ impl<'a> Builder<'a> {
                 contexts: fr.contexts.iter().copied().collect(),
                 root_of: fr.root_of.iter().copied().collect(),
                 call_sites: u32of(fr.sites.len()),
+                calls: fr.targets.clone(),
                 f_unit: self.f_units.contains(&fr.unit),
                 external_unknown: fr.external_unknown,
             })

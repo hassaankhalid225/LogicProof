@@ -624,6 +624,8 @@ pub struct FrameInfo {
     pub root_of: Vec<u32>,
     /// Number of call sites linked to the frame.
     pub call_sites: u32,
+    /// Callee frame of each resolved call op `(network ordinal, op index)`.
+    pub calls: BTreeMap<(u32, u32), u32>,
     /// The unit is an F-unit (`ANALYSIS_SPEC.md` §c.1).
     pub f_unit: bool,
     /// Entered from unknown code: no resolved caller and not a context root.

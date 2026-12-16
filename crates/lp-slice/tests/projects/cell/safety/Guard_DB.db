@@ -1,0 +1,6 @@
+// Synthetic fixture authored for lp-slice tests (not a vendor export).
+DATA_BLOCK "Guard_DB"
+VERSION : 0.1
+"Guard"
+BEGIN
+END_DATA_BLOCK
