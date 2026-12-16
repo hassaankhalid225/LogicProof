@@ -114,3 +114,34 @@ fn german_help_is_a_translation_not_a_copy() {
         assert_eq!(options(&en), options(&de), "{name}: options");
     }
 }
+
+/// The audit help lists every action code the log accepts (`lp_evidence::audit::ACTIONS`), in
+/// both languages, so the list cannot go stale when an action is added.
+#[test]
+fn audit_help_lists_every_action() {
+    for lang in ["en", "de"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_logicproof"))
+            .args(["--lang", lang, "audit", "--help"])
+            .env_remove("LOGICPROOF_LANG")
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let start = text
+            .find("Actions:")
+            .or_else(|| text.find("Aktionen:"))
+            .unwrap_or_else(|| panic!("{lang}: no action list in the audit help"));
+        let end = start + text[start..].find(".\n").unwrap();
+        let listed: Vec<String> = text[start..end]
+            .split_once(':')
+            .unwrap()
+            .1
+            .split(',')
+            .map(|a| a.split_whitespace().next().unwrap_or_default().to_owned())
+            .collect();
+        let want: Vec<String> = lp_evidence::audit::ACTIONS
+            .iter()
+            .map(|a| (*a).to_owned())
+            .collect();
+        assert_eq!(listed, want, "{lang}: audit help action list");
+    }
+}

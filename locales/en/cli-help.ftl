@@ -524,8 +524,9 @@ cli-help-audit =
 
     Actions: genesis (init only), import, mapping, disposition, record, decision, approval,
     release, export, reconciliation, role-change, checkpoint, restore, project-create,
-    user-create, user-update, product-defect, comment, invalidation, sso.login, sso.link,
-    sso.unlink, sso.reauth, sso.refused, sso.request, sso.request-dismiss.
+    user-create, user-update, product-defect, comment, invalidation, test-record,
+    serial-assign, retention, sso.login, sso.link, sso.unlink, sso.reauth, sso.refused,
+    sso.request, sso.request-dismiss, store-import, store-migration.
 
     EXIT CODES:
         0  done; for verify: every check that could be run passed
