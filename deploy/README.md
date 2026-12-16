@@ -87,13 +87,22 @@ See [Sandbox status](#sandbox-status).
    Running it again with the same bundle changes nothing. It never overwrites a
    configuration, key, data folder or input share.
 
+   Run as root, it never follows a symbolic link below the folders the service user owns
+   or owned (M8 re-check N-06): it refuses (and changes nothing there) when
+   `/etc/logicproof/keys`, a key file, `/var/lib/logicproof`, its `data` folder or
+   `/srv/logicproof/inputs` is a symbolic link or has an unexpected owner. Inspect such a
+   link before you remove it: it may be an attempt to make root change another file. Since
+   this release `/var/lib/logicproof` and `/etc/logicproof/keys` belong to root; the service
+   user owns only `data/` and the key file. Re-running `install.sh` converts an older install.
+
 | Path | Owner, mode | Content |
 |---|---|---|
 | `/opt/logicproof/<version>/` | root, read-only | Program files of one version |
 | `/opt/logicproof/current` | link | Active version |
 | `/etc/logicproof/server.json` | root:logicproof 0640 | Configuration |
-| `/etc/logicproof/keys/` | logicproof 0750 | `server.key` (0600), `server.pub` |
-| `/var/lib/logicproof/data/` | logicproof 0700 | `state.json`, `objects/`, `audit.log`, `spool/` |
+| `/etc/logicproof/keys/` | root:logicproof 0750 | `server.key` (logicproof 0600), `server.pub` (0644) |
+| `/var/lib/logicproof/` | root:logicproof 0750 | Working folder of the service |
+| `/var/lib/logicproof/data/` | logicproof 0700 | `state.json`, `state.seal`, `objects/`, `audit.log`, `audit.checkpoint`, `spool/` |
 | `/srv/logicproof/inputs/` | root:logicproof 0750 | Input share: exported PLC projects, registers |
 
 `./install.sh --prefix <dir> --no-systemd` installs below another folder, for a test install
@@ -276,8 +285,10 @@ Restore on the same or a new host:
 1. Install the same LogicProof version (`install.sh`). It keeps any existing configuration.
 2. Stop the service, then extract the backup over `/var/lib/logicproof/data` and
    `/etc/logicproof`. Restore owners (`chown -R logicproof:logicproof
-   /var/lib/logicproof /etc/logicproof/keys`) and modes (`chmod 0600
-   /etc/logicproof/keys/server.key`).
+   /var/lib/logicproof/data`, `chown logicproof:logicproof /etc/logicproof/keys/server.key
+   /etc/logicproof/keys/server.pub`) and modes (`chmod 0600
+   /etc/logicproof/keys/server.key`); then run `install.sh` again, which checks the folders
+   and sets their owners.
 3. Run `logicproof audit verify` on the restored `audit.log` (with `--checkpoint` and
    `--pubkey /etc/logicproof/keys/server.pub` if you stored one). Then start the service.
    If `audit_checkpoint_copy` holds a checkpoint newer than the backup, the server refuses

@@ -123,6 +123,9 @@ lap "server stopped"
 lap "uninstall.sh (data, audit log, key kept)"
 INNER_EOF
 
+# Installer link handling (M8 re-check N-06), with a stub bundle: quick, before the timed run.
+TMPDIR="$WORK" "$ROOT/deploy/bundle/install-links-test.sh" | sed 's/^/fresh-install: links: /'
+
 echo "fresh-install: bundle $(basename "$TAR") ($(du -h "$TAR" | cut -f1)), work folder $WORK"
 START=$(date +%s.%N)
 if [ "$(id -u)" -eq 0 ]; then NS=(unshare --net); else NS=(unshare --user --map-root-user --net); fi

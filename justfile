@@ -149,6 +149,12 @@ bundle key="":
 fresh-install-test:
     deploy/bundle/fresh-install-test.sh
 
+# Needs no build (stub bundle); as root it uses the `nobody` account, else a user namespace.
+# install.sh/uninstall.sh never follow a link planted by the service user (M8 re-check N-06).
+[unix]
+install-links-test:
+    deploy/bundle/install-links-test.sh
+
 # ---------------------------------------------------------------- Aggregates
 
 # Fast checks for the pre-commit hook.
