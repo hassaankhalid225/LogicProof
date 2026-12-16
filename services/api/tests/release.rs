@@ -190,6 +190,7 @@ fn harness(name: &str) -> H {
         audit_checkpoint_copy: None,
         two_admin_rule: false,
         approver_may_disposition: false,
+        sso: None,
         allowed_hosts: Vec::new(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
