@@ -2,6 +2,7 @@ import { useLocalization } from "@fluent/react";
 import { Fragment } from "react";
 import type { AnalysisDetail, FindingInfo, RuleFinding, RuleReport } from "../api/types";
 import { useT } from "../i18n/useT";
+import { Hash } from "./Badges";
 import { Banner } from "./Banner";
 import { EvidencePathView } from "./EvidencePath";
 import { TableWrap } from "./TableWrap";
@@ -185,8 +186,7 @@ export function RuleChecksStatus({ detail }: { detail: AnalysisDetail }) {
         </table>
       </TableWrap>
       <p className="lp-note">
-        {t("rules-set-hash")}{" "}
-        <code className="lp-code lp-hash">{report.rule_set.content_hash}</code>
+        {t("rules-set-hash")} <Hash value={report.rule_set.content_hash} />
       </p>
     </div>
   );
@@ -210,7 +210,7 @@ export function RuleFindingDetails({ f, detail }: { f: FindingInfo; detail: Anal
         <strong>{title(rf.rule)}</strong>
       </p>
       {localized !== null && <p className="lp-prose">{localized}</p>}
-      <dl className="lp-values">
+      <dl className="lp-rule-facts">
         <dt>{t("rule-severity")}</dt>
         <dd>
           <Severity severity={rf.severity} />

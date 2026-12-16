@@ -507,9 +507,33 @@ a.lp-button {
 
 /* Rule check status and severity (ADR-0038): glyph plus text; weight, not colour, marks the
    statuses that need attention (WCAG 1.4.1). */
-.lp-rule-status,
-.lp-severity {
-  white-space: nowrap;
+/* Facts of a rule finding: labels and values wrap, and one column on narrow screens (1.4.10). */
+.lp-rule-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  gap: var(--lp-space-2) var(--lp-space-5);
+  margin: var(--lp-space-2) 0;
+}
+
+.lp-rule-facts dt,
+.lp-rule-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lp-rule-facts dd {
+  margin: 0;
+}
+
+@media (max-width: 40rem) {
+  .lp-rule-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .lp-rule-facts dd {
+    margin-bottom: var(--lp-space-2);
+  }
 }
 
 .lp-rule-status--not-checked,
