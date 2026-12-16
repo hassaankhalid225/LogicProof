@@ -807,6 +807,16 @@ dependencies = [
 [[package]]
 name = "lp-report"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-evidence",
+ "lp-i18n",
+ "lp-ir",
+ "lp-render",
+ "lp-simaticml",
+ "proptest",
+ "serde_json",
+]
 
 [[package]]
 name = "lp-rules"

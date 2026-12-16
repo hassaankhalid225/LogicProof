@@ -620,6 +620,10 @@ fn text_line(
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "header, two panels and rows in one pass"
+)]
 fn text_view(c: &Catalog, lang: Lang, id: &str, title: String, d: &TextDiff, single: bool) -> View {
     let panel_w = NUM_W + 14 + i64::try_from(TEXT_CHARS).unwrap_or(0) * CHAR_W10 / 10 + 16;
     let width = if single {
