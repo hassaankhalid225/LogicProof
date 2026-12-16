@@ -1,0 +1,21 @@
+// Synthetic fixture authored for lp-intake tests (not a vendor export).
+// Helper recurses through Again (context-insensitive analysis, IR-11).
+FUNCTION "Helper" : Void
+VERSION : 0.1
+   VAR_INPUT
+      n : Int;
+   END_VAR
+BEGIN
+	IF #n > 0 THEN
+	    "Again"(n := #n - 1);
+	END_IF;
+END_FUNCTION
+
+FUNCTION "Again" : Void
+VERSION : 0.1
+   VAR_INPUT
+      n : Int;
+   END_VAR
+BEGIN
+	"Helper"(n := #n);
+END_FUNCTION

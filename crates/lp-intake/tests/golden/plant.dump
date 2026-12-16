@@ -1,0 +1,195 @@
+# inventory
+read          simaticml         PLC tags/IO.xml
+unrecognised  -                 README.md  [info] unrecognised-format
+read          scl-source        blocks/Cell.db
+read          scl-source        blocks/Line.scl
+read          scl-source        blocks/Line_DB.db
+read          scl-source        blocks/Motor.scl
+read          simaticml         blocks/SafeData.xml
+read          scl-source        blocks/Scale.scl
+read          simaticml         obs/Cyclic.xml
+read          simaticml         obs/Main.xml
+not-supported -                 old-export.zip  [warning] archive-not-supported: ZIP archives are not read; unpack the archive into the folder
+read          simatic-sd-dcl    safety/SafetyMain.s7dcl
+read          simatic-sd-res    safety/SafetyMain.s7res
+read          scl-source        safety/SafetyMain_DB.db
+read          scl-source        types/Recipe.udt
+counts not-supported=1 read=13 unrecognised=1
+snapshot 062886d0962d44787135257309c62826f7284fc6370e1e98d8536f7df48dfac7
+project.sem 9d21362edd534641a469833b3b970f6811618f8cfb82070eb45ca1ab0d88f85b
+# units
+tag dev:cpu0/tag:MAX_SPEED {"attributes":{},"constant":true,"hmi":{"readable":{"unknown":"not-recorded"},"writable":{"unknown":"not-recorded"}},"name":"MAX_SPEED","retentive":{"unknown":"not-recorded"},"safety":{"class":"unknown","reason":"not-recorded"},"scope":"global_tag","start":{"src":"export","v":{"k":"int","ty":"Int","v":"1500"}},"type":{"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"int","name":"Int"}}
+tag dev:cpu0/tag:estop_ch {"address":{"src":"export","v":{"area":"I","bit":0,"width":1}},"attributes":{},"constant":false,"hmi":{"readable":{"unknown":"not-recorded"},"writable":{"unknown":"not-recorded"}},"name":"estop_ch","retentive":{"unknown":"not-recorded"},"safety":{"class":"unknown","reason":"not-recorded"},"scope":"global_tag","type":{"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"bool","name":"Bool"}}
+tag dev:cpu0/tag:lamp {"address":{"src":"export","v":{"area":"Q","bit":0,"width":1}},"attributes":{},"constant":false,"hmi":{"readable":{"unknown":"not-recorded"},"writable":{"unknown":"not-recorded"}},"name":"lamp","retentive":{"unknown":"not-recorded"},"safety":{"class":"unknown","reason":"not-recorded"},"scope":"global_tag","type":{"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"bool","name":"Bool"}}
+unit UDT Recipe (dev:cpu0/type:Recipe)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var static speed: Int
+  var static enable: Bool
+unit GLOBAL_DB Cell (dev:cpu0/unit:::Cell)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var db_member rec: type[dev:cpu0/type:Recipe]
+  var db_member running: Bool
+  var db_member scaled: Int
+unit OB Cyclic (dev:cpu0/unit:::Cyclic)
+  language=LAD protection=none
+  attr Engineering.version = V19 (presentation)
+  attr IsKnowHowProtected = false (semantic)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = LAD (semantic)
+  attr SecondaryType = CyclicInterrupt (unknown)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  attr ns.network.1 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.2 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  network 1 graph
+    op0: call dev:cpu0/unit:::Scale in(x := db[dev:cpu0/unit:::Cell].rec.speed) inout() out(y => db[dev:cpu0/unit:::Cell].scaled) @24:378 uid[30,21,22]
+  network 2 graph
+    op0: call dev:cpu0/unit:::SafetyMain inst=db[dev:cpu0/unit:::SafetyMain_DB] in(Ack := tag[dev:cpu0/tag:estop_ch]) inout() out(Enable => tag[dev:cpu0/tag:lamp]) @30:305 uid[30,21,22]
+unit TAG_TABLE IO (dev:cpu0/unit:::IO)
+  language=?(not-recorded) protection=?(not-recorded)
+  attr Engineering.version = V19 (presentation)
+unit FB Line (dev:cpu0/unit:::Line)
+  language=SCL protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var inout rec: type[dev:cpu0/type:Recipe]
+  var static m1: fb[dev:cpu0/unit:::Motor]
+  var static m2: fb[dev:cpu0/unit:::Motor]
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: call dev:cpu0/unit:::Motor inst=#m1 in(speed := #rec.speed, start := #rec.enable) inout() out() @13:2
+      op1: call dev:cpu0/unit:::Motor inst=#m2 in(speed := tag[dev:cpu0/tag:MAX_SPEED], start := #m1.on) inout() out() @14:2
+      op2: db[dev:cpu0/unit:::Cell].running := #m2.on @15:2
+      op3: db[dev:cpu0/unit:::SafeData].release := #m2.on @16:2
+unit INSTANCE_DB Line_DB (dev:cpu0/unit:::Line_DB)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  attr lp.db.based_on = Line (semantic)
+unit OB Main (dev:cpu0/unit:::Main)
+  language=LAD protection=none
+  attr Engineering.version = V19 (presentation)
+  attr IsKnowHowProtected = false (semantic)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = LAD (semantic)
+  attr SecondaryType = ProgramCycle (unknown)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  attr ns.network.1 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  attr ns.network.2 = http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5 (presentation)
+  network 1 graph
+    op0: call dev:cpu0/unit:::Line inst=db[dev:cpu0/unit:::Line_DB] in() inout(rec => db[dev:cpu0/unit:::Cell].rec) out() @24:234 uid[30,21]
+  network 2 graph
+    op0: call dev:cpu0/unit:::Scale in(x := db[dev:cpu0/unit:::Cell].rec.speed) inout() out(y => db[dev:cpu0/unit:::Cell].scaled) @30:378 uid[30,21,22]
+unit FB Motor (dev:cpu0/unit:::Motor)
+  language=SCL protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var input start: Bool
+  var input speed: Int
+  var output on: Bool
+  var static t: sys[siemens.ton@?(not-recorded)]
+  var static sp: Int
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: stateful siemens.ton@?(not-recorded) inst=#t in(IN := #start, PT := TIME#1000000000ns) out(Q => #on) @16:2
+      op1: call dev:cpu0/unit:::Scale in(x := #speed) inout() out(y => #sp) @17:2
+unit GLOBAL_DB SafeData (dev:cpu0/unit:::SafeData)
+  language=DATA protection=?(not-recorded)
+  attr Engineering.version = V19 (presentation)
+  attr MemoryLayout = Optimized (semantic)
+  attr ProgrammingLanguage = F_DB (semantic)
+  attr ns.Interface = http://www.siemens.com/automation/Openness/SW/Interface/v5 (presentation)
+  var db_member release: Bool {lp.section=Static (semantic)}
+  var db_member out: Bool {lp.section=Static (semantic)}
+unit FB SafetyMain (dev:cpu0/unit:::SafetyMain)
+  language=FBD protection=none
+  title[en-US] Synthetic safety main block
+  attr S7_BlockTitle = MLC_t1 (presentation)
+  attr S7_Optimized = TRUE (semantic)
+  attr S7_PreferredLanguage = FBD (presentation)
+  attr S7_Safety = TRUE (semantic)
+  var input Ack: Bool
+  var output Enable: Bool
+  var static es: sys[siemens.fsys.estop1@?(not-recorded)]
+  network 1 graph
+    op0: opaque sd-graphical-provisional (visible) reads[tag[dev:cpu0/tag:estop_ch], #Ack, #Enable, #es] writes[tag[dev:cpu0/tag:estop_ch], #Ack, #Enable, #es] state=<state:sd-graphical:33f8cc2fdbe9c05c> {sd-graphical-provisional} @13:5
+  network 2 text
+    entry B0
+    B0 -> []
+      op0: db[dev:cpu0/unit:::SafeData].out := and(#Enable, db[dev:cpu0/unit:::SafeData].release) @27:9
+  diag info sd.graphical-provisional @2:1 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+unit INSTANCE_DB SafetyMain_DB (dev:cpu0/unit:::SafetyMain_DB)
+  language=DATA protection=none
+  attr header:VERSION = 0.1 (presentation)
+  attr lp.db.based_on = SafetyMain (semantic)
+unit FC Scale (dev:cpu0/unit:::Scale)
+  language=SCL protection=none
+  attr header:VERSION = 0.1 (presentation)
+  var input x: Int
+  var output y: Int
+  network 1 text
+    entry B0
+    B0 -> []
+      op0: #y := mul(#x, 2) @11:2
+# model
+link passes=3 converged=true
+# call graph
+call dev:cpu0/unit:::Cyclic n1 #0 -> dev:cpu0/unit:::Scale (op)
+call dev:cpu0/unit:::Cyclic n2 #0 -> dev:cpu0/unit:::SafetyMain (op)
+call dev:cpu0/unit:::Line n1 #0 -> dev:cpu0/unit:::Motor (op)
+call dev:cpu0/unit:::Line n1 #1 -> dev:cpu0/unit:::Motor (op)
+call dev:cpu0/unit:::Main n1 #0 -> dev:cpu0/unit:::Line (op)
+call dev:cpu0/unit:::Main n2 #0 -> dev:cpu0/unit:::Scale (op)
+call dev:cpu0/unit:::Motor n1 #1 -> dev:cpu0/unit:::Scale (op)
+# tasks
+task dev:cpu0/task:Cyclic kind=cyclic (inferred) priority=unknown (not-in-export) class=safety (inferred) restart_only=false roots=dev:cpu0/unit:::Cyclic (export)
+task dev:cpu0/task:Main kind=program-cycle (inferred) priority=unknown (not-in-export) class=standard (inferred) restart_only=false roots=dev:cpu0/unit:::Main (export)
+rtg dev:cpu0/rtg:SafetyMain main=dev:cpu0/unit:::SafetyMain (inferred) calling_task=dev:cpu0/task:Cyclic (inferred) members=dev:cpu0/unit:::SafetyMain
+# pou contexts (FR-018)
+pou dev:cpu0/unit:::Cyclic : dev:cpu0/task:Cyclic
+pou dev:cpu0/unit:::Line : dev:cpu0/task:Main
+pou dev:cpu0/unit:::Main : dev:cpu0/task:Main
+pou dev:cpu0/unit:::Motor : dev:cpu0/task:Main
+pou dev:cpu0/unit:::SafetyMain : dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
+pou dev:cpu0/unit:::Scale : dev:cpu0/task:Cyclic dev:cpu0/task:Main
+# instances
+inst Line_DB instance-db dev:cpu0/unit:::Line sites=1 contexts=dev:cpu0/task:Main
+inst Line_DB/m1 multi dev:cpu0/unit:::Motor sites=1 contexts=dev:cpu0/task:Main
+inst Line_DB/m1/t multi system:siemens.ton sites=1 contexts=dev:cpu0/task:Main
+inst Line_DB/m2 multi dev:cpu0/unit:::Motor sites=1 contexts=dev:cpu0/task:Main
+inst Line_DB/m2/t multi system:siemens.ton sites=1 contexts=dev:cpu0/task:Main
+inst SafetyMain_DB instance-db dev:cpu0/unit:::SafetyMain sites=1 contexts=dev:cpu0/task:Cyclic
+inst SafetyMain_DB/es multi system:siemens.fsys.estop1 sites=0 contexts=dev:cpu0/task:Cyclic
+# formals (IR-19)
+formal dev:cpu0/unit:::Line.rec <- inout:db(dev:cpu0/unit:::Cell).rec@dev:cpu0/unit:::Main
+formal dev:cpu0/unit:::Motor.speed <- in:#rec.speed@dev:cpu0/unit:::Line | in:tag(dev:cpu0/tag:MAX_SPEED)@dev:cpu0/unit:::Line
+formal dev:cpu0/unit:::Motor.start <- in:#rec.enable@dev:cpu0/unit:::Line | in:#m1.on@dev:cpu0/unit:::Line
+formal dev:cpu0/unit:::SafetyMain.Ack <- in:tag(dev:cpu0/tag:estop_ch)@dev:cpu0/unit:::Cyclic
+formal dev:cpu0/unit:::SafetyMain.Enable <- out:tag(dev:cpu0/tag:lamp)@dev:cpu0/unit:::Cyclic
+formal dev:cpu0/unit:::Scale.x <- in:db(dev:cpu0/unit:::Cell).rec.speed@dev:cpu0/unit:::Cyclic | in:db(dev:cpu0/unit:::Cell).rec.speed@dev:cpu0/unit:::Main | in:#speed@dev:cpu0/unit:::Motor
+formal dev:cpu0/unit:::Scale.y <- out:db(dev:cpu0/unit:::Cell).scaled@dev:cpu0/unit:::Cyclic | out:db(dev:cpu0/unit:::Cell).scaled@dev:cpu0/unit:::Main | out:#sp@dev:cpu0/unit:::Motor
+# cross-task globals
+shared db:dev:cpu0/unit:::Cell written-in=dev:cpu0/task:Cyclic dev:cpu0/task:Main read-in=dev:cpu0/task:Cyclic dev:cpu0/task:Main
+shared db:dev:cpu0/unit:::SafeData written-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic dev:cpu0/task:Main read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
+shared inst:dev:cpu0/unit:::Motor written-in=dev:cpu0/task:Cyclic dev:cpu0/task:Main read-in=dev:cpu0/task:Cyclic dev:cpu0/task:Main
+shared inst:dev:cpu0/unit:::SafetyMain written-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
+shared tag:dev:cpu0/tag:estop_ch written-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic read-in=dev:cpu0/rtg:SafetyMain dev:cpu0/task:Cyclic
+# diagnostics
+info sd.graphical-provisional: 1 LAD/FBD network(s) are provisional (IR-39): the graph is recorded, the effects are one opaque op over the named variables
+warning model.standard-writes-safety-data: dev:cpu0/unit:::SafeData is flagged as safety data and may be written by code that is not flagged as safety code: dev:cpu0/unit:::Line (unknown)
+warning model.rtg-inferred: F-runtime group SafetyMain: main block dev:cpu0/unit:::SafetyMain inferred (an F-block no other F-block calls; F-runtime groups are not in block exports); confirm it
+# hashes
+062886d0962d44787135257309c62826f7284fc6370e1e98d8536f7df48dfac7  snapshot
+9d21362edd534641a469833b3b970f6811618f8cfb82070eb45ca1ab0d88f85b  project.sem
+05af6c908cb1f1fc8991d98e384572071440c7afa5ff90edf8d7b262bea0d9b6  dev:cpu0/type:Recipe
+f5b33b402b780afd1242f1d6e0c9a5d65d6024fc3284ed00bad252617315f527  dev:cpu0/unit:::Cell
+011fdc08c6ebd8a63fe0403767dc3dd57670d876edaf2fa6be19c4ba5749a74f  dev:cpu0/unit:::Cyclic
+b45fa8824480ead9ee2a5a351996fca11ee667cba48d5754c32a8c0259b8211d  dev:cpu0/unit:::IO
+d20158c6842d2e486afb12ecf835e43e2821e43d1b2b62c641949dbcdf1dec34  dev:cpu0/unit:::Line
+10652e67a5f1c8f7402ac4c546bdfa3a7513d81866f8076839b50092904c2924  dev:cpu0/unit:::Line_DB
+96add692139a425d2985c90af09f610609d7ce030f5a8866fdd29d7204bfc413  dev:cpu0/unit:::Main
+54e3f79a6eb47721b14ef8a567eba036e5752e51f71df65757cde4576ba22551  dev:cpu0/unit:::Motor
+eb61a37e7d3c741e543c1f814ec9251a5f507ce6e961fe66912a40879988ad0c  dev:cpu0/unit:::SafeData
+8d2877ec4d077f8e403444e07b42895fe5e35eb527530c2d7a3af61186b3e948  dev:cpu0/unit:::SafetyMain
+3510e8a8bc01fc2ea7cf285967b0c780b8a172d4610c018c4dbd89e9e298dd85  dev:cpu0/unit:::SafetyMain_DB
+3388b88d0ebf949d77ebade6ff7e027a4e9cdab6e46602faa14bce6ae9f01d45  dev:cpu0/unit:::Scale

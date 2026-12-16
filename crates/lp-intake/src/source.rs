@@ -127,7 +127,8 @@ impl Source for FsSource {
                 .into_string()
                 .map_err(|os| os.to_string_lossy().into_owned());
             // `symlink_metadata` never follows a link.
-            let kind = std::fs::symlink_metadata(e.path()).map_or(EntryKind::Other, |m| kind_of(&m));
+            let kind =
+                std::fs::symlink_metadata(e.path()).map_or(EntryKind::Other, |m| kind_of(&m));
             out.push(DirEntry { name, kind });
         }
         Ok(out)

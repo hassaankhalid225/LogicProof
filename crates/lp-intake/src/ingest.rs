@@ -216,8 +216,7 @@ pub fn ingest_inventory(inventory: Inventory, options: &IngestOptions) -> Ingest
     let entries: Vec<&Entry> = lowered.iter().map(|(e, _)| *e).collect();
     let linked = link_entries(&entries, &resources, options);
     let model = ProjectModel::build(&linked, &options.hints);
-    let tool_versions =
-        ToolVersions::current(LpCatalog::builtin().version(), ATTR_TABLE_VERSION);
+    let tool_versions = ToolVersions::current(LpCatalog::builtin().version(), ATTR_TABLE_VERSION);
     Ingested {
         inventory,
         linked,
@@ -244,7 +243,12 @@ impl Ingested {
             .iter()
             .chain(&self.diagnostics)
             .chain(&self.linked.diagnostics)
-            .chain(self.linked.files.iter().flat_map(|f| &f.lowered.diagnostics))
+            .chain(
+                self.linked
+                    .files
+                    .iter()
+                    .flat_map(|f| &f.lowered.diagnostics),
+            )
             .chain(self.linked.units.values().flat_map(|u| &u.diagnostics))
             .chain(&self.model.diagnostics)
     }

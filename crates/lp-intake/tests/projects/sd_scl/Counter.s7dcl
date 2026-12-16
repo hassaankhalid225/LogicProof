@@ -1,0 +1,17 @@
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL" }
+FUNCTION_BLOCK "Counter"
+    VAR_INPUT
+        Inc : Bool;
+    END_VAR
+    VAR
+        n : Int;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        IF #Inc THEN
+            #n := #n + 1;
+            "Helper"(n := #n);
+        END_IF;
+    END_NETWORK
+END_FUNCTION_BLOCK

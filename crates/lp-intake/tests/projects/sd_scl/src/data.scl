@@ -1,0 +1,14 @@
+// Synthetic fixture authored for lp-intake tests (not a vendor export).
+DATA_BLOCK "Counter_DB"
+VERSION : 0.1
+"Counter"
+BEGIN
+END_DATA_BLOCK
+
+DATA_BLOCK "Edge"
+VERSION : 0.1
+   VAR
+      Q : Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

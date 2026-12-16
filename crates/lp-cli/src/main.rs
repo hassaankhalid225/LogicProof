@@ -73,9 +73,8 @@ fn fs_folder(path: &str) -> Option<FolderResult> {
     let meta = std::fs::symlink_metadata(path).ok()?;
     let is_dir = meta.is_dir()
         || (meta.file_type().is_symlink() && std::fs::metadata(path).is_ok_and(|m| m.is_dir()));
-    is_dir.then(|| {
-        lp_intake::FsSource::new(path).map(|s| Box::new(s) as Box<dyn lp_intake::Source>)
-    })
+    is_dir
+        .then(|| lp_intake::FsSource::new(path).map(|s| Box::new(s) as Box<dyn lp_intake::Source>))
 }
 
 #[allow(
@@ -332,6 +331,78 @@ mod tests {
         assert!(matches!(
             run_with(&["ir", "e.xml"], "e.xml", evil),
             Outcome::Findings(_)
+        ));
+    }
+
+    fn run_folder(args: &[&str], files: &[(&str, &str)]) -> Outcome {
+        let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let mut m = lp_intake::MemSource::new();
+        for (p, t) in files {
+            m.file(p, *t);
+        }
+        super::run(
+            &args,
+            &Io {
+                read: &no_files,
+                folder: &move |p: &str| {
+                    (p == "proj").then(|| Ok(Box::new(m.clone()) as Box<dyn lp_intake::Source>))
+                },
+            },
+        )
+    }
+
+    #[test]
+    fn ir_and_inventory_of_a_folder() {
+        let files = [
+            ("a/fb.scl", FB),
+            ("b/fc.xml", &*simatic(true)),
+            ("notes.txt", "x"),
+        ];
+        let Outcome::Stdout(json) = run_folder(&["ir", "proj"], &files) else {
+            panic!("folder json")
+        };
+        assert!(lp_canon::is_canonical(json.as_bytes()).unwrap());
+        assert!(json.contains("\"project.sem\""), "{json}");
+        assert_eq!(run_folder(&["ir", "proj"], &files), Outcome::Stdout(json));
+        let Outcome::Stdout(h) = run_folder(&["ir", "--hashes", "proj"], &files) else {
+            panic!("hashes")
+        };
+        assert!(
+            h.lines().nth(1).is_some_and(|l| l.ends_with("project.sem")),
+            "{h}"
+        );
+        assert_eq!(h.lines().count(), 4, "{h}");
+        let Outcome::Stdout(inv) = run_folder(&["inventory", "proj"], &files) else {
+            panic!("inventory")
+        };
+        assert!(
+            inv.contains("unrecognised  -                 notes.txt"),
+            "{inv}"
+        );
+        let Outcome::Stdout(j) = run_folder(&["inventory", "--json", "proj"], &files) else {
+            panic!("inventory json")
+        };
+        assert!(lp_canon::is_canonical(j.as_bytes()).unwrap());
+        let dup = [("a/fb.scl", FB), ("b/fb.scl", FB)];
+        assert!(matches!(
+            run_folder(&["ir", "proj"], &dup),
+            Outcome::Findings(_)
+        ));
+        assert!(matches!(
+            run_folder(&["ir", "--body", "proj"], &files),
+            Outcome::Usage(_)
+        ));
+        assert!(matches!(
+            run_folder(&["inventory"], &files),
+            Outcome::Usage(_)
+        ));
+        assert!(matches!(
+            run_folder(&["inventory", "nofolder"], &files),
+            Outcome::Usage(_)
+        ));
+        assert!(matches!(
+            run_folder(&["inventory", "--help"], &files),
+            Outcome::Stdout(_)
         ));
     }
 

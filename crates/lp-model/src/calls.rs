@@ -107,6 +107,27 @@ pub const fn is_code(kind: UnitKind) -> bool {
 /// Whether an opaque op may hide a call of user code (and the reason if so). Instructions the
 /// catalogue does not know are not block calls (G-11); pointer targets and pure calls whose
 /// result is discarded call nothing.
+/// The L2 graph of a network whose L3 is provisional or failed to parse (its `Call` nodes
+/// stand for the calls), or `None`.
+pub(crate) fn provisional_graph(net: &lp_ir::Network) -> Option<&lp_ir::GraphL2> {
+    let NetworkContent::Graph(g) = &net.content else {
+        return None;
+    };
+    net.ops
+        .ops
+        .iter()
+        .any(|op| {
+            matches!(
+                &op.kind,
+                OpKind::Opaque {
+                    reason: OpaqueReason::SdGraphicalProvisional | OpaqueReason::ParseFailure,
+                    ..
+                }
+            )
+        })
+        .then_some(g)
+}
+
 fn opaque_op_may_call(reason: &OpaqueReason, graph: bool) -> Option<String> {
     match reason {
         OpaqueReason::UnknownInstruction
@@ -152,7 +173,12 @@ fn first_field(path: &[AccessSeg]) -> Option<&str> {
 
 /// Resolves an L2 `Call` node (`IR_SPEC.md` §4.11): by callee name, else through its
 /// instance (instance DB → its FB, multi-instance → the member's FB type).
-fn graph_call(unit: &Unit, node: &Node, scope: &GlobalScope, types: &TypeTable) -> Target {
+pub(crate) fn graph_call(
+    unit: &Unit,
+    node: &Node,
+    scope: &GlobalScope,
+    types: &TypeTable,
+) -> Target {
     let Node::Call {
         callee_name,
         instance,

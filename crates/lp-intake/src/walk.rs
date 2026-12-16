@@ -120,7 +120,9 @@ fn diag(code: &str, severity: Severity, message: String) -> Diagnostic {
 impl Inventory {
     /// `true` if any entry or walk diagnostic is blocking.
     pub fn has_blocking(&self) -> bool {
-        self.entries.iter().any(|e| e.severity == Severity::Blocking)
+        self.entries
+            .iter()
+            .any(|e| e.severity == Severity::Blocking)
             || self
                 .diagnostics
                 .iter()
@@ -207,7 +209,8 @@ impl Inventory {
         let _ = write!(
             s,
             "snapshot {}",
-            self.snapshot_id.map_or_else(|| "-".to_owned(), |h| h.to_hex())
+            self.snapshot_id
+                .map_or_else(|| "-".to_owned(), |h| h.to_hex())
         );
         s
     }
@@ -459,7 +462,9 @@ pub fn walk(source: &dyn Source, limits: IntakeLimits) -> Inventory {
     let mut hashed: Vec<(ArtefactPath, Sha256Digest)> = Vec::new();
     for (c, p) in keyed {
         let Some(p) = p else { continue };
-        let group = groups.get(&p.collision_key()).map_or(&[][..], Vec::as_slice);
+        let group = groups
+            .get(&p.collision_key())
+            .map_or(&[][..], Vec::as_slice);
         if group.len() > 1 {
             let others: Vec<&str> = group
                 .iter()
@@ -595,7 +600,10 @@ mod tests {
         assert!(!inv.has_blocking());
         assert!(inv.snapshot_id.is_some());
         assert_eq!(inv.read().count(), 2);
-        assert_eq!(inv.entries.first().map(|e| e.severity), Some(Severity::Info));
+        assert_eq!(
+            inv.entries.first().map(|e| e.severity),
+            Some(Severity::Info)
+        );
     }
 
     #[test]
@@ -617,7 +625,11 @@ mod tests {
         m.insert(&["bad"], MemNode::BadName(Box::new(MemNode::File(vec![]))));
         let inv = walk(&m, IntakeLimits::DEFAULT);
         let reasons: Vec<&str> = inv.entries.iter().map(|e| e.reason.as_str()).collect();
-        assert!(reasons.iter().any(|r| r.starts_with("symlink-not-followed")));
+        assert!(
+            reasons
+                .iter()
+                .any(|r| r.starts_with("symlink-not-followed"))
+        );
         assert!(reasons.iter().any(|r| r.starts_with("special-file")));
         assert!(reasons.iter().any(|r| r.starts_with("non-utf8-name")));
         let mut m = tree();
@@ -645,15 +657,27 @@ mod tests {
         assert_eq!(inv.entries.len(), 4);
         let inv = walk(&m, IntakeLimits::DEFAULT.with_max_total_bytes(35));
         assert_eq!(inv.entries.iter().filter(|e| e.sha256.is_some()).count(), 3);
-        assert!(inv.entries.last().is_some_and(|e| e.reason.starts_with("total-size")));
+        assert!(
+            inv.entries
+                .last()
+                .is_some_and(|e| e.reason.starts_with("total-size"))
+        );
         let inv = walk(&m, IntakeLimits::DEFAULT.with_max_file_bytes(9));
-        assert!(inv.entries.iter().all(|e| e.reason.starts_with("file-too-large")));
+        assert!(
+            inv.entries
+                .iter()
+                .all(|e| e.reason.starts_with("file-too-large"))
+        );
         let mut deep = MemSource::new();
         deep.file("a/b/c/d.scl", "x");
         let inv = walk(&deep, IntakeLimits::DEFAULT.with_max_depth(2));
         assert!(inv.entries.iter().any(|e| e.path == "a/b/c" && e.dir));
         let inv = walk(&deep, IntakeLimits::DEFAULT.with_max_path_bytes(8));
-        assert!(inv.entries.iter().any(|e| e.reason.starts_with("path-too-long")));
+        assert!(
+            inv.entries
+                .iter()
+                .any(|e| e.reason.starts_with("path-too-long"))
+        );
         let inv = walk(&m, IntakeLimits::DEFAULT.with_max_dir_entries(9));
         assert!(inv.has_blocking());
         assert_eq!(inv.read().count(), 0);

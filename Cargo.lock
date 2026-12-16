@@ -429,6 +429,7 @@ dependencies = [
  "lp-sd",
  "lp-simaticml",
  "lp-st",
+ "proptest",
 ]
 
 [[package]]

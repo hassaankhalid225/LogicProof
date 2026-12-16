@@ -14,11 +14,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lp_ir::{
-    Body, Callee, Diagnostic, Location, OpKind, Root, Scope, Sel, Severity, Sik, Type, Unit,
-    UnitKind, escape_segment,
+    Access, AccessScope, AccessSeg, Body, Callee, Diagnostic, Location, Node, OpKind, Root, Scope,
+    Sel, Severity, Sik, Type, Unit, UnitKind, escape_segment,
 };
 
-use crate::calls::CallSite;
+use crate::calls::{CallSite, Target, graph_call, provisional_graph};
 use crate::scope::{ATTR_DB_BASED_ON, GlobalKind, GlobalScope};
 use crate::types::TypeTable;
 
@@ -326,16 +326,74 @@ impl InstanceTree {
         }
         let mut tree = b.tree;
         tree.attach(units);
+        tree.attach_graph(units, scope, types);
         tree
     }
 
-    fn attach(&mut self, units: &BTreeMap<Sik, Unit>) {
+    fn by_type(&self) -> BTreeMap<Sik, Vec<String>> {
         let mut by_type: BTreeMap<Sik, Vec<String>> = BTreeMap::new();
         for (k, n) in &self.nodes {
             if let InstanceType::Fb(fb) = &n.ty {
                 by_type.entry(fb.clone()).or_default().push(k.clone());
             }
         }
+        by_type
+    }
+
+    /// Attaches the instance accesses of L2 `Call` nodes in provisional graph networks (SD
+    /// LAD/FBD, IR-39; parse failures), whose L3 is one opaque op.
+    fn attach_graph(
+        &mut self,
+        units: &BTreeMap<Sik, Unit>,
+        scope: &GlobalScope,
+        types: &TypeTable,
+    ) {
+        let by_type = self.by_type();
+        for (sik, unit) in units {
+            let Some(Body::Networks(nets)) = &unit.body else {
+                continue;
+            };
+            for net in nets {
+                let Some(g) = provisional_graph(net) else {
+                    continue;
+                };
+                for (i, node) in (0_u32..).zip(g.nodes.iter()) {
+                    let Node::Call {
+                        callee_name,
+                        instance: Some(acc),
+                        ..
+                    } = node
+                    else {
+                        continue;
+                    };
+                    let site = CallSite {
+                        unit: sik.clone(),
+                        network: net.ordinal,
+                        index: i,
+                    };
+                    let ty = match graph_call(unit, node, scope, types) {
+                        Target::Unit(fb) => InstanceType::Fb(fb),
+                        Target::Unknown(_) => InstanceType::Unresolved(callee_name.clone()),
+                    };
+                    match access_location(acc, scope) {
+                        Some(loc) => {
+                            self.attach_one(units, &by_type, unit, &site, &loc, Some(&ty));
+                        }
+                        None => {
+                            self.unmatched.insert(Unmatched {
+                                site,
+                                ty: Some(ty),
+                                reason: "graph-instance-not-resolved".to_owned(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn attach(&mut self, units: &BTreeMap<Sik, Unit>) {
+        let by_type = self.by_type();
         for (sik, unit) in units {
             let Some(Body::Networks(nets)) = &unit.body else {
                 continue;
@@ -508,6 +566,28 @@ impl InstanceTree {
             }
         }
     }
+}
+
+/// The location of an L2 instance access: a global DB (first component) or a local member,
+/// with field components only.
+fn access_location(acc: &Access, scope: &GlobalScope) -> Option<Location> {
+    let mut fields = acc.path.iter().map(|s| match s {
+        AccessSeg::Field(f) => Some(f.clone()),
+        AccessSeg::Index(_) => None,
+    });
+    let head = fields.next()??;
+    let path: Vec<Sel> = fields.map(|f| f.map(Sel::Field)).collect::<Option<_>>()?;
+    let root = match acc.scope {
+        AccessScope::GlobalVariable => {
+            let sym = scope.blocks.lookup(&head).found()?;
+            Root::Db {
+                sik: sym.sik.clone(),
+            }
+        }
+        AccessScope::LocalVariable => Root::Local { name: head },
+        _ => return None,
+    };
+    Some(Location { root, path })
 }
 
 fn root_kind(r: &Root) -> &'static str {

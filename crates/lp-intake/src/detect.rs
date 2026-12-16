@@ -191,7 +191,12 @@ pub fn detect(name: &str, bytes: &[u8]) -> Detection {
             "format-not-supported: STL sources are not read (export the blocks as SimaticML)",
             Severity::Warning,
         ),
-        _ => other(None, Status::Unrecognised, "unrecognised-format", Severity::Info),
+        _ => other(
+            None,
+            Status::Unrecognised,
+            "unrecognised-format",
+            Severity::Info,
+        ),
     }
 }
 
@@ -209,15 +214,24 @@ mod tests {
             xml_root(b"<!DOCTYPE d [<!ENTITY x \"y\">]><Document/>").as_deref(),
             Some("Document")
         );
-        assert_eq!(xml_root(b"<SW.Blocks.FB ID=\"0\">").as_deref(), Some("SW.Blocks.FB"));
+        assert_eq!(
+            xml_root(b"<SW.Blocks.FB ID=\"0\">").as_deref(),
+            Some("SW.Blocks.FB")
+        );
         assert_eq!(xml_root(b"FUNCTION_BLOCK x"), None);
         assert_eq!(xml_root(b"<?xml"), None);
     }
 
     #[test]
     fn detection_by_content_and_extension() {
-        assert_eq!(detect("a.xml", b"<Document/>").format, Some(ArtefactFormat::SimaticMl));
-        assert_eq!(detect("noext", b"<Document/>").format, Some(ArtefactFormat::SimaticMl));
+        assert_eq!(
+            detect("a.xml", b"<Document/>").format,
+            Some(ArtefactFormat::SimaticMl)
+        );
+        assert_eq!(
+            detect("noext", b"<Document/>").format,
+            Some(ArtefactFormat::SimaticMl)
+        );
         let l5x = detect("p.L5X", b"<RSLogix5000Content/>");
         assert_eq!(l5x.status, Status::NotSupported);
         assert_eq!(l5x.format, Some(ArtefactFormat::L5x));
@@ -227,18 +241,37 @@ mod tests {
             Some(ArtefactFormat::SclSource)
         );
         assert_eq!(detect("a.scl", b"\0\0").status, Status::Unrecognised);
-        assert_eq!(detect("cache.db", b"SQLite format 3").status, Status::Unrecognised);
+        assert_eq!(
+            detect("cache.db", b"SQLite format 3").status,
+            Status::Unrecognised
+        );
         assert_eq!(
             detect("d.db", b"DATA_BLOCK \"D\" BEGIN END_DATA_BLOCK").format,
             Some(ArtefactFormat::SclSource)
         );
-        assert_eq!(detect("x.zip", b"PK\x03\x04..").status, Status::NotSupported);
-        assert_eq!(detect("x.bin", b"PK\x03\x04..").status, Status::NotSupported);
-        assert!(detect("p.zap17", b"PK\x03\x04..").reason.starts_with("tia-project"));
+        assert_eq!(
+            detect("x.zip", b"PK\x03\x04..").status,
+            Status::NotSupported
+        );
+        assert_eq!(
+            detect("x.bin", b"PK\x03\x04..").status,
+            Status::NotSupported
+        );
+        assert!(
+            detect("p.zap17", b"PK\x03\x04..")
+                .reason
+                .starts_with("tia-project")
+        );
         assert!(detect("p.ap20", b"").reason.starts_with("tia-project"));
         assert!(!detect("p.apx", b"").reason.starts_with("tia-project"));
-        assert_eq!(detect("f.s7dcl", b"FUNCTION_BLOCK").format, Some(ArtefactFormat::SimaticSdDcl));
-        assert_eq!(detect("f.s7res", b"<root />").format, Some(ArtefactFormat::SimaticSdRes));
+        assert_eq!(
+            detect("f.s7dcl", b"FUNCTION_BLOCK").format,
+            Some(ArtefactFormat::SimaticSdDcl)
+        );
+        assert_eq!(
+            detect("f.s7res", b"<root />").format,
+            Some(ArtefactFormat::SimaticSdRes)
+        );
         assert_eq!(detect("README.md", b"# hi").status, Status::Unrecognised);
     }
 }
