@@ -144,7 +144,14 @@ e2e-check:
 bundle key="" image="":
     deploy/bundle/build-bundle.sh {{ if key == "" { "" } else { "--key " + quote(key) } }} {{ if image == "" { "" } else { "--build-image " + quote(image) + " --max-glibc 2.34" } }}
 
-# Needs Docker and network once (Rocky Linux 9 image + gcc); then `just bundle image=logicproof-build:el9`.
+# Needs `just bundle-build-image` once. key: release private key (PEM); empty = TEST key.
+# Arguments are positional: `just bundle-el9 /secure/release.key`, not `key=...`.
+# Pilot/release bundle (ADR-0033 decision 5): binaries built in the glibc 2.34 image.
+[unix]
+bundle-el9 key="":
+    deploy/bundle/build-bundle.sh {{ if key == "" { "" } else { "--key " + quote(key) } }} --build-image logicproof-build:el9 --max-glibc 2.34
+
+# Needs Docker and network once (Rocky Linux 9 image + gcc); then `just bundle-el9`.
 # Build image for glibc-2.34 binaries (RHEL 9, Debian 12, Ubuntu 22.04/24.04).
 [unix]
 bundle-build-image:

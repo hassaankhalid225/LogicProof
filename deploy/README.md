@@ -475,19 +475,19 @@ From a source checkout on Linux (no network needed once dependencies are cached)
 
 ```sh
 just bundle-build-image                     # once, needs Docker and network: Rocky Linux 9 + gcc
-just bundle key=/secure/path/release.key image=logicproof-build:el9
+just bundle-el9 /secure/path/release.key   # arguments are positional
 ```
 
-`key=` is an Ed25519 PKCS#8 PEM from `logicproof keygen`, mode 0600. Without `key=`, the
+The key argument is an Ed25519 PKCS#8 PEM from `logicproof keygen`, mode 0600. Without it, the
 manifest is signed with a throwaway **test** key generated in a temporary folder. Its public
 key lands in `dist/TEST-KEY.pub` and the build warns. Such bundles are for testing only. Keys
 are never written into the repository. `dist/` is git-ignored.
 
-`image=` builds the three Rust binaries inside that container image (offline,
+`bundle-el9` builds the three Rust binaries inside the `logicproof-build:el9` image (offline,
 `--network none`; the source, cargo and rustup folders are mounted at their own paths), so
 they link against its glibc 2.34 and run on RHEL 9, Debian 12 and Ubuntu 24.04; the build
 fails if they need more (`--max-glibc 2.34`). The web app, SBOMs, VEX and signature are
-made on the host as before. Without `image=`, the binaries need the build host's glibc
+made on the host as before. Plain `just bundle` (development and CI) builds on the host: the binaries need the build host's glibc
 (Rust's standard library references `pidfd_spawnp@GLIBC_2.39` when built on glibc 2.39), and
 `VERSION` says so (`glibc_min=`); `install.sh` refuses older hosts.
 
@@ -495,7 +495,7 @@ Reproducibility: `SOURCE_DATE_EPOCH` defaults to the last commit time. File orde
 modes and mtimes in the archive are normalised, gzip carries no timestamp, and build paths
 are remapped. Checked on 2026-12-16 with one fixed key: two builds from empty `target/`
 folders and a third from a second checkout under a different absolute path gave the same
-archive SHA-256, and so did two `image=` builds from the two checkouts (a different archive
+archive SHA-256, and so did two `bundle-el9` builds from the two checkouts (a different archive
 from the host build, as the binaries differ); no build path appears in any file. Same
 machine, toolchain, lockfile, cargo and pnpm caches and RustSec database each time: builds
 on different machines have not been compared, and a newer advisory database changes the VEX

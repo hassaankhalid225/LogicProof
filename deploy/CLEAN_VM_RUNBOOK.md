@@ -24,12 +24,12 @@ Build them on the development machine (Docker needed for the glibc baseline imag
 
 ```sh
 just bundle-build-image                      # once: Rocky Linux 9 + gcc, the glibc 2.34 baseline
-just bundle image=logicproof-build:el9       # binaries need glibc >= 2.34; prints "need glibc 2.34"
+just bundle-el9                              # binaries need glibc >= 2.34; prints "need glibc 2.34"
 just clean-vm-kit                            # dist/logicproof-clean-vm-kit.tar.gz
 ls dist/
 ```
 
-Without `image=` the bundle needs the build host's glibc (2.39 on Ubuntu 24.04), and
+With plain `just bundle` the bundle needs the build host's glibc (2.39 on Ubuntu 24.04), and
 `install.sh` refuses Debian 12 and RHEL 9 (`this bundle needs glibc 2.39 or later`).
 
 ## 2. Timing sheet
@@ -97,7 +97,7 @@ Run with `just container-install-test <distro>` (`deploy/bundle/container-instal
 stock image plus systemd, sudo, python3 and curl; `--privileged` with the host's cgroup tree
 (cgroup v1/hybrid on this host, Docker 29.9); only the archive, `.sha256`, public key and kit
 copied in; the steps above run as `docker exec` commands. Bundle from commit `5eddca5`, built
-with `image=logicproof-build:el9` (glibc 2.34) and a fixed test key, archive SHA-256
+with the `logicproof-build:el9` image (glibc 2.34) and a fixed test key, archive SHA-256
 `0a6991f591b8fb9dd7208c6982bd7b9e68184c1199dd423065dcd8acf9e9b12c`.
 
 | Step | Debian 12 | Ubuntu 24.04 | Rocky Linux 9 |
@@ -119,7 +119,7 @@ with `image=logicproof-build:el9` (glibc 2.34) and a fixed test key, archive SHA
 
 Also checked: `lp-analyzer sandbox-status` in an unprivileged container (Docker's default
 seccomp profile, root and uid 65534) on Debian 12 and Rocky 9 images reports all six layers
-enforced on this host. A bundle built on the Ubuntu 24.04 host without `image=` is refused by
+enforced on this host. A bundle built on the Ubuntu 24.04 host with plain `just bundle` is refused by
 `install.sh` on Debian 12 (`this bundle needs glibc 2.39 or later; this host has 2.36`).
 
 Command run time is seconds; the 30-minute budget is for a person reading the README.
