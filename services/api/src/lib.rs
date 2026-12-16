@@ -99,6 +99,9 @@ pub(crate) struct Inner {
     pub(crate) state_sha256: Option<lp_canon::Sha256Digest>,
 }
 
+/// A test hook (see [`AppState::set_test_hook`]).
+pub type TestHook = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// Everything the handlers share.
 pub struct AppState {
     pub(crate) config: Config,
@@ -126,6 +129,9 @@ pub struct AppState {
     pub(crate) hash_slots: Arc<tokio::sync::Semaphore>,
     /// Requests waiting for a hashing slot.
     pub(crate) hash_waiting: std::sync::atomic::AtomicUsize,
+    /// Test hook called at named points outside the state lock (`release.rs`); never set in
+    /// production. Lets a test hold a pack build open while it sends a concurrent request.
+    test_hook: Mutex<Option<TestHook>>,
     inner: Mutex<Inner>,
 }
 
@@ -280,6 +286,7 @@ impl AppState {
             slots,
             hash_slots: Arc::new(tokio::sync::Semaphore::new(hash_slots())),
             hash_waiting: std::sync::atomic::AtomicUsize::new(0),
+            test_hook: Mutex::new(None),
             inner: Mutex::new(Inner {
                 state: data.state,
                 sessions: SessionStore::new(),
@@ -357,6 +364,28 @@ impl AppState {
     /// Current time in seconds.
     pub(crate) fn now(&self) -> u64 {
         self.clock.now()
+    }
+
+    /// Sets the test hook (tests only): `hook(point)` runs on the worker thread at each named
+    /// point, outside the state lock (`release-built`, `pack-built`).
+    #[doc(hidden)]
+    pub fn set_test_hook(&self, hook: TestHook) {
+        *self
+            .test_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(hook);
+    }
+
+    /// Runs the test hook at `point`, if one is set.
+    pub(crate) fn hook(&self, point: &str) {
+        let h = self
+            .test_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(h) = h {
+            h(point);
+        }
     }
 
     /// Key id of the signing key.

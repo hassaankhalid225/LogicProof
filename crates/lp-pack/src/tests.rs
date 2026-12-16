@@ -195,8 +195,8 @@ pub(crate) fn release() -> ReleaseDef {
 }
 
 /// The server review history of change 2 (names as the server resolves them).
-pub(crate) fn review_history() -> lp_report::Workflow {
-    lp_report::Workflow {
+pub(crate) fn review_history() -> Workflow {
+    Workflow {
         title: "Negated enable contact".to_owned(),
         status: "approved".to_owned(),
         author: "Anna Autor (p-author-02)".to_owned(),
