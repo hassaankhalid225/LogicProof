@@ -1,0 +1,66 @@
+# F-runtime groups
+# F-units
+f-unit AOI dev:cpu0/aoi:twooftwo reason=AOI Class=Safety groups=-
+f-unit PROGRAM dev:cpu0/prog:safetyprogram reason=program Class=Safety groups=-
+f-unit ROUTINE dev:cpu0/prog:safetyprogram/routine:main reason=routine of program SafetyProgram (program Class=Safety) groups=-
+# F-DBs
+# F-I/O
+f-io "SafeIO:SI" - dir=in status=export
+  written by standard code at dev:cpu0/prog:mainprogram/routine:mainroutine/n3/o0 (assign)
+f-io "SafeIO:SO" - dir=out status=export
+  written by standard code at dev:cpu0/prog:mainprogram/routine:mainroutine/n4/o0 (assign)
+# standard data read by the safety program (B, ANALYSIS_SPEC c.3): complete
+read tag "Lamp" class=standard
+  at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (parameter In1)
+read tag "Mode" class=standard
+  at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (parameter In2)
+  at dev:cpu0/prog:safetyprogram/routine:main/n2/o0 (assign)
+# standard data written by safety code
+write "Std_Out"
+  at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (parameter Out)
+  at dev:cpu0/prog:safetyprogram/routine:main/n4/o0 (assign)
+# class isolation (safety/standard tag classes; flags only, vendor behaviour UNVERIFIED)
+alias P_Stop -> Safe_Cmd.Stop resolved class=safety declared=standard
+alias Door_Ch2 -> Door_Closed -> SafeIO:SI.Pt00Data resolved class=safety declared=safety
+alias Door_Closed -> SafeIO:SI.Pt00Data resolved class=safety declared=safety
+alias Ghost -> Missing_Tag base-not-found class=unknown declared=standard
+alias Loop_A -> Loop_B -> Loop_A cycle class=unknown declared=standard
+alias Loop_B -> Loop_A -> Loop_B cycle class=unknown declared=standard
+alias Safe_Run -> Safe_Cmd.Run resolved class=safety declared=safety
+alias Std_View -> SafeIO:SI.Pt01Data resolved class=safety declared=standard
+CL-01 warning "Safe_Cmd".Run at dev:cpu0/prog:mainprogram/routine:mainroutine/n2/o0 (assign); rung 1; unit class standard; tag class safety; alias chain Safe_Run -> Safe_Cmd.Run
+CL-01 warning "Safe_Cmd".Stop at dev:cpu0/prog:mainprogram/routine:mainroutine/n8/o0 (assign); rung 7; unit class standard; tag class safety; alias chain P_Stop -> Safe_Cmd.Stop
+CL-01 warning "SF_Enable" at dev:cpu0/prog:mainprogram/routine:calc/n1/o1 (assign); line 2; unit class standard; tag class safety
+CL-01 warning "SF_Enable" at dev:cpu0/prog:mainprogram/routine:mainroutine/n1/o0 (assign); rung 0; unit class standard; tag class safety
+CL-02 warning "SafeIO:SI".Pt00Data at dev:cpu0/prog:mainprogram/routine:mainroutine/n3/o0 (assign); rung 2; unit class standard; tag class safety; alias chain Door_Ch2 -> Door_Closed -> SafeIO:SI.Pt00Data
+CL-02 warning "SafeIO:SO".Pt01Data at dev:cpu0/prog:mainprogram/routine:mainroutine/n4/o0 (assign); rung 3; unit class standard; tag class safety
+CL-04 warning "Std_Out" at dev:cpu0/prog:safetyprogram/routine:main/n4/o0 (assign); rung 3; unit class safety; tag class standard
+CL-05 info "Mode" at dev:cpu0/prog:safetyprogram/routine:main/n2/o0 (assign); rung 1; unit class safety; tag class standard
+CL-06 warning TwoOfTwo at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (call); rung 5; unit class standard; tag class standard; instance "TwoOfTwo_X"
+CL-07 info "Door_Closed" at dev:cpu0/prog:mainprogram/routine:mainroutine/n5; rung 4; unit class standard; tag class safety; alias chain Door_Closed -> SafeIO:SI.Pt00Data
+CL-07 info "Std_View" at dev:cpu0/prog:mainprogram/routine:calc/n1; unit class standard; tag class safety; alias chain Std_View -> SafeIO:SI.Pt01Data
+CL-08 warning "P_Stop" tag class safety; alias chain P_Stop -> Safe_Cmd.Stop; declared class standard, base class safety
+CL-08 warning "Std_View" tag class safety; alias chain Std_View -> SafeIO:SI.Pt01Data; declared class standard, base class safety
+CL-09 warning "Ghost" tag class unknown; alias chain Ghost -> Missing_Tag; "Missing_Tag" is not declared in scope
+CL-09 warning "Ghost" at dev:cpu0/prog:mainprogram/routine:mainroutine/n10; rung 9; unit class standard; tag class unknown; alias chain Ghost -> Missing_Tag; "Missing_Tag" is not declared in scope
+CL-09 warning "Loop_A" tag class unknown; alias chain Loop_A -> Loop_B -> Loop_A; the chain returns to an alias already visited
+CL-09 warning "Loop_A" at dev:cpu0/prog:mainprogram/routine:mainroutine/n7/o0 (assign); rung 6; unit class standard; tag class unknown; alias chain Loop_A -> Loop_B -> Loop_A; the chain returns to an alias already visited
+CL-09 warning "Loop_B" tag class unknown; alias chain Loop_B -> Loop_A -> Loop_B; the chain returns to an alias already visited
+# diagnostics
+warning boundary.standard-writes-f-io F-I/O "SafeIO:SI" may be written by code not flagged as safety code: dev:cpu0/prog:mainprogram/routine:mainroutine/n3/o0
+warning boundary.standard-writes-f-io F-I/O "SafeIO:SO" may be written by code not flagged as safety code: dev:cpu0/prog:mainprogram/routine:mainroutine/n4/o0
+warning boundary.standard-writes-safety-tag CL-01 "SF_Enable": standard code writes a safety-class tag (RC-03); GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:calc/n1/o1 (assign), dev:cpu0/prog:mainprogram/routine:mainroutine/n1/o0 (assign))
+warning boundary.standard-writes-safety-tag CL-01 "Safe_Cmd".Run: standard code writes a safety-class tag (RC-03); GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n2/o0 (assign))
+warning boundary.standard-writes-safety-tag CL-01 "Safe_Cmd".Stop: standard code writes a safety-class tag (RC-03); GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n8/o0 (assign))
+warning boundary.standard-writes-safety-io CL-02 "SafeIO:SI".Pt00Data: standard code writes a connection tag of a safety I/O module (RC-03); GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n3/o0 (assign))
+warning boundary.standard-writes-safety-io CL-02 "SafeIO:SO".Pt01Data: standard code writes a connection tag of a safety I/O module (RC-03); GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n4/o0 (assign))
+warning boundary.safety-writes-standard-tag CL-04 "Std_Out": safety code writes a standard-class tag; GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:safetyprogram/routine:main/n4/o0 (assign))
+info boundary.safety-reads-standard-tag CL-05 "Mode": safety code reads a standard-class tag directly; safety tag mapping is not modelled, so every such read is listed (whether GuardLogix permits it is UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:safetyprogram/routine:main/n2/o0 (assign))
+warning boundary.safety-aoi-in-standard-code CL-06 TwoOfTwo: standard code calls an Add-On Instruction of class safety; GuardLogix is expected to reject or not permit this (UNVERIFIED: check in Studio 5000) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n6/o0 (call))
+info boundary.standard-uses-safety-alias CL-07 "Door_Closed": standard code names an alias whose base is a safety-class tag (listed for review; writes are flagged as CL-01/CL-02) (at dev:cpu0/prog:mainprogram/routine:mainroutine/n5)
+info boundary.standard-uses-safety-alias CL-07 "Std_View": standard code names an alias whose base is a safety-class tag (listed for review; writes are flagged as CL-01/CL-02) (at dev:cpu0/prog:mainprogram/routine:calc/n1)
+warning boundary.alias-class-mismatch CL-08 "P_Stop": the alias's declared class differs from the class of its base; LogicProof classifies by the base
+warning boundary.alias-class-mismatch CL-08 "Std_View": the alias's declared class differs from the class of its base; LogicProof classifies by the base
+warning boundary.alias-unresolved CL-09 "Ghost": the alias's base cannot be resolved (cycle, chain longer than 8 steps, or base not declared); its class is unknown, so it is flagged as possibly a safety-class tag, and accesses through it are flagged where standard code names it (at dev:cpu0/prog:mainprogram/routine:mainroutine/n10)
+warning boundary.alias-unresolved CL-09 "Loop_A": the alias's base cannot be resolved (cycle, chain longer than 8 steps, or base not declared); its class is unknown, so it is flagged as possibly a safety-class tag, and accesses through it are flagged where standard code names it (at dev:cpu0/prog:mainprogram/routine:mainroutine/n7/o0 (assign))
+warning boundary.alias-unresolved CL-09 "Loop_B": the alias's base cannot be resolved (cycle, chain longer than 8 steps, or base not declared); its class is unknown, so it is flagged as possibly a safety-class tag, and accesses through it are flagged where standard code names it

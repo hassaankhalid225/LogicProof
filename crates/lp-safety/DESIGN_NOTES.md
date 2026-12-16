@@ -130,6 +130,61 @@ column.
 - Members are checked against the DB / UDT / FB-instance interface when the type is known.
 - Overlap uses prefix semantics; `Top` overlaps everything.
 
+**SB-13 Class isolation (ADR-0028 condition 2, ADR-0030; RC-03 for Rockwell).** `class.rs`
+flags accesses across the safety/standard class boundary of tags (L5X `Class="Safety"` /
+`"Standard"`, module connection tags of safety modules). "Safety code" is an F-unit (SB-02);
+every other code unit is "standard code" (unknown class included, as for RC-03). The rules:
+
+| ID | Code | Severity | Fires when |
+|---|---|---|---|
+| CL-01 | `boundary.standard-writes-safety-tag` | warning | an op of standard code writes a tag whose class (by its ultimate base, SB-14) is safety (RC-03 counterpart of `boundary.standard-writes-safety-data`) |
+| CL-02 | `boundary.standard-writes-safety-io` | warning | as CL-01, the base being a safety module connection tag (`Mod:SI`, `Mod:SO`) |
+| CL-03 | `boundary.standard-may-write-safety-tag` | warning | standard code may write any location (unresolved write, opaque or source-protected body, no body) and the project has safety-class tags; one finding per unit |
+| CL-04 | `boundary.safety-writes-standard-tag` | warning | an op of safety code writes a tag of class standard |
+| CL-05 | `boundary.safety-reads-standard-tag` | info | an op of safety code reads a tag of class standard directly (safety tag mapping is not modelled, so every such read is listed; actuals passed by standard code to an F-block are not safety reads) |
+| CL-06 | `boundary.safety-aoi-in-standard-code` | warning | standard code calls an Add-On Instruction of class safety (with its instance tag and class) |
+| CL-07 | `boundary.standard-uses-safety-alias` | info | a standard routine names an alias whose base is a safety-class tag, and no CL-01/CL-02 finding of that network already cites the chain |
+| CL-08 | `boundary.alias-class-mismatch` | warning | an alias's declared class (explicit, or inherited from its program) and its base's class are both known and differ |
+| CL-09 | `boundary.alias-unresolved` | warning | an alias's chain has a cycle, is longer than 8 steps, or ends at an undeclared name: for the declaration, for each write to it by standard code, and for each standard network that names it |
+| CL-10 | `register.ref-is-alias` | blocking for a confirmed function, else warning (`check` only) | a register reference names an alias tag (SB-15) |
+
+Each finding carries its evidence: unit, op (NID and how it was found), `rung <Number>` or ST
+`line <Number>` (from provenance), the class of the unit and of the tag, the alias chain as
+written, and detail (instance, classes of alias and base, why a base is unresolved). The
+boundary lists them in `class_isolation.findings` and adds one diagnostic per (rule, subject)
+with every position; `check` lists one finding per op with `rule` set. Codes, ids and messages
+are English; lp-safety messages are not localised (no `.ftl` entries).
+
+Every vendor statement in a message is marked `UNVERIFIED` ("GuardLogix is expected to reject or
+not permit this (UNVERIFIED: check in Studio 5000)"): no Rockwell manual could be read (L-45).
+**The findings are flags only.** They are never an input to criteria, slices or verdicts
+(test `class_findings_are_deterministic_and_never_criteria`): an opaque standard unit stays a
+possible writer of safety tags, so holdout2 F-2 stays `unknown` (ANALYSIS_SPEC AL-11; the
+`class_write_barrier` design note is not implemented). Siemens projects have no alias tags
+and no tag of explicit class standard or safety (F-DBs are units), so they get no CL finding;
+their outputs changed only by the empty section (`safety-boundary/2`).
+
+**SB-14 Aliases are classified by their ultimate base.** The L5X reader rewrites aliases to
+their target before resolution (lp-l5x L5-13), so ops already access the base. `AliasTable`
+resolves each alias declaration (attribute `l5x.AliasFor`) the same way: names fold ASCII
+case; a program-scope alias looks in its program's tags first, then controller tags; member
+paths of chained targets are concatenated (`Alias.Member`, `Mod:SI.Pt00Data`, `Local:1:I.Data.0`
+→ module tag `Local:1:I`); at most 8 steps. A cycle, a longer chain or an undeclared base gives
+`AliasBase::Cycle`/`TooLong`/`NotFound`, class `unknown`, and CL-09: treated as possibly
+safety for flagging. Which aliases a routine names comes from the reader's presentation
+attribute `l5x.alias-uses` (`<network>:<alias>` pairs, L5-21); the chain of a CL-01/CL-02
+finding is that of an alias named in the same network whose base and member path match the
+written location. When the reader could not rewrite an alias (cycle), the op accesses the
+alias declaration itself and the finding carries that alias's chain.
+
+**SB-15 Register references to aliases (CL-10).** The register resolver does not rewrite
+aliases: `"Door_Closed"` resolves to the alias declaration, which no op accesses, so a
+criterion on it would be empty. `check` flags such a reference (blocking for a confirmed
+function, like an unresolvable reference) with the chain and asks for the base reference.
+Rewriting aliases in `Resolver` (and so in `criteria::from_register`) would change slices for
+such registers and needs an `ANALYSIS_VERSION` bump (lp-ir D-21); left to the lead (open
+question 8).
+
 ## Vendor facts
 
 | Fact | Status |
@@ -142,6 +197,9 @@ column.
 | Instance DBs of F-FBs are F-DBs | UNVERIFIED (marked inferred) |
 | The main safety block of a group is called from the calling OB; parameter passing at that call | UNVERIFIED |
 | Semantics of F-system instructions (ESTOP1 etc.) beyond catalogue entries | UNVERIFIED (only names used, SG-04) |
+| GuardLogix rejects or does not permit standard code writing safety tags, safety code writing standard tags, safety AOIs in standard code (CL-01, CL-02, CL-04, CL-06) | UNVERIFIED (Rockwell manuals HTTP 403, L-45); flagged, never used to drop dependences (AL-11) |
+| Safety code reads standard data only through safety tag mapping (CL-05) | UNVERIFIED; mapping not modelled, every direct read listed as info |
+| An alias has the class of its base (CL-08) | UNVERIFIED; LogicProof classifies by the base and flags a different declared class |
 
 ## Wording check
 
@@ -173,3 +231,14 @@ No output says "certifies", "guarantees", "ensures" or "proves". The lp-cli test
 5. Hints file: raw SHA-256 of the file is enough for now (customers can recompute it with standard tools); a canonical hash kind only if hints become part of the record hash composition (ADR-0011).
 6. §11.9 scope (DB members, parameter actuals): keep the conservative superset (include them); `UNVERIFIED` until checked against the Siemens safety summary on a real project.
 7. Provisional opaque SD networks as read+write of all operands: accepted until the IR-39 differential test lifts the provisional status.
+
+## Open questions (class isolation, 2026-12-16)
+
+8. Should `Resolver` rewrite alias references to their base (SB-15)? It would anchor register
+   functions written with alias names; it changes criteria and slices for such registers, so it
+   needs an `ANALYSIS_VERSION` bump. Until then CL-10 blocks the check of a confirmed function.
+9. GuardLogix safety tag mapping (standard → safety tags) is not read from L5X (element names
+   `UNVERIFIED`); with it, CL-05 could tell mapped reads from direct ones.
+10. CL-03 fires for every opaque or protected standard unit of a project with safety tags
+    (FBD and SFC routines are opaque, lp-l5x L5-04). Is a warning per unit the right level, or
+    one summary finding?

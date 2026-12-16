@@ -1,7 +1,7 @@
-//! End-to-end tests of `logicproof inventory | ir | safety boundary | slice | impact` on an
-//! L5X folder (M3). The fixture `crates/lp-l5x/tests/fixtures/cell/Cell.L5X` is SYNTHETIC
-//! (self-authored, not a Studio 5000 export); copies and edits go to the cargo target temp
-//! directory.
+//! End-to-end tests of `logicproof inventory | ir | safety boundary | safety check | slice |
+//! impact` on an L5X folder (M3). The fixtures `crates/lp-l5x/tests/fixtures/cell/Cell.L5X` and
+//! `.../isolation/Isolation.L5X` are SYNTHETIC (self-authored, not Studio 5000 exports); copies
+//! and edits go to the cargo target temp directory.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -150,4 +150,57 @@ fn an_aoi_logic_change_reaches_the_output_through_the_instance_tag() {
         "{r}"
     );
     assert!(r.contains("\"TwoOfTwo_1\".Out"), "{r}");
+}
+
+#[test]
+fn safety_check_flags_class_isolation_with_evidence() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lp-l5x/tests/fixtures");
+    let iso = fixtures.join("isolation").to_string_lossy().into_owned();
+    let reg = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../lp-safety/tests/data/isolation-register.json")
+        .to_string_lossy()
+        .into_owned();
+
+    // boundary lists the flags but exits 0 (no blocking diagnostic).
+    let b = run(&["safety", "boundary", &iso]);
+    assert_eq!(b.status.code(), Some(0), "{}", stdout(&b));
+    let b = stdout(&b);
+    assert!(
+        b.contains("alias Door_Ch2 -> Door_Closed -> SafeIO:SI.Pt00Data resolved class=safety")
+    );
+    for id in [
+        "CL-01", "CL-02", "CL-04", "CL-05", "CL-06", "CL-07", "CL-08", "CL-09",
+    ] {
+        assert!(b.lines().any(|l| l.starts_with(id)), "{id} missing in\n{b}");
+    }
+
+    // check carries them as findings (exit 1: something to review).
+    let c = run(&["safety", "check", "--register", &reg, &iso]);
+    assert_eq!(c.status.code(), Some(1), "{}", stdout(&c));
+    let c = stdout(&c);
+    assert!(
+        c.contains(
+            "warning boundary.standard-writes-safety-io \"SafeIO:SI\".Pt00Data CL-02 standard code \
+         writes a connection tag of a safety I/O module (RC-03); GuardLogix is expected to \
+         reject or not permit this (UNVERIFIED: check in Studio 5000) | at \
+         dev:cpu0/prog:mainprogram/routine:mainroutine/n3/o0 (assign); rung 2; unit class \
+         standard; tag class safety; alias chain Door_Ch2 -> Door_Closed -> SafeIO:SI.Pt00Data"
+        ),
+        "{c}"
+    );
+    assert!(
+        c.contains("blocking register.ref-is-alias [SF-1] \"Door_Closed\" CL-10"),
+        "{c}"
+    );
+
+    let j = run(&["safety", "check", "--json", "--register", &reg, &iso]);
+    let j = stdout(&j);
+    assert!(j.contains("\"schema\":\"logicproof.sf-check/2\""), "{j}");
+    assert!(j.contains("\"rule\":\"CL-06\""), "{j}");
+    let bj = stdout(&run(&["safety", "boundary", "--json", &iso]));
+    assert!(
+        bj.contains("\"schema\":\"logicproof.safety-boundary/2\""),
+        "{bj}"
+    );
+    assert!(bj.contains("\"class_isolation\":{\"aliases\":["), "{bj}");
 }

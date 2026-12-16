@@ -49,6 +49,7 @@ struct B<'x> {
     node_ref: SourceRef,
     diags: Vec<Diagnostic>,
     enums: BTreeSet<String>,
+    aliases: BTreeSet<String>,
 }
 
 impl B<'_> {
@@ -165,6 +166,9 @@ impl B<'_> {
 
     /// The access of an operand path in this rung, or a constant for an enumeration value.
     fn access_of(&mut self, p: &TagPath, whole_root: bool) -> Access {
+        if self.cx.names.is_alias(&p.root) {
+            self.aliases.insert(p.root.clone());
+        }
         match self.cx.names.resolve(p, whole_root) {
             Resolved::Access(a) => a,
             Resolved::Enum(e) => {
@@ -564,6 +568,8 @@ pub(crate) struct RungOut {
     pub diagnostics: Vec<Diagnostic>,
     /// Enumeration values met (constants).
     pub enums: BTreeSet<String>,
+    /// Alias tags named by an operand of the rung, as written (L5-21).
+    pub aliases: BTreeSet<String>,
 }
 
 /// Lowers one rung text.
@@ -591,6 +597,7 @@ pub(crate) fn rung(cx: &RungCx<'_>, text: &str, ordinal: u32, rung_ref: &SourceR
                     source: Some(rung_ref.clone()),
                 }],
                 enums: BTreeSet::new(),
+                aliases: BTreeSet::new(),
             };
         }
     };
@@ -603,6 +610,7 @@ pub(crate) fn rung(cx: &RungCx<'_>, text: &str, ordinal: u32, rung_ref: &SourceR
         node_ref: rung_ref.clone(),
         diags: Vec::new(),
         enums: BTreeSet::new(),
+        aliases: BTreeSet::new(),
     };
     if !parsed.terminated {
         b.diag(
@@ -635,5 +643,6 @@ pub(crate) fn rung(cx: &RungCx<'_>, text: &str, ordinal: u32, rung_ref: &SourceR
         network: n,
         diagnostics,
         enums: b.enums,
+        aliases: b.aliases,
     }
 }
