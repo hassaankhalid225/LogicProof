@@ -318,7 +318,8 @@ it; mixing versions under one signature is refused as before. `verify_approval` 
 names an unknown finding, source and kind agree); `logicproof verify --approval` runs it when
 `analysis.rerun` ran and matched the recorded impact hash, else reports it skipped. The change
 record is unchanged. Audit `ACTIONS` gain `product-defect`, `comment`, `invalidation` (19
-codes). Tests: `findings.rs` unit tests; `tests/tamper.rs` runs the binding, every-leaf
+codes at that step; 22 since the release pack added `test-record`, `serial-assign` and
+`retention`, 29 since single sign-on; see "Audit action count" below). Tests: `findings.rs` unit tests; `tests/tamper.rs` runs the binding, every-leaf
 tamper and version-swap tests for v1, v2 and v3.
 
 **EV-24 Binding schema 3: safety rule checks (ADR-0036).** When the analysis ran the safety
@@ -367,7 +368,7 @@ statement in the pack a check `<element> <path> (signed record|signed approval)`
 the server key that signed a record is shown next to the pack key. A changed, missing,
 renamed or added byte anywhere fails a check that names its element and path. Limits: 20 000
 files, 64 MiB per file. Audit `ACTIONS` gain `test-record`, `serial-assign` and `retention`
-(22 codes; ADR-0034's "19 codes" predates them). Tests: `pack.rs` unit tests; the tamper and
+(22 codes at that step, 29 since ADR-0041; ADR-0034's count of 19 was taken before them). Tests: `pack.rs` unit tests; the tamper and
 golden tests live in `lp-pack` (PK-11, PK-12).
 
 **EV-27 Single sign-on (ADR-0041).** `approval` accepts `reauthentication: "oidc"` next to
@@ -377,7 +378,12 @@ and meaning ("how the approver re-authenticated") are unchanged, so no new schem
 verifier built before this change refuses an `oidc` statement with
 `reauthentication: "oidc", expected one of password` instead of misreading it (flagged in ADR-0041 for the
 lead). Audit `ACTIONS` gain `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`,
-`sso.refused`, `sso.request`, `sso.request-dismiss` (26 codes).
+`sso.refused`, `sso.request`, `sso.request-dismiss` (22 + 7 = 29 codes).
+
+**Audit action count.** `lp_evidence::audit::ACTIONS` currently has 29 codes: 19 after the
+review workflow (ADR-0034, EV-23), 22 after the release pack (ADR-0040), 29 after single
+sign-on (ADR-0041). Counts stated elsewhere are as of their step; this sentence is checked
+by `audit::tests::design_notes_state_the_action_count`.
 
 ## Verification checks
 

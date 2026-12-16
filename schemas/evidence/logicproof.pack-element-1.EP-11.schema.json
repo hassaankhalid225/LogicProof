@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicproof.invalid/schemas/evidence/logicproof.pack-element-1.EP-11.schema.json",
+  "title": "LogicProof release evidence pack, EP-11 Identification manifest and SBOM-style list (elements/EP-11-identification.json, logicproof.pack-element/1)",
+  "description": "Content for the machine's identification display or export: the safety-relevant programs and blocks with version, entered signature and the SHA-256 of their export file where known. The CycloneDX list (elements/EP-11-sbom.cdx.json) is checked against schemas/cyclonedx/1.6. Canonical JSON (RFC 8785, no floats) written by crates/lp-pack (src/elements.rs, DESIGN_NOTES.md PK-03); every element file carries the envelope fields schema, element, title, pack_id and release_id. Fields marked as embedded carry a document of another LogicProof component as it is; their own form is documented there. The test crates/lp-pack/src/tests.rs element_files_validate_against_published_schemas checks every element file of the golden and variant packs against these schemas. Decision support: the pack is evidence for the manufacturer's acceptance procedure, not an acceptance or a certification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "element",
+    "final_snapshot",
+    "items",
+    "machine_type",
+    "manufacturer",
+    "note",
+    "pack_id",
+    "release",
+    "release_id",
+    "released_at",
+    "sbom_file",
+    "schema",
+    "signatures",
+    "title"
+  ],
+  "properties": {
+    "schema": {
+      "const": "logicproof.pack-element/1"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,120}$"
+    },
+    "release_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,120}$"
+    },
+    "element": {
+      "const": "EP-11"
+    },
+    "title": {
+      "const": "Identification manifest and SBOM-style list"
+    },
+    "manufacturer": {
+      "type": "string"
+    },
+    "machine_type": {
+      "type": "string"
+    },
+    "release": {
+      "type": "string"
+    },
+    "released_at": {
+      "type": "string"
+    },
+    "final_snapshot": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signatures": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/signature"
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "kind",
+          "name",
+          "sha256",
+          "signature",
+          "signature_confirmation",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "program",
+              "block",
+              "library",
+              "firmware"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "signature": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signature_confirmation": {
+            "enum": [
+              "human-confirmed",
+              null
+            ]
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "sbom_file": {
+      "const": "elements/EP-11-sbom.cdx.json"
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "change_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confirmation",
+        "confirmed_at",
+        "confirmed_by",
+        "name",
+        "source",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "confirmed_by": {
+          "type": "string"
+        },
+        "confirmed_at": {
+          "type": "string"
+        },
+        "confirmation": {
+          "const": "human-confirmed"
+        }
+      },
+      "description": "A vendor signature as typed from the safety printout and confirmed by a person; LogicProof does not compute it."
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entry_hash",
+        "seq"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entry_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "test_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acceptance_confirmed",
+        "notice",
+        "record_hash",
+        "recorded_at",
+        "recorded_by",
+        "schema",
+        "tests"
+      ],
+      "properties": {
+        "schema": {
+          "const": "logicproof.test-record/1"
+        },
+        "record_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recorded_at": {
+          "type": "string"
+        },
+        "recorded_by": {
+          "$ref": "#/$defs/person"
+        },
+        "acceptance_confirmed": {
+          "type": "boolean"
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "note",
+              "outcome",
+              "reference",
+              "test_id"
+            ],
+            "properties": {
+              "test_id": {
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not-run"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "notice": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

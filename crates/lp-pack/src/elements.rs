@@ -1817,6 +1817,24 @@ fn ep17(cx: &Ctx<'_>, f: &mut Files) -> Result<(), PackError> {
 
 // ------------------------------------------------------------------ reading aids
 
+/// The manual signature check in `VERIFY.md` (PK-13): DSSE PAE as in the DSSE protocol
+/// (<https://github.com/secure-systems-lab/dsse/blob/master/protocol.md>, read 2026-12-16),
+/// Ed25519 with `openssl pkeyutl -rawin`, then the signed subjects against the files. The
+/// test `verify_md_openssl_commands_check_the_signature` runs exactly this text.
+pub(crate) const OPENSSL_CHECK: &str = r#"KEY=/path/to/pack-public-key.pem
+W=$(mktemp -d)
+jq -j '.payloadType' manifest.dsse.json > "$W/type"
+jq -j '.payload' manifest.dsse.json | base64 -d > "$W/payload"
+jq -j '.signatures[0].sig' manifest.dsse.json | base64 -d > "$W/sig"
+{ printf 'DSSEv1 %d ' "$(wc -c < "$W/type")"; cat "$W/type"
+  printf ' %d ' "$(wc -c < "$W/payload")"; cat "$W/payload"; } > "$W/pae"
+openssl pkeyutl -verify -pubin -inkey "$KEY" -rawin -in "$W/pae" -sigfile "$W/sig"
+jq -r '.subject[] | "\(.digest.sha256)  \(.name)"' "$W/payload" | sha256sum --strict -c -
+jq -r '.subject[].name' "$W/payload" | LC_ALL=C sort > "$W/signed"
+find . -type f ! -path ./manifest.dsse.json | sed 's|^\./||' | LC_ALL=C sort > "$W/present"
+diff "$W/signed" "$W/present"
+"#;
+
 fn reading_aids(cx: &Ctx<'_>, f: &mut Files) -> Result<(), PackError> {
     let t = |id: &str| cx.cat.text(cx.lang, id);
     let mut md = String::new();
@@ -1842,6 +1860,9 @@ fn reading_aids(cx: &Ctx<'_>, f: &mut Files) -> Result<(), PackError> {
     );
     let _ = writeln!(md, "{}\n", t("pack-verify-md-sums"));
     let _ = writeln!(md, "```\nsha256sum -c SHA256SUMS\n```\n");
+    let _ = writeln!(md, "## {}\n", t("pack-verify-md-openssl-title"));
+    let _ = writeln!(md, "{}\n", t("pack-verify-md-openssl"));
+    let _ = writeln!(md, "```sh\n{OPENSSL_CHECK}```\n");
     let _ = writeln!(md, "{}\n", t("pack-verify-md-start"));
     let _ = writeln!(md, "{}", t("pack-notice"));
     f.add("VERIFY.md", PACK_ELEMENT, "guide", None, md.into_bytes())?;

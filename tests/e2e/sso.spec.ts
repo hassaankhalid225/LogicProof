@@ -307,11 +307,14 @@ test("the person signs in with the provider and approves after a fresh sign-in",
   await expect(page.getByText("Confirmed at Mock IdP. Approve within 5 minutes.")).toBeVisible({
     timeout: 15_000,
   });
+  // The error of the first attempt does not stay next to the confirmation.
+  await expect(page.getByText("The action was not carried out")).toHaveCount(0);
   await shot(page, "sso-02-reauth-confirmed");
   await page.getByRole("button", { name: "Approve impact analysis" }).click();
   await expect(page.getByText("Approved. The signed change record was created.")).toBeVisible({
     timeout: 60_000,
   });
+  await expect(page.getByText("The action was not carried out")).toHaveCount(0);
 
   // The signed approval names how the approver re-authenticated.
   const approval = await page.request.get(

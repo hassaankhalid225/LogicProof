@@ -266,5 +266,33 @@ absolute or `..` paths, or duplicate entries.
 Without LogicProof, `sha256sum -c SHA256SUMS` in the pack folder checks the file contents.
 It does not check the signature.
 
+### Checking the signature by hand with OpenSSL
+
+The pack's `VERIFY.md` (section "Check the signature by hand with OpenSSL") lists commands
+that check the signature with standard tools: OpenSSL 3.0 or later, `jq` and the GNU
+coreutils, in a POSIX shell, run in the unpacked pack folder. `manifest.dsse.json` is a DSSE
+envelope. The Ed25519 signature covers the DSSE pre-authentication encoding
+`PAE(type, body) = "DSSEv1" SP LEN(type) SP type SP LEN(body) SP body`, where LEN is the byte
+length in ASCII decimal and SP is one space (DSSE protocol,
+<https://github.com/secure-systems-lab/dsse/blob/master/protocol.md>, accessed 2026-12-16).
+The commands:
+
+1. decode the payload type, the payload and the signature;
+2. build the PAE;
+3. verify it with `openssl pkeyutl -verify -pubin -inkey <key> -rawin`, which prints
+   `Signature Verified Successfully`;
+4. check every subject of the signed in-toto Statement (`manifest.json` and every listed
+   file) with `sha256sum -c`;
+5. compare the subject list with the files present (`diff` prints nothing).
+
+Get the pack public key from the manufacturer separately. The key files in `keys/` are
+vouched for by the pack signature only.
+
+The test `verify_md_openssl_commands_check_the_signature` in `crates/lp-pack` runs these
+commands from the generated `VERIFY.md` on the golden pack. They must pass, and a wrong key,
+a changed byte and an added file must each fail. The test is skipped, with the reason
+printed, when a tool is missing. It was checked with OpenSSL 3.0.13, jq and GNU coreutils
+on Linux. On macOS, the system `base64` and `sha256sum` differ (UNVERIFIED there).
+
 A valid signature shows that the pack is unchanged since the holder of the key made it. It
 does not show that the analysis, the dispositions or the tests are correct or complete.

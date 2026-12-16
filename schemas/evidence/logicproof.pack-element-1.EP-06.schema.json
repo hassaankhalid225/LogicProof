@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicproof.invalid/schemas/evidence/logicproof.pack-element-1.EP-06.schema.json",
+  "title": "LogicProof release evidence pack, EP-06 Impact analysis (elements/EP-06-impact.json, logicproof.pack-element/1)",
+  "description": "Per change: the impact hash, the per-function verdicts with their evidence paths, unchanged affected blocks, the summary and the analysis mode, and the report file (changes/<id>.report.json, schemas/report/report-1.schema.json). Canonical JSON (RFC 8785, no floats) written by crates/lp-pack (src/elements.rs, DESIGN_NOTES.md PK-03); every element file carries the envelope fields schema, element, title, pack_id and release_id. Fields marked as embedded carry a document of another LogicProof component as it is; their own form is documented there. The test crates/lp-pack/src/tests.rs element_files_validate_against_published_schemas checks every element file of the golden and variant packs against these schemas. Decision support: the pack is evidence for the manufacturer's acceptance procedure, not an acceptance or a certification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "changes",
+    "element",
+    "notice",
+    "pack_id",
+    "release_id",
+    "schema",
+    "title"
+  ],
+  "properties": {
+    "schema": {
+      "const": "logicproof.pack-element/1"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,120}$"
+    },
+    "release_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,120}$"
+    },
+    "element": {
+      "const": "EP-06"
+    },
+    "title": {
+      "const": "Impact analysis"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "change",
+          "functions",
+          "impact_hash",
+          "mode",
+          "report_file",
+          "summary",
+          "unchanged_affected"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/$defs/change_id"
+          },
+          "impact_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "functions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Embedded: impact.functions of the analysis result (crates/lp-impact)."
+          },
+          "unchanged_affected": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Embedded: impact.unchanged_affected of the analysis result."
+          },
+          "summary": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Embedded: impact.summary of the analysis result."
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Embedded: impact.mode of the analysis result."
+          },
+          "report_file": {
+            "type": "string",
+            "pattern": "^changes/[A-Za-z0-9._-]+\\.report\\.json$"
+          }
+        }
+      }
+    },
+    "notice": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "change_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confirmation",
+        "confirmed_at",
+        "confirmed_by",
+        "name",
+        "source",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "confirmed_by": {
+          "type": "string"
+        },
+        "confirmed_at": {
+          "type": "string"
+        },
+        "confirmation": {
+          "const": "human-confirmed"
+        }
+      },
+      "description": "A vendor signature as typed from the safety printout and confirmed by a person; LogicProof does not compute it."
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entry_hash",
+        "seq"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entry_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "test_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acceptance_confirmed",
+        "notice",
+        "record_hash",
+        "recorded_at",
+        "recorded_by",
+        "schema",
+        "tests"
+      ],
+      "properties": {
+        "schema": {
+          "const": "logicproof.test-record/1"
+        },
+        "record_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recorded_at": {
+          "type": "string"
+        },
+        "recorded_by": {
+          "$ref": "#/$defs/person"
+        },
+        "acceptance_confirmed": {
+          "type": "boolean"
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "note",
+              "outcome",
+              "reference",
+              "test_id"
+            ],
+            "properties": {
+              "test_id": {
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not-run"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "notice": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

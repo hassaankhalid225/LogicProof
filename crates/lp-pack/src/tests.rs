@@ -194,6 +194,35 @@ pub(crate) fn release() -> ReleaseDef {
     }
 }
 
+/// The server review history of change 2 (names as the server resolves them).
+pub(crate) fn review_history() -> Workflow {
+    Workflow {
+        title: "Negated enable contact".to_owned(),
+        status: "approved".to_owned(),
+        author: "Anna Autor (p-author-02)".to_owned(),
+        created_at: "2026-12-16T09:00:00Z".to_owned(),
+        history: vec![
+            lp_report::HistoryStep {
+                at: "2026-12-16T09:00:00Z".to_owned(),
+                actor: "Anna Autor (p-author-02)".to_owned(),
+                action: "created".to_owned(),
+                role: None,
+                status: "draft".to_owned(),
+                reason: None,
+            },
+            lp_report::HistoryStep {
+                at: "2026-12-16T10:00:00Z".to_owned(),
+                actor: "Erika Muster (p-reviewer-01)".to_owned(),
+                action: "approve".to_owned(),
+                role: Some("safety-approver".to_owned()),
+                status: "approved".to_owned(),
+                reason: Some("Evidence path checked; VT-01 planned.".to_owned()),
+            },
+        ],
+        approval: None,
+    }
+}
+
 /// Two changes: the first recorded with the CLI (record decision approved, pack key), the
 /// second on a server (server key, signed approval).
 pub(crate) fn input() -> PackInput {
@@ -223,7 +252,7 @@ pub(crate) fn input() -> PackInput {
                 approval: Some(a2),
                 result: RESULT.to_vec(),
                 tests: Some(t2),
-                workflow: None,
+                workflow: Some(review_history()),
             },
         ],
         register: Some(REGISTER.to_vec()),
@@ -315,6 +344,56 @@ fn every_input_change_changes_the_pack_id() {
     assert_ne!(build_pack(&i, &pack_signer()).unwrap().pack_id, base);
     let mut i = input();
     i.serial_events[0].date = "2026-12-18".to_owned();
+    assert_ne!(build_pack(&i, &pack_signer()).unwrap().pack_id, base);
+}
+
+/// The review history enters the pack id as the SHA-256 of its canonical JSON
+/// (`logicproof.review-history/1`, PK-04), not of a Rust `Debug` form.
+const REVIEW_HISTORY_CANONICAL: &str = concat!(
+    r#"{"approval":null,"author":"Anna Autor (p-author-02)","created_at":"2026-12-16T09:00:00Z","#,
+    r#""history":[{"action":"created","actor":"Anna Autor (p-author-02)","at":"2026-12-16T09:00:00Z","reason":null,"role":null,"status":"draft"},"#,
+    r#"{"action":"approve","actor":"Erika Muster (p-reviewer-01)","at":"2026-12-16T10:00:00Z","reason":"Evidence path checked; VT-01 planned.","role":"safety-approver","status":"approved"}],"#,
+    r#""schema":"logicproof.review-history/1","status":"approved","title":"Negated enable contact"}"#
+);
+
+#[test]
+fn review_history_is_hashed_in_canonical_form() {
+    let i = input();
+    let events = serials::events_for_release(&i.serial_events, &i.release.release_id);
+    let v: serde_json::Value =
+        serde_json::from_slice(&to_canonical_bytes(&pack_input_value(&i, &events))).unwrap();
+    assert_eq!(v["schema"], "logicproof.release-pack-input/2");
+    assert_eq!(v["changes"][0]["workflow_sha256"], serde_json::Value::Null);
+    assert_eq!(
+        v["changes"][1]["workflow_sha256"],
+        sha256(REVIEW_HISTORY_CANONICAL.as_bytes()).to_hex()
+    );
+    // The same form with an approval: every field, absent optional fields as null.
+    let mut w = review_history();
+    w.approval = Some(lp_report::ServerApproval {
+        approver: "Erika Muster (p-reviewer-01)".to_owned(),
+        role: "safety-approver".to_owned(),
+        at: "2026-12-16T10:00:00Z".to_owned(),
+        reason: "Evidence path checked; VT-01 planned.".to_owned(),
+        record_hash: "ab".repeat(32),
+        key_id: "k1".to_owned(),
+        policy: "lp.four-eyes.default@1".to_owned(),
+        approval_sha256: None,
+    });
+    let text = String::from_utf8(to_canonical_bytes(&review_history_value(&w))).unwrap();
+    assert!(
+        text.starts_with(&format!(
+            r#"{{"approval":{{"approval_sha256":null,"approver":"Erika Muster (p-reviewer-01)","at":"2026-12-16T10:00:00Z","key_id":"k1","policy":"lp.four-eyes.default@1","reason":"Evidence path checked; VT-01 planned.","record_hash":"{}","role":"safety-approver"}},"author""#,
+            "ab".repeat(32)
+        )),
+        "{text}"
+    );
+    // Any change of the history changes the pack id.
+    let base = built().pack_id;
+    let mut i = input();
+    if let Some(w) = i.changes[1].workflow.as_mut() {
+        w.history[1].reason = Some("Evidence path checked again.".to_owned());
+    }
     assert_ne!(build_pack(&i, &pack_signer()).unwrap().pack_id, base);
 }
 
@@ -726,5 +805,261 @@ fn golden_pack() {
     );
 }
 
-const GOLDEN_PACK_ID: &str = "lp-pack-6e9538bff50efe84425d";
-const GOLDEN_OWN_SHA256: &str = "0ab3a3dccc01e760c281f95fd7071e970e4e4de4b818e1bdb4cc8b84ea922e04";
+const GOLDEN_PACK_ID: &str = "lp-pack-a75e8b64180f575e6d49";
+const GOLDEN_OWN_SHA256: &str = "1d02c42bc00e25a931964f9168e04aa7f8a36af657b5d4463d264428d0800c9f";
+
+/// Packs that cover the variants of every element: the golden pack (first release, CLI
+/// drawings, English); a following release (EP-03 names the previous pack); a German server
+/// pack without optional entries (no serials, components, tool name, printout or log anchor;
+/// a test not run, with its note).
+pub(crate) fn variant_packs() -> Vec<(&'static str, Pack)> {
+    let pk = pack_signer();
+    let first = built();
+    let mut next = input();
+    next.release.release_id = "r-2027-01".to_owned();
+    next.release.previous = Some(previous_of(&first.files, &pk.public_key()).unwrap());
+    next.changes.truncate(1);
+    let r3 = record(2, DecisionKind::Approved, &pk);
+    next.changes[0].tests = Some(tests_for(&r3, &pk.public_key()));
+    next.changes[0].record = r3;
+    let second = build_pack(&next, &pk).unwrap();
+    let mut de = input();
+    de.release.language = "de".to_owned();
+    de.release.engineering_tool = None;
+    de.release.printout_sha256 = None;
+    de.release.components.clear();
+    de.release.audit_anchor = None;
+    de.serial_events.clear();
+    de.logic_source = LogicSource::ServerExports;
+    de.logic.retain(|l| l.kind == LogicKind::Source);
+    de.logic[0].kind = LogicKind::Export;
+    de.changes[1].workflow = None;
+    if let Some(t) = de.changes[0].tests.as_mut() {
+        t.tests[0].outcome = TestOutcome::NotRun;
+        t.tests[0].note = "Covered by the factory acceptance test on 2026-12-15.".to_owned();
+    }
+    let third = build_pack(&de, &pk).unwrap();
+    vec![("golden", first), ("next", second), ("de-server", third)]
+}
+
+/// Validates JSON documents (stdin: a JSON object `{label: [schema file, document]}`) against
+/// the draft 2020-12 schemas in the folder `argv[1]`; prints every error.
+const ELEMENT_CHECK: &str = r#"
+import json, sys
+from jsonschema import Draft202012Validator
+d = sys.argv[1]
+docs = json.load(sys.stdin)
+bad = 0
+for label, (schema_file, doc) in sorted(docs.items()):
+    with open(d + "/" + schema_file, encoding="utf-8") as f:
+        schema = json.load(f)
+    Draft202012Validator.check_schema(schema)
+    for e in sorted(Draft202012Validator(schema).iter_errors(doc), key=lambda e: list(e.path)):
+        bad += 1
+        print(label, list(e.path), e.message[:300])
+sys.exit(1 if bad else 0)
+"#;
+
+fn python_jsonschema() -> bool {
+    std::process::Command::new("python3")
+        .args(["-I", "-c", "import jsonschema"])
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+/// Runs [`ELEMENT_CHECK`]; `Err` with the printed errors.
+fn check_elements(docs: &serde_json::Value) -> Result<(), String> {
+    use std::io::Write as _;
+    use std::process::{Command, Stdio};
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/evidence");
+    let mut child = Command::new("python3")
+        .args(["-I", "-c", ELEMENT_CHECK, dir])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(&serde_json::to_vec(docs).unwrap())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+}
+
+fn schema_index() -> BTreeMap<String, String> {
+    let t = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../schemas/evidence/index.json"
+    ))
+    .unwrap();
+    let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+    v["files"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_owned()))
+        .collect()
+}
+
+/// Every JSON element file lp-pack writes has a published schema (`schemas/evidence/`), and
+/// the element files of the golden pack and its variants validate against them. A changed
+/// element must change its schema too. Skipped (with a message) without Python `jsonschema`.
+#[test]
+fn element_files_validate_against_published_schemas() {
+    let index = schema_index();
+    // Covered elsewhere (schemas/evidence/index.json says where).
+    let elsewhere = [
+        "elements/EP-04-register.source.json",
+        "elements/EP-11-sbom.cdx.json",
+    ];
+    let mut docs = serde_json::Map::new();
+    for (name, p) in variant_packs() {
+        for (path, bytes) in &p.files {
+            if !path.starts_with("elements/")
+                || !std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+                || elsewhere.contains(&path.as_str())
+            {
+                continue;
+            }
+            let schema = index
+                .get(path)
+                .unwrap_or_else(|| panic!("{path}: no schema in schemas/evidence/index.json"));
+            let doc: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            docs.insert(format!("{name}:{path}"), serde_json::json!([schema, doc]));
+        }
+    }
+    assert_eq!(docs.len(), 3 * index.len(), "{:?}", docs.keys());
+    if !python_jsonschema() {
+        eprintln!("skipped: python3 with jsonschema is not installed");
+        return;
+    }
+    check_elements(&serde_json::Value::Object(docs.clone())).unwrap();
+    // The schemas bite: a malformed hash, an unknown field, a missing field and a wrong
+    // constant are each reported.
+    let golden = |path: &str| docs[&format!("golden:{path}")].clone();
+    let mut bad = serde_json::Map::new();
+    let mut x = golden("elements/EP-02-inputs.json");
+    x[1]["changes"][0]["record_sha256"] = "not-a-hash".into();
+    bad.insert("hash".to_owned(), x);
+    let mut x = golden("elements/EP-10-approvals.json");
+    x[1]["changes"][0]["extra"] = true.into();
+    bad.insert("extra".to_owned(), x);
+    let mut x = golden("elements/EP-17-logic-archive.json");
+    x[1].as_object_mut().unwrap().remove("files");
+    bad.insert("missing".to_owned(), x);
+    let mut x = golden("elements/EP-01-header.json");
+    x[1]["pdf"]["available"] = true.into();
+    bad.insert("const".to_owned(), x);
+    let mut x = golden("elements/EP-03-baseline.json");
+    x[1]["previous_pack_id"] = "lp-pack-0".into();
+    bad.insert("baseline".to_owned(), x);
+    for (label, doc) in bad {
+        let one = serde_json::json!({ label.clone(): doc });
+        assert!(check_elements(&one).is_err(), "{label} was not refused");
+    }
+}
+
+/// The OpenSSL commands in the pack's `VERIFY.md` check the signature of the golden pack as
+/// written, and refuse a changed byte, an added file and a wrong key. The commands are taken
+/// from the generated `VERIFY.md` itself. Skipped (with the reason) when `sh`, `openssl` 3,
+/// `jq`, `base64` or `sha256sum` is missing.
+#[test]
+fn verify_md_openssl_commands_check_the_signature() {
+    use std::process::Command;
+    for (tool, arg) in [
+        ("openssl", "version"),
+        ("jq", "--version"),
+        ("base64", "--version"),
+        ("sha256sum", "--version"),
+        ("sh", "-c true"),
+    ] {
+        let mut c = Command::new(tool);
+        c.args(arg.split(' '));
+        if !c.output().is_ok_and(|o| o.status.success()) {
+            eprintln!("skipped: {tool} is not available");
+            return;
+        }
+    }
+    let v = Command::new("openssl").arg("version").output().unwrap();
+    if String::from_utf8_lossy(&v.stdout).starts_with("OpenSSL 1.") {
+        eprintln!("skipped: OpenSSL 1.x has no pkeyutl -rawin for Ed25519");
+        return;
+    }
+    let p = built();
+    let md = String::from_utf8(p.files["VERIFY.md"].clone()).unwrap();
+    let start = md.find("```sh\n").expect("VERIFY.md has the OpenSSL block") + 6;
+    let block = &md[start..start + md[start..].find("```").unwrap()];
+    assert_eq!(block, elements::OPENSSL_CHECK);
+    let root = std::env::temp_dir().join(format!(
+        "lp-pack-openssl-{}-{}",
+        std::process::id(),
+        p.pack_id
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let write_pack = |files: &BTreeMap<String, Vec<u8>>| {
+        let dir = root.join(&p.pack_id);
+        let _ = std::fs::remove_dir_all(&dir);
+        for (k, v) in files {
+            let f = dir.join(k);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, v).unwrap();
+        }
+        dir
+    };
+    let good_key = root.join("pack.pub.pem");
+    let other_key = root.join("other.pub.pem");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(&good_key, pack_signer().public_key().to_pem()).unwrap();
+    std::fs::write(&other_key, server_signer().public_key().to_pem()).unwrap();
+    let run = |dir: &std::path::Path, key: &std::path::Path| {
+        let script = block.replacen(
+            "KEY=/path/to/pack-public-key.pem",
+            &format!("KEY='{}'", key.display()),
+            1,
+        );
+        let out = Command::new("sh")
+            .args(["-c", &format!("set -e\n{script}")])
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let dir = write_pack(&p.files);
+    let (ok, out) = run(&dir, &good_key);
+    assert!(ok, "{out}");
+    assert!(out.contains("Signature Verified Successfully"), "{out}");
+    assert!(out.contains("manifest.json: OK"), "{out}");
+    // A wrong key, a changed byte and an added file are each refused.
+    let (ok, out) = run(&dir, &other_key);
+    assert!(!ok, "wrong key accepted: {out}");
+    let mut changed = p.files.clone();
+    changed.get_mut("elements/EP-02-inputs.json").unwrap()[3] ^= 1;
+    let (ok, out) = run(&write_pack(&changed), &good_key);
+    assert!(
+        !ok && out.contains("FAILED"),
+        "changed byte accepted: {out}"
+    );
+    let mut added = p.files.clone();
+    added.insert("extra.txt".to_owned(), b"not signed".to_vec());
+    let (ok, out) = run(&write_pack(&added), &good_key);
+    assert!(
+        !ok && out.contains("extra.txt"),
+        "added file accepted: {out}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

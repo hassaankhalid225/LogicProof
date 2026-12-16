@@ -10,7 +10,7 @@ import { AnalysisPage } from "../../pages/AnalysisPage";
 import { TracePage } from "../../pages/TracePage";
 import { href, parseHash } from "../../router";
 import { analysisDetail, fetchStub } from "../../test/fixtures";
-import { layout, neighbour } from "./layout";
+import { layout, MIN_SCALE, NODE_H, NODE_W, neighbour } from "./layout";
 
 afterEach(() => {
   cleanup();
@@ -258,6 +258,81 @@ describe("layout", () => {
     expect(neighbour(l, "unit:F", "first")).toBe(first);
     expect(neighbour(l, first, "up")).toBe(first);
     expect(neighbour(l, first, "left")).toBe(first);
+  });
+});
+
+/**
+ * How far a node's drawing reaches beyond its box: the step badge (circle r = 12 at the
+ * node's corner), the focus ring (6), the stacked "collapsed" shape (8 right, 8 up).
+ */
+const BLEED = { left: 12, top: 12, right: 8, bottom: 6 };
+
+/** Every node with its decorations inside the viewBox: the problems found. */
+function outside(fn: FunctionTrace): string[] {
+  const l = layout(fn.nodes, fn.edges);
+  return l.nodes
+    .filter(
+      (p) =>
+        p.x - BLEED.left < 0 ||
+        p.y - BLEED.top < 0 ||
+        p.x + NODE_W + BLEED.right > l.width ||
+        p.y + NODE_H + BLEED.bottom > l.height,
+    )
+    .map((p) => `${p.node.id} at ${p.x},${p.y} in ${l.width}x${l.height}`);
+}
+
+describe("graph fits its drawing (ADR-0039 follow-up)", () => {
+  it("places every node with its decorations inside the viewBox", () => {
+    const wide: FunctionTrace = {
+      ...SYNTH,
+      nodes: [
+        n({ id: "s1", kind: "sensor", role: "input" }),
+        n({ id: "s2", kind: "start-values", role: "input" }),
+        ...Array.from({ length: 6 }, (_, i) => n({ id: `b${i}`, kind: "collapsed" })),
+        n({ id: "a1", kind: "actuator", role: "output" }),
+        n({ id: "a2", kind: "actuator", role: "output" }),
+        n({ id: "a3", kind: "collapsed", role: "output" }),
+      ],
+      edges: [
+        e("s1", "b0", { kinds: ["data"] }),
+        ...Array.from({ length: 5 }, (_, i) => e(`b${i}`, `b${i + 1}`, { kinds: ["data"] })),
+        e("b5", "a1", { kinds: ["data"] }),
+        e("b5", "a2", { kinds: ["data"] }),
+        e("b5", "a3", { kinds: ["data"] }),
+        e("b3", "b1", { kinds: ["data"] }),
+      ],
+    };
+    for (const fn of [...press.functions, SYNTH, wide]) {
+      expect(outside(fn), fn.id).toEqual([]);
+    }
+  });
+
+  it("renders every node inside the SVG viewBox and scales the SVG to its frame", async () => {
+    const fn = pressFn("SF-03");
+    const { container } = renderPage(fn);
+    const svg = (await screen.findByTestId("trace-svg")) as unknown as SVGSVGElement;
+    const [, , w, h] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    const nodes = [...container.querySelectorAll("svg [data-node-id]")];
+    expect(nodes.length).toBe(fn.nodes.length);
+    for (const g of nodes) {
+      const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(g.getAttribute("transform") ?? "");
+      const x = Number(m?.[1]);
+      const y = Number(m?.[2]);
+      const id = g.getAttribute("data-node-id");
+      expect(x - BLEED.left, `${id} left`).toBeGreaterThanOrEqual(0);
+      expect(y - BLEED.top, `${id} top`).toBeGreaterThanOrEqual(0);
+      expect(x + NODE_W + BLEED.right, `${id} right`).toBeLessThanOrEqual(w);
+      expect(y + NODE_H + BLEED.bottom, `${id} bottom`).toBeLessThanOrEqual(h);
+    }
+    // The drawing fits the frame width down to MIN_SCALE instead of being cut off at the
+    // frame's right edge (trace.css: width 100%, height auto).
+    expect(svg.style.maxWidth).toBe(`${w}px`);
+    expect(svg.style.minWidth).toBe(`${Math.ceil(w * MIN_SCALE)}px`);
   });
 });
 

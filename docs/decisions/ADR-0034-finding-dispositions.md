@@ -94,7 +94,9 @@ how each reconciliation difference was resolved.
 8. **Candidate explanations are offered, never applied (RC-05).** The UI lists them and offers
    "Copy into the justification"; nothing is recorded until the user records a disposition.
 9. **New audit actions:** `disposition`, `product-defect`, `comment`, `invalidation`
-   (`lp_evidence::audit::ACTIONS`, now 19 codes). `disposition` already existed.
+   (`lp_evidence::audit::ACTIONS`: 19 codes after this decision; 22 since ADR-0040 added
+   `test-record`, `serial-assign` and `retention`, 29 since ADR-0041 added the `sso.*`
+   codes; corrected 2026-12-16). `disposition` already existed.
 
 ## Consequences
 

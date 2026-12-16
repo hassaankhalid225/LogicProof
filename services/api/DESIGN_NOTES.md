@@ -454,11 +454,25 @@ codes are `test-record`, `release`, `serial-assign`, `retention` and `export`.
   audit entry `release` is written (object `release`, hash of the release definition) and its
   head becomes the pack's anchor (EP-15); the pack is built, signed with the server key and
   stored; `201` with the release.
+  **Lock scope** (2026-12-16): the state lock is held only to read the plan (`ReleasePlan`:
+  analyses, tests, review history, release definition, project serial events, release number,
+  audit head) and, at the end, to record the release. Reading the stored objects and the input
+  files, the preconditions, building, signing and storing the pack run on the blocking pool
+  without the lock, so other requests are served meanwhile. The `release` entry is computed
+  ahead (`AuditEntry::new` on the planned head) and is the anchor inside the pack. Under the
+  lock again the plan is read a second time: if anything except the release number and the
+  audit head differs, `409 release.changed` (nothing recorded; retry as is); if only the number
+  or the head moved on (other activity), the pack is rebuilt with the new anchor, at most 3
+  times, then `409 release.busy` (retry as is). The appended entry must equal the predicted
+  one. Test: `tests/release.rs` `pack_is_built_outside_the_state_lock` (a test hook,
+  `AppState::set_test_hook`, never set in production, holds the build while the test sends a
+  concurrent request).
 - `GET …/releases/{rid}/pack` → the pack as a deterministic `.tar`
   (`application/x-tar`, `Content-Disposition` attachment, header `x-logicproof-pack-id`). The
   pack is rebuilt from the stored inputs on every download, so it includes serial
   assignments made since the release; two downloads with no change in between are
-  byte-identical. Audit `export` (pack id and manifest hash).
+  byte-identical. Audit `export` (pack id and manifest hash). The build runs without the
+  state lock (a stored release does not change; the serial events are those at the request).
 - `POST …/releases/{rid}/serials` `{serials, date, reason?}` (Release). Serials are a list or a
   range (lp-pack PK-15); the date is `YYYY-MM-DD`. If any serial is currently assigned to
   another release, `409 serial.reason-required` lists `serial: release` in `violations`; with a

@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicproof.invalid/schemas/evidence/logicproof.pack-element-1.EP-15.schema.json",
+  "title": "LogicProof release evidence pack, EP-15 Signatures and log anchor (elements/EP-15-anchor.json, logicproof.pack-element/1)",
+  "description": "The signed manifest files, the public keys carried in keys/ (vouched for by the pack signature only) and the audit-log entry that recorded the release (null for CLI releases). Canonical JSON (RFC 8785, no floats) written by crates/lp-pack (src/elements.rs, DESIGN_NOTES.md PK-03); every element file carries the envelope fields schema, element, title, pack_id and release_id. Fields marked as embedded carry a document of another LogicProof component as it is; their own form is documented there. The test crates/lp-pack/src/tests.rs element_files_validate_against_published_schemas checks every element file of the golden and variant packs against these schemas. Decision support: the pack is evidence for the manufacturer's acceptance procedure, not an acceptance or a certification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "element",
+    "keys",
+    "manifest",
+    "note",
+    "pack_id",
+    "predicate_type",
+    "release_audit_anchor",
+    "release_id",
+    "schema",
+    "signed_statement",
+    "title"
+  ],
+  "properties": {
+    "schema": {
+      "const": "logicproof.pack-element/1"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,120}$"
+    },
+    "release_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,120}$"
+    },
+    "element": {
+      "const": "EP-15"
+    },
+    "title": {
+      "const": "Signatures and log anchor"
+    },
+    "manifest": {
+      "const": "manifest.json"
+    },
+    "signed_statement": {
+      "const": "manifest.dsse.json"
+    },
+    "predicate_type": {
+      "type": "string"
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "key_id",
+          "pack_key"
+        ],
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^keys/[A-Za-z0-9]{1,32}\\.pub\\.pem$"
+          },
+          "pack_key": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "release_audit_anchor": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/anchor"
+        }
+      ]
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "change_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confirmation",
+        "confirmed_at",
+        "confirmed_by",
+        "name",
+        "source",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "confirmed_by": {
+          "type": "string"
+        },
+        "confirmed_at": {
+          "type": "string"
+        },
+        "confirmation": {
+          "const": "human-confirmed"
+        }
+      },
+      "description": "A vendor signature as typed from the safety printout and confirmed by a person; LogicProof does not compute it."
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entry_hash",
+        "seq"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entry_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "test_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acceptance_confirmed",
+        "notice",
+        "record_hash",
+        "recorded_at",
+        "recorded_by",
+        "schema",
+        "tests"
+      ],
+      "properties": {
+        "schema": {
+          "const": "logicproof.test-record/1"
+        },
+        "record_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recorded_at": {
+          "type": "string"
+        },
+        "recorded_by": {
+          "$ref": "#/$defs/person"
+        },
+        "acceptance_confirmed": {
+          "type": "boolean"
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "note",
+              "outcome",
+              "reference",
+              "test_id"
+            ],
+            "properties": {
+              "test_id": {
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not-run"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "notice": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
