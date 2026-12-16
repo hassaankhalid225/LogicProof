@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-16
-**Current phase:** M7 web app + M3 Rockwell L5X (parallel)
-**Next gate:** M7 gate (core journeys pass E2E tests; WCAG 2.2 AA checks pass) and M3 gate (L5X parse ≥90%)
+**Current phase:** M3 Rockwell L5X; then M8 pilot-ready release
+**Next gate:** M3 gate (L5X parse ≥90%), then M8 (security review with no critical findings; fresh install < 30 min)
 
 ## Task list
 
@@ -89,12 +89,14 @@
 
 - 2026-12-16: M7 first slice merged: lp-server (localhost by default; projects, change analysis from allowlisted folders run in-process, review states, four-eyes `lp.four-eyes.default@1` incl. author and sender-back refused, re-auth + reason for approval, re-run before signing, signed record via lp-evidence, hash-chained audit log, security headers), lp-auth (Argon2id via RustCrypto `argon2`, sessions, CSRF, lockout, RBAC matrix, OIDC stub), web app screens (login, projects, analysis review with verdicts, paths, re-tests, approval, record download, EN/DE). Lead re-ran: `just ci` (606 Rust tests, 18 Vitest), `just e2e` 4/4 (Playwright + axe WCAG 2.2 AA: 0 violations in light theme). Deviations: analysis in-process (not the lp-analyzer sandbox, ADR-0006), file storage instead of PostgreSQL (ADR-0007), third copy of the analysis pipeline.
 
+- 2026-12-16: M7 second slice merged: `lp-pipeline` (one analysis pipeline for CLI and server; outputs byte-identical), `record-binding/2` binds the vendor-compare list (closes ADR-0026 condition 1), signed `approval/v1` statement + `verify --approval`, audit codes for project/user creation, dashboard, user and member admin UI. Lead re-ran: `just ci` (623 Rust tests, 25 Vitest), `just e2e` 8/8 incl. keyboard-only approval, axe light+dark EN/DE 0 violations, 320 px reflow.
+- 2026-12-16: **M7 gate passed with open conditions** (delegated; `docs/decisions/ADR-0027-m7-gate.md`): manual screen-reader pass, real SSO, `approval/v2` without display name (personal data), audit offline user creation, analysis behind lp-analyzer sandbox (M8), German review.
+
 ## In progress (parallel agents)
-- M7 second slice: shared pipeline crate, dashboard, user/member admin UI, dark-theme/zoom a11y checks, approval inside the signed record
 - M3 Rockwell: `lp-l5x` reader (L5X ladder/ST → LPIR)
 
 ## Next steps
-1. M7 web and M3 Rockwell in parallel; then M8 (installer, hardening, security review). Before v0.5: bind vendor-compare list into `record` (ADR-0026), shared impact helper in lp-cli, fresh `lp-eval` hold-out by a new evaluator.
+1. M3 Rockwell merge and gate; then M8 (installer, analysis behind lp-analyzer sandbox, hardening, security review, fresh install < 30 min). Before v0.5: ADR-0027 conditions 1 and 3, fresh `lp-eval` hold-out by a new evaluator.
 2. Follow-ups: add an analysis/lowering version to snapshot metadata so lowering changes that alter `unit.sem` force a rebuild (before first pilot); wire `Incompleteness` reasons into lp-impact's V3 explanations; S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
 3. Then M6-lite (record + verify), M7 web, M3 Rockwell, M8 (PRD §12.2 order).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
