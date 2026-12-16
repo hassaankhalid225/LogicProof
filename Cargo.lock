@@ -483,6 +483,16 @@ version = "0.1.0"
 [[package]]
 name = "lp-safety"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-intake",
+ "lp-ir",
+ "lp-model",
+ "proptest",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "lp-sd"
