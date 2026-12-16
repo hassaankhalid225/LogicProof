@@ -733,7 +733,10 @@ mod tests {
         assert!(permits(&[Role::SafetyApprover], Approve));
         assert!(!permits(&[Role::Auditor, Role::ReleaseManager], Review));
         assert!(permits(&[Role::ReleaseManager], Release));
-        assert!(!permits(&[Role::SafetyApprover, Role::Author, Role::Auditor], Release));
+        assert!(!permits(
+            &[Role::SafetyApprover, Role::Author, Role::Auditor],
+            Release
+        ));
         assert!(permits(&[Role::SafetyReviewer], RecordTests));
         assert!(!permits(&[Role::ReleaseManager, Role::Author], RecordTests));
         assert!(!permits(&[], Read));
