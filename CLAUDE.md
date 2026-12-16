@@ -57,7 +57,7 @@ justfile                      task runner (CI calls the same recipes)
 package.json, pnpm-*.yaml     pnpm workspace (apps/*), lockfile committed
 crates/lp-canon               canonical JSON (RFC 8785, no floats) + SHA-256 hashing (REAL)
 crates/lp-xml                 hardened quick-xml reader (REAL)
-crates/lp-{st,ir,lower,model,intake,simaticml,sd,catalog,safety,graph,slice,diff,impact}  REAL (M1–M5); see each DESIGN_NOTES.md
+crates/lp-{st,ir,lower,model,intake,simaticml,sd,catalog,safety,graph,slice,diff,impact,evidence}  REAL (M1–M6-lite); lp-eval = independent evaluation
 crates/lp-*                   remaining core crates: documented skeletons (ARCHITECTURE §5, §21)
 crates/lp-cli, lp-analyzer    binaries `logicproof`, `lp-analyzer` (skeletons)
 services/api                  lp-server (axum, /healthz) + crates/lp-{api-types,auth,workflow,audit}

@@ -1,8 +1,8 @@
 # LogicProof — Status
 
 **Last updated:** 2026-12-16
-**Current phase:** M6-lite: evidence record + verify (M5 §h/§i in parallel)
-**Next gate:** M6 gate (tamper test detects any modification; export reviewed against MR §1.1.9/§1.2.1 checklist)
+**Current phase:** M7 web app + M3 Rockwell L5X (parallel)
+**Next gate:** M7 gate (core journeys pass E2E tests; WCAG 2.2 AA checks pass) and M3 gate (L5X parse ≥90%)
 
 ## Task list
 
@@ -83,12 +83,16 @@
 
 - 2026-12-16: M5 fixes merged (ADR-0025 conditions 1–6 and 8 closed; addendum): uncalled code not executed when the task model is confirmed (reported as "changed but not called"), group main call = group activation, DB member granularity in SD networks, timer-preset change = one `timing` record, complete empty OB = empty body, `ANALYSIS_VERSION` in all outputs, `unknown` verdicts explain what is missing. Lead re-ran: 512 tests (+7 ignored), all gates; open set recall 100 %, Q-07 0.0 %; hold-out recall 100 %, Q-07 0.0 %, unexpected unknown 0.0 %. Hold-out no longer fully blind → fresh hold-out at the next eval gate.
 
+- 2026-12-16: M6-lite merged: `lp-evidence` — signed change record (DSSE + in-toto v1, Ed25519 via `ed25519-dalek`, BSD-3-Clause), offline `verify` with 26 checks incl. analysis re-run, hash-chained audit log with signed checkpoints; CLI `keygen|record|verify|audit`. Tamper tests: exhaustive byte flips, every signed field, input files, audit log. MR 1.1.9/1.2.1 mapping table (quotes checked against research/01).
+- 2026-12-16: M5 §h/§i merged: revalidation-scope suggestion (rules S1–S8; unknown suggests at least what affected would) and reconciliation with a typed vendor-compare list (`logicproof.vendor-compare/1`, explicitly not a vendor format; findings R1–R4 blocking); `impact --revalidation|--vendor-compare`. Lead re-ran after both merges: 575 tests (+7 ignored), all gates; demo: record → verify 24/24 ok; AND→OR after signing → 5 FAILED; 1 bit flipped → signature FAILED.
+- 2026-12-16: **M6-lite gate passed** (delegated; `docs/decisions/ADR-0026-m6-lite-gate.md`); conditions: bind the vendor-compare list into `record` before v0.5; full pack, server key, PKCS#11, retention and FS-advisor review in v1.
+
 ## In progress (parallel agents)
-- M5 rest: revalidation-scope suggestion (§h) and vendor-compare reconciliation (§i)
-- M6-lite: evidence record + offline verify (`lp-evidence`), tamper tests
+- M7 web app (review & approval workflow on top of the CLI engine)
+- M3 Rockwell: `lp-l5x` reader (L5X ladder/ST → LPIR)
 
 ## Next steps
-1. After M5 §h/§i and M6-lite merge: M6 gate (tamper test; export reviewed against MR §1.1.9/§1.2.1 checklist); fresh `lp-eval` hold-out by a new evaluator.
+1. M7 web and M3 Rockwell in parallel; then M8 (installer, hardening, security review). Before v0.5: bind vendor-compare list into `record` (ADR-0026), shared impact helper in lp-cli, fresh `lp-eval` hold-out by a new evaluator.
 2. Follow-ups: add an analysis/lowering version to snapshot metadata so lowering changes that alter `unit.sem` force a rebuild (before first pilot); wire `Incompleteness` reasons into lp-impact's V3 explanations; S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
 3. Then M6-lite (record + verify), M7 web, M3 Rockwell, M8 (PRD §12.2 order).
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
