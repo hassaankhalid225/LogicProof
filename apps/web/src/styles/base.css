@@ -983,3 +983,116 @@ html:has(.lp-session-warning) {
     border-style: dashed;
   }
 }
+
+/* ---------------------------------------------------------------- ADR-0034 findings,
+   dispositions, comments, notifications, sandbox report */
+.lp-finding {
+  margin-top: var(--lp-space-6);
+  padding: var(--lp-space-6) var(--lp-space-8);
+  background: var(--lp-bg-surface);
+  border: 1px solid var(--lp-border);
+  border-left: 4px solid var(--lp-border-strong);
+  border-radius: var(--lp-radius-md);
+}
+
+/* Open blocking findings: a thicker, dashed edge plus the text "No disposition yet" (1.4.1). */
+.lp-finding--open {
+  border-left: 4px dashed var(--lp-warning-fg);
+}
+
+.lp-finding .lp-quote,
+.lp-comment {
+  margin-top: var(--lp-space-2);
+  padding-left: var(--lp-space-4);
+  border-left: 2px solid var(--lp-border-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lp-finding__form {
+  margin-top: var(--lp-space-5);
+}
+
+.lp-radios .lp-check {
+  margin-bottom: var(--lp-space-3);
+}
+
+.lp-block {
+  display: block;
+  font-weight: 400;
+}
+
+.lp-field-error {
+  color: var(--lp-danger-fg);
+  font-weight: 500;
+}
+
+.lp-field-error::before {
+  content: "✕ ";
+}
+
+.lp-button--small {
+  min-height: var(--lp-target-min);
+  padding: 0 var(--lp-space-4);
+  font-size: var(--lp-text-sm);
+}
+
+.lp-comments {
+  margin-top: var(--lp-space-5);
+}
+
+.lp-comments__list {
+  margin: var(--lp-space-3) 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.lp-comments__item + .lp-comments__item {
+  margin-top: var(--lp-space-4);
+}
+
+.lp-findings-progress {
+  margin: var(--lp-space-4) 0;
+}
+
+.lp-notifications {
+  position: relative;
+}
+
+.lp-notifications__panel {
+  position: absolute;
+  right: 0;
+  z-index: 10;
+  width: min(28rem, 90vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  margin-top: var(--lp-space-3);
+  padding: var(--lp-space-5) var(--lp-space-6);
+  background: var(--lp-bg-overlay);
+  color: var(--lp-text);
+  border: 1px solid var(--lp-border-strong);
+  border-radius: var(--lp-radius-md);
+  box-shadow: var(--lp-shadow-2);
+}
+
+.lp-notifications__panel ul {
+  margin: var(--lp-space-3) 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.lp-notifications__item + .lp-notifications__item {
+  margin-top: var(--lp-space-4);
+  padding-top: var(--lp-space-4);
+  border-top: 1px solid var(--lp-border);
+}
+
+.lp-sandbox__line {
+  margin: 0;
+}
+
+@media (forced-colors: active) {
+  .lp-finding--open {
+    border-left-style: double;
+  }
+}

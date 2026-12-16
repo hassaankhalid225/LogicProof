@@ -1,4 +1,4 @@
-// Hand-written mirror of services/api/crates/lp-api-types (M7). Generating this
+// Hand-written mirror of services/api/crates/lp-api-types (M7, ADR-0034). Generating this
 // file from an OpenAPI document is a follow-up (services/api/DESIGN_NOTES.md API-03).
 
 export type Role =
@@ -137,6 +137,10 @@ export interface AnalysisActions {
   approve: Allowed;
   reject: Allowed;
   needs_analysis: Allowed;
+  /** Record or change a finding's disposition (ADR-0034); absent on older servers. */
+  disposition?: Allowed;
+  /** Comment on a finding (FR-056); absent on older servers. */
+  comment?: Allowed;
 }
 
 export interface PolicyInfo {
@@ -173,6 +177,131 @@ export interface ApprovalInfo {
   /** Who set up the author's and the approver's account (M8 review F-05); absent on older approvals. */
   author_account?: AccountHistory | null;
   approver_account?: AccountHistory | null;
+  /** The sandbox of the re-run at approval time (Q-AZ-5); absent on older approvals. */
+  sandbox?: AnalysisSandbox | null;
+  /** Version of the signed approval statement (3 binds the dispositions, ADR-0034). */
+  statement_version?: number | null;
+  /** SHA-256 of the disposition list the approval binds (`logicproof.dispositions/1`). */
+  dispositions_sha256?: string | null;
+  /** Set when a later change withdrew the approval (FR-054). */
+  invalidated?: Invalidation | null;
+}
+
+/** Why an approval no longer stands (FR-054). */
+export interface Invalidation {
+  at: string;
+  by: Person;
+  /** What changed: `disposition`. */
+  change: string;
+  finding_id?: string | null;
+  audit_seq: number;
+}
+
+/** Where a finding that needs a disposition comes from (ADR-0034). */
+export type FindingSource = "reconciliation" | "verdict" | "rule";
+
+/** Disposition of a finding (ADR-0034). */
+export type DispositionKind = "confirmed" | "not-relevant" | "product-defect";
+
+export interface DispositionInfo {
+  kind: DispositionKind;
+  /** As entered (empty where none is required). */
+  justification: string;
+  by: Person;
+  role: Role | null;
+  at: string;
+  audit_seq: number;
+}
+
+/** A comment on a finding (FR-056): plain text, shown as text. */
+export interface CommentInfo {
+  by: Person;
+  at: string;
+  text: string;
+  mentions: Person[];
+  audit_seq: number;
+}
+
+/** A finding of the analysis that needs a disposition. */
+export interface FindingInfo {
+  /** `f-` + SHA-256 hex of the finding's canonical content. */
+  id: string;
+  source: FindingSource;
+  /** `R1`..`R4` for reconciliation findings; the verdict for verdict findings. */
+  kind: string;
+  subject: string;
+  /** Engine text (English). */
+  text: string;
+  /** Candidate explanations (RC-05): offered, never applied automatically. */
+  candidates: string[];
+  blocking: boolean;
+  allowed: DispositionKind[];
+  justification_required: DispositionKind[];
+  disposition: DispositionInfo | null;
+  comments: CommentInfo[];
+}
+
+/** "N of M findings dispositioned". */
+export interface FindingsStatus {
+  total: number;
+  blocking: number;
+  dispositioned: number;
+  open_blocking: string[];
+  /** What an approval now would bind; sent back with the approval. */
+  dispositions_sha256: string;
+}
+
+export interface DispositionRequest {
+  kind: DispositionKind;
+  justification?: string;
+}
+
+export type NotificationKind = "mention";
+
+/** An in-app notification (no e-mail). */
+export interface Notification {
+  id: number;
+  kind: NotificationKind;
+  at: string;
+  by: Person;
+  project_id: string;
+  analysis_id: string;
+  finding_id: string | null;
+  /** Plain text, at most 200 characters. */
+  excerpt: string;
+  read: boolean;
+}
+
+export interface NotificationList {
+  unread: number;
+  items: Notification[];
+}
+
+/** One layer of the analyzer's operating-system sandbox. */
+export interface SandboxLayerState {
+  name: string;
+  /** `enforced`, `partial`, `unavailable`, `failed` or `not-implemented`. */
+  state: string;
+}
+
+export interface SandboxState {
+  platform: string;
+  /** `required` or `best-effort`. */
+  mode: string;
+  enforced: boolean;
+  layers: SandboxLayerState[];
+  gaps: string[];
+  kernel?: string | null;
+  landlock_abi?: number | null;
+}
+
+/** The sandbox an analysis ran in (Q-AZ-5). `job` is self-attested by the analyzer. */
+export interface AnalysisSandbox {
+  job: SandboxState;
+  server_probe: SandboxState;
+  server_probe_at: string;
+  matches_probe: boolean;
+  self_attested: boolean;
 }
 
 /** Who created an account, set its password and granted its project roles (null: not recorded). */
@@ -198,6 +327,13 @@ export interface AnalysisDetail {
   actions: AnalysisActions;
   policy: PolicyInfo;
   approval: ApprovalInfo | null;
+  /** The sandbox the analysis ran in; absent for older analyses and servers. */
+  sandbox?: AnalysisSandbox | null;
+  /** Findings that need a disposition (ADR-0034); absent on older servers. */
+  findings?: FindingInfo[];
+  findings_status?: FindingsStatus | null;
+  /** Approvals withdrawn by a later change (FR-054), oldest first. */
+  superseded_approvals?: ApprovalInfo[];
 }
 
 export interface DecisionRequest {
@@ -205,6 +341,8 @@ export interface DecisionRequest {
   reason?: string;
   password?: string;
   statement_confirmed?: boolean;
+  /** The disposition list the approver saw (`FindingsStatus.dispositions_sha256`). */
+  dispositions_sha256?: string;
 }
 
 export interface CreateUser {
@@ -255,6 +393,8 @@ export interface Problem {
   code: string;
   detail: string;
   violations?: string[];
+  /** For `disposition.missing`: the blocking findings without a disposition. */
+  findings?: string[];
 }
 
 // ---------------------------------------------------------------- analysis result document

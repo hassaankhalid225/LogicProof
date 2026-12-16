@@ -2,6 +2,7 @@ import { LocalizationProvider } from "@fluent/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, lastActivity, setCsrfToken, UNAUTHORIZED_EVENT } from "./api/client";
 import type { SessionInfo, UserInfo } from "./api/types";
+import { Notifications } from "./components/Notifications";
 import { createLocalization, type Locale, SUPPORTED_LOCALES } from "./i18n";
 import { useT } from "./i18n/useT";
 import { AccountPage } from "./pages/AccountPage";
@@ -192,6 +193,7 @@ function Shell({
                 {session.user.display_name}
                 {session.user.admin && <span className="lp-chip">{t("admin")}</span>}
               </span>
+              <Notifications routeKey={href(route)} />
               <a
                 className="lp-button"
                 href={href({ name: "account" })}

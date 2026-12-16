@@ -7,7 +7,9 @@ import type {
   CreateUser,
   Dashboard,
   DecisionRequest,
+  DispositionRequest,
   KeyInfo,
+  NotificationList,
   ProjectDetail,
   ProjectSummary,
   Role,
@@ -21,13 +23,22 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly violations: readonly string[];
+  /** For `disposition.missing`: ids of the blocking findings without a disposition. */
+  readonly findings: readonly string[];
 
-  constructor(status: number, code: string, violations: readonly string[], detail: string) {
+  constructor(
+    status: number,
+    code: string,
+    violations: readonly string[],
+    detail: string,
+    findings: readonly string[] = [],
+  ) {
     super(detail || code);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.violations = violations;
+    this.findings = findings;
   }
 }
 
@@ -90,9 +101,13 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
         ? data.violations.filter((v): v is string => typeof v === "string")
         : [];
     const detail = isRecord(data) && typeof data.detail === "string" ? data.detail : "";
+    const findings =
+      isRecord(data) && Array.isArray(data.findings)
+        ? data.findings.filter((v): v is string => typeof v === "string")
+        : [];
     // An expired or missing session sends the user back to the login screen.
     if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-    throw new ApiError(res.status, code, violations, detail);
+    throw new ApiError(res.status, code, violations, detail, findings);
   }
   return data as T;
 }
@@ -127,6 +142,23 @@ export const api = {
       `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/decisions`,
       body,
     ),
+  /** Records or changes a finding's disposition (ADR-0034); answers the updated analysis. */
+  dispose: (pid: string, aid: string, fid: string, body: DispositionRequest) =>
+    request<AnalysisDetail>(
+      "PUT",
+      `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/findings/${enc(fid)}/disposition`,
+      body,
+    ),
+  /** Adds a plain-text comment to a finding (FR-056); answers the updated analysis. */
+  comment: (pid: string, aid: string, fid: string, text: string) =>
+    request<AnalysisDetail>(
+      "POST",
+      `${base}/projects/${enc(pid)}/analyses/${enc(aid)}/findings/${enc(fid)}/comments`,
+      { text },
+    ),
+  notifications: () => request<NotificationList>("GET", `${base}/notifications`),
+  markNotificationsRead: (body: { ids?: number[]; all?: boolean }) =>
+    request<NotificationList>("POST", `${base}/notifications/read`, body),
   dashboard: () => request<Dashboard>("GET", `${base}/dashboard`),
   users: () => request<UserInfo[]>("GET", `${base}/users`),
   createUser: (body: CreateUser) => request<UserInfo>("POST", `${base}/users`, body),

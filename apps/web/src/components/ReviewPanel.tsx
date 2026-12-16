@@ -3,6 +3,7 @@ import { ApiError, api } from "../api/client";
 import type { Action, AnalysisDetail } from "../api/types";
 import { useErrorText, useT } from "../i18n/useT";
 import { Banner } from "./Banner";
+import { FindingsProgress, findingAnchor, focusFinding } from "./Findings";
 
 type Field = "reason" | "statement" | "password" | "back";
 
@@ -14,7 +15,13 @@ function fieldOf(code: string, sendBack: boolean): Field | null {
   return null;
 }
 
-type ErrorItem = { code: string; text: string; field: Field | null };
+type ErrorItem = {
+  code: string;
+  text: string;
+  field: Field | null;
+  /** For `disposition.missing`: the blocking findings without a disposition. */
+  findings?: readonly string[];
+};
 
 /**
  * Review actions (FR-053, DESIGN_SYSTEM §7.6). The server enforces every rule; this panel
@@ -57,9 +64,14 @@ export function ReviewPanel({
   const fieldId = (f: Field) => `${id}-${f}`;
   const invalid = (f: Field) => errors.some((e) => e.field === f) || undefined;
 
-  function showErrors(codes: string[], sendBack: boolean) {
+  function showErrors(codes: string[], sendBack: boolean, findings: readonly string[] = []) {
     setErrors(
-      codes.map((code) => ({ code, text: errorText(code), field: fieldOf(code, sendBack) })),
+      codes.map((code) => ({
+        code,
+        text: errorText(code),
+        field: fieldOf(code, sendBack),
+        ...(code === "disposition.missing" ? { findings } : {}),
+      })),
     );
     setErrorRound((n) => n + 1);
   }
@@ -76,7 +88,12 @@ export function ReviewPanel({
 
   async function act(
     action: Action,
-    body: { reason?: string; password?: string; statement_confirmed?: boolean },
+    body: {
+      reason?: string;
+      password?: string;
+      statement_confirmed?: boolean;
+      dispositions_sha256?: string;
+    },
   ) {
     setBusy(action);
     setErrors([]);
@@ -98,7 +115,11 @@ export function ReviewPanel({
             : [err.code]
           : ["server.internal"];
       setPassword("");
-      showErrors(codes, action === "reject" || action === "needs-analysis");
+      showErrors(
+        codes,
+        action === "reject" || action === "needs-analysis",
+        err instanceof ApiError ? err.findings : [],
+      );
     } finally {
       setBusy(null);
     }
@@ -114,7 +135,14 @@ export function ReviewPanel({
       showErrors(local, false);
       return;
     }
-    void act("approve", { reason, password, statement_confirmed: true });
+    // The disposition list the approver saw: the server refuses to sign another (ADR-0034).
+    const seen = detail.findings_status?.dispositions_sha256;
+    void act("approve", {
+      reason,
+      password,
+      statement_confirmed: true,
+      ...(seen !== undefined ? { dispositions_sha256: seen } : {}),
+    });
   }
 
   function sendBack(action: "reject" | "needs-analysis") {
@@ -123,6 +151,12 @@ export function ReviewPanel({
       return;
     }
     void act(action, { reason: backReason });
+  }
+
+  /** "Vendor compare difference: FB_Ghost" for a finding id (the id itself if unknown). */
+  function subjectOf(fid: string): string {
+    const f = detail.findings?.find((x) => x.id === fid);
+    return f === undefined ? fid : `${t(`finding-source-${f.source}`)}: ${f.subject}`;
   }
 
   const blockedApprove =
@@ -168,10 +202,31 @@ export function ReviewPanel({
                     {e.text}
                   </a>
                 )}
+                {e.findings !== undefined && e.findings.length > 0 && (
+                  <ul>
+                    {e.findings.map((fid) => (
+                      <li key={fid}>
+                        <a
+                          href={`#${findingAnchor(fid)}`}
+                          onClick={(ev) => {
+                            ev.preventDefault();
+                            focusFinding(fid);
+                          }}
+                        >
+                          {subjectOf(fid)}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
         </div>
+      )}
+
+      {(summary.status === "draft" || summary.status === "in-review") && (
+        <FindingsProgress detail={detail} showLink />
       )}
 
       {actions.submit.allowed && (
