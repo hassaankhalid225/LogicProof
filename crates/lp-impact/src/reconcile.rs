@@ -859,10 +859,13 @@ pub fn reconcile(
         if v.lp_reasons.is_empty() {
             continue;
         }
-        let mut candidates = vec![format!(
-            "the change is outside the filter the compare used ({})",
-            input.filter.as_str()
-        )];
+        let mut candidates = Vec::new();
+        if input.filter != Filter::All {
+            candidates.push(format!(
+                "the change is outside the filter the compare used ({})",
+                input.filter.as_str()
+            ));
+        }
         if input.filter == Filter::FBlocksCertification {
             candidates.push(String::from(
                 "which F-blocks the filter \"relevant for certification\" includes is UNVERIFIED",
