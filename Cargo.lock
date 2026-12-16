@@ -789,6 +789,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lp-pack"
+version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-evidence",
+ "lp-i18n",
+ "lp-ir",
+ "lp-render",
+ "lp-report",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lp-pipeline"
 version = "0.1.0"
 dependencies = [

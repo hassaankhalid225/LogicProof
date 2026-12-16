@@ -26,7 +26,11 @@ use crate::verify::Verification;
 /// (F-11). `product-defect` (a finding dispositioned as a LogicProof defect, FR-040),
 /// `comment` (a comment on a finding, FR-056) and `invalidation` (approvals invalidated by a
 /// change after approval, FR-054) were added with the review workflow (ADR-0034).
-pub const ACTIONS: [&str; 19] = [
+/// `test-record` (test-result references attached to an approved change, J4 step 5),
+/// `serial-assign` (serial numbers assigned or re-assigned to a release, FR-064) and
+/// `retention` (refused deletion and archive moves, FR-066) were added with the release pack
+/// (ADR-0040).
+pub const ACTIONS: [&str; 22] = [
     "genesis",
     "import",
     "mapping",
@@ -46,6 +50,9 @@ pub const ACTIONS: [&str; 19] = [
     "product-defect",
     "comment",
     "invalidation",
+    "test-record",
+    "serial-assign",
+    "retention",
 ];
 
 /// `prev_hash` of the genesis entry.
