@@ -803,3 +803,46 @@ proptest! {
         prop_assert!(verify_chain(&tampered).is_err());
     }
 }
+
+// ---------------------------------------------------------------- binding transfer (EV-21)
+
+#[test]
+fn binding_transfer_round_trips_and_refuses_any_change() {
+    for with_list in [false, true] {
+        let mut b = record().binding;
+        if !with_list {
+            b.vendor_compare = None;
+        }
+        let v = b.to_transfer_value();
+        assert_eq!(Binding::from_transfer_value(&v).unwrap(), b);
+        let mut paths = Vec::new();
+        leaves(&v, &mut Vec::new(), &mut paths);
+        assert!(paths.len() > 20, "{}", paths.len());
+        for p in &paths {
+            let t = alter(&v, p);
+            match Binding::from_transfer_value(&t) {
+                Err(_) => {}
+                // A change the parser accepts must change the binding (and so the record hash).
+                Ok(x) => assert_ne!(x.record_hash(), b.record_hash(), "{p:?}"),
+            }
+        }
+        // A subject dropped, added or reordered: refused.
+        if let Value::Object(o) = &v
+            && let Some(Value::Array(subs)) = o.get("subjects")
+        {
+            let mut fewer = o.clone();
+            fewer.insert("subjects", Value::Array(subs[1..].to_vec()));
+            assert!(Binding::from_transfer_value(&Value::Object(fewer)).is_err());
+            let mut more = subs.clone();
+            more.push(subs[0].clone());
+            let mut o2 = o.clone();
+            o2.insert("subjects", Value::Array(more));
+            assert!(Binding::from_transfer_value(&Value::Object(o2)).is_err());
+            let mut rev = subs.clone();
+            rev.reverse();
+            let mut o3 = o.clone();
+            o3.insert("subjects", Value::Array(rev));
+            assert!(Binding::from_transfer_value(&Value::Object(o3)).is_err());
+        }
+    }
+}

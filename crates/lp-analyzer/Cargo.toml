@@ -1,6 +1,6 @@
 [package]
 name = "lp-analyzer"
-description = "Analysis worker: runs parsers and analysis in an isolated, network-less container and exchanges jobs via a file spool."
+description = "Analysis worker: runs parsers and the analysis on one spooled job in a separate process with no network, no keys and no access outside its job folder (ADR-0006)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,22 @@ license.workspace = true
 publish.workspace = true
 authors.workspace = true
 
+[lib]
+name = "lp_analyzer"
+path = "src/lib.rs"
+
 [[bin]]
 name = "lp-analyzer"
 path = "src/main.rs"
+
+[dependencies]
+lp-canon = { workspace = true }
+lp-evidence = { workspace = true }
+lp-impact = { workspace = true }
+lp-intake = { workspace = true }
+lp-pipeline = { workspace = true }
+lp-safety = { workspace = true }
+lp-spool = { workspace = true }
 
 [lints]
 workspace = true
