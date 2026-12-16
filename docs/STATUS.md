@@ -149,6 +149,11 @@
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16). v1 build-out, wave 1 (started 2026-12-16; founder: "implement everything that remains"):
 - Platform and assurance (ADR-0037): `pnpm audit` + secret scan in CI, cross-OS determinism (FR-042, 100 runs), aarch64 runtime test, fuzz ≥ 0.5 h per parser, backup/restore (FR-084)
 
+v1 build-out, wave 2 (started 2026-12-16):
+- Per-file incremental analysis and impact memory (ADR-0046): impact peak RSS well under 2 GB at 2,000 POUs, first safe stages of IN-11 (NFR-002), byte-identical output
+- Server completeness (ADR-0047): OpenAPI 3.1 document checked against the router, audit entries for store import and migrations (ADR-0044 F-6), LAD/FBD drawings in server-built packs, stored `trace/1` data folder test, truncated-graph e2e
+- CLI localisation (ADR-0048): EN/DE Fluent for CLI and operator messages, `--lang`/`LOGICPROOF_LANG`, machine outputs identical in every language
+
 
 ## Next steps
 1. Before the first pilot (ADR-0030 conditions still open, founder/human): run `deploy/CLEAN_VM_RUNBOOK.md` on real VMs with stock kernels (bundle via `just bundle-el9`, kit via `just clean-vm-kit`); human screen-reader test; German UI review by a native speaker; D-09 release-key custody decision; second review of the Windows `unsafe` module and a run on a real Windows host before any Windows pilot (pilots stay Linux-only until then). Technical follow-ups: `register.input-not-read-by-safety` fires for AOI-call actual reads; AN-10 (per-difference decisions not recorded); `pnpm audit` in CI; show sandbox fields in the web UI; aarch64 runtime test.
