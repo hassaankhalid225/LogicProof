@@ -7,6 +7,7 @@ use lp_canon::{Object, Value};
 use lp_graph::{BitSet, ExtClass, NodeKind, OpRef, ScanDg};
 
 use crate::criterion::Criterion;
+use crate::incomplete::Incompleteness;
 use crate::reach::{Direction, Tier, tiers};
 use crate::witness::{Cost, WitnessTree, render};
 use crate::{direction, seeds};
@@ -120,6 +121,9 @@ pub struct SliceReport {
     pub witnesses: Vec<WitnessLine>,
     /// `ci+refine` outcome.
     pub refine: Option<Refine>,
+    /// Why parts of the slice are reached only through missing information (unresolved
+    /// calls, variable indices, opaque ops, `Top`), said once for the slice.
+    pub incompleteness: Incompleteness,
     nodes: BitSet,
 }
 
@@ -296,6 +300,7 @@ impl SliceReport {
                 path: render(g, start, &hops),
             });
         }
+        let incompleteness = Incompleteness::of_nodes(g, &nodes);
         Self {
             criterion: c.clone(),
             requested_mode: requested.to_owned(),
@@ -310,6 +315,7 @@ impl SliceReport {
             sources,
             witnesses,
             refine: None,
+            incompleteness,
             nodes,
         }
     }
@@ -408,6 +414,7 @@ impl SliceReport {
                     .collect(),
             ),
         );
+        o.insert("incompleteness", self.incompleteness.to_value());
         if let Some(r) = &self.refine {
             let mut x = Object::new();
             x.insert("triggered", r.triggered);
@@ -463,6 +470,9 @@ impl SliceReport {
         }
         for u in &self.unmatched {
             let _ = writeln!(s, "  NOTE no node for criterion location {u}");
+        }
+        if !self.incompleteness.is_complete() {
+            s.push_str(&self.incompleteness.render_text("  "));
         }
         let _ = writeln!(s, "  ops ({}):", self.ops.len());
         for l in &self.ops {

@@ -14,6 +14,7 @@
 
 mod criterion;
 pub mod feeder;
+mod incomplete;
 mod reach;
 mod report;
 mod witness;
@@ -26,6 +27,7 @@ use lp_ir::Location;
 use lp_model::ProjectModel;
 
 pub use criterion::{Criterion, CriterionKind};
+pub use incomplete::{Contributor, ContributorKind, Incompleteness};
 pub use reach::{Direction, Seed, Tier, edge_tier, node_tier, reach, tiers};
 pub use report::{OpLine, Refine, SliceReport, Sources, TierCounts, WitnessLine};
 pub use witness::{Cost, Hop, WitnessTree, render};
