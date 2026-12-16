@@ -406,6 +406,14 @@ version = "0.1.0"
 [[package]]
 name = "lp-graph"
 version = "0.1.0"
+dependencies = [
+ "lp-canon",
+ "lp-catalog",
+ "lp-intake",
+ "lp-ir",
+ "lp-model",
+ "proptest",
+]
 
 [[package]]
 name = "lp-i18n"
