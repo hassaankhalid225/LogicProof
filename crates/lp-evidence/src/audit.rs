@@ -25,8 +25,10 @@ use crate::verify::Verification;
 /// flag granted or revoked, password reset or changed) was added with the M8 security fixes
 /// (F-11). `product-defect` (a finding dispositioned as a LogicProof defect, FR-040),
 /// `comment` (a comment on a finding, FR-056) and `invalidation` (approvals invalidated by a
-/// change after approval, FR-054) were added with the review workflow (ADR-0034).
-pub const ACTIONS: [&str; 19] = [
+/// change after approval, FR-054) were added with the review workflow (ADR-0034). The
+/// `sso.*` codes (single sign-on: sign-in, link, unlink, re-authentication, refusal, sign-in
+/// request and its dismissal) were added with ADR-0041.
+pub const ACTIONS: [&str; 26] = [
     "genesis",
     "import",
     "mapping",
@@ -46,6 +48,13 @@ pub const ACTIONS: [&str; 19] = [
     "product-defect",
     "comment",
     "invalidation",
+    "sso.login",
+    "sso.link",
+    "sso.unlink",
+    "sso.reauth",
+    "sso.refused",
+    "sso.request",
+    "sso.request-dismiss",
 ];
 
 /// `prev_hash` of the genesis entry.

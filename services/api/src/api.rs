@@ -210,6 +210,7 @@ pub(crate) fn router(state: Shared) -> Router {
             get(download_result),
         )
         .merge(crate::review::routes())
+        .merge(crate::sso::routes())
         .route(
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}/report"),
             get(report::download_report),
@@ -234,7 +235,9 @@ pub(crate) struct Caller {
     pub(crate) actor_id: String,
     pub(crate) username: String,
     pub(crate) admin: bool,
-    token: String,
+    /// How the session was authenticated (ADR-0041).
+    pub(crate) method: lp_auth::AuthMethod,
+    pub(crate) token: String,
 }
 
 /// The session cookie's name: `__Host-lp_session` behind TLS (F-14), else `lp_session`.
@@ -305,11 +308,12 @@ pub(crate) fn caller(
         actor_id: user.actor_id.clone(),
         username: user.username.clone(),
         admin: user.admin,
+        method: session.method,
         token,
     })
 }
 
-fn cookie(s: &AppState, value: &str, expire: bool) -> HeaderValue {
+pub(crate) fn cookie(s: &AppState, value: &str, expire: bool) -> HeaderValue {
     let secure = if s.config.behind_tls { "; Secure" } else { "" };
     let max_age = if expire { "; Max-Age=0" } else { "" };
     let name = cookie_name(s);
@@ -319,7 +323,7 @@ fn cookie(s: &AppState, value: &str, expire: bool) -> HeaderValue {
     .unwrap_or_else(|_| HeaderValue::from_static("lp_session=; Max-Age=0"))
 }
 
-fn user_info(inner: &Inner, actor_id: &str) -> Option<UserInfo> {
+pub(crate) fn user_info(inner: &Inner, actor_id: &str) -> Option<UserInfo> {
     inner.state.users.get(actor_id).map(user_info_of)
 }
 
@@ -436,6 +440,9 @@ async fn login(State(s): State<Shared>, Json(req): Json<LoginRequest>) -> ApiRes
             .state
             .user_by_name(&req.username)
             .filter(|u| !u.disabled)
+            // An account without a password (single sign-on only, ADR-0041) is checked like
+            // an unknown name, against the dummy hash: same answer, same time.
+            .filter(|u| !u.password_hash.is_empty())
             .map(|u| (u.actor_id.clone(), u.password_hash.clone()));
         (t, found)
     };
@@ -462,6 +469,7 @@ async fn login(State(s): State<Shared>, Json(req): Json<LoginRequest>) -> ApiRes
         csrf_token: session.csrf_token,
         idle_timeout_secs: lp_auth::IDLE_TIMEOUT_SECS,
         two_admin_rule: s.config.two_admin_rule,
+        auth_method: session.method.as_str().to_owned(),
     };
     let mut res = Json(body).into_response();
     res.headers_mut()
@@ -482,14 +490,34 @@ async fn session_get(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<J
         csrf_token: session.csrf_token,
         idle_timeout_secs: lp_auth::IDLE_TIMEOUT_SECS,
         two_admin_rule: s.config.two_admin_rule,
+        auth_method: session.method.as_str().to_owned(),
     }))
 }
 
+/// `DELETE /api/v1/session`: ends the session here. A single sign-on session whose provider
+/// offers RP-initiated logout gets `200` with the provider's logout URL for the browser
+/// (ADR-0041); otherwise `204`.
 async fn logout(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<Response> {
     let mut inner = s.lock();
     let c = caller(&s, &mut inner, &headers, true)?;
+    let hint = inner
+        .sessions
+        .get(&c.token, s.now())
+        .and_then(|x| x.id_token)
+        .map(|h| h.0);
     inner.sessions.remove(&c.token);
-    let mut res = StatusCode::NO_CONTENT.into_response();
+    drop(inner);
+    let idp = (c.method == lp_auth::AuthMethod::Sso)
+        .then(|| s.sso.as_ref())
+        .flatten()
+        .and_then(|o| o.logout_url(hint.as_deref().map(String::as_str)));
+    let mut res = match idp {
+        Some(url) => Json(lp_api_types::LogoutInfo {
+            idp_logout_url: url,
+        })
+        .into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    };
     res.headers_mut()
         .insert(header::SET_COOKIE, cookie(&s, "", true));
     Ok(res)
@@ -779,7 +807,7 @@ fn admin_only(c: &Caller, what: &str) -> ApiResult<()> {
     }
 }
 
-fn user_info_of(u: &User) -> UserInfo {
+pub(crate) fn user_info_of(u: &User) -> UserInfo {
     UserInfo {
         actor_id: u.actor_id.clone(),
         username: u.username.clone(),
@@ -791,6 +819,8 @@ fn user_info_of(u: &User) -> UserInfo {
             .as_deref()
             .is_some_and(|by| by != u.actor_id),
         admin_requested_by: u.admin_requested_by.clone(),
+        sso_linked: u.sso.is_some(),
+        has_password: u.password_hash.starts_with("$argon2id$"),
     }
 }
 
@@ -887,6 +917,7 @@ async fn create_user(
             Vec::new()
         },
         admin_requested_by: pending.then(|| c.actor_id.clone()),
+        sso: None,
     };
     let body = user_info_of(&user);
     inner.state.users.insert(actor_id, user);
@@ -1185,6 +1216,8 @@ fn controllers(
             .and_then(|u| u.password_set_by.clone())
             .into_iter()
             .collect();
+        // Binding an SSO identity to an account is setting its credential (ADR-0041).
+        v.extend(u.and_then(|u| u.sso.as_ref()?.linked_by.clone()));
         if two {
             v.extend(u.and_then(|u| u.created_by.clone()));
             if leaf && let Some(p) = pid.and_then(|p| inner.state.projects.get(p)) {
@@ -1196,7 +1229,8 @@ fn controllers(
     let mut out = std::collections::BTreeSet::new();
     let mut stack = edges(who, true);
     while let Some(y) = stack.pop() {
-        if y == crate::LOCAL_OPERATOR || y == who || !out.insert(y.clone()) {
+        if y == crate::LOCAL_OPERATOR || y == crate::SSO_ACTOR || y == who || !out.insert(y.clone())
+        {
             continue;
         }
         stack.extend(edges(&y, false));
@@ -2109,7 +2143,7 @@ async fn decide(
     Json(req): Json<DecisionRequest>,
 ) -> ApiResult<Json<AnalysisDetail>> {
     // 1. Who may act at all (before any password check).
-    let (c, password_hash, ticket) = {
+    let (c, password_hash, ticket, sso_reauth) = {
         let mut inner = s.lock();
         let c = caller(&s, &mut inner, &headers, true)?;
         let roles = read_roles(&inner, &c, &pid)?;
@@ -2137,8 +2171,17 @@ async fn decide(
         if !v.is_empty() {
             return Err(workflow_error(&v, &open.list));
         }
+        let sso = c.method == lp_auth::AuthMethod::Sso;
+        // A single sign-on session re-authenticated at the identity provider (prompt=login,
+        // auth_time checked at the callback); that sign-in serves this one attempt and must
+        // be at most 5 minutes old (ADR-0011, ADR-0041).
+        let sso_reauth = req.action == Action::Approve
+            && sso
+            && inner
+                .sessions
+                .take_reauth(&c.token, s.now(), lp_oidc::REAUTH_MAX_AGE_SECS);
         // The re-authentication attempt is reserved with the check (F-02), as for logins.
-        let ticket = if req.action == Action::Approve {
+        let ticket = if req.action == Action::Approve && !sso {
             match inner.lockout.begin(&c.username, s.now()) {
                 Some(t) => Some(t),
                 None => return Err(locked_error("password checks")),
@@ -2152,14 +2195,20 @@ async fn decide(
             .get(&c.actor_id)
             .map(|u| u.password_hash.clone())
             .unwrap_or_default();
-        (c, h, ticket)
+        (c, h, ticket, sso_reauth)
     };
     let attempt = Reserved {
         s: Arc::clone(&s),
         ticket,
     };
     // 2. Re-authentication for approval (password in this request, ADR-0011).
+    //    A single sign-on session: the identity-provider sign-in taken above; a password is
+    //    not accepted instead.
     let reauthenticated = match (&req.action, &req.password) {
+        _ if c.method == lp_auth::AuthMethod::Sso => {
+            drop(attempt);
+            sso_reauth
+        }
         (Action::Approve, Some(pw)) if !pw.is_empty() => {
             let ok = verify_password(&s, pw.clone(), password_hash).await?;
             attempt.settle(ok);
@@ -2327,7 +2376,7 @@ async fn decide(
                 display_name: None,
                 role: approver_role.as_str().to_owned(),
             },
-            reauthentication: "password".to_owned(),
+            reauthentication: reauth_method(&c).to_owned(),
             policy_id: s.policy.id.clone(),
             policy_version: u64::from(s.policy.version),
             reason: reason.clone().unwrap_or_default(),
@@ -2348,6 +2397,7 @@ async fn decide(
         details.insert("approval_sha256", approval_sha256.as_str());
         details.insert("key_id", s.key_id());
         details.insert("reauthenticated", true);
+        details.insert("reauthentication", reauth_method(&c));
         // Who set up both accounts (F-05): visible in the hash-chained, checkpointed log.
         let author_account = account_history(&s, &inner, &pid, &a.author_id);
         let approver_account = account_history(&s, &inner, &pid, &c.actor_id);
@@ -2419,6 +2469,15 @@ async fn decide(
     save(&s, &mut inner)?;
     let a = analysis_of(&inner, &pid, &aid)?;
     Ok(Json(detail(&s, &inner, &c, &roles, a)?))
+}
+
+/// The re-authentication method written into the approval statement: `password` for a local
+/// session, `oidc` for a single sign-on session (ADR-0041).
+fn reauth_method(c: &Caller) -> &'static str {
+    match c.method {
+        lp_auth::AuthMethod::Password => "password",
+        lp_auth::AuthMethod::Sso => "oidc",
+    }
 }
 
 fn download(bytes: Vec<u8>, filename: &str) -> Response {

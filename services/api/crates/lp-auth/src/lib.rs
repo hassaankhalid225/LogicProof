@@ -8,8 +8,11 @@
 //! - **Lockout** after repeated failed logins ([`Lockout`]).
 //! - **RBAC**: a static permission matrix over per-project roles ([`permits`]); Admin is global
 //!   and cannot review or approve.
-//! - **SSO**: [`IdentityProvider`] is the seam for OIDC (and SAML through an OIDC broker,
-//!   ADR-0011). Only a stub exists ([`OidcStub`]); it makes no network call.
+//! - **SSO**: sessions record how they were authenticated ([`AuthMethod`]); a single sign-on
+//!   session re-authenticates for approvals at the identity provider, and the time of that
+//!   fresh sign-in is held with the session ([`SessionStore::set_reauth`],
+//!   [`SessionStore::take_reauth`]). The `OpenID` Connect client itself is `lp-oidc`
+//!   (ADR-0041); this crate makes no network call.
 //!
 //! The crate reads no clock: callers pass the current time in seconds since the Unix epoch.
 #![forbid(unsafe_code)]
@@ -43,8 +46,6 @@ pub enum AuthError {
     Hash(String),
     /// A password does not meet the rules.
     WeakPassword(String),
-    /// SSO is not configured (the stub).
-    SsoNotConfigured,
 }
 
 impl fmt::Display for AuthError {
@@ -53,7 +54,6 @@ impl fmt::Display for AuthError {
             Self::Random(e) => write!(f, "random source failed: {e}"),
             Self::Hash(e) => write!(f, "password hash: {e}"),
             Self::WeakPassword(e) => write!(f, "password: {e}"),
-            Self::SsoNotConfigured => f.write_str("single sign-on is not configured"),
         }
     }
 }
@@ -107,6 +107,12 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 
 fn token_key(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
+}
+
+/// The key a session is stored under: the SHA-256 of its cookie token (lower-case hex). Used to
+/// bind a single sign-on flow to the session that started it without keeping the token.
+pub fn session_key(token: &str) -> String {
+    token_key(token)
 }
 
 // ---------------------------------------------------------------- passwords
@@ -180,6 +186,39 @@ pub type SecretString = Zeroizing<String>;
 
 // ---------------------------------------------------------------- sessions
 
+/// How a session was authenticated; it decides how the person re-authenticates for an
+/// approval (ADR-0011, ADR-0041).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AuthMethod {
+    /// Local account password (re-authentication: the password again).
+    #[default]
+    Password,
+    /// `OpenID` Connect single sign-on (re-authentication: a fresh sign-in at the provider
+    /// with `prompt=login`, `max_age=0`, checked through `auth_time`).
+    Sso,
+}
+
+impl AuthMethod {
+    /// `password` or `sso`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Password => "password",
+            Self::Sso => "sso",
+        }
+    }
+}
+
+/// A value kept in memory but never printed by `Debug` (an ID token used only as the
+/// `id_token_hint` of an RP-initiated logout).
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct Hidden(pub Zeroizing<String>);
+
+impl fmt::Debug for Hidden {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<hidden>")
+    }
+}
+
 /// One server-side session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
@@ -191,6 +230,13 @@ pub struct Session {
     pub created_at: u64,
     /// Last use (Unix seconds).
     pub last_seen: u64,
+    /// How the session was authenticated.
+    pub method: AuthMethod,
+    /// Time of the last fresh sign-in at the identity provider for an approval (`auth_time`),
+    /// consumed by the approval ([`SessionStore::take_reauth`]).
+    pub reauth_at: Option<u64>,
+    /// The ID token of a single sign-on session, for the logout hint only.
+    pub id_token: Option<Hidden>,
 }
 
 /// Server-side sessions keyed by the SHA-256 of the cookie token, so a dump of the store does
@@ -211,6 +257,20 @@ impl SessionStore {
     /// # Errors
     /// [`AuthError::Random`] if the OS random source fails.
     pub fn create(&mut self, actor_id: &str, now: u64) -> Result<(String, Session), AuthError> {
+        self.create_with(actor_id, now, AuthMethod::Password, None)
+    }
+
+    /// Creates a session authenticated by `method` (with the ID token of a single sign-on).
+    ///
+    /// # Errors
+    /// [`AuthError::Random`] if the OS random source fails.
+    pub fn create_with(
+        &mut self,
+        actor_id: &str,
+        now: u64,
+        method: AuthMethod,
+        id_token: Option<Hidden>,
+    ) -> Result<(String, Session), AuthError> {
         self.expire(now);
         let token = random_token()?;
         let s = Session {
@@ -218,6 +278,9 @@ impl SessionStore {
             csrf_token: random_token()?,
             created_at: now,
             last_seen: now,
+            method,
+            reauth_at: None,
+            id_token,
         };
         self.sessions.insert(token_key(&token), s.clone());
         Ok((token, s))
@@ -246,6 +309,45 @@ impl SessionStore {
     /// Ends the session.
     pub fn remove(&mut self, token: &str) {
         self.sessions.remove(&token_key(token));
+    }
+
+    /// Records a fresh sign-in at the identity provider (`auth_time`) for the live session
+    /// stored under `key` ([`session_key`]) if it belongs to `actor_id`. `false` if there is
+    /// no such session (ended, or another person's).
+    pub fn set_reauth(&mut self, key: &str, actor_id: &str, auth_time: u64, now: u64) -> bool {
+        match self.sessions.get_mut(key) {
+            Some(s) if s.actor_id == actor_id && live(s, now) => {
+                s.reauth_at = Some(auth_time);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `true` if the session stored under `key` ([`session_key`]) is live and belongs to
+    /// `actor_id` (does not touch its idle timer).
+    pub fn is_live_key(&self, key: &str, actor_id: &str, now: u64) -> bool {
+        self.sessions
+            .get(key)
+            .is_some_and(|s| s.actor_id == actor_id && live(s, now))
+    }
+
+    /// `true` if the session `token` holds a re-authentication at most `max_age` seconds old.
+    pub fn reauth_fresh(&self, token: &str, now: u64, max_age: u64) -> bool {
+        self.sessions
+            .get(&token_key(token))
+            .and_then(|s| s.reauth_at)
+            .is_some_and(|t| now.saturating_sub(t) <= max_age)
+    }
+
+    /// Consumes the session's re-authentication: `true` if it was at most `max_age` seconds
+    /// old. A re-authentication serves one approval attempt only.
+    pub fn take_reauth(&mut self, token: &str, now: u64, max_age: u64) -> bool {
+        let fresh = self.reauth_fresh(token, now, max_age);
+        if let Some(s) = self.sessions.get_mut(&token_key(token)) {
+            s.reauth_at = None;
+        }
+        fresh
     }
 
     /// Ends every session of a user (e.g. after a role or password change).
@@ -519,68 +621,6 @@ pub fn matrix() -> Vec<(Role, Vec<Permission>)> {
         .collect()
 }
 
-// ---------------------------------------------------------------- SSO seam
-
-/// Where to send the browser to start a single sign-on, and the state to keep.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SsoStart {
-    /// The identity provider's authorisation URL.
-    pub redirect_url: String,
-    /// Opaque state to bind the callback to this browser (CSRF for the login).
-    pub state: String,
-}
-
-/// The identity asserted by a provider after a completed sign-on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SsoIdentity {
-    /// Stable subject at the provider (`iss` + `sub` for OIDC).
-    pub subject: String,
-    /// Group claims, mapped to project roles by configuration.
-    pub groups: Vec<String>,
-    /// Time of the authentication at the provider (Unix seconds), for re-authentication
-    /// checks (`max_age` / `prompt=login`, ADR-0011).
-    pub auth_time: u64,
-}
-
-/// A single sign-on provider (OIDC authorization-code flow with PKCE; SAML through the
-/// customer's OIDC broker, ADR-0011). Implementations must make network calls only to the
-/// customer-configured identity provider, never to any other host.
-pub trait IdentityProvider: Send + Sync {
-    /// Provider id used in configuration.
-    fn id(&self) -> &str;
-
-    /// Starts a sign-on.
-    ///
-    /// # Errors
-    /// [`AuthError::SsoNotConfigured`] when the provider is not set up.
-    fn start(&self, reauthenticate: bool) -> Result<SsoStart, AuthError>;
-
-    /// Completes a sign-on from the callback parameters.
-    ///
-    /// # Errors
-    /// [`AuthError::SsoNotConfigured`] when the provider is not set up.
-    fn complete(&self, state: &str, code: &str) -> Result<SsoIdentity, AuthError>;
-}
-
-/// The only provider in this slice: always "not configured". It exists so the server and the
-/// web app can be written against the seam; it makes no network call.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct OidcStub;
-
-impl IdentityProvider for OidcStub {
-    fn id(&self) -> &'static str {
-        "oidc"
-    }
-
-    fn start(&self, _reauthenticate: bool) -> Result<SsoStart, AuthError> {
-        Err(AuthError::SsoNotConfigured)
-    }
-
-    fn complete(&self, _state: &str, _code: &str) -> Result<SsoIdentity, AuthError> {
-        Err(AuthError::SsoNotConfigured)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -725,11 +765,34 @@ mod tests {
     }
 
     #[test]
-    fn sso_stub_is_not_configured() {
-        let p = OidcStub;
-        assert_eq!(p.id(), "oidc");
-        assert_eq!(p.start(true), Err(AuthError::SsoNotConfigured));
-        assert_eq!(p.complete("s", "c"), Err(AuthError::SsoNotConfigured));
+    fn sso_sessions_and_reauthentication() {
+        let mut s = SessionStore::new();
+        let (a, sa) = s
+            .create_with(
+                "person-1",
+                100,
+                AuthMethod::Sso,
+                Some(Hidden(Zeroizing::new("id-token".to_owned()))),
+            )
+            .unwrap();
+        assert_eq!(sa.method, AuthMethod::Sso);
+        assert_eq!(format!("{:?}", sa.id_token), "Some(<hidden>)");
+        let (b, _) = s.create("person-2", 100).unwrap();
+        assert_eq!(s.get(&b, 100).unwrap().method, AuthMethod::Password);
+        let key = session_key(&a);
+        // Another person's flow cannot mark this session.
+        assert!(!s.set_reauth(&key, "person-2", 110, 110));
+        assert!(!s.reauth_fresh(&a, 110, 300));
+        assert!(s.set_reauth(&key, "person-1", 110, 120));
+        assert!(s.reauth_fresh(&a, 410, 300));
+        assert!(!s.reauth_fresh(&a, 411, 300));
+        // Consumed by one approval attempt.
+        assert!(s.take_reauth(&a, 200, 300));
+        assert!(!s.take_reauth(&a, 200, 300));
+        // A stale one is consumed and refused.
+        assert!(s.set_reauth(&key, "person-1", 200, 200));
+        assert!(!s.take_reauth(&a, 501, 300));
+        assert!(!s.set_reauth("no-such-key", "person-1", 1, 1));
     }
 
     #[test]

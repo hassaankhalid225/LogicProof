@@ -1,0 +1,1147 @@
+//! Single sign-on through the server (ADR-0041, FR-081) against the test-only mock provider
+//! (`lp-oidc-mock`, 127.0.0.1, TLS with a throwaway CA, RFC 7515/7517 example keys). The
+//! browser is played by hand: `GET /api/v1/sso/login` → the provider's authorization URL →
+//! the mock signs the subject in → `GET /api/v1/sso/callback` with the flow cookie.
+//!
+//! Covered: the admin-approval path (request, account created by an administrator, sign-in),
+//! just-in-time accounts without roles, self-linking from a password session, refusals
+//! (replayed `state`, missing flow cookie, bad signature, disabled account, unlinked
+//! subject), re-authentication for approval (fresh, stale `auth_time`, older than 5 minutes,
+//! another subject, a password instead), the signed approval naming `oidc`, four-eyes with an
+//! account an administrator created, RP-initiated logout and unlinking, and that the audit
+//! trail holds no token, code or raw subject.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "integration tests"
+)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use http_body_util::BodyExt as _;
+use lp_evidence::{FileSigner, Signer as _};
+use lp_oidc_mock::{AuthTime, MockIdp, MockOptions, Signing};
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+
+const PW: &str = "correct horse battery staple";
+const SECRET: &str = "mock client secret for the server tests";
+const REDIRECT: &str = "http://127.0.0.1:8080/api/v1/sso/callback";
+const T0: u64 = 1_797_413_400;
+const REASON: &str = "Reviewed the path to SF-03 and the suggested re-test VT-03.";
+
+struct SharedClock(Arc<AtomicU64>);
+
+impl lp_server::Clock for SharedClock {
+    fn now(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let t = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &t);
+        } else {
+            std::fs::copy(e.path(), t).unwrap();
+        }
+    }
+}
+
+/// `lp-analyzer`, built once into this test's target folder.
+fn analyzer_bin() -> PathBuf {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    BIN.get_or_init(|| {
+        let exe = std::env::current_exe().unwrap();
+        let profile_dir = exe.parent().unwrap().parent().unwrap().to_owned();
+        let target = profile_dir.parent().unwrap().to_owned();
+        let profile = profile_dir
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let mut cmd = Command::new(env!("CARGO"));
+        cmd.current_dir(repo())
+            .args(["build", "--locked", "--quiet", "-p", "lp-analyzer"])
+            .arg("--target-dir")
+            .arg(&target);
+        match profile.as_str() {
+            "debug" => {}
+            "release" => {
+                cmd.arg("--release");
+            }
+            other => {
+                cmd.args(["--profile", other]);
+            }
+        }
+        assert!(
+            cmd.status().unwrap().success(),
+            "building lp-analyzer failed"
+        );
+        profile_dir.join(format!("lp-analyzer{}", std::env::consts::EXE_SUFFIX))
+    })
+    .clone()
+}
+
+fn sandbox_mode() -> lp_server::config::SandboxMode {
+    let ok = Command::new(analyzer_bin())
+        .arg("sandbox-status")
+        .env_clear()
+        .output()
+        .unwrap()
+        .status
+        .success();
+    if ok {
+        lp_server::config::SandboxMode::Required
+    } else {
+        lp_server::config::SandboxMode::BestEffort
+    }
+}
+
+struct H {
+    app: Router,
+    dir: PathBuf,
+    state: Arc<lp_server::AppState>,
+    key: lp_evidence::PublicKey,
+    idp: MockIdp,
+    clock: Arc<AtomicU64>,
+}
+
+#[derive(Clone)]
+struct Who {
+    cookie: String,
+    csrf: String,
+}
+
+struct Res {
+    status: StatusCode,
+    headers: axum::http::HeaderMap,
+    body: Vec<u8>,
+}
+
+impl Res {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
+    }
+
+    fn code(&self) -> String {
+        self.json()["code"].as_str().unwrap_or("").to_owned()
+    }
+
+    fn location(&self) -> String {
+        self.headers[header::LOCATION].to_str().unwrap().to_owned()
+    }
+
+    /// `name=value` of every `Set-Cookie`.
+    fn cookies(&self) -> Vec<String> {
+        self.headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|v| v.to_str().unwrap().split(';').next().unwrap().to_owned())
+            .collect()
+    }
+}
+
+/// A server with the press fixture, users admin, alice (author + safety approver), bob (safety
+/// approver), and single sign-on against a fresh mock provider.
+async fn harness(name: &str, provisioning: &str) -> H {
+    let clock = Arc::new(AtomicU64::new(T0));
+    let c = Arc::clone(&clock);
+    let idp = MockIdp::start(MockOptions {
+        client_id: "logicproof".to_owned(),
+        client_secret: Some(SECRET.to_owned()),
+        redirect_uri: REDIRECT.to_owned(),
+        port: 0,
+        clock: Arc::new(move || c.load(Ordering::SeqCst)),
+    })
+    .await;
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lp-server-sso-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = dir.join("inputs");
+    let press = repo().join("crates/lp-safety/tests/projects/press");
+    copy_dir(&press, &root.join("press/old"));
+    copy_dir(&press, &root.join("press/new"));
+    let f = root.join("press/new/safety/SafetyMain.s7dcl");
+    let t = std::fs::read_to_string(&f).unwrap();
+    let edited = t.replace(
+        "\"SafeData\".out := #Enable AND \"SafeData\".release;",
+        "\"SafeData\".out := #Enable OR \"SafeData\".release;",
+    );
+    assert_ne!(t, edited);
+    std::fs::write(&f, edited).unwrap();
+    let data = repo().join("crates/lp-safety/tests/data");
+    std::fs::copy(
+        data.join("press-register.json"),
+        root.join("press/register.json"),
+    )
+    .unwrap();
+    std::fs::copy(data.join("press-hints.json"), root.join("press/hints.json")).unwrap();
+    let signer = FileSigner::from_seed(&[42; 32]);
+    let key_path = dir.join("server.key");
+    std::fs::write(&key_path, signer.to_pem().as_bytes()).unwrap();
+    std::fs::write(dir.join("idp-ca.pem"), &idp.ca_pem).unwrap();
+    std::fs::write(dir.join("client-secret"), format!("{SECRET}\n")).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        for f in ["server.key", "client-secret"] {
+            std::fs::set_permissions(dir.join(f), std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+    }
+    let sso: lp_oidc::SsoConfig = serde_json::from_value(json!({
+        "display_name": "Mock IdP",
+        "issuer": idp.issuer,
+        "client_id": "logicproof",
+        "client_secret_file": dir.join("client-secret"),
+        "redirect_uri": REDIRECT,
+        "ca_file": dir.join("idp-ca.pem"),
+        "provisioning": provisioning,
+    }))
+    .unwrap();
+    let config = lp_server::Config {
+        bind: lp_server::DEFAULT_BIND.to_owned(),
+        data_dir: dir.join("data"),
+        input_root: root,
+        input_root_label: "test inputs".to_owned(),
+        signing_key: key_path,
+        web_dist: None,
+        behind_tls: false,
+        audit_checkpoint_copy: None,
+        two_admin_rule: false,
+        approver_may_disposition: false,
+        allowed_hosts: Vec::new(),
+        sso: Some(sso),
+        analyzer: lp_server::config::AnalyzerConfig {
+            program: Some(analyzer_bin()),
+            sandbox: sandbox_mode(),
+            ..lp_server::config::AnalyzerConfig::default()
+        },
+    };
+    let server_clock = SharedClock(Arc::clone(&clock));
+    for (u, admin) in [("admin", true), ("alice", false), ("bob", false)] {
+        lp_server::add_user(
+            &config,
+            &server_clock,
+            u,
+            &format!("{u} Example"),
+            PW,
+            admin,
+        )
+        .unwrap();
+    }
+    let state = lp_server::AppState::open(config, Arc::new(server_clock)).unwrap();
+    H {
+        app: lp_server::app(Arc::clone(&state)),
+        dir,
+        state,
+        key: signer.public_key(),
+        idp,
+        clock,
+    }
+}
+
+impl H {
+    fn advance(&self, secs: u64) {
+        self.clock.fetch_add(secs, Ordering::SeqCst);
+    }
+
+    async fn raw(
+        &self,
+        method: Method,
+        path: &str,
+        cookies: &[&str],
+        csrf: Option<&str>,
+        body: Option<Value>,
+    ) -> Res {
+        let mut b = Request::builder().method(method).uri(path);
+        if !cookies.is_empty() {
+            b = b.header(header::COOKIE, cookies.join("; "));
+        }
+        if let Some(t) = csrf {
+            b = b.header("x-csrf-token", t);
+        }
+        let req = match body {
+            Some(v) => b
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&v).unwrap()))
+                .unwrap(),
+            None => b.body(Body::empty()).unwrap(),
+        };
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        Res {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    async fn get(&self, path: &str, who: &Who) -> Res {
+        self.raw(Method::GET, path, &[&who.cookie], None, None)
+            .await
+    }
+
+    async fn post(&self, path: &str, who: &Who, body: Value) -> Res {
+        self.raw(
+            Method::POST,
+            path,
+            &[&who.cookie],
+            Some(&who.csrf),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn call(&self, method: Method, path: &str, who: &Who, body: Option<Value>) -> Res {
+        self.raw(method, path, &[&who.cookie], Some(&who.csrf), body)
+            .await
+    }
+
+    async fn login(&self, user: &str) -> Who {
+        let r = self
+            .raw(
+                Method::POST,
+                "/api/v1/session",
+                &[],
+                None,
+                Some(json!({"username": user, "password": PW})),
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&r.body)
+        );
+        Who {
+            cookie: r.cookies()[0].clone(),
+            csrf: r.json()["csrf_token"].as_str().unwrap().to_owned(),
+        }
+    }
+
+    /// Starts a sign-on; returns the provider's authorization URL and the flow cookie.
+    async fn start(&self, purpose: &str, session: Option<&Who>) -> (String, String) {
+        let cookies: Vec<&str> = session.map(|w| w.cookie.as_str()).into_iter().collect();
+        let r = self
+            .raw(
+                Method::GET,
+                &format!("/api/v1/sso/login?purpose={purpose}"),
+                &cookies,
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::SEE_OTHER,
+            "{}",
+            String::from_utf8_lossy(&r.body)
+        );
+        let flow = r
+            .cookies()
+            .into_iter()
+            .find(|c| c.starts_with("lp_sso="))
+            .expect("flow cookie");
+        let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+        assert!(
+            set.contains("HttpOnly") && set.contains("SameSite=Lax"),
+            "{set}"
+        );
+        (r.location(), flow)
+    }
+
+    /// The callback request the browser makes after the provider redirects back.
+    async fn back(&self, redirect: &str, cookies: &[&str]) -> Res {
+        let path = redirect.strip_prefix("http://127.0.0.1:8080").unwrap();
+        self.raw(Method::GET, path, cookies, None, None).await
+    }
+
+    /// A whole sign-on of `subject` for `purpose`: the callback's answer.
+    async fn sso(&self, purpose: &str, session: Option<&Who>, subject: &str) -> Res {
+        let (url, flow) = self.start(purpose, session).await;
+        let redirect = self.idp.authorize(&url, subject).unwrap();
+        let mut cookies = vec![flow.as_str()];
+        if let Some(w) = session {
+            cookies.push(&w.cookie);
+        }
+        self.back(&redirect, &cookies).await
+    }
+
+    /// Signs `subject` in; the new session.
+    async fn sso_login(&self, subject: &str) -> Who {
+        let r = self.sso("login", None, subject).await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+        assert_eq!(r.location(), "/", "{:?}", r.headers);
+        let cookie = r
+            .cookies()
+            .into_iter()
+            .find(|c| c.starts_with("lp_session="))
+            .expect("session cookie");
+        let s = self
+            .raw(Method::GET, "/api/v1/session", &[&cookie], None, None)
+            .await;
+        assert_eq!(s.status, StatusCode::OK);
+        assert_eq!(s.json()["auth_method"], "sso");
+        Who {
+            cookie,
+            csrf: s.json()["csrf_token"].as_str().unwrap().to_owned(),
+        }
+    }
+
+    fn audit(&self) -> (Vec<lp_evidence::audit::AuditEntry>, String) {
+        let log = std::fs::read(self.state.data_dir().join("audit.log")).unwrap();
+        let entries = lp_evidence::audit::verify_chain(&log).unwrap();
+        (entries, String::from_utf8(log).unwrap())
+    }
+
+    fn actions(&self) -> Vec<String> {
+        self.audit()
+            .0
+            .iter()
+            .map(|e| e.input.action.clone())
+            .collect()
+    }
+
+    /// Admin creates the project; alice author + safety approver, bob safety approver.
+    async fn project(&self, admin: &Who) -> String {
+        let r = self
+            .post("/api/v1/projects", admin, json!({"name": "Press line"}))
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        let pid = r.json()["id"].as_str().unwrap().to_owned();
+        for (u, roles) in [
+            ("alice", json!(["author", "safety-approver"])),
+            ("bob", json!(["safety-approver"])),
+        ] {
+            self.grant(admin, &pid, u, roles).await;
+        }
+        pid
+    }
+
+    async fn grant(&self, admin: &Who, pid: &str, user: &str, roles: Value) {
+        let r = self
+            .call(
+                Method::PUT,
+                &format!("/api/v1/projects/{pid}/members/{user}"),
+                admin,
+                Some(json!({ "roles": roles })),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{user}");
+    }
+
+    /// The author creates, dispositions and submits an analysis; its id.
+    async fn submitted(&self, pid: &str, author: &Who) -> String {
+        let r = self
+            .post(
+                &format!("/api/v1/projects/{pid}/analyses"),
+                author,
+                json!({
+                    "title": "Release logic edit",
+                    "old_path": "press/old",
+                    "new_path": "press/new",
+                    "register_path": "press/register.json",
+                    "hints_path": "press/hints.json"
+                }),
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::ACCEPTED,
+            "{}",
+            String::from_utf8_lossy(&r.body)
+        );
+        let jid = r.json()["id"].as_str().unwrap().to_owned();
+        let mut aid = None;
+        for _ in 0..12_000 {
+            let j = self
+                .get(&format!("/api/v1/projects/{pid}/jobs/{jid}"), author)
+                .await
+                .json();
+            if j["state"] == "done" {
+                aid = Some(j["analysis_id"].as_str().unwrap().to_owned());
+                break;
+            }
+            assert_ne!(j["state"], "failed", "{j}");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let aid = aid.expect("job finished");
+        let d = self
+            .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), author)
+            .await
+            .json();
+        for f in d["findings"].as_array().unwrap() {
+            let allowed = f["allowed"].as_array().unwrap();
+            let kind = if allowed.iter().any(|k| k == "confirmed") {
+                "confirmed"
+            } else {
+                "not-relevant"
+            };
+            let r = self
+                .call(
+                    Method::PUT,
+                    &format!(
+                        "/api/v1/projects/{pid}/analyses/{aid}/findings/{}/disposition",
+                        f["id"].as_str().unwrap()
+                    ),
+                    author,
+                    Some(json!({"kind": kind, "justification": "Checked against the evidence path during the review."})),
+                )
+                .await;
+            assert_eq!(
+                r.status,
+                StatusCode::OK,
+                "{}",
+                String::from_utf8_lossy(&r.body)
+            );
+        }
+        let r = self
+            .decide(pid, &aid, author, json!({"action": "submit"}))
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&r.body)
+        );
+        aid
+    }
+
+    async fn decide(&self, pid: &str, aid: &str, who: &Who, body: Value) -> Res {
+        self.post(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/decisions"),
+            who,
+            body,
+        )
+        .await
+    }
+
+    async fn approve(&self, pid: &str, aid: &str, who: &Who, password: Option<&str>) -> Res {
+        let mut body = json!({"action": "approve", "reason": REASON, "statement_confirmed": true});
+        if let Some(p) = password {
+            body["password"] = json!(p);
+        }
+        self.decide(pid, aid, who, body).await
+    }
+
+    async fn fresh(&self, who: &Who) -> bool {
+        let r = self.get("/api/v1/session/reauth", who).await;
+        assert_eq!(r.status, StatusCode::OK);
+        r.json()["fresh"].as_bool().unwrap()
+    }
+}
+
+impl Drop for H {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// The audit trail of single sign-on holds the issuer and the SHA-256 of the subject; never a
+/// raw subject, an authorization code, a token or the client secret.
+fn assert_no_secrets(text: &str, subjects: &[&str]) {
+    for s in subjects {
+        assert!(
+            !text.contains(&format!("\"{s}\"")),
+            "raw subject {s} in the audit trail"
+        );
+    }
+    for bad in ["code-", "eyJ", SECRET, "id_token"] {
+        assert!(!text.contains(bad), "{bad} in the audit trail");
+    }
+}
+
+#[tokio::test]
+async fn admin_approves_a_sign_in_request_then_the_person_signs_in() {
+    let h = harness("approval", "admin-approval").await;
+    let r = h.raw(Method::GET, "/api/v1/sso", &[], None, None).await;
+    assert_eq!(
+        r.json(),
+        json!({"enabled": true, "display_name": "Mock IdP"})
+    );
+
+    // An unlinked subject gets no session; a request is recorded (audited once).
+    for _ in 0..2 {
+        let r = h.sso("login", None, "carol-idp").await;
+        assert_eq!(r.location(), "/?sso_error=sso.pending");
+        assert!(r.cookies().iter().all(|c| !c.starts_with("lp_session=")));
+    }
+    let admin = h.login("admin").await;
+    let reqs = h.get("/api/v1/sso/requests", &admin).await.json();
+    assert_eq!(reqs.as_array().unwrap().len(), 1, "{reqs}");
+    assert_eq!(reqs[0]["subject"], "carol-idp");
+    assert_eq!(reqs[0]["username_hint"], "carol-idp");
+    assert_eq!(reqs[0]["attempts"], 2);
+    assert_eq!(reqs[0]["issuer"], h.idp.issuer.as_str());
+    let rid = reqs[0]["id"].as_str().unwrap().to_owned();
+    // Not for others.
+    let alice = h.login("alice").await;
+    assert_eq!(
+        h.get("/api/v1/sso/requests", &alice).await.code(),
+        "rbac.admin-only"
+    );
+    let r = h
+        .post(
+            &format!("/api/v1/sso/requests/{rid}/account"),
+            &alice,
+            json!({"username": "carol", "display_name": "Carol Example"}),
+        )
+        .await;
+    assert_eq!(r.code(), "rbac.admin-only");
+    // Invalid names are refused like local accounts.
+    let r = h
+        .post(
+            &format!("/api/v1/sso/requests/{rid}/account"),
+            &admin,
+            json!({"username": "carol smith", "display_name": "Carol Example"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = h
+        .post(
+            &format!("/api/v1/sso/requests/{rid}/account"),
+            &admin,
+            json!({"username": "carol", "display_name": "Carol Example"}),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(r.json()["sso_linked"], true);
+    assert_eq!(r.json()["has_password"], false);
+    assert_eq!(r.json()["admin"], false);
+    assert_eq!(
+        h.get("/api/v1/sso/requests", &admin).await.json(),
+        json!([])
+    );
+
+    // The account has no password: a password login is refused like an unknown name.
+    for pw in [PW, ""] {
+        let r = h
+            .raw(
+                Method::POST,
+                "/api/v1/session",
+                &[],
+                None,
+                Some(json!({"username": "carol", "password": pw})),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{pw}");
+    }
+
+    // Single sign-on works now.
+    let carol = h.sso_login("carol-idp").await;
+    let s = h.get("/api/v1/session", &carol).await.json();
+    assert_eq!(s["user"]["username"], "carol");
+    assert_eq!(s["user"]["sso_linked"], true);
+    // No roles came with the sign-in.
+    assert_eq!(h.get("/api/v1/projects", &carol).await.json(), json!([]));
+    // A password session cannot ask for SSO re-authentication.
+    let r = h
+        .raw(
+            Method::GET,
+            "/api/v1/sso/login?purpose=reauth",
+            &[&admin.cookie],
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(r.code(), "sso.reauth-not-sso");
+
+    // Logout: RP-initiated logout URL for the SSO session (id_token_hint, client_id), 204 for
+    // a password session.
+    let r = h
+        .call(Method::DELETE, "/api/v1/session", &carol, None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let url = r.json()["idp_logout_url"].as_str().unwrap().to_owned();
+    assert!(
+        url.starts_with(&format!(
+            "{}/logout?client_id=logicproof&id_token_hint=eyJ",
+            h.idp.issuer
+        )),
+        "{url}"
+    );
+    assert_eq!(
+        h.get("/api/v1/session", &carol).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = h
+        .call(Method::DELETE, "/api/v1/session", &alice, None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+
+    // Unlinking ends the person's SSO sessions; the next sign-in is a request again.
+    let carol = h.sso_login("carol-idp").await;
+    let r = h
+        .call(Method::DELETE, "/api/v1/users/carol/sso", &admin, None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        h.get("/api/v1/session", &carol).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = h
+        .call(Method::DELETE, "/api/v1/users/carol/sso", &admin, None)
+        .await;
+    assert_eq!(r.code(), "sso.not-linked");
+    assert_eq!(
+        h.sso("login", None, "carol-idp").await.location(),
+        "/?sso_error=sso.pending"
+    );
+    // Dismissing a request is audited.
+    let rid = h.get("/api/v1/sso/requests", &admin).await.json()[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = h
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/sso/requests/{rid}"),
+            &admin,
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = h
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/sso/requests/{rid}"),
+            &admin,
+            None,
+        )
+        .await;
+    assert_eq!(r.code(), "sso.request-not-found");
+
+    let actions = h.actions();
+    let sso: Vec<&str> = actions
+        .iter()
+        .map(String::as_str)
+        .filter(|a| a.starts_with("sso.") || *a == "user-create")
+        .skip(3) // the three offline accounts
+        .collect();
+    assert_eq!(
+        sso,
+        [
+            "sso.request",
+            "user-create",
+            "sso.login",
+            "sso.login",
+            "sso.unlink",
+            "sso.request",
+            "sso.request-dismiss"
+        ]
+    );
+    let (entries, text) = h.audit();
+    let login = entries
+        .iter()
+        .find(|e| e.input.action == "sso.login")
+        .unwrap();
+    assert_eq!(login.input.object_type, "sso-identity");
+    let want = lp_canon::sha256(format!("{}\ncarol-idp", h.idp.issuer).as_bytes()).to_hex();
+    assert_eq!(login.input.object_id, want);
+    assert_no_secrets(&text, &["carol-idp"]);
+}
+
+#[tokio::test]
+async fn just_in_time_accounts_get_no_roles() {
+    let h = harness("jit", "just-in-time").await;
+    let dave = h.sso_login("dave").await;
+    let s = h.get("/api/v1/session", &dave).await.json();
+    assert_eq!(s["user"]["username"], "dave");
+    assert_eq!(s["user"]["display_name"], "dave (mock)");
+    assert_eq!(s["user"]["admin"], false);
+    assert_eq!(s["user"]["has_password"], false);
+    assert_eq!(h.get("/api/v1/projects", &dave).await.json(), json!([]));
+    // A name already taken gets a suffix; the same subject reuses its account.
+    let admin = h.login("admin").await;
+    let r = h
+        .call(Method::DELETE, "/api/v1/users/dave/sso", &admin, None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let again = h.sso_login("dave").await;
+    let s = h.get("/api/v1/session", &again).await.json();
+    assert_eq!(s["user"]["username"], "dave-2");
+    let third = h.sso_login("dave").await;
+    assert_eq!(
+        h.get("/api/v1/session", &third).await.json()["user"]["username"],
+        "dave-2"
+    );
+    let (entries, text) = h.audit();
+    let created: Vec<_> = entries
+        .iter()
+        .filter(|e| e.input.action == "user-create")
+        .skip(3)
+        .collect();
+    assert_eq!(created.len(), 2);
+    assert!(
+        created
+            .iter()
+            .all(|e| e.input.actor_id == lp_server::SSO_ACTOR)
+    );
+    assert_no_secrets(&text, &["dave"]);
+}
+
+#[tokio::test]
+async fn refusals_reach_the_web_app_as_codes() {
+    let h = harness("refusals", "admin-approval").await;
+    let admin = h.login("admin").await;
+    // Link bob's account from his password session.
+    let bob_pw = h.login("bob").await;
+    let r = h.sso("link", Some(&bob_pw), "bob-idp").await;
+    assert_eq!(r.location(), "/?sso=linked#/account");
+    let s = h.get("/api/v1/session", &bob_pw).await.json();
+    assert_eq!(s["user"]["sso_linked"], true);
+    assert_eq!(s["auth_method"], "password");
+    // Linking again, or another account to the same identity, is refused.
+    let r = h
+        .raw(
+            Method::GET,
+            "/api/v1/sso/login?purpose=link",
+            &[&bob_pw.cookie],
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(r.location(), "/?sso_error=sso.already-linked#/account");
+    let alice = h.login("alice").await;
+    let r = h.sso("link", Some(&alice), "bob-idp").await;
+    assert_eq!(r.location(), "/?sso_error=sso.link-taken#/account");
+    // Link needs a session.
+    let r = h
+        .raw(
+            Method::GET,
+            "/api/v1/sso/login?purpose=link",
+            &[],
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+
+    // Replayed state: the second use of the same redirect is refused.
+    let (url, flow) = h.start("login", None).await;
+    let redirect = h.idp.authorize(&url, "bob-idp").unwrap();
+    let first = h.back(&redirect, &[&flow]).await;
+    assert_eq!(first.location(), "/");
+    let second = h.back(&redirect, &[&flow]).await;
+    assert_eq!(second.location(), "/?sso_error=sso.state");
+    assert!(
+        second
+            .cookies()
+            .iter()
+            .all(|c| !c.starts_with("lp_session="))
+    );
+    // The flow cookie of another browser (or none) does not fit.
+    let (url, _) = h.start("login", None).await;
+    let redirect = h.idp.authorize(&url, "bob-idp").unwrap();
+    let (_, other) = h.start("login", None).await;
+    assert_eq!(
+        h.back(&redirect, &[&other]).await.location(),
+        "/?sso_error=sso.state"
+    );
+    let (url, _) = h.start("login", None).await;
+    let redirect = h.idp.authorize(&url, "bob-idp").unwrap();
+    assert_eq!(
+        h.back(&redirect, &[]).await.location(),
+        "/?sso_error=sso.state"
+    );
+    // An expired flow (10 minutes).
+    let (url, flow) = h.start("login", None).await;
+    let redirect = h.idp.authorize(&url, "bob-idp").unwrap();
+    h.advance(lp_oidc::FLOW_TTL_SECS + 1);
+    assert_eq!(
+        h.back(&redirect, &[&flow]).await.location(),
+        "/?sso_error=sso.state"
+    );
+
+    // Token problems: refused and audited with the reason.
+    for (set, code) in [
+        (Signing::WrongKey, "sso.id-token"),
+        (Signing::Hs256WithPublicKey, "sso.id-token"),
+        (Signing::NoneAlg, "sso.id-token"),
+        (Signing::UnknownKid, "sso.id-token"),
+    ] {
+        h.idp.set(|b| b.signing = set);
+        let r = h.sso("login", None, "bob-idp").await;
+        assert_eq!(r.location(), format!("/?sso_error={code}"), "{set:?}");
+        assert!(r.cookies().iter().all(|c| !c.starts_with("lp_session=")));
+    }
+    h.idp.reset();
+    h.idp.set(|b| b.aud = Some(json!("someone-else")));
+    assert_eq!(
+        h.sso("login", None, "bob-idp").await.location(),
+        "/?sso_error=sso.id-token"
+    );
+    h.idp.reset();
+    h.idp.set(|b| b.exp_offset = -400);
+    assert_eq!(
+        h.sso("login", None, "bob-idp").await.location(),
+        "/?sso_error=sso.id-token"
+    );
+    h.idp.reset();
+    h.idp.set(|b| b.nonce = Some("another nonce".to_owned()));
+    assert_eq!(
+        h.sso("login", None, "bob-idp").await.location(),
+        "/?sso_error=sso.id-token"
+    );
+    h.idp.reset();
+    // The provider reports an error (the person cancelled).
+    let (url, flow) = h.start("login", None).await;
+    let state = lp_oidc_mock::query_of(&url)["state"].clone();
+    let r = h
+        .back(
+            &format!("{REDIRECT}?error=access_denied&state={state}"),
+            &[&flow],
+        )
+        .await;
+    assert_eq!(r.location(), "/?sso_error=sso.denied");
+
+    // A disabled account cannot sign in with its identity either.
+    let r = h
+        .call(
+            Method::PUT,
+            "/api/v1/users/bob",
+            &admin,
+            Some(json!({"disabled": true})),
+        )
+        .await;
+    assert!(
+        r.status.is_success(),
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(
+        h.sso("login", None, "bob-idp").await.location(),
+        "/?sso_error=sso.refused"
+    );
+
+    let (entries, text) = h.audit();
+    let reasons: Vec<String> = entries
+        .iter()
+        .filter(|e| e.input.action == "sso.refused")
+        .map(|e| {
+            let d = lp_canon::Value::Object(e.input.details.clone());
+            let v: Value = serde_json::from_str(&lp_canon::to_canonical_string(&d)).unwrap();
+            format!(
+                "{}/{}",
+                v["code"].as_str().unwrap(),
+                v["reason"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            "sso.link-taken/taken",
+            "sso.id-token/signature",
+            "sso.id-token/alg",
+            "sso.id-token/alg",
+            "sso.id-token/kid",
+            "sso.id-token/aud",
+            "sso.id-token/exp",
+            "sso.id-token/nonce",
+            "sso.denied/access_denied",
+            "sso.refused/disabled",
+        ]
+    );
+    assert_no_secrets(&text, &["bob-idp"]);
+}
+
+#[tokio::test]
+async fn approval_needs_a_fresh_sign_in_at_the_provider() {
+    let h = harness("reauth", "admin-approval").await;
+    let admin = h.login("admin").await;
+    let pid = h.project(&admin).await;
+    let alice = h.login("alice").await;
+    let bob_pw = h.login("bob").await;
+    assert_eq!(
+        h.sso("link", Some(&bob_pw), "bob-idp").await.location(),
+        "/?sso=linked#/account"
+    );
+    let aid = h.submitted(&pid, &alice).await;
+    let bob = h.sso_login("bob-idp").await;
+    assert_eq!(
+        h.get("/api/v1/session", &bob).await.json()["user"]["has_password"],
+        true
+    );
+
+    // No re-authentication yet; a password does not stand in for the provider.
+    assert!(!h.fresh(&bob).await);
+    for pw in [None, Some(PW)] {
+        let r = h.approve(&pid, &aid, &bob, pw).await;
+        assert_eq!(
+            r.status,
+            StatusCode::FORBIDDEN,
+            "{}",
+            String::from_utf8_lossy(&r.body)
+        );
+        assert_eq!(r.code(), "reauth.failed");
+    }
+
+    // The re-authentication request forces a fresh sign-in.
+    let (url, flow) = h.start("reauth", Some(&bob)).await;
+    let q = lp_oidc_mock::query_of(&url);
+    assert_eq!(q["prompt"], "login");
+    assert_eq!(q["max_age"], "0");
+    // A provider that ignores it (old auth_time) is refused.
+    h.idp.set(|b| b.auth_time = AuthTime::Offset(-3600));
+    let redirect = h.idp.authorize(&url, "bob-idp").unwrap();
+    let r = h.back(&redirect, &[&flow, &bob.cookie]).await;
+    assert_eq!(
+        r.location(),
+        "/?sso_error=sso.reauth-stale&sso_purpose=reauth"
+    );
+    h.idp.set(|b| b.auth_time = AuthTime::Omit);
+    let r = h.sso("reauth", Some(&bob), "bob-idp").await;
+    assert_eq!(
+        r.location(),
+        "/?sso_error=sso.reauth-stale&sso_purpose=reauth"
+    );
+    h.idp.reset();
+    // Someone else signing in at the provider does not re-authenticate bob.
+    let r = h.sso("reauth", Some(&bob), "alice-idp").await;
+    assert_eq!(
+        r.location(),
+        "/?sso_error=sso.reauth-other-user&sso_purpose=reauth"
+    );
+    assert!(!h.fresh(&bob).await);
+
+    // A fresh sign-in counts for 5 minutes and one approval attempt.
+    let r = h.sso("reauth", Some(&bob), "bob-idp").await;
+    assert_eq!(r.location(), "/?sso=reauth-ok");
+    assert!(h.fresh(&bob).await);
+    h.advance(lp_oidc::REAUTH_MAX_AGE_SECS + 1);
+    assert!(!h.fresh(&bob).await);
+    let r = h.approve(&pid, &aid, &bob, None).await;
+    assert_eq!(r.code(), "reauth.failed");
+    // The re-authentication is bound to the session that asked: bob's password session
+    // gains nothing from it.
+    let r = h.sso("reauth", Some(&bob), "bob-idp").await;
+    assert_eq!(r.location(), "/?sso=reauth-ok");
+    assert!(!h.fresh(&bob_pw).await);
+    let r = h.approve(&pid, &aid, &bob, None).await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(r.json()["summary"]["status"], "approved");
+    assert!(!h.fresh(&bob).await, "the re-authentication was used up");
+
+    // The signed approval names the method.
+    let rec = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/record"),
+            &bob,
+        )
+        .await
+        .body;
+    let apf = h
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/approval"),
+            &bob,
+        )
+        .await
+        .body;
+    let (checks, st) = lp_evidence::verify_approval(&apf, &h.key, &rec, None);
+    assert!(checks.passed(), "{}", checks.render_text());
+    assert_eq!(st.unwrap().reauthentication, "oidc");
+
+    let (entries, text) = h.audit();
+    let approval = entries
+        .iter()
+        .find(|e| e.input.action == "approval")
+        .unwrap();
+    let d = lp_canon::Value::Object(approval.input.details.clone());
+    let v: Value = serde_json::from_str(&lp_canon::to_canonical_string(&d)).unwrap();
+    assert_eq!(v["reauthentication"], "oidc");
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|e| e.input.action == "sso.reauth")
+            .count(),
+        2
+    );
+    assert_no_secrets(&text, &["bob-idp", "alice-idp"]);
+}
+
+/// M8 review F-05 with single sign-on: an administrator who created an SSO account (and so
+/// chose which identity signs in as it) controls that account, like setting its password.
+#[tokio::test]
+async fn an_admin_created_sso_account_counts_for_four_eyes() {
+    let h = harness("four-eyes", "admin-approval").await;
+    let admin = h.login("admin").await;
+    let pid = h.project(&admin).await;
+    // The administrator creates an author with a password they know…
+    let r = h
+        .post(
+            "/api/v1/users",
+            &admin,
+            json!({"username": "p2-author", "display_name": "P2 Author", "password": PW, "admin": false}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    h.grant(&admin, &pid, "p2-author", json!(["author"])).await;
+    // …and an approver account from a sign-in request.
+    assert_eq!(
+        h.sso("login", None, "erin-idp").await.location(),
+        "/?sso_error=sso.pending"
+    );
+    let rid = h.get("/api/v1/sso/requests", &admin).await.json()[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = h
+        .post(
+            &format!("/api/v1/sso/requests/{rid}/account"),
+            &admin,
+            json!({"username": "erin", "display_name": "Erin Example"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    h.grant(&admin, &pid, "erin", json!(["safety-approver"]))
+        .await;
+    let author = h.login("p2-author").await;
+    let aid = h.submitted(&pid, &author).await;
+    let erin = h.sso_login("erin-idp").await;
+    assert_eq!(
+        h.sso("reauth", Some(&erin), "erin-idp").await.location(),
+        "/?sso=reauth-ok"
+    );
+    let r = h.approve(&pid, &aid, &erin, None).await;
+    assert_eq!(
+        r.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert!(
+        String::from_utf8_lossy(&r.body).contains("four-eyes.same-admin"),
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+}

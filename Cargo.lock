@@ -1060,6 +1060,8 @@ dependencies = [
  "lp-canon",
  "lp-evidence",
  "lp-i18n",
+ "lp-oidc",
+ "lp-oidc-mock",
  "lp-report",
  "lp-rules",
  "lp-spool",

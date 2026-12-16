@@ -50,7 +50,55 @@ pub struct User {
     /// waiting for a second admin's confirmation (N-04).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub admin_requested_by: Option<String>,
+    /// The single sign-on identity linked to the account (ADR-0041): `(issuer, subject)`,
+    /// never an e-mail address or a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sso: Option<SsoLink>,
 }
+
+/// A link between an account and an identity at the identity provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SsoLink {
+    /// `iss`.
+    pub issuer: String,
+    /// `sub`.
+    pub subject: String,
+    /// Who bound the identity to the account: the account holder (self-link), the
+    /// administrator who created the account from a sign-in request (counts like setting a
+    /// password in the four-eyes check, F-05), or none (just-in-time provisioning).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linked_by: Option<String>,
+    /// When (RFC 3339).
+    pub linked_at: String,
+}
+
+/// A sign-in with an identity no account is linked to, waiting for an administrator
+/// (provisioning `admin-approval`, ADR-0041).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SsoRequest {
+    /// `iss`.
+    pub issuer: String,
+    /// `sub`.
+    pub subject: String,
+    /// Display hints from the ID token (never used to identify).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_hint: Option<String>,
+    /// Display hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username_hint: Option<String>,
+    /// Display hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_hint: Option<String>,
+    /// First attempt (RFC 3339).
+    pub first_at: String,
+    /// Last attempt (RFC 3339).
+    pub last_at: String,
+    /// Attempts.
+    pub attempts: u32,
+}
+
+/// Sign-in requests kept at most (the oldest go first).
+pub const MAX_SSO_REQUESTS: usize = 200;
 
 /// A project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -372,6 +420,9 @@ pub struct State {
     /// Last notification id handed out.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub next_notification: u64,
+    /// Single sign-on requests by id (`sso-` + SHA-256 prefix of issuer and subject).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sso_requests: BTreeMap<String, SsoRequest>,
 }
 
 /// Notifications kept per person (the oldest are dropped).
@@ -396,6 +447,7 @@ impl Default for State {
             next_analysis: 0,
             notifications: BTreeMap::new(),
             next_notification: 0,
+            sso_requests: BTreeMap::new(),
         }
     }
 }
@@ -432,6 +484,15 @@ impl State {
     /// Serialisation errors.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
         serde_json::to_vec_pretty(self).map_err(|e| e.to_string())
+    }
+
+    /// The account linked to the identity `(issuer, subject)`.
+    pub fn user_by_sso(&self, issuer: &str, subject: &str) -> Option<&User> {
+        self.users.values().find(|u| {
+            u.sso
+                .as_ref()
+                .is_some_and(|l| l.issuer == issuer && l.subject == subject)
+        })
     }
 
     /// The user with this login name (case-insensitive).
