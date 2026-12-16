@@ -447,6 +447,12 @@ pub struct PolicyInfo {
     pub reauthentication: bool,
     /// Minimum number of characters of a reason.
     pub min_reason_chars: u32,
+    /// The approver may approve an analysis in which they recorded or last changed the
+    /// disposition of a blocking finding (false by default: four-eyes per disposition,
+    /// ADR-0034 Q-34-2; the site switch gives the policy its own id). Absent from older
+    /// servers.
+    #[serde(default)]
+    pub approver_may_disposition: bool,
 }
 
 /// One step in the history of an analysis (also in the audit log).
@@ -523,7 +529,8 @@ pub struct Invalidation {
     pub at: String,
     /// Who made the change.
     pub by: Person,
-    /// What changed: `disposition` (a finding's disposition was recorded or changed).
+    /// What changed: `disposition` (a finding's disposition was recorded or changed) or
+    /// `rule-set` (the server's safety rule set is not the one the analysis ran, ADR-0038).
     pub change: String,
     /// The finding whose disposition changed, if the change is about one.
     #[serde(default)]
@@ -540,7 +547,7 @@ pub enum FindingSource {
     Reconciliation,
     /// A safety-function verdict other than not affected (FR-052).
     Verdict,
-    /// A rule-check finding (FR-041; reserved, not produced yet).
+    /// A safety rule-check finding (FR-041; `impact.rules.findings`, ADR-0038).
     Rule,
 }
 
@@ -561,6 +568,8 @@ impl FindingSource {
 pub enum DispositionKind {
     /// "Change confirmed": the finding is correct and the change it shows is intended; the
     /// review handles it (affected function agreed, difference explained by a real change).
+    /// On a rule finding: "Accepted deviation", the flag is right and the pattern is
+    /// intended; it needs a justification of at least one sentence (FR-041, ADR-0038).
     Confirmed,
     /// "Not relevant": the finding needs no action, with a justification of at least one
     /// sentence (FR-052).
@@ -630,10 +639,14 @@ pub struct FindingInfo {
     pub source: FindingSource,
     /// Kind within the source (`R1`..`R4`; `affected`, `unknown`).
     pub kind: String,
-    /// Block name or function id.
+    /// Block name, function id, or the flagged location of a rule finding.
     pub subject: String,
     /// What the analysis says (engine text, English).
     pub text: String,
+    /// For a rule finding: its id in the rule report (`RF-…`, listed in `record-binding/3`);
+    /// the details are in `result.impact.rules.findings`. Absent for other sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_finding_id: Option<String>,
     /// Candidate explanations (RC-05): offered, never applied automatically.
     pub candidates: Vec<String>,
     /// Submission and approval are refused while it has no disposition.
@@ -844,6 +857,24 @@ pub struct AnalysisDetail {
     /// Approvals invalidated by a later change (FR-054), oldest first.
     #[serde(default)]
     pub superseded_approvals: Vec<ApprovalInfo>,
+    /// The safety rule set the analysis ran (`None`: it ran without the rule checks, before
+    /// ADR-0038), and whether it is the server's rule set now.
+    #[serde(default)]
+    pub rule_set: Option<RuleSetInfo>,
+}
+
+/// A safety rule set (lp-rules `logicproof.rule-set/1`) as an analysis ran it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleSetInfo {
+    /// Rule-set id (`logicproof.safety-rules`).
+    pub id: String,
+    /// Rule-set version (`2026.1`).
+    pub version: String,
+    /// Content hash of the rule set.
+    pub content_hash: String,
+    /// The server runs this rule set now. When `false`, the analysis cannot be approved
+    /// (`rule-set.changed`, FR-054); a new change analysis is needed.
+    pub current: bool,
 }
 
 /// `POST /api/v1/projects/{pid}/analyses/{id}/decisions`.

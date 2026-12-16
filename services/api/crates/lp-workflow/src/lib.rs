@@ -20,7 +20,13 @@
 //! - submit and approve are refused while a blocking finding has no disposition
 //!   ([`Violation::Dispositions`], FR-052, AN-10; ADR-0034). Dispositions and comments are in
 //!   [`review`]; a disposition recorded or changed after approval returns the analysis to in
-//!   review ([`review::after_disposition_change`], FR-054).
+//!   review ([`review::after_disposition_change`], FR-054);
+//! - four-eyes per disposition (ADR-0034 Q-34-2, ADR-0038): the approver may not approve an
+//!   analysis in which they recorded or last changed the disposition of a blocking finding
+//!   ([`Violation::DispositionedByApprover`]), unless the site policy allows it
+//!   ([`Policy::approver_may_disposition`], printed with the policy id);
+//! - approve is refused when the analysis ran another rule set than the server's
+//!   ([`Violation::RuleSetChanged`], FR-054).
 //!
 //! Decisions: `DESIGN_NOTES.md` (WF-xx).
 #![forbid(unsafe_code)]
@@ -49,23 +55,50 @@ pub struct Policy {
     pub reauthentication: bool,
     /// Minimum characters of a reason (default 15, design system §7.6).
     pub min_reason_chars: u32,
+    /// The approver may approve an analysis in which they recorded or last changed the
+    /// disposition of a blocking finding (default false: four-eyes per disposition, ADR-0034
+    /// Q-34-2). Switched on by the site configuration only; the policy id says so.
+    pub approver_may_disposition: bool,
 }
+
+/// Id of the default policy.
+pub const DEFAULT_POLICY_ID: &str = "lp.four-eyes.default";
+/// Id of the default policy with the approver allowed to approve their own dispositions
+/// (ADR-0038): a different id, so the signed approval statement shows which rule applied.
+pub const APPROVER_DISPOSITIONS_POLICY_ID: &str = "lp.four-eyes.approver-dispositions";
+/// Version of both policies (2: four-eyes per disposition, ADR-0038; 1 had no such rule).
+pub const POLICY_VERSION: u32 = 2;
 
 /// Maximum characters of a reason (as `lp-evidence` accepts in a record).
 pub const MAX_REASON_CHARS: usize = 4000;
 
 impl Policy {
-    /// The default policy `lp.four-eyes.default` version 1.
+    /// The default policy `lp.four-eyes.default` version 2.
     pub fn default_policy() -> Self {
         Self {
-            id: "lp.four-eyes.default".to_owned(),
-            version: 1,
+            id: DEFAULT_POLICY_ID.to_owned(),
+            version: POLICY_VERSION,
             approver_role: Role::SafetyApprover,
             reviewer_roles: vec![Role::SafetyReviewer, Role::SafetyApprover],
             author_may_decide: false,
             reviewer_may_approve: false,
             reauthentication: true,
             min_reason_chars: 15,
+            approver_may_disposition: false,
+        }
+    }
+
+    /// The site's policy: the default, or with `approver_may_disposition` the default with
+    /// that one rule relaxed, under its own id `lp.four-eyes.approver-dispositions`.
+    pub fn site(approver_may_disposition: bool) -> Self {
+        if approver_may_disposition {
+            Self {
+                id: APPROVER_DISPOSITIONS_POLICY_ID.to_owned(),
+                approver_may_disposition: true,
+                ..Self::default_policy()
+            }
+        } else {
+            Self::default_policy()
         }
     }
 
@@ -84,6 +117,7 @@ impl Policy {
             author_may_decide: self.author_may_decide,
             reauthentication: self.reauthentication,
             min_reason_chars: self.min_reason_chars,
+            approver_may_disposition: self.approver_may_disposition,
         }
     }
 }
@@ -132,6 +166,12 @@ pub enum Violation {
     CommentEmpty,
     /// The comment is too long or contains control characters.
     CommentInvalid,
+    /// The approver recorded or last changed the disposition of a blocking finding of this
+    /// analysis (four-eyes per disposition, ADR-0034 Q-34-2; ADR-0038).
+    DispositionedByApprover,
+    /// The analysis ran with another rule set than the server now has (FR-054): it cannot
+    /// be approved; a new change analysis is needed.
+    RuleSetChanged,
 }
 
 impl Violation {
@@ -157,6 +197,8 @@ impl Violation {
             Self::JustificationInvalid => "justification.invalid",
             Self::CommentEmpty => "comment.empty",
             Self::CommentInvalid => "comment.invalid",
+            Self::DispositionedByApprover => "four-eyes.disposition",
+            Self::RuleSetChanged => "rule-set.changed",
         }
     }
 
@@ -171,6 +213,7 @@ impl Violation {
                 | Self::Author
                 | Self::Reviewer
                 | Self::SameAdmin
+                | Self::DispositionedByApprover
         )
     }
 }
@@ -197,6 +240,11 @@ pub struct Subject<'a> {
     pub reviewer_ids: &'a [String],
     /// Number of blocking findings without a disposition ([`review::undispositioned`]).
     pub undispositioned: usize,
+    /// Person ids of everyone who recorded or last changed the disposition in force of a
+    /// blocking finding ([`review::dispositioned_by`]).
+    pub dispositioned_by: &'a [String],
+    /// The analysis ran with another rule set than the server's (or without the rule checks).
+    pub rule_set_changed: bool,
 }
 
 /// What the actor supplies with the action.
@@ -274,6 +322,15 @@ pub fn availability(
             {
                 v.push(Violation::Reviewer);
             }
+            if action == Action::Approve
+                && !policy.approver_may_disposition
+                && subject.dispositioned_by.iter().any(|r| r == actor.actor_id)
+            {
+                v.push(Violation::DispositionedByApprover);
+            }
+            if action == Action::Approve && subject.rule_set_changed {
+                v.push(Violation::RuleSetChanged);
+            }
         }
     }
     v.sort();
@@ -332,6 +389,8 @@ mod tests {
             author_id: AUTHOR,
             reviewer_ids: reviewers,
             undispositioned: 0,
+            dispositioned_by: &[],
+            rule_set_changed: false,
         }
     }
 
@@ -559,6 +618,50 @@ mod tests {
     }
 
     #[test]
+    fn approver_who_dispositioned_cannot_approve_unless_the_site_allows_it() {
+        let p = Policy::default_policy();
+        let by = vec![AUTHOR.to_owned(), APPROVER.to_owned()];
+        let s = Subject {
+            dispositioned_by: &by,
+            ..subject(Status::InReview, &[])
+        };
+        let approver = actor(APPROVER, &[Role::SafetyApprover]);
+        assert_eq!(
+            evaluate(&p, approver, s, Action::Approve, ok_attempt()),
+            vec![Violation::DispositionedByApprover]
+        );
+        assert_eq!(Violation::DispositionedByApprover.code(), "four-eyes.disposition");
+        assert!(Violation::DispositionedByApprover.is_authorisation());
+        // Sending back stays possible.
+        for a in [Action::Reject, Action::NeedsAnalysis] {
+            assert!(evaluate(&p, approver, s, a, ok_attempt()).is_empty());
+        }
+        // Another approver is not affected.
+        let other = actor("person-q", &[Role::SafetyApprover]);
+        assert!(evaluate(&p, other, s, Action::Approve, ok_attempt()).is_empty());
+        // The site switch allows it.
+        assert!(evaluate(&Policy::site(true), approver, s, Action::Approve, ok_attempt()).is_empty());
+    }
+
+    #[test]
+    fn another_rule_set_blocks_approval_only() {
+        let p = Policy::default_policy();
+        let s = Subject {
+            rule_set_changed: true,
+            ..subject(Status::InReview, &[])
+        };
+        let approver = actor(APPROVER, &[Role::SafetyApprover]);
+        assert_eq!(
+            evaluate(&p, approver, s, Action::Approve, ok_attempt()),
+            vec![Violation::RuleSetChanged]
+        );
+        assert!(!Violation::RuleSetChanged.is_authorisation());
+        for a in [Action::Reject, Action::NeedsAnalysis] {
+            assert!(evaluate(&p, approver, s, a, ok_attempt()).is_empty());
+        }
+    }
+
+    #[test]
     fn codes_are_unique_and_policy_label() {
         let all = [
             Violation::Status,
@@ -580,12 +683,20 @@ mod tests {
             Violation::JustificationInvalid,
             Violation::CommentEmpty,
             Violation::CommentInvalid,
+            Violation::DispositionedByApprover,
+            Violation::RuleSetChanged,
         ];
         let mut codes: Vec<&str> = all.iter().map(|v| v.code()).collect();
         codes.sort_unstable();
         codes.dedup();
         assert_eq!(codes.len(), all.len());
-        assert_eq!(Policy::default_policy().label(), "lp.four-eyes.default@1");
+        assert_eq!(Policy::default_policy().label(), "lp.four-eyes.default@2");
+        assert_eq!(Policy::site(false), Policy::default_policy());
+        assert_eq!(
+            Policy::site(true).label(),
+            "lp.four-eyes.approver-dispositions@2"
+        );
+        assert!(Policy::site(true).info().approver_may_disposition);
         assert_eq!(
             acting_role(
                 &Policy::default_policy(),

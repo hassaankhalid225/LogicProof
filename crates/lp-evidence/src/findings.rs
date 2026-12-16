@@ -9,8 +9,10 @@
 //! - `verdict`: every safety function whose verdict is not `not affected`
 //!   (`impact.functions`): affected, unknown, and any verdict this reader does not know
 //!   (fail closed). Blocking (FR-052, J3 step 5).
-//! - `rule`: reserved for the rule checks of FR-041 (accepted deviations need a
-//!   justification). No result carries them yet; a reader for them is added with lp-rules.
+//! - `rule`: every finding of the safety rule checks (`impact.rules.findings`, lp-rules,
+//!   FR-041), blocking as the rule set says. Every disposition of a rule finding needs a
+//!   justification: `confirmed` on a rule finding is an *accepted deviation* (the flag is
+//!   right and the pattern is intended), which FR-041 requires to be justified (ADR-0038).
 //!
 //! The id is derived from canonical content, never from a database row: `f-` followed by the
 //! hex SHA-256 of the canonical JSON `{"content": <the finding object exactly as it stands in
@@ -41,7 +43,7 @@ pub enum FindingSource {
     Reconciliation,
     /// A safety-function verdict other than `not affected`.
     Verdict,
-    /// A rule-check finding (FR-041; reserved).
+    /// A safety rule-check finding (FR-041; `impact.rules.findings`, ADR-0038).
     Rule,
 }
 
@@ -72,9 +74,10 @@ pub struct Finding {
     /// Source.
     pub source: FindingSource,
     /// Kind within the source: `R1`..`R4` for reconciliation, the verdict (`affected`,
-    /// `unknown`) for verdicts.
+    /// `unknown`) for verdicts, the rule id (`RC-01`..) for rule findings.
     pub kind: String,
-    /// What it is about: the block name (or `collective F-signature`), or the function id.
+    /// What it is about: the block name (or `collective F-signature`), the function id, or
+    /// the flagged location of a rule finding.
     pub subject: String,
     /// What the analysis says (engine text, English).
     pub text: String,
@@ -82,6 +85,9 @@ pub struct Finding {
     pub candidates: Vec<String>,
     /// Submission and approval are refused while it has no disposition.
     pub blocking: bool,
+    /// For a rule finding: its own id in the rule report (`RF-` and 16 hex digits), which
+    /// `record-binding/3` lists (EV-24). `None` for the other sources.
+    pub rule_finding_id: Option<String>,
 }
 
 /// The stable id of a finding: see the module documentation.
@@ -137,8 +143,51 @@ fn object<'a>(v: &'a Value, ctx: &str) -> Result<&'a Object, String> {
     }
 }
 
+/// `true` for a rule finding id of the rule report (`RF-` and 16 lowercase hex digits).
+pub fn rule_finding_id_ok(id: &str) -> bool {
+    id.strip_prefix("RF-").is_some_and(|h| {
+        h.len() == 16
+            && h.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+/// The findings of the rule report `impact.rules` (`logicproof.rules/1`), in report order.
+fn rule_findings(rules: &Value, out: &mut Vec<Finding>) -> Result<(), String> {
+    let rules = object(rules, "result.impact.rules")?;
+    let Some(Value::Array(fs)) = member(rules, "findings") else {
+        return Err("result.impact.rules.findings: expected an array".to_owned());
+    };
+    for (i, f) in fs.iter().enumerate() {
+        let ctx = format!("result.impact.rules.findings[{i}]");
+        let o = object(f, &ctx)?;
+        if string(o, "source", &ctx)? != "rule" {
+            return Err(format!("{ctx}.source: expected \"rule\""));
+        }
+        let id = string(o, "id", &ctx)?;
+        if !rule_finding_id_ok(&id) {
+            return Err(format!("{ctx}.id: expected RF- and 16 hex digits"));
+        }
+        let Some(Value::Bool(blocking)) = member(o, "blocking") else {
+            return Err(format!("{ctx}.blocking: expected a boolean"));
+        };
+        out.push(Finding {
+            id: finding_id(FindingSource::Rule, f),
+            source: FindingSource::Rule,
+            kind: string(o, "rule", &ctx)?,
+            subject: string(o, "location", &ctx)?,
+            text: string(o, "message", &ctx)?,
+            candidates: Vec::new(),
+            blocking: *blocking,
+            rule_finding_id: Some(id),
+        });
+    }
+    Ok(())
+}
+
 /// Every finding of an analysis result (the document of `logicproof impact --json` and of the
-/// server): reconciliation findings in result order, then verdict findings in report order.
+/// server): reconciliation findings in result order, then verdict findings in report order,
+/// then rule findings (when the rule checks ran, `impact.rules`) in report order.
 ///
 /// # Errors
 /// The result lacks `impact.functions`, or a finding is not in the expected form, or two
@@ -164,6 +213,7 @@ pub fn findings_of_result(result: &Value) -> Result<Vec<Finding>, String> {
                 candidates: strings(o, "candidates", &ctx)?,
                 // RC-05: R1..R4 are always blocking, whatever the member says.
                 blocking: true,
+                rule_finding_id: None,
             });
         }
     }
@@ -193,7 +243,11 @@ pub fn findings_of_result(result: &Value) -> Result<Vec<Finding>, String> {
             },
             candidates: Vec::new(),
             blocking: true,
+            rule_finding_id: None,
         });
+    }
+    if let Some(rules) = member(impact, "rules") {
+        rule_findings(rules, &mut out)?;
     }
     let mut ids: Vec<&str> = out.iter().map(|f| f.id.as_str()).collect();
     ids.sort_unstable();
@@ -316,8 +370,8 @@ pub const DISPOSITION_KINDS: [&str; 3] = ["confirmed", "not-relevant", "product-
 /// Compares the dispositions an approval binds with the findings derived from the analysis
 /// result (a re-run, in `logicproof verify`): every blocking finding has an entry, every entry
 /// names a finding of this result, source and kind agree, an R1 finding is not `confirmed`,
-/// and a justification is present where ADR-0034 requires one (every kind but `confirmed`,
-/// and every reconciliation finding). The policy's minimum sentence length is the server's
+/// and a justification is present where ADR-0034 and ADR-0038 require one (every kind but
+/// `confirmed`, and every reconciliation and every rule finding). The policy's minimum sentence length is the server's
 /// rule and is not re-checked here. Check `approval.dispositions-
 /// complete`; skipped for approvals that bind no dispositions (`approval/v1`, `/v2`).
 pub fn check_dispositions(
@@ -366,14 +420,14 @@ pub fn check_dispositions(
             }
             Some(f) => {
                 let reconciliation = f.source == FindingSource::Reconciliation;
+                let always = reconciliation || f.source == FindingSource::Rule;
                 if reconciliation && f.kind == "R1" && d.disposition == "confirmed" {
                     problems.push(format!(
                         "disposition for {} confirms an R1 finding (a change LogicProof does not see)",
                         d.finding_id
                     ));
                 }
-                if (reconciliation || d.disposition != "confirmed")
-                    && d.justification.trim().is_empty()
+                if (always || d.disposition != "confirmed") && d.justification.trim().is_empty()
                 {
                     problems.push(format!(
                         "disposition {} for {} has no justification",
@@ -477,6 +531,106 @@ mod tests {
             r#"{"impact": {"functions": [{"id": "SF-1", "name": "n", "verdict": "maybe", "reason": "r"}]}}"#,
         );
         assert_eq!(findings_of_result(&r).unwrap().len(), 1);
+    }
+
+    const RULES: &str = r#"{
+      "impact": {"functions": [
+        {"id": "SF-01", "name": "Guard", "verdict": "not affected", "rule": "V5", "reason": "no change"}
+      ],
+      "rules": {"schema": "logicproof.rules/1", "rules": [], "summary": {},
+        "rule_set": {"id": "logicproof.safety-rules", "version": "2026.1", "content_hash": "ab"},
+        "findings": [
+          {"id": "RF-7c851d3e81238956", "source": "rule", "rule": "RC-03", "rule_version": 1,
+           "severity": "high", "blocking": true, "location": "\"SafeData\".release",
+           "source_refs": ["blocks/Line.scl:11:2"], "evidence": {"written": "F-DB member"},
+           "message": "\"SafeData\".release is written by standard code (Line)"},
+          {"id": "RF-0000000000000001", "source": "rule", "rule": "RC-04", "rule_version": 1,
+           "severity": "medium", "blocking": false, "function": "SF-01", "location": "PT",
+           "source_refs": [], "evidence": {}, "message": "a timer preset changed"}
+        ]}
+    }}"#;
+
+    #[test]
+    fn rule_findings_are_read_with_their_blocking_flag() {
+        let r = result(RULES);
+        let f = findings_of_result(&r).unwrap();
+        assert_eq!(f.len(), 2);
+        assert!(f.iter().all(|x| x.source == FindingSource::Rule));
+        assert_eq!(f[0].kind, "RC-03");
+        assert_eq!(f[0].subject, "\"SafeData\".release");
+        assert_eq!(f[0].rule_finding_id.as_deref(), Some("RF-7c851d3e81238956"));
+        assert!(f[0].blocking);
+        assert!(!f[1].blocking, "blocking as the rule set says");
+        assert!(f.iter().all(|x| finding_id_ok(&x.id)));
+        // The id covers the whole finding object, as for the other sources.
+        let other = result(&RULES.replace("(Line)", "(Line, network 1)"));
+        let g = findings_of_result(&other).unwrap();
+        assert_ne!(f[0].id, g[0].id);
+        assert_eq!(f[1].id, g[1].id);
+        // Without the rules section nothing changes for the other sources.
+        assert_eq!(findings_of_result(&result(RESULT)).unwrap().len(), 3);
+        assert!(rule_finding_id_ok("RF-0123456789abcdef"));
+        for bad in ["RF-0123", "rf-0123456789abcdef", "RF-0123456789ABCDEF", "f-00"] {
+            assert!(!rule_finding_id_ok(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn unreadable_rule_sections_fail_closed() {
+        for (from, to) in [
+            (r#""findings": ["#, r#""findings": 1, "x": ["#),
+            (r#""source": "rule", "rule": "RC-03""#, r#""source": "verdict", "rule": "RC-03""#),
+            ("RF-7c851d3e81238956", "RF-7C851D3E81238956"),
+            (r#""blocking": true"#, r#""blocking": "yes""#),
+            (r#""rule": "RC-03""#, r#""rule": 3"#),
+            (r#""location": "PT""#, r#""place": "PT""#),
+        ] {
+            let bad = RULES.replacen(from, to, 1);
+            assert_ne!(bad, RULES, "{from}");
+            assert!(findings_of_result(&result(&bad)).is_err(), "{from} -> {to}");
+        }
+        // Two findings with the same content.
+        let twice = RULES.replace(
+            r#""severity": "medium", "blocking": false, "function": "SF-01", "location": "PT",
+           "source_refs": [], "evidence": {}, "message": "a timer preset changed""#,
+            r#""severity": "medium", "blocking": false, "function": "SF-01", "location": "PT",
+           "source_refs": [], "evidence": {}, "message": "a timer preset changed"},
+          {"id": "RF-0000000000000001", "source": "rule", "rule": "RC-04", "rule_version": 1,
+           "severity": "medium", "blocking": false, "function": "SF-01", "location": "PT",
+           "source_refs": [], "evidence": {}, "message": "a timer preset changed""#,
+        );
+        assert_ne!(twice, RULES);
+        assert!(findings_of_result(&result(&twice)).is_err());
+    }
+
+    #[test]
+    fn every_rule_disposition_needs_a_justification() {
+        let r = result(RULES);
+        let f = findings_of_result(&r).unwrap();
+        let mut items: Vec<DispositionEntry> = f
+            .iter()
+            .filter(|x| x.blocking)
+            .map(|x| DispositionEntry {
+                source: "rule".to_owned(),
+                finding_kind: x.kind.clone(),
+                disposition: "confirmed".to_owned(),
+                justification: "Accepted: the line program writes it on purpose.".to_owned(),
+                ..entry(&x.id)
+            })
+            .collect();
+        items.sort();
+        let mut v = Verification::default();
+        check_dispositions(&mut v, Some(&items), &r);
+        assert!(v.passed(), "{}", v.render_text());
+        // An accepted deviation without a justification is refused (FR-041).
+        items[0].justification = " ".to_owned();
+        let mut v = Verification::default();
+        check_dispositions(&mut v, Some(&items), &r);
+        assert!(!v.passed());
+        // The non-blocking finding needs no disposition; a disposition for it is accepted.
+        let mut v = Verification::default();
+        check_dispositions(&mut v, Some(&[]), &r);
+        assert!(!v.passed(), "the blocking rule finding has none");
     }
 
     fn entry(id: &str) -> DispositionEntry {

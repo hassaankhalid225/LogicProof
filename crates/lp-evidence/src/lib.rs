@@ -50,7 +50,7 @@ pub use dsse::{Envelope, EnvelopeSignature, PAYLOAD_TYPE_IN_TOTO, pae};
 pub use findings::{
     DISPOSITION_KINDS, DISPOSITIONS_SCHEMA, DispositionEntry, FINDING_ID_DOMAIN, Finding,
     FindingSource, MAX_JUSTIFICATION_CHARS, check_dispositions, check_entries, dispositions_sha256,
-    dispositions_value, finding_id, finding_id_ok, findings_of_result,
+    dispositions_value, finding_id, finding_id_ok, findings_of_result, rule_finding_id_ok,
 };
 pub use keys::{FileSigner, PublicKey, Signer};
 pub use record::{
