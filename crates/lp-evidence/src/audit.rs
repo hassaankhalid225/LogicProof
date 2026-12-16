@@ -23,8 +23,10 @@ use crate::verify::Verification;
 /// added. `project-create` and `user-create` were added with the second M7 slice (EV-19);
 /// member-role changes use `role-change`. `user-update` (account disabled or enabled, admin
 /// flag granted or revoked, password reset or changed) was added with the M8 security fixes
-/// (F-11).
-pub const ACTIONS: [&str; 16] = [
+/// (F-11). `product-defect` (a finding dispositioned as a LogicProof defect, FR-040),
+/// `comment` (a comment on a finding, FR-056) and `invalidation` (approvals invalidated by a
+/// change after approval, FR-054) were added with the review workflow (ADR-0034).
+pub const ACTIONS: [&str; 19] = [
     "genesis",
     "import",
     "mapping",
@@ -41,6 +43,9 @@ pub const ACTIONS: [&str; 16] = [
     "project-create",
     "user-create",
     "user-update",
+    "product-defect",
+    "comment",
+    "invalidation",
 ];
 
 /// `prev_hash` of the genesis entry.

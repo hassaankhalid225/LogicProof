@@ -530,6 +530,60 @@ impl H {
         )
         .await
     }
+
+    async fn put(&self, path: &str, who: &Who, body: Value) -> Res {
+        self.call(Method::PUT, path, Some(who), true, Some(body))
+            .await
+    }
+
+    /// Records a disposition (ADR-0034).
+    async fn dispose(&self, pid: &str, aid: &str, fid: &str, who: &Who, body: Value) -> Res {
+        self.put(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/findings/{fid}/disposition"),
+            who,
+            body,
+        )
+        .await
+    }
+
+    /// Gives every finding without a disposition one that the finding accepts (`confirmed`
+    /// where allowed, else `not-relevant`), with a one-sentence justification, as `who`.
+    async fn dispose_all(&self, pid: &str, aid: &str, who: &Who) -> Value {
+        let d = self
+            .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), who)
+            .await
+            .json();
+        let mut last = d.clone();
+        for f in d["findings"].as_array().unwrap() {
+            if !f["disposition"].is_null() {
+                continue;
+            }
+            let allowed = f["allowed"].as_array().unwrap();
+            let kind = if allowed.iter().any(|k| k == "confirmed") {
+                "confirmed"
+            } else {
+                "not-relevant"
+            };
+            let r = self
+                .dispose(
+                    pid,
+                    aid,
+                    f["id"].as_str().unwrap(),
+                    who,
+                    json!({"kind": kind, "justification": "Checked against the evidence path during the review."}),
+                )
+                .await;
+            assert_eq!(
+                r.status,
+                StatusCode::OK,
+                "{}",
+                String::from_utf8_lossy(&r.body)
+            );
+            last = r.json();
+        }
+        assert_eq!(last["findings_status"]["open_blocking"], json!([]));
+        last
+    }
 }
 
 const PRESS: [&str; 3] = ["press/old", "press/new", "press/register.json"];
@@ -854,8 +908,29 @@ async fn four_eyes_and_signed_record() {
     };
     assert_eq!(verdict("SF-03").as_deref(), Some("affected"));
     assert_eq!(verdict("SF-01").as_deref(), Some("not affected"));
-    assert_eq!(d["actions"]["submit"]["allowed"], true);
+    // ADR-0034: the affected verdict is a blocking finding; submission waits for it.
+    assert_eq!(d["actions"]["submit"]["allowed"], false);
+    assert_eq!(d["actions"]["submit"]["reason"], "disposition.missing");
     assert_eq!(d["actions"]["approve"]["reason"], "workflow.status");
+    let open = d["findings_status"]["open_blocking"].clone();
+    assert_eq!(open.as_array().unwrap().len(), 1);
+    let sf03 = d["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["subject"] == "SF-03")
+        .unwrap()
+        .clone();
+    assert_eq!(open[0], sf03["id"]);
+    let r = h
+        .decide(&pid, &aid, &alice, json!({"action": "submit"}))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "disposition.missing")
+    );
+    assert_eq!(r.json()["findings"], open);
+    assert!(r.json()["detail"].as_str().unwrap().contains("SF-03"));
 
     // Approve before submission: status conflict.
     let r = h
@@ -866,6 +941,8 @@ async fn four_eyes_and_signed_record() {
         (StatusCode::CONFLICT, "workflow.status")
     );
     // Only the author submits.
+    let d = h.dispose_all(&pid, &aid, &alice).await;
+    assert_eq!(d["actions"]["submit"]["allowed"], true);
     let r = h
         .decide(&pid, &aid, &bob, json!({"action": "submit"}))
         .await;
@@ -1033,12 +1110,13 @@ async fn four_eyes_and_signed_record() {
             "role-change",
             "role-change",
             "import",
+            "disposition",
             "decision",
             "approval",
             "export"
         ]
     );
-    let approval = &entries[14];
+    let approval = &entries[15];
     assert_eq!(approval.input.actor_id, bob_id);
     assert_eq!(approval.input.object_hash, rec.binding.record_hash());
     let text = String::from_utf8(log).unwrap();
@@ -1049,7 +1127,7 @@ async fn four_eyes_and_signed_record() {
     assert!(text.contains("lp.four-eyes.default@1"));
     let hist = d["history"].as_array().unwrap();
     assert_eq!(hist.len(), 3);
-    assert_eq!(hist[2]["audit_seq"], 14);
+    assert_eq!(hist[2]["audit_seq"], 15);
     assert_eq!(
         approval.input.details.get("approval_sha256"),
         Some(&lp_canon::Value::from(
@@ -1057,8 +1135,9 @@ async fn four_eyes_and_signed_record() {
         ))
     );
 
-    // approval/v2: signed by the server key, bound to the record file and record hash, naming
-    // the authenticated approver by pseudonymous id and role (no name), policy, reason, time.
+    // approval/v3: signed by the server key, bound to the record file and record hash, naming
+    // the authenticated approver by pseudonymous id and role (no name), policy, reason, time,
+    // and the disposition of every finding (ADR-0034).
     let rec_file = r.body.clone();
     let r = h
         .get(
@@ -1081,13 +1160,23 @@ async fn four_eyes_and_signed_record() {
     assert!(checks.passed(), "{}", checks.render_text());
     let st = statement.unwrap();
     assert_eq!(st.reviewer.id, bob_id);
-    assert_eq!(st.version(), 2);
+    assert_eq!(st.version(), 3);
+    assert_eq!(ap["statement_version"], 3);
+    let ds = st.dispositions.clone().unwrap();
+    assert_eq!(ds.len(), 1);
+    assert_eq!(ds[0].finding_id, sf03["id"].as_str().unwrap());
+    assert_eq!(ds[0].finding_kind, "affected");
+    assert_eq!(ds[0].disposition, "confirmed");
+    assert_eq!(
+        lp_evidence::dispositions_sha256(&ds).to_hex(),
+        ap["dispositions_sha256"].as_str().unwrap()
+    );
     assert_eq!(st.reviewer.display_name, None);
     assert!(!String::from_utf8_lossy(&r.body).contains("bob Example"));
     {
         let env = lp_evidence::Envelope::parse(&r.body).unwrap();
         let payload = String::from_utf8(env.payload).unwrap();
-        assert!(payload.contains(lp_evidence::APPROVAL_SCHEMA_V2));
+        assert!(payload.contains(lp_evidence::APPROVAL_SCHEMA_V3));
         assert!(!payload.contains("display_name") && !payload.contains("bob Example"));
     }
     assert_eq!(st.reviewer.role, "safety-approver");
@@ -1135,12 +1224,14 @@ async fn reviewer_who_sent_back_cannot_approve_and_rejection_is_final() {
         .as_str()
         .unwrap()
         .to_owned();
+    h.dispose_all(&pid, &aid, &alice).await;
     h.decide(&pid, &aid, &alice, json!({"action": "submit"}))
         .await;
     let r = h
         .decide(&pid, &aid, &bob, json!({"action": "needs-analysis", "reason": "Explain the timing of SafeData.release first."}))
         .await;
     assert_eq!(r.json()["summary"]["status"], "needs-analysis");
+    h.dispose_all(&pid, &aid, &alice).await;
     let r = h
         .decide(&pid, &aid, &alice, json!({"action": "submit"}))
         .await;
@@ -1161,6 +1252,7 @@ async fn reviewer_who_sent_back_cannot_approve_and_rejection_is_final() {
         )
         .await;
     assert_eq!(r.json()["summary"]["status"], "rejected");
+    h.dispose_all(&pid, &aid, &alice).await;
     let r = h
         .decide(&pid, &aid, &alice, json!({"action": "submit"}))
         .await;
@@ -1176,6 +1268,7 @@ async fn approval_refused_when_inputs_changed() {
         .as_str()
         .unwrap()
         .to_owned();
+    h.dispose_all(&pid, &aid, &alice).await;
     h.decide(&pid, &aid, &alice, json!({"action": "submit"}))
         .await;
     let f = h.dir.join("inputs/press/new/blocks/Scale.scl");
@@ -1496,6 +1589,7 @@ async fn dashboard_counts_waiting_reviews_and_flags() {
         .unwrap()
         .to_owned();
     let _a2 = h.create(&pid, &alice, PRESS).await;
+    h.dispose_all(&pid, &a1, &alice).await;
     h.decide(&pid, &a1, &alice, json!({"action": "submit"}))
         .await;
     let dash = h.dashboard(&bob).await;
@@ -1682,6 +1776,7 @@ async fn vendor_compare_list_is_bound_into_the_record() {
         cli_hash
     );
     // Approve: the signed record is binding schema 2 with the list's hashes and typist.
+    h.dispose_all(&pid, &aid, &alice).await;
     h.decide(&pid, &aid, &alice, json!({"action": "submit"}))
         .await;
     let r = h
@@ -1718,6 +1813,7 @@ async fn vendor_compare_list_is_bound_into_the_record() {
         .as_str()
         .unwrap()
         .to_owned();
+    h.dispose_all(&pid, &a2, &alice).await;
     h.decide(&pid, &a2, &alice, json!({"action": "submit"}))
         .await;
     std::fs::write(
@@ -2083,6 +2179,7 @@ async fn submitted(h: &H, pid: &str, author: &Who) -> String {
         String::from_utf8_lossy(&r.body)
     );
     let aid = r.json()["summary"]["id"].as_str().unwrap().to_owned();
+    h.dispose_all(pid, &aid, author).await;
     let r = h
         .decide(pid, &aid, author, json!({"action": "submit"}))
         .await;

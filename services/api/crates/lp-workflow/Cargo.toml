@@ -10,6 +10,12 @@ authors.workspace = true
 
 [dependencies]
 lp-api-types = { workspace = true }
+lp-evidence = { workspace = true }
+
+[dev-dependencies]
+lp-canon = { workspace = true }
+proptest = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

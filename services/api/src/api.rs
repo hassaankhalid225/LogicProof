@@ -41,8 +41,8 @@ use crate::{AppState, Inner, JobEntry, MAX_FINISHED_JOBS};
 /// Maximum size of a register or hints file.
 const MAX_INPUT_FILE: u64 = 4 * 1024 * 1024;
 
-type Shared = Arc<AppState>;
-type ApiResult<T> = Result<T, ApiError>;
+pub(crate) type Shared = Arc<AppState>;
+pub(crate) type ApiResult<T> = Result<T, ApiError>;
 
 // ---------------------------------------------------------------- errors
 
@@ -53,20 +53,23 @@ pub(crate) struct ApiError {
     code: String,
     detail: String,
     violations: Vec<String>,
+    /// Finding ids the refusal is about (`disposition.missing`).
+    findings: Vec<String>,
 }
 
-fn problem(status: StatusCode, code: &str, detail: impl Into<String>) -> ApiError {
+pub(crate) fn problem(status: StatusCode, code: &str, detail: impl Into<String>) -> ApiError {
     ApiError {
         status,
         code: code.to_owned(),
         detail: detail.into(),
         violations: Vec::new(),
+        findings: Vec::new(),
     }
 }
 
 /// An internal error: the detail (which may name server paths) goes to the server log under
 /// an error id; the client gets the id only (M8 review F-16).
-fn internal(detail: impl Into<String>) -> ApiError {
+pub(crate) fn internal(detail: impl Into<String>) -> ApiError {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     crate::log_line(&format!("internal error E{id}: {}", detail.into()));
@@ -86,6 +89,7 @@ impl IntoResponse for ApiError {
             code: self.code,
             detail: self.detail,
             violations: self.violations,
+            findings: self.findings,
         };
         let mut res = (self.status, Json(p)).into_response();
         res.headers_mut().insert(
@@ -104,10 +108,10 @@ fn path_error(e: &PathError, which: &str) -> ApiError {
     )
 }
 
-fn violations_error(v: &[Violation]) -> ApiError {
+pub(crate) fn violations_error(v: &[Violation]) -> ApiError {
     let status = if v.iter().any(|x| x.is_authorisation()) {
         StatusCode::FORBIDDEN
-    } else if v.contains(&Violation::Status) {
+    } else if v.contains(&Violation::Status) || v.contains(&Violation::Dispositions) {
         StatusCode::CONFLICT
     } else if v.contains(&Violation::Reauthentication) {
         StatusCode::FORBIDDEN
@@ -123,7 +127,23 @@ fn violations_error(v: &[Violation]) -> ApiError {
             v.iter().map(|x| x.code()).collect::<Vec<_>>().join(", ")
         ),
         violations: v.iter().map(|x| x.code().to_owned()).collect(),
+        findings: Vec::new(),
     }
+}
+
+/// [`violations_error`] that also names the blocking findings without a disposition when
+/// [`Violation::Dispositions`] is among the violations.
+fn workflow_error(v: &[Violation], open: &[lp_evidence::Finding]) -> ApiError {
+    let mut e = violations_error(v);
+    if v.contains(&Violation::Dispositions) {
+        e.findings = open.iter().map(|f| f.id.clone()).collect();
+        e.detail = format!(
+            "{}; blocking findings without a disposition: {}",
+            e.detail,
+            crate::review::describe(open)
+        );
+    }
+    e
 }
 
 // ---------------------------------------------------------------- routes
@@ -183,6 +203,7 @@ pub(crate) fn router(state: Shared) -> Router {
             &format!("{b}/projects/{{pid}}/analyses/{{aid}}/result"),
             get(download_result),
         )
+        .merge(crate::review::routes())
         .route(&format!("{b}/keys/server"), get(key_info))
         .route(&format!("{b}/keys/server.pem"), get(key_pem))
         .route(&format!("{b}/audit/status"), get(audit_status))
@@ -198,10 +219,10 @@ pub(crate) fn router(state: Shared) -> Router {
 
 // ---------------------------------------------------------------- authentication
 
-struct Caller {
-    actor_id: String,
-    username: String,
-    admin: bool,
+pub(crate) struct Caller {
+    pub(crate) actor_id: String,
+    pub(crate) username: String,
+    pub(crate) admin: bool,
     token: String,
 }
 
@@ -234,7 +255,7 @@ fn session_token(s: &AppState, headers: &HeaderMap) -> Option<String> {
 }
 
 /// Authenticates the request; `mutating` requests also need the CSRF token.
-fn caller(
+pub(crate) fn caller(
     s: &AppState,
     inner: &mut Inner,
     headers: &HeaderMap,
@@ -465,7 +486,7 @@ async fn logout(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<Respon
 
 // ---------------------------------------------------------------- audit helper
 
-fn audit(
+pub(crate) fn audit(
     s: &AppState,
     inner: &mut Inner,
     actor_id: &str,
@@ -494,7 +515,7 @@ fn audit(
     Ok(e.seq)
 }
 
-fn save(s: &AppState, inner: &mut Inner) -> ApiResult<()> {
+pub(crate) fn save(s: &AppState, inner: &mut Inner) -> ApiResult<()> {
     s.persist(inner).map_err(internal)
 }
 
@@ -1256,10 +1277,13 @@ fn may_decide(s: &AppState, c: &Caller, roles: &[Role], a: &Analysis) -> bool {
         admin: c.admin,
         roles,
     };
+    // Without reading every result: reject and send-back do not depend on dispositions, so
+    // "may decide" is the same with the real count.
     let subject = Subject {
         status: a.status,
         author_id: &a.author_id,
         reviewer_ids: &a.reviewer_ids,
+        undispositioned: 0,
     };
     [Action::Approve, Action::Reject, Action::NeedsAnalysis]
         .into_iter()
@@ -1335,7 +1359,7 @@ async fn dashboard(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<Jso
 
 // ---------------------------------------------------------------- analyses
 
-fn person(inner: &Inner, actor_id: &str) -> Person {
+pub(crate) fn person(inner: &Inner, actor_id: &str) -> Person {
     Person {
         actor_id: actor_id.to_owned(),
         display_name: inner.state.display_name(actor_id),
@@ -1366,7 +1390,7 @@ fn allowed(v: &[Violation]) -> Allowed {
     }
 }
 
-fn detail(
+pub(crate) fn detail(
     s: &AppState,
     inner: &Inner,
     c: &Caller,
@@ -1376,6 +1400,10 @@ fn detail(
     let bytes = s.objects.get(&a.result_sha256).map_err(internal)?;
     let result: serde_json::Value =
         serde_json::from_slice(&bytes).map_err(|e| internal(e.to_string()))?;
+    // Findings that need a disposition (ADR-0034). A result this server cannot read has
+    // findings nobody can disposition: nothing can be submitted or approved (fail closed).
+    let findings = crate::review::findings_from_json(&result);
+    let open = crate::review::open_count(findings.as_deref(), a);
     let actor = Actor {
         actor_id: &c.actor_id,
         admin: c.admin,
@@ -1385,11 +1413,25 @@ fn detail(
         status: a.status,
         author_id: &a.author_id,
         reviewer_ids: &a.reviewer_ids,
+        undispositioned: open,
     };
     let av = |action| {
         allowed(&lp_workflow::availability(
             &s.policy, actor, subject, action,
         ))
+    };
+    let (finding_infos, findings_status) = match &findings {
+        Ok(fs) => (
+            crate::review::finding_infos(&s.policy, inner, a, fs),
+            Some(crate::review::findings_status(a, fs)),
+        ),
+        Err(e) => {
+            crate::log_line(&format!(
+                "analysis {}: findings cannot be read from the result: {e}",
+                a.id
+            ));
+            (Vec::new(), None)
+        }
     };
     Ok(AnalysisDetail {
         summary: summary(inner, a),
@@ -1438,24 +1480,49 @@ fn detail(
             },
             reject: av(Action::Reject),
             needs_analysis: av(Action::NeedsAnalysis),
+            disposition: allowed(&lp_workflow::review::disposition_availability(
+                &s.policy, actor, subject,
+            )),
+            comment: allowed(&lp_workflow::review::comment_availability(&s.policy, actor)),
         },
         policy: s.policy.info(),
-        approval: a.approval.as_ref().map(|p| ApprovalInfo {
-            approver: person(inner, &p.approver_id),
-            role: p.role,
-            at: p.at.clone(),
-            reason: p.reason.clone(),
-            record_hash: p.record_hash.clone(),
-            record_sha256: p.record_sha256.clone(),
-            key_id: p.key_id.clone(),
-            policy: p.policy.clone(),
-            approval_sha256: p.approval_sha256.clone(),
-            author_account: p.author_account.as_ref().map(|h| history_info(inner, h)),
-            approver_account: p.approver_account.as_ref().map(|h| history_info(inner, h)),
-            sandbox: p.sandbox.clone(),
-        }),
+        approval: a.approval.as_ref().map(|p| approval_info(inner, p)),
         sandbox: a.sandbox.clone(),
+        findings: finding_infos,
+        findings_status,
+        superseded_approvals: a
+            .superseded_approvals
+            .iter()
+            .map(|p| approval_info(inner, p))
+            .collect(),
     })
+}
+
+/// The API form of a stored approval (current or superseded).
+fn approval_info(inner: &Inner, p: &Approval) -> ApprovalInfo {
+    ApprovalInfo {
+        approver: person(inner, &p.approver_id),
+        role: p.role,
+        at: p.at.clone(),
+        reason: p.reason.clone(),
+        record_hash: p.record_hash.clone(),
+        record_sha256: p.record_sha256.clone(),
+        key_id: p.key_id.clone(),
+        policy: p.policy.clone(),
+        approval_sha256: p.approval_sha256.clone(),
+        author_account: p.author_account.as_ref().map(|h| history_info(inner, h)),
+        approver_account: p.approver_account.as_ref().map(|h| history_info(inner, h)),
+        sandbox: p.sandbox.clone(),
+        statement_version: p.statement_version,
+        dispositions_sha256: p.dispositions_sha256.clone(),
+        invalidated: p.invalidated.as_ref().map(|x| lp_api_types::Invalidation {
+            at: x.at.clone(),
+            by: person(inner, &x.by),
+            change: x.change.clone(),
+            finding_id: x.finding_id.clone(),
+            audit_seq: x.audit_seq,
+        }),
+    }
 }
 
 /// The input paths of an analysis (relative to the input root) and who typed the vendor list.
@@ -1814,6 +1881,9 @@ fn store_analysis(
             })
             .collect(),
         sandbox: Some(sandbox),
+        dispositions: std::collections::BTreeMap::new(),
+        comments: Vec::new(),
+        superseded_approvals: Vec::new(),
     };
     inner.state.analyses.insert(id.clone(), a);
     save(s, inner)?;
@@ -1961,7 +2031,7 @@ async fn create_analysis(
     Ok(res)
 }
 
-fn analysis_of<'a>(inner: &'a Inner, pid: &str, aid: &str) -> ApiResult<&'a Analysis> {
+pub(crate) fn analysis_of<'a>(inner: &'a Inner, pid: &str, aid: &str) -> ApiResult<&'a Analysis> {
     inner
         .state
         .analyses
@@ -1976,7 +2046,7 @@ fn analysis_of<'a>(inner: &'a Inner, pid: &str, aid: &str) -> ApiResult<&'a Anal
         })
 }
 
-fn read_roles(inner: &Inner, c: &Caller, pid: &str) -> ApiResult<Vec<Role>> {
+pub(crate) fn read_roles(inner: &Inner, c: &Caller, pid: &str) -> ApiResult<Vec<Role>> {
     let roles = member_roles(inner, c, pid)?;
     if !lp_auth::permits(&roles, Permission::Read) {
         return Err(problem(
@@ -2016,6 +2086,7 @@ async fn decide(
         let c = caller(&s, &mut inner, &headers, true)?;
         let roles = read_roles(&inner, &c, &pid)?;
         let a = analysis_of(&inner, &pid, &aid)?;
+        let open = crate::review::open_findings(&s, a)?;
         let v = lp_workflow::availability(
             &s.policy,
             Actor {
@@ -2027,13 +2098,14 @@ async fn decide(
                 status: a.status,
                 author_id: &a.author_id,
                 reviewer_ids: &a.reviewer_ids,
+                undispositioned: open.count,
             },
             req.action,
         );
         let mut v = v;
         independence(&s, &inner, a, &c.actor_id, req.action, &mut v);
         if !v.is_empty() {
-            return Err(violations_error(&v));
+            return Err(workflow_error(&v, &open.list));
         }
         // The re-authentication attempt is reserved with the check (F-02), as for logins.
         let ticket = if req.action == Action::Approve {
@@ -2085,6 +2157,7 @@ async fn decide(
             let inner = s.lock();
             let roles = inner.state.roles(&pid, &c.actor_id);
             let a = analysis_of(&inner, &pid, &aid)?;
+            let open = crate::review::open_findings(&s, a)?;
             let v = lp_workflow::evaluate(
                 &s.policy,
                 Actor {
@@ -2096,13 +2169,15 @@ async fn decide(
                     status: a.status,
                     author_id: &a.author_id,
                     reviewer_ids: &a.reviewer_ids,
+                    undispositioned: open.count,
                 },
                 req.action,
                 attempt,
             );
             if !v.is_empty() {
-                return Err(violations_error(&v));
+                return Err(workflow_error(&v, &open.list));
             }
+            crate::review::check_seen_dispositions(a, req.dispositions_sha256.as_deref())?;
         }
         let r = resolve_inputs(&s, &inputs)
             .map_err(|e| problem(StatusCode::CONFLICT, "inputs.changed", e.detail))?;
@@ -2119,6 +2194,7 @@ async fn decide(
     let mut inner = s.lock();
     let roles = inner.state.roles(&pid, &c.actor_id);
     let a = analysis_of(&inner, &pid, &aid)?.clone();
+    let open = crate::review::open_findings(&s, &a)?;
     let actor = Actor {
         actor_id: &c.actor_id,
         admin: c.admin,
@@ -2128,6 +2204,7 @@ async fn decide(
         status: a.status,
         author_id: &a.author_id,
         reviewer_ids: &a.reviewer_ids,
+        undispositioned: open.count,
     };
     let attempt = Attempt {
         reason: req.reason.as_deref(),
@@ -2137,7 +2214,12 @@ async fn decide(
     let mut v = lp_workflow::evaluate(&s.policy, actor, subject, req.action, attempt);
     independence(&s, &inner, &a, &c.actor_id, req.action, &mut v);
     if !v.is_empty() {
-        return Err(violations_error(&v));
+        return Err(workflow_error(&v, &open.list));
+    }
+    // The dispositions the approver saw are the ones signed (re-checked under the lock: a
+    // disposition may have changed during the re-run).
+    if req.action == Action::Approve {
+        crate::review::check_seen_dispositions(&a, req.dispositions_sha256.as_deref())?;
     }
     let next = lp_workflow::next_status(a.status, req.action)
         .ok_or_else(|| violations_error(&[Violation::Status]))?;
@@ -2156,6 +2238,18 @@ async fn decide(
         details.insert("reason", r.as_str());
     }
     details.insert("policy", s.policy.label());
+    // What the dispositions were at this step (submit and approve need all of them).
+    let entries = crate::review::entries(&a);
+    if matches!(req.action, Action::Submit | Action::Approve) {
+        details.insert(
+            "dispositions_sha256",
+            lp_evidence::dispositions_sha256(&entries).to_hex(),
+        );
+        details.insert(
+            "dispositions",
+            u32::try_from(entries.len()).unwrap_or(u32::MAX),
+        );
+    }
     let mut approval = None;
     let (audit_action, object) = if let Some(out) = rerun {
         let record_hash = out.binding.record_hash();
@@ -2177,7 +2271,7 @@ async fn decide(
         };
         let envelope = rec.sign(&s.signer).map_err(|e| internal(e.to_string()))?;
         let approver_role = role.unwrap_or(s.policy.approver_role);
-        // approval/v2 (ADR-0009, FR-053; EV-18, EV-20): the server attests the authenticated
+        // approval/v3 (ADR-0009, FR-053; EV-18, EV-20, EV-23): the server attests the authenticated
         // approver (pseudonymous id and role only: no name in the signed file, D-02/L-31),
         // policy, reason and time, bound to the record file and record hash.
         let statement = lp_evidence::Approval {
@@ -2198,6 +2292,8 @@ async fn decide(
                 seq: inner.audit.head().seq,
                 entry_hash: inner.audit.head().entry_hash,
             }),
+            // approval/v3 (ADR-0034): the disposition of every finding as the approver saw it.
+            dispositions: Some(entries.clone()),
         }
         .sign(&s.signer)
         .map_err(|e| internal(e.to_string()))?;
@@ -2237,6 +2333,9 @@ async fn decide(
             author_account: Some(author_account),
             approver_account: Some(approver_account),
             sandbox: Some(sandbox),
+            statement_version: Some(3),
+            dispositions_sha256: Some(lp_evidence::dispositions_sha256(&entries).to_hex()),
+            invalidated: None,
         });
         ("approval", ("change-record", aid.as_str(), record_hash))
     } else {

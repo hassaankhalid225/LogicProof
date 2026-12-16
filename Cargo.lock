@@ -836,6 +836,10 @@ name = "lp-workflow"
 version = "0.1.0"
 dependencies = [
  "lp-api-types",
+ "lp-canon",
+ "lp-evidence",
+ "proptest",
+ "serde_json",
 ]
 
 [[package]]
