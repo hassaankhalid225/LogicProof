@@ -31,7 +31,7 @@ unit FC FC_Limit (dev:cpu0/unit:::FC_Limit)
       op7: #tmp := #lo @25:12
     B10 -> []
       op8: label done @26:2
-      op9: <unresolved:#FC_Limit> := #tmp {unresolved-symbol} @27:2
+      op9: #Ret_Val := #tmp @27:2
       op10: #ENO := BOOL#TRUE @28:2
 unit FC FC_Empty (dev:cpu0/unit:::FC_Empty)
   language=SCL protection=none
@@ -40,5 +40,5 @@ unit FC FC_Empty (dev:cpu0/unit:::FC_Empty)
     B0 -> []
 lossless true
 # unit.sem
-5d549f9621d4169dfe6016823137edee7bd25deb40d4020857a35d03f985f42c  dev:cpu0/unit:::FC_Limit
+2c0625cbb7c9c2e169b5fe5d5d16ba8f7503da680bdda41e42cd891dd4488c2b  dev:cpu0/unit:::FC_Limit
 6c1fc9399120dc3da251c1caf8357118b12c6305ebfa51d721178defd42c673f  dev:cpu0/unit:::FC_Empty

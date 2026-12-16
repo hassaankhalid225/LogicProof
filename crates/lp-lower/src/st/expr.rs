@@ -180,13 +180,14 @@ impl Lowerer<'_, '_, '_, '_> {
 
     /// Resolves a base name. `hash` is `#name`; `quoted` is `"name"`.
     fn name_place(&mut self, name: &str, quoted: bool, hash: bool, range: TextRange) -> Place {
-        if !hash
-            && matches!(self.u.kind, UnitKind::Fc | UnitKind::Function)
+        if matches!(self.u.kind, UnitKind::Fc | UnitKind::Function)
             && fold_key(name) == fold_key(&self.u.name)
             && self.u.locals.locals.lookup(name).found().is_none()
             && let Some(sym) = self.u.locals.locals.lookup(builtins::RET_VAL).found()
         {
-            // Assigning to the function's own name sets its return value.
+            // The function's own name is its return value, in every spelling: `Fc`, `"Fc"`
+            // and the SCL local form `#Fc` (TIA Portal; UNVERIFIED, `DESIGN_NOTES.md` L-06).
+            // No local of that name exists (checked above), so `#Fc` can name nothing else.
             return Place::new(Location::local(sym.name.clone(), &[]), Some(sym.ty.clone()));
         }
         if hash || !quoted || self.u.f.options.dialect == lp_st::Dialect::Iec61131 {
