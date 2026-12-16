@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lad2-title lad2-desc" viewBox="0 0 730 220" width="730" height="220" font-family="DejaVu Sans Mono, Consolas, monospace"><title id="lad2-title">M2_Lad, network 3 (LAD)</title>
-<desc id="lad2-desc">Diagram with 4 elements.</desc>
+<desc id="lad2-desc">Elements in the diagram: 4.</desc>
 <rect x="0" y="0" width="730" height="220" fill="#ffffff"/><g transform="translate(0 0)"><path d="M16 30V212" stroke="#111827" stroke-width="3"/><polyline points="200,158 252,158 252,76 270,76" fill="none" stroke="#4b5563" stroke-width="1"/><polyline points="430,124 482,124 482,78 500,78" fill="none" stroke="#4b5563" stroke-width="1"/><path d="M16 158H40" stroke="#4b5563" stroke-width="1"/><g data-element="E1"><title>E1 Jump label L_b</title>
 <rect stroke="#1f2937" stroke-width="1" fill="#ffffff" x="40" y="44" width="160" height="46"/><text x="120" y="59" font-size="12" font-weight="bold" text-anchor="middle" fill="#111827">L_b</text>
 </g>

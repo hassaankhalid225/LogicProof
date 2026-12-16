@@ -22,7 +22,7 @@ render-detail-negated = negated
 ## Views
 
 render-network-title = { $unit }, network { $net } ({ $language })
-render-network-desc = Diagram with { $elements } elements.
+render-network-desc = Elements in the diagram: { $elements }.
 render-diff-title = { $unit }, network { $net }: old and new version side by side
 render-diff-desc = Marked elements: { $changed } changed, { $added } added, { $removed } removed. Each mark is a shape with a text label (changed: dashed frame and diamond; added: solid frame and plus sign; removed: dotted frame and cross).
 render-diff-noview = This network is not drawn as a diagram (content: { $kind }).
@@ -31,8 +31,8 @@ render-diff-no-visual = The drawn elements show no difference. The analysis stil
 render-side-old = Old version
 render-side-new = New version
 render-text-title = Line diff: { $name }
-render-text-desc = { $removed } lines removed, { $added } lines added, { $same } lines unchanged. Removed text is struck through and marked with a minus sign, added text is underlined and marked with a plus sign.
-render-text-desc-single = Text with { $lines } lines.
+render-text-desc = Lines removed: { $removed }; added: { $added }; unchanged: { $same }. Removed text is struck through and marked with a minus sign, added text is underlined and marked with a plus sign.
+render-text-desc-single = Lines of text: { $lines }.
 render-text-coarse = The texts differ in too many places for a line-by-line comparison; the differing part is shown as one removed and one added block.
 render-presentation-note = The marks compare the drawn elements of both versions. The list of semantic changes of the analysis is authoritative.
 

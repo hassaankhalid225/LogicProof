@@ -18,6 +18,8 @@ mod change;
 mod evidence;
 mod ir;
 mod project;
+mod render;
+mod report;
 mod safety;
 mod slice;
 
@@ -56,6 +58,12 @@ USAGE:
     logicproof verify [OPTIONS] --pubkey <file> <record>
                                        checks a change record offline (see
                                        `logicproof verify --help`)
+    logicproof report [OPTIONS] --out <file> <result>
+                                       change impact record as HTML, JSON or SARIF, EN or DE
+                                       (see `logicproof report --help`)
+    logicproof render [OPTIONS] <folder> | <old-folder> <new-folder>
+                                       SVG of a LAD/FBD network or of its old and new version
+                                       side by side (see `logicproof render --help`)
     logicproof audit init|append|verify|checkpoint ...
                                        hash-chained audit log (see `logicproof audit --help`)
     logicproof verify-bundle --pubkey <file> <bundle-folder>
@@ -111,6 +119,8 @@ fn run_to(args: &[String], io: &Io<'_>, out: &mut dyn std::io::Write) -> Outcome
         Some("keygen") => evidence::keygen(args.get(1..).unwrap_or_default()),
         Some("record") => evidence::record(args.get(1..).unwrap_or_default(), io),
         Some("verify") => evidence::verify(args.get(1..).unwrap_or_default(), io),
+        Some("report") => report::run(args.get(1..).unwrap_or_default(), io),
+        Some("render") => render::run(args.get(1..).unwrap_or_default(), io),
         Some("audit") => evidence::audit(args.get(1..).unwrap_or_default(), io),
         Some("sign-bundle") => bundle::sign(args.get(1..).unwrap_or_default()),
         Some("verify-bundle") => bundle::verify(args.get(1..).unwrap_or_default()),

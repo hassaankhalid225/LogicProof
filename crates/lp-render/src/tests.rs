@@ -131,7 +131,7 @@ fn network_svg_is_accessible_and_deterministic() {
     );
     assert!(
         v.svg
-            .contains("<desc id=\"n1-desc\">Diagram with 3 elements.</desc>")
+            .contains("<desc id=\"n1-desc\">Elements in the diagram: 3.</desc>")
     );
     assert!(v.svg.contains(">#a</text>") && v.svg.contains(">#q</text>"));
     assert_eq!(v.rows.len(), 3);
@@ -213,7 +213,7 @@ fn text_networks_get_a_line_diff() {
         changed[1].detail
     );
     let single = render_network(&old, "Fb", Lang::En, "s").unwrap();
-    assert!(single.desc.contains("3 lines"));
+    assert!(single.desc.contains("Lines of text: 3"));
     let t = render_text_diff("a\n", "b\n", "value", Lang::En, "x y").unwrap();
     assert!(t.svg.contains("aria-labelledby=\"x-y-title x-y-desc\""));
 }

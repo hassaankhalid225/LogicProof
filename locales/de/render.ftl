@@ -22,7 +22,7 @@ render-detail-negated = negiert
 ## Ansichten
 
 render-network-title = { $unit }, Netzwerk { $net } ({ $language })
-render-network-desc = Darstellung mit { $elements } Elementen.
+render-network-desc = Elemente in der Darstellung: { $elements }.
 render-diff-title = { $unit }, Netzwerk { $net }: alte und neue Version nebeneinander
 render-diff-desc = Markierte Elemente: { $changed } geändert, { $added } hinzugefügt, { $removed } entfernt. Jede Markierung ist eine Form mit Textbezeichnung (geändert: gestrichelter Rahmen und Raute; hinzugefügt: durchgezogener Rahmen und Pluszeichen; entfernt: gepunkteter Rahmen und Kreuz).
 render-diff-noview = Dieses Netzwerk wird nicht als Grafik dargestellt (Inhalt: { $kind }).
@@ -31,8 +31,8 @@ render-diff-no-visual = Die gezeichneten Elemente zeigen keinen Unterschied. Die
 render-side-old = Alte Version
 render-side-new = Neue Version
 render-text-title = Zeilenvergleich: { $name }
-render-text-desc = { $removed } Zeilen entfernt, { $added } Zeilen hinzugefügt, { $same } Zeilen unverändert. Entfernter Text ist durchgestrichen und mit einem Minuszeichen markiert, hinzugefügter Text ist unterstrichen und mit einem Pluszeichen markiert.
-render-text-desc-single = Text mit { $lines } Zeilen.
+render-text-desc = Zeilen entfernt: { $removed }; hinzugefügt: { $added }; unverändert: { $same }. Entfernter Text ist durchgestrichen und mit einem Minuszeichen markiert, hinzugefügter Text ist unterstrichen und mit einem Pluszeichen markiert.
+render-text-desc-single = Textzeilen: { $lines }.
 render-text-coarse = Die Texte unterscheiden sich an zu vielen Stellen für einen zeilenweisen Vergleich; der abweichende Teil wird als ein entfernter und ein hinzugefügter Block gezeigt.
 render-presentation-note = Die Markierungen vergleichen die gezeichneten Elemente beider Versionen. Maßgeblich ist die Liste der semantischen Änderungen der Analyse.
 
