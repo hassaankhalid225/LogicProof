@@ -67,7 +67,37 @@ targets.
 The lp-oidc targets ran 10 minutes each as the lead asked; the 30-minute pilot run per target
 is the weekly scheduled job (`.github/workflows/scheduled.yml`) or locally
 `just fuzz-campaign 1800 oidc_http_response oidc_jws oidc_jwks oidc_discovery`. ADR-0041 keeps
-SSO out of a pilot until those runs are recorded here.
+SSO out of a pilot until those runs are recorded here (done on 2026-12-17, next section) and
+an external review has been made (open).
+
+## OIDC 30-minute runs, 2026-12-17 (ADR-0041 pilot condition)
+
+Host: the shared x86-64 Linux build container of this session (4 CPUs, 15 GiB; Linux 6.18),
+nightly Rust, cargo-fuzz 0.13.2, `nice -n 19`, `-rss_limit_mb=2048`; other agents built and
+tested at the same time, so executions per second are not a performance figure. Command:
+`just fuzz-campaign 1800 <target>` (the logged form of `just fuzz <target> fuzz-secs=1800`).
+Code: wave-3 worktree branch after the internal review fixes
+(`docs/security/OIDC_INTERNAL_REVIEW.md`); the parser code the targets reach
+(`http::parse_response` and `dechunk`, `jose`, `claims`, `url`) is the same from `1d5b7b4`
+to the branch head, and each run was built from the tree at its start (`oidc_http_response`
+at `1d5b7b4`; the others at `79fdb02`/`3d072a4`, lp-oidc as at `57b3a7a`). Corpora started
+from the generated seeds of `fuzz/oidc-seeds.py` (the 2026-12-16 corpora were not kept);
+`oidc_jws` continued from the corpus of its interrupted first run. "Coverage" is libFuzzer's
+final `cov`/`ft` counters (edges / features), not a percentage. Source of every number:
+`fuzz/campaign-log.tsv` and the libFuzzer final statistics.
+
+| Target | Start (UTC) | Seconds | Executions | Corpus at end (files / bytes) | Coverage `cov` / `ft` | Result |
+|---|---|---:|---:|---|---|---|
+| `oidc_http_response` | 20:12 | 1802 | 93,011,076 | 1,247 / 220,937 | 719 / 3,400 | clean |
+| `oidc_jws` (first run) | 20:42 | 1726 | 31,820,650 | 1,701 / 300,311 | 1,653 / 6,139 | interrupted by a container restart at 1726 s, no crash; re-run below |
+| `oidc_jws` | 21:12 | 1802 | 45,182,847 | 7,557 / 3,274,315 | 1,659 / 6,214 | clean |
+| `oidc_jwks` | 21:42 | 1801 | 31,968,072 | 1,869 / 635,788 | 1,404 / 7,316 | clean |
+| `oidc_discovery` | 22:12 | 1801 | 69,472,677 | 2,608 / 540,068 | 2,018 / 8,842 | clean |
+
+Crashes: **none** (`fuzz/artifacts/oidc_*` empty). Peak RSS of the fuzzing processes 560–886
+MiB. With these runs each lp-oidc target has one run of at least 30 minutes without a crash,
+the fuzzing part of the ADR-0041 condition. The other part, the **external** review of
+`lp-oidc`, is still open (`docs/security/OIDC_INTERNAL_REVIEW.md` is internal).
 
 ## Crash-free time per target (all recorded runs)
 
@@ -75,7 +105,7 @@ Earlier runs come from `docs/STATUS.md` and `docs/security/M8_SECURITY_REVIEW.md
 the last fix only). Runs are on different code versions; the total says how long each target
 has been fuzzed without a crash, not that the current code has been fuzzed that long.
 
-| Target | Earlier crash-free runs | 2026-12-16 long run | Longest single run | >= 0.5 h single run |
+| Target | Earlier crash-free runs | Long runs (2026-12-16; OIDC also 2026-12-17) | Longest single run | >= 0.5 h single run |
 |---|---|---:|---:|---|
 | `st_parser` | 1811 s (2026-12-15); 648k runs / 15 min (M1) | — | 1811 s | yes |
 | `st_lower` | 631 s (after a fix), 150 s (M8 review) | 1802 s | 1802 s | yes |
@@ -85,10 +115,10 @@ has been fuzzed without a crash, not that the current code has been fuzzed that 
 | `intake_link` | 331 s | 1696 s (stopped), 1802 s | 1802 s | yes |
 | `l5x_reader` | not recorded (M3 added the target) | 1802 s | 1802 s | yes |
 | `canon_json` | smoke only | 1802 s | 1802 s | yes |
-| `oidc_http_response` | — (new) | 601 s | 601 s | no (10 min run) |
-| `oidc_jws` | — (new) | 602 s | 602 s | no (10 min run) |
-| `oidc_jwks` | — (new) | 602 s | 602 s | no (10 min run) |
-| `oidc_discovery` | — (new) | 601 s | 601 s | no (10 min run) |
+| `oidc_http_response` | — (new) | 601 s; 1802 s (2026-12-17) | 1802 s | yes (2026-12-17) |
+| `oidc_jws` | — (new) | 602 s; 1726 s (interrupted) and 1802 s (2026-12-17) | 1802 s | yes (2026-12-17) |
+| `oidc_jwks` | — (new) | 602 s; 1801 s (2026-12-17) | 1801 s | yes (2026-12-17) |
+| `oidc_discovery` | — (new) | 601 s; 1801 s (2026-12-17) | 1801 s | yes (2026-12-17) |
 
 Crashes found on 2026-12-16: **none** (no file in `fuzz/artifacts/`). Earlier fuzz crashes,
 fixed before the runs above (STATUS): `st_lower` (invalid UTF-8 offset, M1) and `sd_reader`

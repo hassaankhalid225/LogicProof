@@ -165,7 +165,17 @@ identity provider is **out of scope** (it can sign in anyone by design).
 See `docs/security/FUZZING.md`, section "OIDC 30-minute runs, 2026-12-17", for date,
 commit, executions, corpus and coverage of each run.
 
-FUZZING_SUMMARY_PLACEHOLDER
+| Target | Seconds | Executions | Coverage `cov` / `ft` | Result |
+|---|---:|---:|---|---|
+| `oidc_http_response` | 1802 | 93,011,076 | 719 / 3,400 | clean |
+| `oidc_jws` | 1802 (after a first run interrupted at 1726 s by a container restart, no crash) | 45,182,847 | 1,659 / 6,214 | clean |
+| `oidc_jwks` | 1801 | 31,968,072 | 1,404 / 7,316 | clean |
+| `oidc_discovery` | 1801 | 69,472,677 | 2,018 / 8,842 | clean |
+
+No crash, hang or memory blow-up was found. The targets reach the parsers (HTTP response,
+compact JWS and claims, JWK set and `ring` key use, discovery document and URLs), not the
+asynchronous client (`OidcClient`), the TLS layer or the server routes; those are covered by
+the tests in §7 only.
 
 ## 6. Limits of this review
 
