@@ -119,6 +119,25 @@ pub fn pure_function(name: &str) -> Option<String> {
     Some(format!("{}:{}", e.id, name.to_ascii_uppercase()))
 }
 
+/// The catalogue entry of instruction `method` called on a data block of IEC instance type
+/// `family` (`"Db".CTU(...)`), if the vendor help documents that call form for the type
+/// (catalogue `2026.12.4`, ADR-0054; sources in the `siemens.iec-counter` / `siemens.iec-timer`
+/// entries: the CTU, CTD, CTUD, TON, TOF, TP and TONR pages give `<IEC_Counter_DB>.CTU();`,
+/// `<IEC_Timer_DB>.TON();` and so on). Any other method is not resolved here.
+pub fn iec_instance_method(family: &str, method: &str) -> Option<&'static str> {
+    let m = method.to_ascii_uppercase();
+    Some(match (family, m.as_str()) {
+        ("siemens.iec-counter", "CTU") => "siemens.ctu",
+        ("siemens.iec-counter", "CTD") => "siemens.ctd",
+        ("siemens.iec-counter", "CTUD") => "siemens.ctud",
+        ("siemens.iec-timer", "TON") => "siemens.ton",
+        ("siemens.iec-timer", "TOF") => "siemens.tof",
+        ("siemens.iec-timer", "TP") => "siemens.tp",
+        ("siemens.iec-timer", "TONR") => "siemens.tonr",
+        _ => return None,
+    })
+}
+
 /// How a call of a system instance is lowered (`DESIGN_NOTES.md` L-09).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SysCall {
@@ -228,11 +247,37 @@ mod tests {
             "known-name-unverified is a known name"
         );
         // Names the former interim table knew but the catalogue does not: unknown (§4.1).
-        for n in ["CTUD", "IEC_TIMER", "SR", "Motor", "TONR_TIME"] {
+        for n in ["CTUD", "SR", "Motor", "TONR"] {
             assert_eq!(system_type(n), None, "{n}");
         }
-        // Catalogue 2026.12.3 (holdout2 F-6): the IEC timer instance family resolves to its own
-        // entries (base instruction's pins; name status `unverified`, E-UNV, widened).
+        // Catalogue 2026.12.4 (ADR-0054): documented instance types resolve to precise entries.
+        for (n, id) in [
+            ("CTU_INT", "siemens.ctu"),
+            ("CTD_UDINT", "siemens.ctd"),
+            ("CTUD_INT", "siemens.ctud"),
+            ("IEC_COUNTER", "siemens.iec-counter"),
+            ("IEC_TIMER", "siemens.iec-timer"),
+            ("TONR_TIME", "siemens.tonr"),
+        ] {
+            assert_eq!(system_type(n).as_deref(), Some(id), "{n}");
+            assert_eq!(
+                sys_call(id, None),
+                SysCall::Stateful { coarse: false },
+                "{n}"
+            );
+        }
+        assert_eq!(
+            iec_instance_method("siemens.iec-counter", "ctud"),
+            Some("siemens.ctud")
+        );
+        assert_eq!(
+            iec_instance_method("siemens.iec-timer", "TOF"),
+            Some("siemens.tof")
+        );
+        assert_eq!(iec_instance_method("siemens.iec-timer", "CTU"), None);
+        assert_eq!(iec_instance_method("siemens.ton", "TON"), None);
+        // Catalogue 2026.12.3 (holdout2 F-6) added the IEC timer instance family; since
+        // 2026.12.4 its names are documented (E-VEN) and the entries precise.
         assert_eq!(
             system_type("TOF_TIME").as_deref(),
             Some("siemens.tof.iec-instance")
@@ -243,8 +288,8 @@ mod tests {
         );
         assert_eq!(
             sys_call("siemens.tof.iec-instance", None),
-            SysCall::Stateful { coarse: true },
-            "E-UNV names: widened entry"
+            SysCall::Stateful { coarse: false },
+            "documented names: precise entry"
         );
         assert_eq!(
             pure_function("int_to_real").as_deref(),
@@ -254,9 +299,14 @@ mod tests {
             pure_function("DINT_TO_LREAL").as_deref(),
             Some("siemens.convert:DINT_TO_LREAL")
         );
-        for n in ["ABS", "LIMIT", "MOVE_BLK", "TON", "_TO_"] {
+        for n in ["MUX", "MOVE_BLK", "TON", "_TO_"] {
             assert_eq!(pure_function(n), None, "{n}");
         }
+        assert_eq!(pure_function("abs").as_deref(), Some("siemens.abs:ABS"));
+        assert_eq!(
+            pure_function("LIMIT").as_deref(),
+            Some("siemens.limit:LIMIT")
+        );
         let graph = crate::graph::LpCatalog::builtin();
         assert_eq!(
             catalogue_version(),

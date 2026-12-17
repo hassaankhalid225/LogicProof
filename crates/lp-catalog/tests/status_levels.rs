@@ -13,6 +13,8 @@ const E3P: Option<E> = Some(E::E3p);
 const EUNV: Option<E> = Some(E::EUnv);
 const RES: Option<S> = Some(S::SRes);
 const SUNV: Option<S> = Some(S::SUnv);
+const EVEN: Option<E> = Some(E::EVen);
+const SVEN: Option<S> = Some(S::SVen);
 
 /// (entry id, spec section, encoding, semantics, equiv) as stated in the spec.
 type Row = (&'static str, &'static str, Option<E>, Option<S>, bool);
@@ -47,28 +49,34 @@ const SPEC: &[Row] = &[
     ("rockwell.osr", "§3.2", OBS, SUNV, false),
     ("rockwell.osf", "§3.2", OBS, SUNV, false),
     // §3.3 flip-flops
-    ("siemens.sr", "§3.3", OBS, SUNV, false),
-    ("siemens.rs", "§3.3", OBS, SUNV, false),
+    // Catalogue 2026.12.4 (ADR-0054): behaviour and dominance from the vendor FBD help page.
+    ("siemens.sr", "§3.3", OBS, SVEN, false),
+    ("siemens.rs", "§3.3", OBS, SVEN, false),
     // §3.4 timers
     ("siemens.ton", "§3.4", OBS, RES, false),
     ("siemens.tof", "§3.4", OBS, RES, false),
     ("siemens.tp", "§3.4", OBS, RES, false),
-    ("siemens.ton.iec-instance", "§3.4", EUNV, RES, false),
-    ("siemens.tof.iec-instance", "§3.4", EUNV, RES, false),
-    ("siemens.tp.iec-instance", "§3.4", EUNV, RES, false),
+    // Catalogue 2026.12.4 (ADR-0054): instance type names documented in the vendor help.
+    ("siemens.ton.iec-instance", "§3.4", EVEN, RES, false),
+    ("siemens.tof.iec-instance", "§3.4", EVEN, SVEN, false),
+    ("siemens.tp.iec-instance", "§3.4", EVEN, RES, false),
+    ("siemens.iec-timer", "§3.4", EVEN, SVEN, false),
     ("siemens.sd.ton-coil", "§3.4", OBS, SUNV, false),
     ("siemens.sd.tp-coil", "§3.4", OBS, SUNV, false),
     ("siemens.sd.rt-coil", "§3.4", OBS, SUNV, false),
     ("siemens.sd.pt-coil", "§3.4", OBS, SUNV, false),
-    ("siemens.tonr", "§3.4", EUNV, SUNV, false),
+    ("siemens.tonr", "§3.4", EVEN, SVEN, false),
     // "E-OBS / S-RES (IEC-like) / Logix specifics S-UNV": upper bound S-RES (see LOWERED).
     ("rockwell.ton", "§3.4", OBS, RES, false),
     ("rockwell.tof", "§3.4", OBS, RES, false),
     ("rockwell.rto", "§3.4", OBS, RES, false),
     ("rockwell.res", "§3.4", OBS, SUNV, false),
     // §3.5 counters
-    ("siemens.ctu", "§3.5", OBS, RES, false),
-    ("siemens.ctd-ctud", "§3.5", EUNV, SUNV, false),
+    ("siemens.ctu", "§3.5", OBS, SVEN, false),
+    // Catalogue 2026.12.4 (ADR-0054): replace the nameless `siemens.ctd-ctud` row.
+    ("siemens.ctd", "§3.5", EVEN, SVEN, false),
+    ("siemens.ctud", "§3.5", EVEN, SVEN, false),
+    ("siemens.iec-counter", "§3.5", EVEN, SVEN, false),
     ("rockwell.ctu", "§3.5", OBS, SUNV, false),
     ("rockwell.ctd", "§3.5", OBS, SUNV, false),
     // §3.6 move, compare, arithmetic, conversion (all equiv: no)
@@ -85,6 +93,13 @@ const SPEC: &[Row] = &[
     ("siemens.sin", "§3.6", OBS, RES, false),
     ("siemens.dec", "§3.6", OBS, SUNV, false),
     ("siemens.convert", "§3.6", OBS, RES, false),
+    // Catalogue 2026.12.4 (ADR-0054): documented SCL standard functions.
+    ("siemens.abs", "§3.6", EVEN, SVEN, false),
+    ("siemens.sqrt", "§3.6", EVEN, SVEN, false),
+    ("siemens.min", "§3.6", EVEN, SVEN, false),
+    ("siemens.max", "§3.6", EVEN, SVEN, false),
+    ("siemens.limit", "§3.6", EVEN, SVEN, false),
+    ("siemens.sel", "§3.6", EVEN, SVEN, false),
     ("siemens.type-template", "§3.6", OBS, None, false),
     ("rockwell.mov", "§3.6", OBS, RES, false),
     ("rockwell.move", "§3.6", OBS, SUNV, false),
@@ -242,13 +257,30 @@ fn status_levels_are_transcribed_exactly() {
 }
 
 #[test]
-fn no_vendor_verified_level_exists_yet() {
-    // INSTRUCTION_SEMANTICS §1: no entry is verified against a vendor manual. A future S-VEN
-    // level (§4) must come with an update of this test and of the spec.
+fn vendor_documented_levels_cite_a_vendor_page() {
+    // ADR-0054: S-VEN / E-VEN mean "read in a public vendor help page", never "tested". Every
+    // such entry cites that page by URL and access date, and is listed in the SPEC table above
+    // (which mirrors INSTRUCTION_SEMANTICS §3).
     let c = catalogue();
+    for e in c.entries() {
+        let ven = e.semantics_status == Some(S::SVen) || e.encoding_status == Some(E::EVen);
+        if ven {
+            assert!(
+                e.sources.iter().any(|s| s
+                    .url
+                    .as_deref()
+                    .is_some_and(|u| u.starts_with("https://docs.tia.siemens.cloud/"))
+                    && s.accessed.is_some()),
+                "{}: vendor page source",
+                e.id
+            );
+        }
+    }
     assert!(
         c.entries()
             .iter()
-            .all(|e| e.semantics_status.is_none_or(|s| s <= S::SRes))
+            .all(|e| e.vendor != lp_catalog::Vendor::Rockwell
+                || e.semantics_status.is_none_or(|s| s <= S::SRes)),
+        "no Rockwell page read"
     );
 }

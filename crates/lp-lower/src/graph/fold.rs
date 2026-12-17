@@ -9,10 +9,10 @@ use std::fmt::Write as _;
 
 use lp_canon::sha256;
 use lp_ir::{
-    Access, AccessScope, AccessSeg, BinaryOp, Callee, ContentStatus, Diagnostic, Dominance,
-    Endpoint, Expr, ExprId, ExprPool, Fact, GraphL2, Literal, LiteralValue, Location, NaryOp, Node,
-    NodeKey, Op, OpKind, OpOrder, OpaqueReason, PinIn, PinOut, PseudoKind, Root, Sel, Severity,
-    SourceRef, UnaryOp, Unit, Widening,
+    Access, AccessScope, AccessSeg, BinaryOp, Callee, ContentStatus, Diagnostic, Endpoint, Expr,
+    ExprId, ExprPool, Fact, GraphL2, Literal, LiteralValue, Location, NaryOp, Node, NodeKey, Op,
+    OpKind, OpOrder, OpaqueReason, PinIn, PinOut, PseudoKind, Root, Sel, Severity, SourceRef,
+    UnaryOp, Unit, Widening,
 };
 use lp_model::scope::{GlobalKind, GlobalScope, UnitScope};
 
@@ -1537,7 +1537,11 @@ impl Folder<'_> {
                 let eno = self.eno(&en, &[&i], *disabled_eno);
                 self.set_output(k, "eno", eno, neg);
             }
-            Semantics::FlipFlop { set, reset } => {
+            Semantics::FlipFlop {
+                set,
+                reset,
+                dominance,
+            } => {
                 let s = self.input_req(k, set, neg, &mut extra);
                 let r = self.input_req(k, reset, neg, &mut extra);
                 let mem = self.bound_operands(k, "operand");
@@ -1564,7 +1568,7 @@ impl Folder<'_> {
                         target: loc,
                         set: s.e,
                         reset: r.e,
-                        dominance: Dominance::Unknown,
+                        dominance: *dominance,
                     },
                     t,
                     &[&s, &r],

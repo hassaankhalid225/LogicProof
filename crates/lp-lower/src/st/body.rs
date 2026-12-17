@@ -25,6 +25,7 @@ use lp_st::{Entry, ParseOptions, SyntaxKind, SyntaxNode, TextRange};
 use super::ctx::{ErrorMap, FileCx, is_stmt_kind, key, normalised_text, short_digest};
 use super::decls::{Scopes, const_literal};
 use super::opaque;
+use super::range::{self, RangeState, Written};
 use super::{StOptions, TextOrigin};
 use crate::lines::LineIndex;
 use crate::literal::RealWidth;
@@ -37,6 +38,8 @@ pub(crate) struct UnitCx<'f, 'a, 's> {
     pub kind: UnitKind,
     pub name: String,
     pub locals: UnitScope,
+    /// Variables that may carry index range facts (L-19).
+    pub range_vars: BTreeMap<String, range::TrackedVar>,
     pub diags: Vec<Diagnostic>,
 }
 
@@ -50,6 +53,7 @@ impl<'f, 'a, 's> UnitCx<'f, 'a, 's> {
             kind: unit.kind,
             name: unit.name.clone(),
             locals,
+            range_vars: range::tracked_vars(unit),
             diags: Vec::new(),
         }
     }
@@ -86,6 +90,8 @@ pub(crate) struct Lowerer<'u, 'f, 'a, 's> {
     to_sink: Vec<u32>,
     /// Widening collected while lowering expressions; attached to the next emitted op.
     pub pending_widen: BTreeSet<Widening>,
+    /// Index range facts (L-19).
+    pub(crate) rng: RangeState,
 }
 
 fn idx(n: usize) -> u32 {
@@ -109,6 +115,7 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
             gotos: Vec::new(),
             to_sink: Vec::new(),
             pending_widen: BTreeSet::new(),
+            rng: RangeState::default(),
         }
     }
 
@@ -221,17 +228,20 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
             self.list(Some(child));
         } else if is_stmt_kind(kind) {
             if self.u.f.errors.stmts.contains(&key(child.text_range())) {
+                self.rng.forget_all();
                 opaque::opaque_stmt(self, child, "statement has syntax errors");
             } else if let Some(s) = ast::Stmt::cast(child.clone()) {
                 self.stmt(&s);
             }
         } else if kind == SyntaxKind::ERROR {
+            self.rng.forget_all();
             opaque::opaque_stmt(self, child, "text that is not a statement");
         } else if kind == SyntaxKind::PRAGMA {
             opaque::pragma_op(self, child);
         } else if kind == SyntaxKind::PAREN_COMMENT {
             // Presentation only.
         } else {
+            self.rng.forget_all();
             opaque::opaque_stmt(self, child, "unexpected element in a statement list");
         }
     }
@@ -241,7 +251,39 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
         self.list(node.as_ref());
     }
 
+    /// Lowers one statement and carries the index range facts across it (L-19): compound
+    /// statements manage the facts of their parts themselves; after any other statement the
+    /// facts of every variable it may write are gone (an assignment may set a new one).
     fn stmt(&mut self, s: &ast::Stmt) {
+        if matches!(
+            s,
+            ast::Stmt::If(_)
+                | ast::Stmt::Case(_)
+                | ast::Stmt::For(_)
+                | ast::Stmt::While(_)
+                | ast::Stmt::Repeat(_)
+                | ast::Stmt::Region(_)
+        ) {
+            self.stmt_lower(s);
+            return;
+        }
+        let w = self.rwritten(s.syntax());
+        let pre = self.rng.flow.clone();
+        self.rng.active = pre.clone();
+        w.apply(&mut self.rng.active);
+        self.stmt_lower(s);
+        let mut post = pre.clone();
+        w.apply(&mut post);
+        if let ast::Stmt::Assign(a) = s
+            && w.names.len() == 1
+            && !w.all
+        {
+            self.assign_fact(a, &pre, &mut post);
+        }
+        self.rng.flow = post;
+    }
+
+    fn stmt_lower(&mut self, s: &ast::Stmt) {
         let range = s.syntax().text_range();
         match s {
             ast::Stmt::Assign(a) => self.assign(a, range),
@@ -257,12 +299,19 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
             ast::Stmt::Case(c) => self.case_stmt(c, range),
             ast::Stmt::For(f) => self.for_stmt(f, range),
             ast::Stmt::While(w) => {
+                // Facts of variables written anywhere in the loop do not hold at its head.
+                let mut base = self.rng.flow.clone();
+                self.rwritten(w.syntax()).apply(&mut base);
+                self.rng.active = base.clone();
                 let head = self.fall_into_new();
-                let c = self.cond(w.condition());
+                let cond = w.condition();
+                let c = self.cond(cond.clone());
                 self.jump(c, "$loop-exit", true, range);
                 self.fall_into_new();
                 self.loops.push(LoopFrame::default());
+                self.rng.flow = self.refined(&base, cond.as_ref());
                 self.sub(w.body());
+                self.rng.flow = base;
                 self.edge(self.cur, head);
                 let frame = self.loops.pop().unwrap_or_default();
                 let exit = self.new_block();
@@ -271,9 +320,15 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
                 self.cur = exit;
             }
             ast::Stmt::Repeat(r) => {
+                let mut base = self.rng.flow.clone();
+                self.rwritten(r.syntax()).apply(&mut base);
+                self.rng.flow = base.clone();
                 let body = self.fall_into_new();
                 self.loops.push(LoopFrame::default());
                 self.sub(r.body());
+                // `CONTINUE` reaches the test too: only loop-invariant facts hold there.
+                self.rng.active = base.clone();
+                self.rng.flow = base;
                 let test = self.fall_into_new();
                 let c = self.cond(r.condition());
                 self.jump(c, "$loop-head", true, range);
@@ -379,6 +434,22 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
                 inputs: Vec::new(),
             }),
         };
+        if let Some(alts) = self.ranged_alternatives(&place) {
+            // One guarded write per element the index can denote (L-19).
+            let mut widen = std::mem::take(&mut self.pending_widen);
+            widen.extend(
+                place
+                    .widen
+                    .iter()
+                    .filter(|w| **w != Widening::VariableIndex)
+                    .cloned(),
+            );
+            for (target, guard) in alts {
+                self.pending_widen.clone_from(&widen);
+                self.emit(OpKind::Assign { target, value }, Some(guard), range);
+            }
+            return;
+        }
         let guard = self.place_guard(&place);
         self.pending_widen.extend(place.widen.iter().cloned());
         self.emit(
@@ -394,18 +465,30 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
     fn if_stmt(&mut self, i: &ast::IfStmt, range: TextRange) {
         let mut branches = vec![(i.condition(), i.then_branch())];
         branches.extend(i.elsif_branches().map(|b| (b.condition(), b.body())));
+        let flow0 = self.rng.flow.clone();
+        let mut conds_written = Written::default();
         let mut ends = Vec::new();
-        for (c, body) in branches {
-            let c = self.cond(c);
+        for (cond, body) in branches {
+            if let Some(c) = &cond {
+                conds_written.merge(&self.rwritten(c.syntax()));
+            }
+            let mut base = flow0.clone();
+            conds_written.apply(&mut base);
+            self.rng.active = base.clone();
+            let c = self.cond(cond.clone());
             self.jump(c, "$else", true, range);
             let test = self.cur;
             self.fall_into_new();
+            self.rng.flow = self.refined(&base, cond.as_ref());
             self.sub(body);
             ends.push(self.cur);
             let els = self.new_block();
             self.edge(test, els);
             self.cur = els;
         }
+        let mut base = flow0.clone();
+        conds_written.apply(&mut base);
+        self.rng.flow = base;
         self.sub(i.else_branch());
         ends.push(self.cur);
         let join = self.new_block();
@@ -413,12 +496,22 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
             self.edge(b, join);
         }
         self.cur = join;
+        let mut post = flow0;
+        self.rwritten(i.syntax()).apply(&mut post);
+        self.rng.flow = post;
     }
 
     fn case_stmt(&mut self, c: &ast::CaseStmt, range: TextRange) {
+        let flow0 = self.rng.flow.clone();
+        let mut base = flow0.clone();
+        if let Some(s) = c.selector() {
+            self.rwritten(s.syntax()).apply(&mut base);
+        }
+        self.rng.active = base.clone();
         let sel = self.cond(c.selector());
         let mut ends = Vec::new();
         for arm in c.arms() {
+            self.rng.active = base.clone();
             let mut tests = Vec::new();
             for label in arm.labels() {
                 let t = match label {
@@ -466,6 +559,7 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
             self.jump(test, "$case-next", true, arm_range);
             let test_block = self.cur;
             self.fall_into_new();
+            self.rng.flow = self.case_refined(&base, c, &arm);
             self.sub(arm.body());
             ends.push(self.cur);
             let next = self.new_block();
@@ -473,6 +567,7 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
             self.cur = next;
         }
         let _ = range;
+        self.rng.flow = base;
         self.sub(c.else_branch());
         ends.push(self.cur);
         let join = self.new_block();
@@ -480,6 +575,9 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
             self.edge(b, join);
         }
         self.cur = join;
+        let mut post = flow0;
+        self.rwritten(c.syntax()).apply(&mut post);
+        self.rng.flow = post;
     }
 
     fn for_stmt(&mut self, f: &ast::ForStmt, range: TextRange) {
@@ -487,8 +585,17 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
             opaque::opaque_stmt(self, f.syntax(), "FOR without control variable");
             return;
         };
+        let flow0 = self.rng.flow.clone();
+        let mut base = flow0.clone();
+        self.rwritten(f.syntax()).apply(&mut base);
+        let var_fact = self.for_fact(f, &flow0, &base);
+        self.rng.active = flow0.clone();
+        if let Some(s) = f.start() {
+            self.rwritten(s.syntax()).apply(&mut self.rng.active);
+        }
         let place = self.place(&var);
         let start = self.cond(f.start());
+        self.rng.active = base.clone();
         let guard = self.place_guard(&place);
         self.pending_widen.extend(place.widen.iter().cloned());
         self.emit(
@@ -533,7 +640,14 @@ impl<'u, 'f, 'a, 's> Lowerer<'u, 'f, 'a, 's> {
         self.jump(cond, "$loop-exit", true, range);
         self.fall_into_new();
         self.loops.push(LoopFrame::default());
+        let mut body_flow = base.clone();
+        if let Some((k, fact)) = var_fact {
+            body_flow.insert(k, fact);
+        }
+        self.rng.flow = body_flow;
         self.sub(f.body());
+        self.rng.active = base.clone();
+        self.rng.flow = base;
         let incr = self.fall_into_new();
         let v = self.read_place(&place);
         let next = self.binary(ast::BinaryOp::Add, v, step);
@@ -618,6 +732,7 @@ pub(crate) fn lower_text_network(
 ) -> Network {
     let f = ucx.f;
     let mut l = Lowerer::new(ucx);
+    l.rng.on = !range::has_jumps(parts);
     for p in parts {
         l.child(p);
     }

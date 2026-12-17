@@ -107,12 +107,15 @@ pub enum Semantics {
         /// Output pin (`Q`).
         output: String,
     },
-    /// Flip-flop with its set and reset pin names; dominance `UNVERIFIED` (VB-2).
+    /// Flip-flop with its set and reset pin names and the catalogue's dominance (`unknown`
+    /// unless documented; VB-2 closed for `Sr`/`Rs` in catalogue `2026.12.4`, ADR-0054).
     FlipFlop {
         /// Set pin.
         set: String,
         /// Reset pin.
         reset: String,
+        /// Dominance.
+        dominance: lp_ir::Dominance,
     },
     /// `out = pre ∧ (in1 ⊙ in2)`.
     Compare(CmpOp),
@@ -313,6 +316,11 @@ fn rule(e: &lp_catalog::Entry) -> Option<Semantics> {
             Semantics::FlipFlop {
                 set: (*set).to_owned(),
                 reset: (*reset).to_owned(),
+                dominance: match e.dominance {
+                    Some(lp_catalog::Dominance::Set) => lp_ir::Dominance::Set,
+                    Some(lp_catalog::Dominance::Reset) => lp_ir::Dominance::Reset,
+                    Some(lp_catalog::Dominance::Unknown) | None => lp_ir::Dominance::Unknown,
+                },
             }
         }
         (LowersTo::Stateful, _) => Semantics::Stateful { timed: e.timed },
@@ -451,7 +459,8 @@ mod tests {
             c.lookup("Sr", None).unwrap().semantics,
             Semantics::FlipFlop {
                 set: "s".to_owned(),
-                reset: "r1".to_owned()
+                reset: "r1".to_owned(),
+                dominance: lp_ir::Dominance::Reset,
             }
         );
         assert_eq!(

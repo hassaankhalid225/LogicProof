@@ -394,7 +394,8 @@ fn press(reverse: bool) -> ImpactReport {
 /// Hash of the press traceability JSON (`logicproof.trace/2`, `analysis` kind). Re-pin only
 /// together with an intended change of the graph form or of the analysis (`DESIGN_NOTES.md`
 /// IM-23, IM-24), and re-bless `tests/golden/press-trace-v2.json` with it.
-const PRESS_TRACE_HASH: &str = "e97f3a11879def5a9aeaba56f9c6927867af21bdec3d153ef0c535dd8f5fc13a";
+/// Re-pinned for `lp-analysis/5` (ADR-0054): only `analysis_version` and `impact_hash` differ.
+const PRESS_TRACE_HASH: &str = "2524d4aa0c4c1850db79b45809f5e269d8bbf5c68a45d8de4bd6b3bda2105111";
 
 /// Compares `actual` (pretty JSON) with the golden file `name`; on a difference writes the
 /// new form next to the test binary and fails.

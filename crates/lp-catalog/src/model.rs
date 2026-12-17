@@ -136,6 +136,9 @@ pub enum NameStatus {
     ThirdParty,
     /// Not observed: UNVERIFIED.
     Unverified,
+    /// Documented in a vendor documentation page that was read (a `url` source with an access
+    /// date; catalogue `2026.12.4`, ADR-0054). Documented is not observed in an export.
+    Documented,
 }
 
 /// A name pattern. Closed list.
@@ -238,6 +241,9 @@ pub enum PinStatus {
     /// `name?` in the spec: UNVERIFIED. The direction is a hint only; consumers take it from
     /// wiring (CR-2).
     Unverified,
+    /// Name and declaration (Input/Output/InOut) documented in a vendor documentation page
+    /// that was read (ADR-0054). Used for directions like an observed pin.
+    Documented,
 }
 
 /// One pin.
@@ -518,6 +524,15 @@ pub enum SemanticsKind {
     CounterUp,
     /// Down counter.
     CounterDown,
+    /// Up/down counter (catalogue `2026.12.4`).
+    CounterUpDown,
+    /// Counter instance type shared by several counter instructions (`IEC_COUNTER`; the
+    /// instruction is chosen by the call, e.g. `"Db".CTU(...)`).
+    CounterInstance,
+    /// Timer instance type shared by several timer instructions (`IEC_TIMER`).
+    TimerInstance,
+    /// Selection of one of several inputs (`SEL`).
+    Select,
     /// Move / copy with UNVERIFIED details.
     Move,
     /// Block copy with a length.
@@ -667,6 +682,10 @@ pub enum EncodingStatus {
     /// Observed in public export samples.
     #[serde(rename = "E-OBS")]
     EObs,
+    /// Name and pins documented in a vendor documentation page that was read (URL and access
+    /// date in `sources`; ADR-0054). Not observed in an export.
+    #[serde(rename = "E-VEN")]
+    EVen,
 }
 
 impl EncodingStatus {
@@ -676,6 +695,7 @@ impl EncodingStatus {
             Self::EUnv => "E-UNV",
             Self::E3p => "E-3P",
             Self::EObs => "E-OBS",
+            Self::EVen => "E-VEN",
         }
     }
 }
@@ -689,6 +709,10 @@ pub enum SemanticsStatus {
     /// Research-supported (IEC semantics or hand-checked worked example), not vendor-verified.
     #[serde(rename = "S-RES")]
     SRes,
+    /// Behaviour described in a vendor documentation page that was read (URL and access date
+    /// in `sources`; ADR-0054). Documented, not tested on a controller.
+    #[serde(rename = "S-VEN")]
+    SVen,
 }
 
 impl SemanticsStatus {
@@ -697,6 +721,7 @@ impl SemanticsStatus {
         match self {
             Self::SUnv => "S-UNV",
             Self::SRes => "S-RES",
+            Self::SVen => "S-VEN",
         }
     }
 }
@@ -861,7 +886,10 @@ impl Entry {
     /// or wiring, else direction-unknown (CR-2).
     pub fn catalogue_dir(&self, name: &str) -> Option<PinDir> {
         self.pin(name)
-            .filter(|p| p.status == PinStatus::Observed && p.dir != PinDir::Unknown)
+            .filter(|p| {
+                matches!(p.status, PinStatus::Observed | PinStatus::Documented)
+                    && p.dir != PinDir::Unknown
+            })
             .map(|p| p.dir)
     }
 
@@ -897,9 +925,11 @@ impl Entry {
         }
     }
 
-    /// `true` if every listed pin name is observed (the pin list may be used for directions,
-    /// `IR_SPEC.md` §7.1 step 2a).
+    /// `true` if every listed pin name is observed or vendor-documented (the pin list may be
+    /// used for directions, `IR_SPEC.md` §7.1 step 2a).
     pub fn pins_observed(&self) -> bool {
-        self.pins.iter().all(|p| p.status == PinStatus::Observed)
+        self.pins
+            .iter()
+            .all(|p| matches!(p.status, PinStatus::Observed | PinStatus::Documented))
     }
 }

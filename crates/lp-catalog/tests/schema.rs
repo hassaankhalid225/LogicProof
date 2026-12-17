@@ -192,12 +192,12 @@ fn unknown_fields_and_values_are_errors() {
         "unknown variant `plcopen`",
     );
     reject_entry(
-        |e| e["encoding_status"] = json!("E-VEN"),
-        "unknown variant `E-VEN`",
+        |e| e["encoding_status"] = json!("E-VER"),
+        "unknown variant `E-VER`",
     );
     reject_entry(
-        |e| e["semantics_status"] = json!("S-VEN"),
-        "unknown variant `S-VEN`",
+        |e| e["semantics_status"] = json!("S-VER"),
+        "unknown variant `S-VER`",
     );
     reject_entry(
         |e| e["treatment"] = json!("exact"),
@@ -453,4 +453,39 @@ fn version_applicability() {
     let mut file = valid_file();
     file["entries"][2]["versions"] = json!({"applies": []});
     expect_err(load(&manifest(), &file), "versions.applies");
+}
+
+/// ADR-0054: the vendor-documented levels load with a URL source and are rejected without one.
+#[test]
+fn vendor_documented_levels_need_a_url_source() {
+    let mut file = valid_file();
+    file["entries"][2]["encoding_status"] = json!("E-VEN");
+    file["entries"][2]["semantics_status"] = json!("S-VEN");
+    file["entries"][2]["names"][0]["status"] = json!("documented");
+    file["entries"][2]["pins"][0]["status"] = json!("documented");
+    assert!(
+        load(&manifest(), &file).is_ok(),
+        "E-VEN/S-VEN with a URL source"
+    );
+    for (field, value) in [
+        ("encoding_status", json!("E-VEN")),
+        ("semantics_status", json!("S-VEN")),
+    ] {
+        reject_entry(
+            |e| {
+                e[field] = value;
+                e["sources"] =
+                    json!([{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}]);
+            },
+            "ADR-0054",
+        );
+    }
+    reject_entry(
+        |e| {
+            e["names"][0]["status"] = json!("documented");
+            e["sources"] =
+                json!([{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}]);
+        },
+        "ADR-0054",
+    );
 }

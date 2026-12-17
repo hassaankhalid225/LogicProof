@@ -84,6 +84,15 @@ scalar values, a BOM does not shift columns, `\n`, `\r\n` and lone `\r` end line
   catalogue names (status `unverified`) in entries `siemens.{ton,tof,tp}.iec-instance` with
   the base instruction's pins; E-UNV, so widened (CR-6). `TON`
   and `TON_TIME` share one type id, so the declared spelling is no longer in the type hash.
+  Since catalogue 2026.12.4 (ADR-0054) these names, `CTU_*`/`CTD_*`/`CTUD_*`, `TONR_TIME`/
+  `TONR_LTIME`, `IEC_COUNTER`/`IEC_TIMER` and their typed variants are vendor-documented
+  (`E-VEN`, status `documented`, a URL source per entry), so the instances are precise; names
+  still not listed (e.g. `TONR_DINT`, `CTU_BOOL`) stay `Opaque{"unresolved-type:<name>"}`.
+- A data block of an IEC instance type called as `"Db".CTU(...)` / `"Db".TON(...)` names the
+  called instruction (`builtins::iec_instance_method`: `IEC_COUNTER` → `CTU`/`CTD`/`CTUD`,
+  `IEC_TIMER` → `TON`/`TOF`/`TP`/`TONR`) and is lowered as that stateful instruction with the
+  DB as its instance (so `.TON` → `.TOF` stays a change). Any other member name is an
+  unresolved call (widened).
 - Start values: literal → `Known`; aggregate (`[…]`, `(a := …)`) → `Literal::raw(canonical
   JSON, ty "AGGREGATE")`; anything else → `Unknown{"non-literal:<normalised text>"}` + warning.
   Absent stays absent (IR-31).
@@ -139,6 +148,8 @@ scalar values, a BOM does not shift columns, `\n`, `\r\n` and lone `\r` end line
   value; a write gets guard `Opaque{"target-address", idx…}` so the index is a control
   (address) dependence of the write. Multi-dimensional `a[i, 0]` is one `Elem` of all indices
   or one `AnyElem`.
+- Exception: a variable index with a **proven range** (L-19) is lowered as one guarded access
+  per element instead.
 - `p^` → `Pseudo(Top)` + `Widening::PointerTarget`; reads are `Opaque{"pointer-target",
   [Read(Top), pointer]}`, writes get the pointer as `target-address` guard.
 
@@ -162,8 +173,11 @@ must treat `partial-slice` as overlapping every bit of the base).
   block (FC/FUNCTION, or an FB called without instance + warning) → `Call{Unit}`; a function
   the catalogue resolves as a pure call (`InstructionSemantics::pure_function`, today the
   `siemens.convert` conversions) → pure `Expr::PureCall` with id `<catalogue id>:<NAME>`
-  (`siemens.convert:INT_TO_REAL`); anything else, including standard functions the catalogue
-  does not list yet (`ABS`, `LIMIT`, `MAX`), → `Call{Callee::Unresolved(name as written)}`.
+  (`siemens.convert:INT_TO_REAL`, and since catalogue 2026.12.4 `ABS`, `SQRT`, `MIN`, `MAX`,
+  `LIMIT`, `SEL`); anything else, including standard functions the catalogue does not list
+  (`MUX`, `SQR`), → `Call{Callee::Unresolved(name as written)}`. A pure function called with an
+  output argument (`MAX(..., ENO => x)`) is also an unresolved call: a pure call has no place
+  for the write to `x`, and dropping it would lose a definition (ENO is not modelled).
 - Known divergence: a known-name-unverified system type is `Stateful` + `unverified-semantics`
   in SCL but `Opaque{UnknownInstruction}` as a graph `Part` (both widen; the op kinds differ).
 - **Unresolved callees:** the lead asked for "opaque op with explicit unknown effects". An
@@ -434,6 +448,71 @@ network. Beyond them the network is blocking `graph.too-large` / `graph.expressi
   instead of copying its member list into a `Type::Struct` at each access. Neither changes
   any lowered output or hash (checked: project, unit and graph digests of the 2,000-POU
   synthetic project identical before/after, `SPIKE_S03.md` §7).
+
+## L-19 Range facts for variable array indices (ADR-0054, `lp-analysis/5`)
+Code: `src/st/range.rs`, hooks in `src/st/body.rs` (statement flow) and `src/st/expr.rs`
+(`place`, `read_place`), `assign`. Tests: `tests/index_range.rs` (positive, negative, two
+property tests against concrete execution), unit tests incl. a property test of the interval
+arithmetic.
+
+- **What is narrowed.** `a[e1, …, en]` where every index is a constant or an expression whose
+  interval is provable, the product of the interval sizes is at most 16 (`MAX_ELEMENTS`), the
+  array type has fixed declared bounds that contain every interval, and the place is otherwise
+  exact (resolved root, no other widening, no pointer, no earlier variable index). Then a read
+  is `Ite(i = k1, a[k1], Ite(i = k2, a[k2], … a[kn]))` and a write `a[e] := v` is one
+  `Assign{a[k], v}` per element with guard `i = k` (AND over the variable dimensions). Both keep
+  the index as a dependence (data for reads, guard for writes); the writes are may-definitions
+  (guard not `TRUE`), so the old value of every element still flows. Call output bindings,
+  `FOR` variables and other uses of a place keep widening.
+- **Facts.** An interval per tracked variable, with the reasons. Tracked: `VAR_TEMP` (and a
+  `FUNCTION`'s `VAR`, which is temporary) of type `SINT`…`ULINT` (`ULINT` capped at `i64::MAX`),
+  not a constant, without an absolute address; nothing in a unit that has any overlay (`AT`
+  alias) declaration; two declarations equal up to case → neither. Sources: constants
+  (literals, declared integer constants as `const_index` resolves them), `v := e` with `e`
+  built from `+ - *`, unary minus, parentheses, constants and tracked variables with facts
+  (checked `i64` arithmetic; every intermediate must lie in the value range of every
+  variable it is computed from, so no wrap-around; the result must lie in `v`'s range), `FOR`
+  bounds, conditions of `IF`/`ELSIF`/`WHILE` (conjunctions `AND` of `v op c` or `c op v`,
+  `op ∈ {=, <, <=, >, >=}`; `OR`, `NOT`, `<>` give nothing) and `CASE` labels (the hull of the
+  arm's constant labels when the selector is a tracked variable).
+- **Flow.** Facts flow through a statement list in order. A simple statement removes the facts
+  of every variable it may write (`written`: assignment roots, `FOR` variables, every name in a
+  call argument except arguments of a catalogue pure function without output arguments; a
+  `DEREF`, address reference or unparsed text removes all facts). Expressions of a statement
+  are evaluated with the facts before it minus what the statement writes. `IF`: each branch
+  starts from the facts before the `IF` minus what the conditions up to it write, refined by
+  its condition when the condition writes nothing; after the `IF`, the facts before it minus
+  everything the whole `IF` writes. `CASE` the same with the selector. Loops: the body and the
+  loop condition use only facts of variables the loop does not write (they hold at every
+  iteration; `CONTINUE` and `EXIT` cannot invalidate them); `WHILE` refines the body by its
+  condition; `REPEAT`'s condition uses only those invariant facts (a `CONTINUE` reaches it
+  from the middle of the body); after a loop, the facts before it minus what it writes.
+- **`FOR` bounds.** `FOR v := s TO e BY k`: `v` tracked, `k` a nonzero constant (absent = 1),
+  `v` not written by the body, `e` or `k`; `s` evaluated with the facts before the loop, `e`
+  with the loop-invariant facts (it is re-evaluated every iteration, L-05); both inside `v`'s
+  range; then `v ∈ [s.lo, e.hi]` (`k > 0`) or `[e.lo, s.hi]` (`k < 0`) in the body, provided
+  `e.hi + k` (`e.lo + k`) does not leave `v`'s range (else the increment may wrap around and
+  `v` could take any value). An empty interval (the body never runs) gives no fact.
+- **Disabled.** A body (text network) with any `GOTO` or label: control can enter the middle of
+  a statement list, so no fact is derived at all. Data block start values never use it.
+- **Explanation.** Every narrowed access emits one `Info` diagnostic `lower.index-range` per
+  index expression, e.g. ``variable index narrowed to 4 element accesses: `#i` in 0..3 (FOR loop
+  bounds of i, line 18)`` — the facts used, with lines. Unit diagnostics are not part of
+  `unit.sem` (L-16); the ops are.
+- **Assumptions (stated, not verified against Siemens documentation).** A temporary is
+  visible only to its own block, so a called block can change it only through an argument
+  (IEC 61131-3 scoping as commonly described; not quoted); arithmetic on an integer type wraps
+  or faults outside its range (either way the "no wrap-around" check keeps facts sound);
+  `ULINT`/`UDINT` values fit the intervals. If any assumption is wrong for a customer's
+  platform, the result could be narrower than the truth; the checks above are written so that
+  any doubt widens.
+- **Not done.** Facts across networks (each text network starts with no facts), `MOD`/`/`
+  and bit operations, facts from `ELSE` branches (negated conditions), index ranges in LAD/FBD
+  graph networks and in L5X. **Declared subranges** (`INT(0..7)`) are deliberately not facts:
+  LPIR v1 keeps them as `Opaque{"subrange:…"}` (L-04), and whether a runtime keeps a variable
+  inside its declared subrange (or what it does on violation) is UNVERIFIED for every
+  supported vendor, so a subrange would be an assumption, not a proof. Such variables are
+  not tracked (their type is not an integer type), so indices through them widen.
 
 ## Open questions
 - Q-L1: confirm the CFG polarity convention (L-05) or add an explicit "taken" successor to

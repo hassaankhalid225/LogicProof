@@ -9,27 +9,45 @@ unit FB FB_CatalogueIds (dev:cpu0/unit:::FB_CatalogueIds)
   var output fall: Bool
   var output ok: Bool
   var output r: Real
+  var output cq: Bool
+  var output cv: Int
   var static t1: sys[siemens.ton@?(not-recorded)]
   var static t2: sys[siemens.tof.iec-instance@?(not-recorded)]
   var static re: sys[siemens.r_trig@?(not-recorded)]
   var static fe: sys[siemens.f_trig@?(not-recorded)]
   var static es: sys[siemens.fsys.estop1@?(not-recorded)]
   var static door: sys[siemens.fsys.sfdoor@?(not-recorded)]
+  var static c: sys[siemens.ctu@?(not-recorded)]
+  var static d: sys[siemens.ctud@?(not-recorded)]
+  var static acc: sys[siemens.tonr@?(not-recorded)]
   network 1 text
     entry B0
     B0 -> []
-      op0: stateful siemens.ton@?(not-recorded) inst=#t1 in(IN := #a, PT := TIME#1000000000ns) out(Q => #done) @28:2
-      op1: stateful siemens.tof.iec-instance@?(not-recorded) inst=#t2 in(IN := #a, PT := TIME#1000000000ns) out() {catalogue-default} @30:2
-      op2: edge rising #a mem=#re when #b @32:2
-      op3: #pulse := op2.Q when #b @32:2
-      op4: edge falling #a mem=#fe @34:2
-      op5: #fall := #fe.Q @35:2
-      op6: stateful siemens.fsys.estop1@?(not-recorded) inst=#es in(ACK := #b, E_STOP := #a) out(Q => #ok) {catalogue-default} @37:2
-      op7: stateful siemens.fsys.sfdoor@?(not-recorded) inst=#door in(OPEN_S := #a) out() {unverified-semantics} @39:2
-      op8: call ?ABS in($0 := siemens.convert:INT_TO_REAL[#n]) inout() out() {unresolved-symbol,direction-unknown-pin} @41:26
-      op9: #r := add(siemens.convert:INT_TO_REAL[#n], op8.Ret_Val) @41:2
-  diag warning lower.unverified-instruction @39:2 instruction 'siemens.fsys.sfdoor' is known only by name (or this version is not covered); modelled as opaque (every output depends on every input)
-  diag warning lower.unresolved-callee @41:26 callee 'ABS' is not known; its effects are unknown (treat as Top)
+      op0: stateful siemens.ton@?(not-recorded) inst=#t1 in(IN := #a, PT := TIME#1000000000ns) out(Q => #done) @33:2
+      op1: stateful siemens.tof.iec-instance@?(not-recorded) inst=#t2 in(IN := #a, PT := TIME#1000000000ns) out() @35:2
+      op2: edge rising #a mem=#re when #b @37:2
+      op3: #pulse := op2.Q when #b @37:2
+      op4: edge falling #a mem=#fe @39:2
+      op5: #fall := #fe.Q @40:2
+      op6: stateful siemens.fsys.estop1@?(not-recorded) inst=#es in(ACK := #b, E_STOP := #a) out(Q => #ok) {catalogue-default} @42:2
+      op7: stateful siemens.fsys.sfdoor@?(not-recorded) inst=#door in(OPEN_S := #a) out() {unverified-semantics} @44:2
+      op8: #r := add(siemens.convert:INT_TO_REAL[#n], siemens.abs:ABS[siemens.convert:INT_TO_REAL[#n]]) @46:2
+      op9: stateful siemens.ctu@?(not-recorded) inst=#c in(CU := #a, PV := 3, R := #b) out(CV => #cv, Q => #cq) @48:2
+      op10: stateful siemens.ctud@?(not-recorded) inst=#d in(CD := #b, CU := #a, LD := BOOL#FALSE, PV := 5, R := BOOL#FALSE) out(QU => #cq) @49:2
+      op11: stateful siemens.tonr@?(not-recorded) inst=#acc in(IN := #a, PT := TIME#2000000000ns, R := #b) out() @50:2
+      op12: stateful siemens.ctd@?(not-recorded) inst=db[dev:cpu0/unit:::CntDb] in(CD := #a, LD := #b, PV := 4) out() @52:2
+      op13: #cv := add(siemens.limit:LIMIT(IN,MN,MX)[#cv, 0, 10], siemens.min:MIN(IN1,IN2)[#cv, 2]) @53:2
+      op14: call ?MAX in(IN2 := 1) inout(IN1 => #cv) out(ENO => #ok) {unresolved-symbol,direction-unknown-pin} @55:9
+      op15: #cv := op14.Ret_Val @55:2
+      op16: call ?MUX in(IN0 := 1, IN1 := 2, K := 0) inout() out() {unresolved-symbol,direction-unknown-pin} @57:9
+      op17: #cv := op16.Ret_Val @57:2
+  diag warning lower.unverified-instruction @44:2 instruction 'siemens.fsys.sfdoor' is known only by name (or this version is not covered); modelled as opaque (every output depends on every input)
+  diag warning lower.unresolved-callee @55:9 callee 'MAX' is not known; its effects are unknown (treat as Top)
+  diag warning lower.unresolved-callee @57:9 callee 'MUX' is not known; its effects are unknown (treat as Top)
+unit GLOBAL_DB CntDb (dev:cpu0/unit:::CntDb)
+  language=DATA protection=none
+  attr lp.db.based_on = IEC_COUNTER (semantic)
 lossless true
 # unit.sem
-cc74c0c51e695d0cc8d37e9299863ffd238cdf527882d340e013fc5a84713c99  dev:cpu0/unit:::FB_CatalogueIds
+40caaeff6b11e59f353aa05faade6fae2083a7b2bba71649679fcff61a1d66d4  dev:cpu0/unit:::FB_CatalogueIds
+e3c1c5bd31ae53453a01db3769949eafde90f918d527b2560429d0e1f07ff100  dev:cpu0/unit:::CntDb

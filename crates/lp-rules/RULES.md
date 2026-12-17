@@ -131,8 +131,12 @@ settings and HMI parameterisation. LogicProof heuristic.
 
 **Writability, per location** (first that applies):
 
-1. listed in hints `external_access.writable` (resolved like a register reference;
-   overlapping locations match): **writable**, evidence "hints external_access";
+1. listed in hints `external_access.writable` or (hints schema `logicproof.model-hints/2`,
+   ADR-0054) `external_access.entries` (resolved like a register reference; overlapping
+   locations match): **writable**, evidence "hints external_access"; for an `entries` item
+   also evidence `channel` (`hmi`, `opc-ua`, `communication`, `other`) and, if given,
+   `declared-in` (its `source`). The extra evidence keys appear only for `entries`, so the
+   rule version stays 1 and results for schema-1 hints are unchanged;
 2. the export says writable (`Declaration.hmi.writable`; L5X `ExternalAccess="Read/Write"`,
    whose exact meaning is **UNVERIFIED**): **writable**, evidence "export attribute";
 3. `external_access.complete: true`: not writable;

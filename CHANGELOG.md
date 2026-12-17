@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Analysis coverage (ADR-0054, analysis version `lp-analysis/5`, catalogue `2026.12.4`):
+  vendor-documented IEC counters (`CTU`/`CTD`/`CTUD` and typed instances), `TONR`, IEC
+  timer/counter data blocks called as `"Db".CTU(…)`, set/reset-dominant `SR`/`RS`, and the
+  standard functions `ABS`, `SQRT`, `MIN`, `MAX`, `LIMIT`, `SEL` (status levels `E-VEN`/`S-VEN`,
+  every entry with its vendor URL); range facts for variable array indices (provable ranges
+  become guarded element accesses, explained by `lower.index-range`; anything unproven widens
+  as before); hints schema `logicproof.model-hints/2` with `external_access.entries`
+  (channel `hmi`/`opc-ua`/`communication`/`other` and source; shown as RC-01 evidence; schema
+  `/1` still accepted; JSON Schema in `schemas/hints/`); research note on the S7-GRAPH export
+  format (`docs/research/10-s7-graph-export.md`; GRAPH stays opaque).
 - Cargo workspace with every planned crate as a documented skeleton (ARCHITECTURE §21),
   pinned toolchain (Rust 1.97.0), workspace lints (clippy pedantic, panic-freedom and
   determinism bans), rustfmt and `deny.toml` (licence allow-list, advisories, bans, sources).
@@ -47,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a cold run (differential tests); the approval re-run, `record` and `verify` never use it.
 
 ### Changed
+- A standard function called with an output argument (`MAX(…, ENO => x)`) is lowered as an
+  unresolved call (widened) instead of a pure call that dropped the write to `x` (ADR-0054).
 - `lp-catalog` 2026.12.1: `F_TRIG` is E-OBS / S-RES and precise (Part, pins `CLK`/`Q` and system
   type observed in one public native FBD V21 export; INSTRUCTION_SEMANTICS §3.2, §4.1). Catalogue
   hash and the `catalogue_ids` lowering golden change accordingly.

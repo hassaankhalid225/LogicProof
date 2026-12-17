@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicproof.invalid/schemas/hints/logicproof.model-hints-2.schema.json",
+  "title": "LogicProof model-hints file (logicproof.model-hints/2, also accepts /1)",
+  "description": "Facts the vendor export does not contain, stated by a person or the export agent, passed with --hints. Schema 2 (ADR-0054) adds external_access.entries: externally writable locations with the channel that writes them (hmi, opc-ua, communication, other) and where the statement comes from. Files with schema logicproof.model-hints/1 stay valid with the same meaning; they may not use entries. The external_access section is input of the safety rule RC-01 only: it never changes the model, slices or verdicts. LogicProof does not read HMI, OPC UA or communication projects; the list is the customer's statement. The loader (crates/lp-safety/src/hints.rs) is stricter than this schema: names must be non-empty text without control characters, a reference may appear only once across writable and entries, OB names, group ids and main blocks are unique, f_io and standard_io do not overlap, and the file is at most 4 MiB. Format description: crates/lp-safety/REGISTER_FORMAT.md. The test crates/lp-safety/tests/hints_schema.rs checks this schema against the loader.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "enum": ["logicproof.model-hints/1", "logicproof.model-hints/2"]
+    },
+    "source": {
+      "type": "string",
+      "enum": ["user", "agent"],
+      "default": "user"
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ob"],
+        "properties": {
+          "ob": { "type": "string", "minLength": 1 },
+          "kind": {
+            "type": "string",
+            "enum": ["program-cycle", "cyclic", "event", "startup", "error"]
+          },
+          "priority": { "type": "integer" },
+          "restart_only": { "type": "boolean" }
+        }
+      }
+    },
+    "runtime_groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "main_block"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "main_block": { "type": "string", "minLength": 1 },
+          "calling_ob": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "f_io": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tag"],
+        "properties": {
+          "tag": { "type": "string", "minLength": 1 },
+          "direction": { "type": "string", "enum": ["in", "out"] },
+          "module": { "type": "string", "minLength": 1 },
+          "channel": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "standard_io": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "external_access": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "writable": {
+          "description": "References in register syntax that an HMI, SCADA system or communication partner can write; channel not stated.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "entries": {
+          "description": "Schema 2 only. Declared externally writable locations with their channel.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/entry" }
+        },
+        "complete": {
+          "description": "true: writable and entries together name every externally writable location.",
+          "type": "boolean",
+          "default": false
+        },
+        "note": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "channel"],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "channel": {
+          "type": "string",
+          "enum": ["hmi", "opc-ua", "communication", "other"]
+        },
+        "source": {
+          "description": "Where the statement comes from (for example the HMI tag list and its date). Required for channel other.",
+          "type": "string"
+        }
+      },
+      "if": { "properties": { "channel": { "const": "other" } } },
+      "then": { "required": ["ref", "channel", "source"] }
+    }
+  }
+}

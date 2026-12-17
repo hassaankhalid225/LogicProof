@@ -64,22 +64,18 @@ unit FB FB_Cell (dev:cpu0/unit:::FB_Cell)
       op3: call dev:cpu0/unit:::FC_Scale in(factor := real64:0x3fe0000000000000, raw := 100) inout(total => #sum) out(clipped => #clip) @78:10
       op4: #tmp := op3.Ret_Val @78:2
       op5: call dev:cpu0/unit:::FC_Scale in(factor := real64:0x4000000000000000, raw := #sel) inout(total => #axis.limits[*]) out() when opaque:target-address(#sel) {variable-index} @79:2
-      op6: call ?LIMIT in(MN := real64:0x0000000000000000, MX := real64:0x4059000000000000) inout(IN => #tmp) out() {unresolved-symbol,direction-unknown-pin} @80:12
-      op7: call ?ABS in() inout($0 => #tmp) out() {unresolved-symbol,direction-unknown-pin} @80:56
-      op8: #speed := add(op6.Ret_Val, op7.Ret_Val) @80:2
-      op9: #axis.pos := sub(#axis.pos, 1) @81:2
-      op10: #flags.%X0 := #ok @82:2
-      op11: #flags := 255 {partial-slice} @83:2
-      op12: call ?"FC_Unknown" in($2 := 7) inout(a => #sel) out(b => #tmp) {unresolved-symbol,direction-unknown-pin} @84:2
-      op13: call ?#ghost inst=<unresolved:#ghost> in(x := 1) inout() out() {unresolved-symbol,direction-unknown-pin} @85:2
-      op14: call ?MAX in(IN1 := 1, IN2 := 2) inout() out() {unresolved-symbol,direction-unknown-pin} @86:2
-      op15: <unresolved:"Global_Tag"> := #motors[2].run {unresolved-symbol} @87:2
-      op16: #sum := add(#sum, %I@512:16) {peripheral-access} @88:2
-  diag warning lower.unresolved-callee @80:12 callee 'LIMIT' is not known; its effects are unknown (treat as Top)
-  diag warning lower.unresolved-callee @80:56 callee 'ABS' is not known; its effects are unknown (treat as Top)
+      op6: #speed := add(siemens.limit:LIMIT(IN,MN,MX)[#tmp, real64:0x0000000000000000, real64:0x4059000000000000], siemens.abs:ABS[#tmp]) @80:2
+      op7: #axis.pos := sub(#axis.pos, 1) @81:2
+      op8: #flags.%X0 := #ok @82:2
+      op9: #flags := 255 {partial-slice} @83:2
+      op10: call ?"FC_Unknown" in($2 := 7) inout(a => #sel) out(b => #tmp) {unresolved-symbol,direction-unknown-pin} @84:2
+      op11: call ?#ghost inst=<unresolved:#ghost> in(x := 1) inout() out() {unresolved-symbol,direction-unknown-pin} @85:2
+      op12: opaque discarded-result (visible) reads[] writes[] state=<state:stmt:25c9cab201a7d0cc> @86:2
+      op13: <unresolved:"Global_Tag"> := #motors[2].run {unresolved-symbol} @87:2
+      op14: #sum := add(#sum, %I@512:16) {peripheral-access} @88:2
   diag warning lower.unresolved-callee @84:2 callee '"FC_Unknown"' is not known; its effects are unknown (treat as Top)
   diag warning lower.unresolved-callee @85:2 callee '#ghost' is not known; its effects are unknown (treat as Top)
-  diag warning lower.unresolved-callee @86:2 callee 'MAX' is not known; its effects are unknown (treat as Top)
+  diag warning lower.discarded-value @86:2 value computed and discarded: MAX ( IN1 := 1 , IN2 := 2 )
 unit INSTANCE_DB DB_Cell (dev:cpu0/unit:::DB_Cell)
   language=DATA protection=none
   attr header:VERSION = 0.1 (presentation)
@@ -97,6 +93,6 @@ lossless true
 b89196136abec6c1544b4e2ee480faf08a1ddcdc10d881b2674193064c2a7795  dev:cpu0/type:UDT_Axis
 2111abea321e733127b8f6af237b4bd15e0b05e8729d1b81a6ee44637a572350  dev:cpu0/unit:::FC_Scale
 29e2b6cd5231384b143950c841cb58697ad1ff96b915319393015c019eeaaec0  dev:cpu0/unit:::FB_Motor
-2ac7b52e5740d1d07d2de528bcd986eb78bb45cc0f6ce7521061e790acabbbe5  dev:cpu0/unit:::FB_Cell
+d91fb1038c5456b18fde26867180f2b407ed19ef6a894ef9f4bc5d3dbb0715e5  dev:cpu0/unit:::FB_Cell
 d23c2ec2301212ea2b850e9c525f046e905fc18ca4406d05aad6b79fe55b0518  dev:cpu0/unit:::DB_Cell
 4abb3971fb00312106cff6a0f946080c91be49dfbfb917bf867446ccdf103b36  dev:cpu0/unit:::OB_Main

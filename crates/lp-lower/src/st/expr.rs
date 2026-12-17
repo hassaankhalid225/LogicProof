@@ -30,6 +30,9 @@ pub(crate) struct Place {
     pub pointer_reads: Vec<ExprId>,
     /// `true` if the root is a resolved variable (not unresolved/non-place).
     pub resolved: bool,
+    /// Proven range of the variable index, if any (L-19): the access may be lowered as one
+    /// guarded access per element instead of widening to every element.
+    pub ranged: Option<super::range::Ranged>,
 }
 
 impl Place {
@@ -41,6 +44,7 @@ impl Place {
             index_reads: Vec::new(),
             pointer_reads: Vec::new(),
             resolved: true,
+            ranged: None,
         }
     }
 
@@ -92,7 +96,7 @@ pub(crate) fn is_place_expr(e: &ast::Expr) -> bool {
 }
 
 /// Significant tokens of a callee expression without separators (`#motors[1].sub`).
-fn compact_text(node: &lp_st::SyntaxNode) -> String {
+pub(crate) fn compact_text(node: &lp_st::SyntaxNode) -> String {
     super::ctx::significant_tokens(node)
         .iter()
         .map(|t| t.text().to_owned())
@@ -302,7 +306,7 @@ impl Lowerer<'_, '_, '_, '_> {
     }
 
     /// Integer value of an index expression if it is constant.
-    fn const_index(&self, e: &ast::Expr) -> Option<i64> {
+    pub(crate) fn const_index(&self, e: &ast::Expr) -> Option<i64> {
         if let Some(c) = const_literal(e, RealWidth::Double)
             && let lp_ir::LiteralValue::Int(i) = c.literal.value
         {
@@ -408,12 +412,31 @@ impl Lowerer<'_, '_, '_, '_> {
                         .loc
                         .with(Sel::Elem(consts.into_iter().flatten().collect()));
                 } else {
+                    // A proven range (L-19) is only used on an otherwise exact place.
+                    let facts = if p.widen.is_empty()
+                        && p.pointer_reads.is_empty()
+                        && p.index_reads.is_empty()
+                        && p.resolved
+                    {
+                        self.index_facts(&indices, p.ty.as_ref())
+                    } else {
+                        None
+                    };
+                    let pos = p.loc.path.len();
                     p.loc = p.loc.with(Sel::AnyElem);
                     p.widen.insert(Widening::VariableIndex);
                     for i in &indices {
                         let v = self.expr(i);
                         p.index_reads.push(v);
                     }
+                    p.ranged = facts.map(|(elements, tested, explanation)| super::range::Ranged {
+                        pos,
+                        elements,
+                        tested,
+                        indices: p.index_reads.clone(),
+                        explanation,
+                        range: ix.syntax().text_range(),
+                    });
                 }
                 p.ty = match p.ty.take() {
                     Some(Type::Array { elem, .. }) => Some(*elem),
@@ -491,6 +514,25 @@ impl Lowerer<'_, '_, '_, '_> {
 
     /// The value of a place.
     pub(crate) fn read_place(&mut self, p: &Place) -> ExprId {
+        if let Some(alts) = self.ranged_alternatives(p) {
+            // `Ite(i = k1, a[k1], Ite(i = k2, a[k2], ... a[kn]))` (L-19).
+            self.pending_widen.extend(
+                p.widen
+                    .iter()
+                    .filter(|w| **w != Widening::VariableIndex)
+                    .cloned(),
+            );
+            let mut alts = alts.into_iter().rev();
+            let mut v = match alts.next() {
+                Some((loc, _)) => self.e(Expr::Read(loc)),
+                None => self.tru(),
+            };
+            for (loc, cond) in alts {
+                let then = self.e(Expr::Read(loc));
+                v = self.e(Expr::Ite { cond, then, els: v });
+            }
+            return v;
+        }
         self.pending_widen.extend(p.widen.iter().cloned());
         let base = self.e(Expr::Read(p.loc.clone()));
         let mut v = base;
@@ -681,6 +723,13 @@ impl Lowerer<'_, '_, '_, '_> {
         let block = found(self.u.scopes.block(&name))
             .filter(|b| matches!(b.kind, GlobalKind::Block { .. }))
             .cloned();
+        // 0. `"Db".CTU(...)`: an instruction called on a data block of an IEC instance type
+        //    (`IEC_COUNTER`, `IEC_TIMER`, catalogue 2026.12.4, ADR-0054). The op names the
+        //    called instruction's entry, so `.TON` -> `.TOF` stays a change; the instance is
+        //    the data block itself.
+        if let Some(t) = self.iec_method_call(callee) {
+            return t;
+        }
         if var_first {
             let p = self.place(callee);
             let callable = matches!(
@@ -927,7 +976,18 @@ impl Lowerer<'_, '_, '_, '_> {
         let Some(callee) = c.callee() else {
             return CallResult::Missing;
         };
-        match self.classify(&callee) {
+        let mut target = self.classify(&callee);
+        if matches!(target, Target::Pure { .. })
+            && c.args().any(|a| matches!(a, ast::Arg::Output(_)))
+        {
+            // An output argument (`ENO => x`) on a standard function: the function is not
+            // modelled as a pure value then, so the write is not lost (ADR-0054).
+            target = Target::Unresolved {
+                name: compact_text(callee.syntax()),
+                instance: None,
+            };
+        }
+        match target {
             Target::Pure { id } => {
                 let mut named: BTreeMap<String, ExprId> = BTreeMap::new();
                 let mut positional = Vec::new();
@@ -1025,6 +1085,42 @@ impl Lowerer<'_, '_, '_, '_> {
                 CallResult::Op(op)
             }
         }
+    }
+
+    /// `<base>.<METHOD>` where `<base>` is a plain name of an IEC instance type and `METHOD`
+    /// an instruction documented for that type ([`builtins::iec_instance_method`]).
+    fn iec_method_call(&mut self, callee: &ast::Expr) -> Option<Target> {
+        let ast::Expr::Member(m) = callee else {
+            return None;
+        };
+        let base = m.base()?;
+        if !matches!(base, ast::Expr::NameRef(_) | ast::Expr::LocalRef(_)) {
+            return None;
+        }
+        let Some(ast::Expr::NameRef(n)) = m.member() else {
+            return None;
+        };
+        let method = n.text()?;
+        // A plain name creates no expressions; only diagnostics, dropped when this is not
+        // the form (the caller resolves the callee again).
+        let mark = self.u.diags.len();
+        let p = self.place(&base);
+        if let Some(Type::SysInstance {
+            catalogue_id,
+            version,
+            ..
+        }) = &p.ty
+            && p.resolved
+            && let Some(id) = builtins::iec_instance_method(catalogue_id, &method)
+        {
+            return Some(Target::Sys {
+                id: id.to_owned(),
+                version: version.clone(),
+                instance: p,
+            });
+        }
+        self.u.diags.truncate(mark);
+        None
     }
 
     /// A call of a system instance (`DESIGN_NOTES.md` L-09): the catalogue entry of the

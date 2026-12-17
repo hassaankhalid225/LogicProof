@@ -59,34 +59,44 @@ unit FB FB_Conveyor (dev:cpu0/unit:::FB_Conveyor)
     B14 -> [B15, B25]
       op19: jump $loop-exit if not le(#i, 8) @82:2
     B15 -> [B16, B18]
-      op20: jump $else if not lp.index[#history[*], #i, 0] {variable-index} @83:6
+      op20: jump $else if not ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))) @83:6
     B16 -> [B24]
       op21: jump $loop-continue @84:10
     B17 -> [B19]
     B18 -> [B19]
     B19 -> [B20, B22]
-      op22: #history[*] := xor(lp.index[#history[*], #i, 0], #running) when opaque:target-address(#i, 1) {variable-index} @86:6
-      op23: jump $else if not ge(#i, 7) @87:6
+      op22: #history[1,1] := xor(ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))), #running) when eq(#i, 1) @86:6
+      op23: #history[2,1] := xor(ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))), #running) when eq(#i, 2) @86:6
+      op24: #history[3,1] := xor(ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))), #running) when eq(#i, 3) @86:6
+      op25: #history[4,1] := xor(ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))), #running) when eq(#i, 4) @86:6
+      op26: #history[5,1] := xor(ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))), #running) when eq(#i, 5) @86:6
+      op27: #history[6,1] := xor(ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))), #running) when eq(#i, 6) @86:6
+      op28: #history[7,1] := xor(ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))), #running) when eq(#i, 7) @86:6
+      op29: #history[8,1] := xor(ite(eq(#i, 1), #history[1,0], ite(eq(#i, 2), #history[2,0], ite(eq(#i, 3), #history[3,0], ite(eq(#i, 4), #history[4,0], ite(eq(#i, 5), #history[5,0], ite(eq(#i, 6), #history[6,0], ite(eq(#i, 7), #history[7,0], #history[8,0]))))))), #running) when eq(#i, 8) @86:6
+      op30: jump $else if not ge(#i, 7) @87:6
     B20 -> [B25]
-      op24: jump $loop-exit @88:10
+      op31: jump $loop-exit @88:10
     B21 -> [B23]
     B22 -> [B23]
     B23 -> [B24]
     B24 -> [B14]
-      op25: #i := add(#i, 1) @82:2
+      op32: #i := add(#i, 1) @82:2
     B25 -> [B26]
     B26 -> [B27, B28]
-      op26: jump $loop-exit if not gt(#i, 0) @92:2
+      op33: jump $loop-exit if not gt(#i, 0) @92:2
     B27 -> [B26]
-      op27: #i := sub(#i, 1) @93:6
+      op34: #i := sub(#i, 1) @93:6
     B28 -> [B29]
     B29 -> [B30]
-      op28: #i := add(#i, 2) @97:6
+      op35: #i := add(#i, 2) @97:6
     B30 -> [B29, B31]
-      op29: jump $loop-head if not ge(#i, 4) @96:2
+      op36: jump $loop-head if not ge(#i, 4) @96:2
     B31 -> []
-      op30: <unresolved:"Global_DB">.conveyorSpeed := sub(div(mul(#speedSetpoint, pow(real64:0x4000000000000000, 2)), add(real64:0x3ff0000000000000, REAL#real32:0x3f000000)), siemens.convert:INT_TO_REAL[mod(#state, 3)]) {unresolved-symbol} @100:2
-      op31: <unresolved:"Global_DB">.motor data.enable := and(#running, #enable) {unresolved-symbol} @101:2
+      op37: <unresolved:"Global_DB">.conveyorSpeed := sub(div(mul(#speedSetpoint, pow(real64:0x4000000000000000, 2)), add(real64:0x3ff0000000000000, REAL#real32:0x3f000000)), siemens.convert:INT_TO_REAL[mod(#state, 3)]) {unresolved-symbol} @100:2
+      op38: <unresolved:"Global_DB">.motor data.enable := and(#running, #enable) {unresolved-symbol} @101:2
+  diag info lower.index-range @83:9 variable index narrowed to 8 element accesses: `#i` in 1..8 (FOR loop bounds of i, line 82)
+  diag info lower.index-range @86:25 variable index narrowed to 8 element accesses: `#i` in 1..8 (FOR loop bounds of i, line 82)
+  diag info lower.index-range @86:6 variable index narrowed to 8 element accesses: `#i` in 1..8 (FOR loop bounds of i, line 82)
 lossless true
 # unit.sem
-45e3168704c7d3173f0edda1fdb8a4e4bd987098321ae6f7c6bc7e82b3646ac4  dev:cpu0/unit:::FB_Conveyor
+7437f69258d62670f20267ef28b76153f79f9992130aa2052c4f956935cc120f  dev:cpu0/unit:::FB_Conveyor

@@ -575,12 +575,12 @@
         {"dialect": "sd", "name": "S_SR", "status": "observed"}
       ],
       "pins": [
-        {"name": "s", "dir": "in", "status": "observed"},
-        {"name": "r1", "dir": "in", "status": "observed"},
-        {"name": "q", "dir": "out", "status": "observed"},
-        {"name": "operand", "dir": "inout", "status": "unverified"}
+        {"name": "s", "dir": "in", "status": "documented"},
+        {"name": "r1", "dir": "in", "status": "documented"},
+        {"name": "q", "dir": "out", "status": "documented"},
+        {"name": "operand", "dir": "inout", "status": "documented"}
       ],
-      "state": [{"name": "operand", "kind": "operand", "status": "unverified"}],
+      "state": [{"name": "operand", "kind": "operand", "status": "documented"}],
       "timed": false,
       "dependence": {
         "exact": [
@@ -591,24 +591,28 @@
       "semantics": {
         "named": {
           "kind": "flip-flop",
-          "description": "If reset-dominant: q+ = NOT r1 AND (s OR q-). Dominance inferred from the pin suffix `1`: UNVERIFIED (research/08 Tricky cases). research/03 §1.7 states IEC SR is set-dominant (UNVERIFIED wording); the two readings agree only if IEC and Siemens put the suffix on different pins (VB-2). Dominance has no effect on slicing."
+          "description": "Vendor help (S7-1200/1500 FBD SR): S = 1, R1 = 0 sets the operand; S = 0, R1 = 1 resets it; S = R1 = 1 resets it (R1 takes priority); S = R1 = 0: not executed, the operand keeps its state; Q = the operand's current state. Reset-dominant: q+ = NOT r1 AND (s OR q-)."
         }
       },
       "lowers_to": "set-reset",
-      "dominance": "unknown",
+      "dominance": "reset",
       "equiv": false,
       "safety_op": false,
       "encoding_status": "E-OBS",
-      "semantics_status": "S-UNV",
-      "treatment": "coarse",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
       "sources": [
         {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
         {"doc": "docs/research/08-format-samples.md", "section": "Tricky cases"},
-        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.7"}
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.7"},
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/fbd-s7-1200-s7-1500/bit-logic-operations-s7-1200-s7-1500/sr-set/reset-flip-flop-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
       ],
       "notes": [
-        "Pins hadefuwa [08 §1.2]; memory operand pin `operand` UNVERIFIED; SD form `S_SR(operand, r1 := ...)`.",
-        "Spec Dep column: exact (q, memory <- s, r1, memory-), transcribed as given."
+        "Catalogue 2026.12.4 (ADR-0054): pins (S, R1: Input; <Operand>: InOut; Q: Output), dominance and behaviour from the vendor FBD help page (URL source); closes VB-2 for S7-1200/1500 FBD. The LAD page was not read; SD `S_SR` is assumed to be the same instruction (UNVERIFIED). Dominance has no effect on slicing.",
+        "Exact dependence rows (q, operand <- set, reset, operand) as in the spec; the export pin names are the lower-case spellings of the documented names."
       ]
     },
     {
@@ -619,12 +623,12 @@
       "spec_ref": "§3.3",
       "names": [{"dialect": "simaticml-part", "name": "Rs", "status": "observed"}],
       "pins": [
-        {"name": "r", "dir": "in", "status": "observed"},
-        {"name": "s1", "dir": "in", "status": "observed"},
-        {"name": "q", "dir": "out", "status": "observed"},
-        {"name": "operand", "dir": "inout", "status": "unverified"}
+        {"name": "r", "dir": "in", "status": "documented"},
+        {"name": "s1", "dir": "in", "status": "documented"},
+        {"name": "q", "dir": "out", "status": "documented"},
+        {"name": "operand", "dir": "inout", "status": "documented"}
       ],
-      "state": [{"name": "operand", "kind": "operand", "status": "unverified"}],
+      "state": [{"name": "operand", "kind": "operand", "status": "documented"}],
       "timed": false,
       "dependence": {
         "exact": [
@@ -635,20 +639,28 @@
       "semantics": {
         "named": {
           "kind": "flip-flop",
-          "description": "If set-dominant: q+ = s1 OR (NOT r AND q-). Dominance UNVERIFIED as for `Sr` (VB-2)."
+          "description": "Vendor help (S7-1200/1500 FBD RS): R = 1, S1 = 0 resets the operand; R = 0, S1 = 1 sets it; R = S1 = 1 sets it (S1 takes priority); R = S1 = 0: not executed, the operand keeps its state; Q = the operand's current state. Set-dominant: q+ = s1 OR (NOT r AND q-)."
         }
       },
       "lowers_to": "set-reset",
-      "dominance": "unknown",
+      "dominance": "set",
       "equiv": false,
       "safety_op": false,
       "encoding_status": "E-OBS",
-      "semantics_status": "S-UNV",
-      "treatment": "coarse",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
       "sources": [
         {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
         {"doc": "docs/research/08-format-samples.md", "section": "Tricky cases"},
-        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.7"}
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.7"},
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/fbd-s7-1200-s7-1500/bit-logic-operations-s7-1200-s7-1500/rs-reset/set-flip-flop-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): pins (S1, R: Input; <Operand>: InOut; Q: Output), dominance and behaviour from the vendor FBD help page (URL source); closes VB-2 for S7-1200/1500 FBD. The LAD page was not read. Dominance has no effect on slicing.",
+        "Exact dependence rows (q, operand <- set, reset, operand) as in the spec; the export pin names are the lower-case spellings of the documented names."
       ]
     },
     {
@@ -697,52 +709,18 @@
     },
     {
       "id": "siemens.ton.iec-instance",
-      "title": "On-delay timer (IEC instance type family, UNVERIFIED names)",
+      "title": "On-delay timer (IEC instance types)",
       "vendor": "siemens",
       "class": "instruction",
       "spec_ref": "§3.4",
-      "names": [
-        {
-          "dialect": "system-type",
-          "name": "TON_LTIME",
-          "status": "unverified"
-        }
-      ],
+      "names": [{"dialect": "system-type", "name": "TON_LTIME", "status": "documented"}],
       "pins": [
-        {
-          "name": "IN",
-          "dir": "in",
-          "status": "observed"
-        },
-        {
-          "name": "PT",
-          "dir": "in",
-          "status": "observed",
-          "aliases": [
-            "pt"
-          ]
-        },
-        {
-          "name": "Q",
-          "dir": "out",
-          "status": "observed",
-          "aliases": [
-            "q"
-          ]
-        },
-        {
-          "name": "ET",
-          "dir": "out",
-          "status": "observed"
-        }
+        {"name": "IN", "dir": "in", "status": "observed"},
+        {"name": "PT", "dir": "in", "status": "observed", "aliases": ["pt"]},
+        {"name": "Q", "dir": "out", "status": "observed", "aliases": ["q"]},
+        {"name": "ET", "dir": "out", "status": "observed"}
       ],
-      "state": [
-        {
-          "name": "instance",
-          "kind": "internal",
-          "status": "observed"
-        }
-      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
       "timed": true,
       "dependence": "all-to-all",
       "semantics": {
@@ -754,25 +732,21 @@
       "lowers_to": "stateful",
       "equiv": false,
       "safety_op": false,
-      "encoding_status": "E-UNV",
+      "encoding_status": "E-VEN",
       "semantics_status": "S-RES",
-      "treatment": "widened",
+      "treatment": "precise",
       "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "Parser edge cases (11)"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.6"},
         {
-          "doc": "docs/research/08-format-samples.md",
-          "section": "§1.2"
-        },
-        {
-          "doc": "docs/research/08-format-samples.md",
-          "section": "Parser edge cases (11)"
-        },
-        {
-          "doc": "docs/research/03-analysis-techniques.md",
-          "section": "§1.6"
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/timer-operations-s7-1200-s7-1500/ton-generate-on-delay-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.3 (holdout2 F-6): IEC timer instance type names `TON_LTIME`, by analogy with the observed `TON_TIME` (`siemens.ton`). No vendor source read: name status `unverified`, encoding E-UNV, so the entry is widened (CR-6): the type resolves (no unknown callee), but dependence through it is widened. Pins, dependence and semantics copied from `siemens.ton`."
+        "Catalogue 2026.12.4 (ADR-0054): the vendor help page (URL source) lists the instance data types IEC_TIMER, IEC_LTIMER, TON_TIME and TON_LTIME (LTIME types: S7-1500 only), with parameters IN, PT (Input) and Q, ET (Output). The names were E-UNV (holdout2 F-6, by analogy); they are now documented, so the entry is precise like `siemens.ton`. `TON_TIME` stays under `siemens.ton` (observed).",
+        "Pin statuses stay as in the base entry (the export spellings `pt`, `q` are observed aliases)."
       ]
     },
     {
@@ -814,83 +788,46 @@
     },
     {
       "id": "siemens.tof.iec-instance",
-      "title": "Off-delay timer (IEC instance type family, UNVERIFIED names)",
+      "title": "Off-delay timer (IEC instance types)",
       "vendor": "siemens",
       "class": "instruction",
       "spec_ref": "§3.4",
       "names": [
-        {
-          "dialect": "system-type",
-          "name": "TOF_TIME",
-          "status": "unverified"
-        },
-        {
-          "dialect": "system-type",
-          "name": "TOF_LTIME",
-          "status": "unverified"
-        }
+        {"dialect": "system-type", "name": "TOF_LTIME", "status": "documented"},
+        {"dialect": "system-type", "name": "TOF_TIME", "status": "documented"}
       ],
       "pins": [
-        {
-          "name": "IN",
-          "dir": "in",
-          "status": "observed"
-        },
-        {
-          "name": "PT",
-          "dir": "in",
-          "status": "observed",
-          "aliases": [
-            "pt"
-          ]
-        },
-        {
-          "name": "Q",
-          "dir": "out",
-          "status": "observed",
-          "aliases": [
-            "q"
-          ]
-        },
-        {
-          "name": "ET",
-          "dir": "out",
-          "status": "observed"
-        }
+        {"name": "IN", "dir": "in", "status": "observed"},
+        {"name": "PT", "dir": "in", "status": "observed", "aliases": ["pt"]},
+        {"name": "Q", "dir": "out", "status": "observed", "aliases": ["q"]},
+        {"name": "ET", "dir": "out", "status": "observed"}
       ],
-      "state": [
-        {
-          "name": "instance",
-          "kind": "internal",
-          "status": "observed"
-        }
-      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
       "timed": true,
       "dependence": "all-to-all",
       "semantics": {
         "named": {
           "kind": "timer-off-delay",
-          "description": "Q true while IN true and for PT after IN falls. Siemens specifics UNVERIFIED (VB-4)."
+          "description": "Vendor help (S7-1200/1500 SCL TOF): Q is set when IN changes from 0 to 1 and stays set while PT runs after IN falls; Q is reset when PT expires; IN back to 1 before expiry resets the timer and Q stays 1; ET counts from T#0s to PT. Outputs are updated when the instruction is called with Q/ET interconnected or when Q/ET are accessed. Dataflow all-to-all over IN, PT, the instance and the clock (CR-1)."
         }
       },
       "lowers_to": "stateful",
       "equiv": false,
       "safety_op": false,
-      "encoding_status": "E-UNV",
-      "semantics_status": "S-RES",
-      "treatment": "widened",
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
       "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "§1.6"},
         {
-          "doc": "docs/research/08-format-samples.md",
-          "section": "§1.2"
-        },
-        {
-          "doc": "docs/research/03-analysis-techniques.md",
-          "section": "§1.6"
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/timer-operations-s7-1200-s7-1500/tof-generate-off-delay-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.3 (holdout2 F-6): IEC timer instance type names `TOF_TIME`, `TOF_LTIME`, by analogy with the observed `TON_TIME` (`siemens.ton`). No vendor source read: name status `unverified`, encoding E-UNV, so the entry is widened (CR-6): the type resolves (no unknown callee), but dependence through it is widened. Pins, dependence and semantics copied from `siemens.tof`."
+        "Catalogue 2026.12.4 (ADR-0054): the vendor help page (URL source) lists the instance data types IEC_TIMER, IEC_LTIMER, TOF_TIME and TOF_LTIME (LTIME types: S7-1500 only), with parameters IN, PT (Input) and Q, ET (Output). The names were E-UNV (holdout2 F-6, by analogy); they are now documented, so the entry is precise like `siemens.tof`.",
+        "Pin statuses stay as in the base entry (the export spellings `pt`, `q` are observed aliases)."
       ]
     },
     {
@@ -933,57 +870,21 @@
     },
     {
       "id": "siemens.tp.iec-instance",
-      "title": "Pulse timer (IEC instance type family, UNVERIFIED names)",
+      "title": "Pulse timer (IEC instance types)",
       "vendor": "siemens",
       "class": "instruction",
       "spec_ref": "§3.4",
       "names": [
-        {
-          "dialect": "system-type",
-          "name": "TP_TIME",
-          "status": "unverified"
-        },
-        {
-          "dialect": "system-type",
-          "name": "TP_LTIME",
-          "status": "unverified"
-        }
+        {"dialect": "system-type", "name": "TP_LTIME", "status": "documented"},
+        {"dialect": "system-type", "name": "TP_TIME", "status": "documented"}
       ],
       "pins": [
-        {
-          "name": "IN",
-          "dir": "in",
-          "status": "unverified"
-        },
-        {
-          "name": "PT",
-          "dir": "in",
-          "status": "observed",
-          "aliases": [
-            "pt"
-          ]
-        },
-        {
-          "name": "Q",
-          "dir": "out",
-          "status": "unverified"
-        },
-        {
-          "name": "ET",
-          "dir": "out",
-          "status": "observed",
-          "aliases": [
-            "et"
-          ]
-        }
+        {"name": "IN", "dir": "in", "status": "unverified"},
+        {"name": "PT", "dir": "in", "status": "observed", "aliases": ["pt"]},
+        {"name": "Q", "dir": "out", "status": "unverified"},
+        {"name": "ET", "dir": "out", "status": "observed", "aliases": ["et"]}
       ],
-      "state": [
-        {
-          "name": "instance",
-          "kind": "internal",
-          "status": "observed"
-        }
-      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
       "timed": true,
       "dependence": "all-to-all",
       "semantics": {
@@ -995,21 +896,74 @@
       "lowers_to": "stateful",
       "equiv": false,
       "safety_op": false,
-      "encoding_status": "E-UNV",
+      "encoding_status": "E-VEN",
       "semantics_status": "S-RES",
-      "treatment": "widened",
+      "treatment": "precise",
       "sources": [
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
+        {"doc": "docs/research/08-format-samples.md", "section": "§2"},
         {
-          "doc": "docs/research/08-format-samples.md",
-          "section": "§1.2"
-        },
-        {
-          "doc": "docs/research/08-format-samples.md",
-          "section": "§2"
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/timer-operations-s7-1200-s7-1500/tp-generate-pulse-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.3 (holdout2 F-6): IEC timer instance type names `TP_TIME`, `TP_LTIME`, by analogy with the observed `TON_TIME` (`siemens.ton`). No vendor source read: name status `unverified`, encoding E-UNV, so the entry is widened (CR-6): the type resolves (no unknown callee), but dependence through it is widened. Pins, dependence and semantics copied from `siemens.tp`."
+        "Catalogue 2026.12.4 (ADR-0054): the vendor help page (URL source) lists the instance data types IEC_TIMER, IEC_LTIMER, TP_TIME and TP_LTIME (LTIME types: S7-1500 only), with parameters IN, PT (Input) and Q, ET (Output). The names were E-UNV (holdout2 F-6, by analogy); they are now documented, so the entry is precise like `siemens.tp`.",
+        "Pin statuses stay as in the base entry (the export spellings `pt`, `q` are observed aliases)."
+      ]
+    },
+    {
+      "id": "siemens.iec-timer",
+      "title": "IEC timer instance (shared DB type)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.4",
+      "names": [
+        {"dialect": "system-type", "name": "IEC_TIMER", "status": "documented"},
+        {"dialect": "system-type", "name": "IEC_LTIMER", "status": "documented"}
+      ],
+      "pins": [
+        {"name": "IN", "dir": "in", "status": "documented"},
+        {"name": "R", "dir": "in", "status": "documented"},
+        {"name": "PT", "dir": "in", "status": "documented"},
+        {"name": "Q", "dir": "out", "status": "documented"},
+        {"name": "ET", "dir": "out", "status": "documented"}
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "documented"}],
+      "timed": true,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "timer-instance",
+          "description": "Vendor help (TON, TOF, TP, TONR pages): a data block of system data type IEC_TIMER / IEC_LTIMER is the instance of whichever timer instruction calls it (`\"Db\".TON(...)`, `.TOF`, `.TP`, `.TONR`). Modelled as one stateful op whose outputs depend on every supplied input, the instance and the clock (all-to-all over the union of the pin lists)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/timer-operations-s7-1200-s7-1500/ton-generate-on-delay-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/timer-operations-s7-1200-s7-1500/tof-generate-off-delay-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/timer-operations-s7-1200-s7-1500/tp-generate-pulse-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/timer-operations-s7-1200-s7-1500/tonr-time-accumulator-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054). IEC_LTIMER: S7-1500 only. lp-lower accepts the method names TON, TOF, TP and TONR on such an instance."
       ]
     },
     {
@@ -1137,25 +1091,45 @@
     },
     {
       "id": "siemens.tonr",
-      "title": "Retentive on-delay timer (Siemens)",
+      "title": "Time accumulator (TONR)",
       "vendor": "siemens",
       "class": "instruction",
       "spec_ref": "§3.4",
-      "names": [],
-      "pins": [],
+      "names": [
+        {"dialect": "system-type", "name": "TONR_TIME", "status": "documented"},
+        {"dialect": "system-type", "name": "TONR_LTIME", "status": "documented"}
+      ],
+      "pins": [
+        {"name": "IN", "dir": "in", "status": "documented"},
+        {"name": "R", "dir": "in", "status": "documented"},
+        {"name": "PT", "dir": "in", "status": "documented"},
+        {"name": "Q", "dir": "out", "status": "documented"},
+        {"name": "ET", "dir": "out", "status": "documented"}
+      ],
       "timed": true,
       "dependence": "all-to-all",
       "semantics": {
-        "named": {"kind": "timer-retentive", "description": "Not observed: UNVERIFIED. Check STEP 7 help."}
+        "named": {
+          "kind": "timer-retentive",
+          "description": "Vendor help (S7-1200/1500 SCL TONR): time is accumulated while IN is 1 and the measurement is interrupted when IN is 0; Q is set when the accumulated time reaches PT and stays 1 when IN changes to 0; R = 1 resets ET and Q and blocks the measurement; ET = accumulated time. Dataflow all-to-all over IN, R, PT, the instance and the clock (CR-1)."
+        }
       },
-      "lowers_to": "opaque",
+      "lowers_to": "stateful",
       "equiv": false,
       "safety_op": false,
-      "encoding_status": "E-UNV",
-      "semantics_status": "S-UNV",
-      "treatment": "widened",
-      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
-      "notes": ["No name: resolves to `unknown`. Timed set conservatively (the spec's Timed column is '-')."]
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/timer-operations-s7-1200-s7-1500/tonr-time-accumulator-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): was a nameless E-UNV entry. Names are the documented local-tag instance types TONR_TIME and TONR_LTIME (LTIME: S7-1500 only). No SimaticML Part name is listed (stays `unknown`)."
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "documented"}]
     },
     {
       "id": "siemens.ctu",
@@ -1165,14 +1139,22 @@
       "spec_ref": "§3.5",
       "names": [
         {"dialect": "simaticml-part", "name": "CTU", "status": "observed"},
-        {"dialect": "system-type", "name": "CTU", "status": "observed"}
+        {"dialect": "system-type", "name": "CTU", "status": "observed"},
+        {"dialect": "system-type", "name": "CTU_SINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTU_USINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTU_INT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTU_UINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTU_DINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTU_UDINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTU_LINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTU_ULINT", "status": "documented"}
       ],
       "pins": [
-        {"name": "CU", "dir": "in", "status": "unverified"},
-        {"name": "R", "dir": "in", "status": "unverified"},
-        {"name": "PV", "dir": "in", "status": "unverified"},
-        {"name": "Q", "dir": "out", "status": "unverified"},
-        {"name": "CV", "dir": "out", "status": "unverified"}
+        {"name": "CU", "dir": "in", "status": "documented"},
+        {"name": "R", "dir": "in", "status": "documented"},
+        {"name": "PV", "dir": "in", "status": "documented"},
+        {"name": "Q", "dir": "out", "status": "documented"},
+        {"name": "CV", "dir": "out", "status": "documented"}
       ],
       "state": [{"name": "instance", "kind": "internal", "status": "observed"}],
       "timed": false,
@@ -1180,43 +1162,187 @@
       "semantics": {
         "named": {
           "kind": "counter-up",
-          "description": "Counts rising edges of the count input; Q when CV >= PV; reset input clears."
+          "description": "Vendor help (S7-1200/1500 SCL CTU): CV increases by one on each positive edge of CU, up to the high limit of the CV data type; CV is reset to zero when R changes to 1 and CU has no effect while R is 1; Q = (CV >= PV). Dataflow: Q, CV and the instance depend on CU, R, PV and the instance (all-to-all, CR-1)."
         }
       },
       "lowers_to": "stateful",
       "equiv": false,
       "safety_op": false,
       "encoding_status": "E-OBS",
-      "semantics_status": "S-RES",
+      "semantics_status": "S-VEN",
       "treatment": "precise",
       "sources": [
         {"doc": "docs/research/08-format-samples.md", "section": "§1.2"},
-        {"doc": "docs/research/03-analysis-techniques.md", "section": "[23]"}
+        {"doc": "docs/research/03-analysis-techniques.md", "section": "[23]"},
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v21/scl-s7-1200-s7-1500-s7-1200-g2/counter-operations-s7-1200-s7-1500-s7-1200-g2/ctu-count-up-s7-1200-s7-1500-s7-1200-g2",
+          "accessed": "2026-12-17"
+        }
       ],
       "notes": [
-        "Encoding status E-OBS for the name only.",
-        "IEC pin names; Siemens pin names UNVERIFIED (VB-5)."
+        "Encoding E-OBS: the Part name `CTU` is observed (research/08 §1.2).",
+        "Catalogue 2026.12.4 (ADR-0054): pins CU (Input), R (Input), PV (Input), Q (Output), CV (Output) and the local-tag instance types CTU_SINT .. CTU_ULINT are documented in the vendor help page (URL source); the LINT/ULINT types are listed for S7-1500 only. Whether a SimaticML CTU Part exports exactly these pin names is UNVERIFIED (VB-5): an unmatched pin keeps its direction from wiring (CR-2).",
+        "The page lists the multi-instance type as `CTUD_<DataType>` in one sentence and `CTU_<DataType>` in its type table; the table names are used here."
       ]
     },
     {
-      "id": "siemens.ctd-ctud",
-      "title": "Down / up-down counter (Siemens)",
+      "id": "siemens.ctd",
+      "title": "Down counter",
       "vendor": "siemens",
       "class": "instruction",
       "spec_ref": "§3.5",
-      "names": [],
-      "pins": [],
+      "names": [
+        {"dialect": "system-type", "name": "CTD_SINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTD_USINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTD_INT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTD_UINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTD_DINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTD_UDINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTD_LINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTD_ULINT", "status": "documented"}
+      ],
+      "pins": [
+        {"name": "CD", "dir": "in", "status": "documented"},
+        {"name": "LD", "dir": "in", "status": "documented"},
+        {"name": "PV", "dir": "in", "status": "documented"},
+        {"name": "Q", "dir": "out", "status": "documented"},
+        {"name": "CV", "dir": "out", "status": "documented"}
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "documented"}],
       "timed": false,
       "dependence": "all-to-all",
-      "semantics": {"named": {"kind": "counter-down", "description": "Not observed: UNVERIFIED."}},
-      "lowers_to": "opaque",
+      "semantics": {
+        "named": {
+          "kind": "counter-down",
+          "description": "Vendor help (S7-1200/1500 SCL CTD): CV decreases by one on each positive edge of CD, down to the low limit of the data type; when LD changes to 1, CV is set to PV and CD has no effect while LD is 1; Q = (CV <= 0). Dataflow: Q, CV and the instance depend on CD, LD, PV and the instance (all-to-all, CR-1)."
+        }
+      },
+      "lowers_to": "stateful",
       "equiv": false,
       "safety_op": false,
-      "encoding_status": "E-UNV",
-      "semantics_status": "S-UNV",
-      "treatment": "widened",
-      "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}],
-      "notes": ["No name: resolves to `unknown`."]
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v21/scl-s7-1200-s7-1500-s7-1200-g2/counter-operations-s7-1200-s7-1500-s7-1200-g2/ctd-count-down-s7-1200-s7-1500-s7-1200-g2",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): replaces the nameless `siemens.ctd-ctud` entry. Names are the documented local-tag instance types CTD_SINT .. CTD_ULINT (LINT/ULINT: S7-1500 only). No SimaticML Part or SD name is listed: those stay `unknown` until observed."
+      ]
+    },
+    {
+      "id": "siemens.ctud",
+      "title": "Up/down counter",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.5",
+      "names": [
+        {"dialect": "system-type", "name": "CTUD_SINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTUD_USINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTUD_INT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTUD_UINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTUD_DINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTUD_UDINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTUD_LINT", "status": "documented"},
+        {"dialect": "system-type", "name": "CTUD_ULINT", "status": "documented"}
+      ],
+      "pins": [
+        {"name": "CU", "dir": "in", "status": "documented"},
+        {"name": "CD", "dir": "in", "status": "documented"},
+        {"name": "R", "dir": "in", "status": "documented"},
+        {"name": "LD", "dir": "in", "status": "documented"},
+        {"name": "PV", "dir": "in", "status": "documented"},
+        {"name": "QU", "dir": "out", "status": "documented"},
+        {"name": "QD", "dir": "out", "status": "documented"},
+        {"name": "CV", "dir": "out", "status": "documented"}
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "documented"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "counter-up-down",
+          "description": "Vendor help (S7-1200/1500 SCL CTUD): CV +1 on a positive edge of CU, -1 on a positive edge of CD, unchanged if both occur in one cycle, within the data type limits; LD changing to 1 loads PV (CU, CD have no effect while LD is 1); R changing to 1 sets CV to zero (CU, CD, LD have no effect while R is 1); QU = (CV >= PV); QD = (CV <= 0). Dataflow: QU, QD, CV and the instance depend on every input and the instance (all-to-all, CR-1)."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v21/scl-s7-1200-s7-1500-s7-1200-g2/counter-operations-s7-1200-s7-1500-s7-1200-g2/ctud-count-up-and-down-s7-1200-s7-1500-s7-1200-g2",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): replaces the nameless `siemens.ctd-ctud` entry. Names are the documented local-tag instance types CTUD_SINT .. CTUD_ULINT (LINT/ULINT: S7-1500 only). No SimaticML Part or SD name is listed."
+      ]
+    },
+    {
+      "id": "siemens.iec-counter",
+      "title": "IEC counter instance (shared DB type)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.5",
+      "names": [
+        {"dialect": "system-type", "name": "IEC_SCOUNTER", "status": "documented"},
+        {"dialect": "system-type", "name": "IEC_USCOUNTER", "status": "documented"},
+        {"dialect": "system-type", "name": "IEC_COUNTER", "status": "documented"},
+        {"dialect": "system-type", "name": "IEC_UCOUNTER", "status": "documented"},
+        {"dialect": "system-type", "name": "IEC_DCOUNTER", "status": "documented"},
+        {"dialect": "system-type", "name": "IEC_UDCOUNTER", "status": "documented"},
+        {"dialect": "system-type", "name": "IEC_LCOUNTER", "status": "documented"},
+        {"dialect": "system-type", "name": "IEC_ULCOUNTER", "status": "documented"}
+      ],
+      "pins": [
+        {"name": "CU", "dir": "in", "status": "documented"},
+        {"name": "CD", "dir": "in", "status": "documented"},
+        {"name": "R", "dir": "in", "status": "documented"},
+        {"name": "LD", "dir": "in", "status": "documented"},
+        {"name": "PV", "dir": "in", "status": "documented"},
+        {"name": "Q", "dir": "out", "status": "documented"},
+        {"name": "QU", "dir": "out", "status": "documented"},
+        {"name": "QD", "dir": "out", "status": "documented"},
+        {"name": "CV", "dir": "out", "status": "documented"}
+      ],
+      "state": [{"name": "instance", "kind": "internal", "status": "documented"}],
+      "timed": false,
+      "dependence": "all-to-all",
+      "semantics": {
+        "named": {
+          "kind": "counter-instance",
+          "description": "Vendor help (CTU, CTD, CTUD pages): a data block of system data type IEC_<Counter> is the instance of whichever counter instruction calls it (`\"Db\".CTU(...)`, `.CTD`, `.CTUD`). Modelled as one stateful op on the instance whose outputs depend on every supplied input and the instance (all-to-all over the union of the three pin lists), which covers each of the three instructions."
+        }
+      },
+      "lowers_to": "stateful",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v21/scl-s7-1200-s7-1500-s7-1200-g2/counter-operations-s7-1200-s7-1500-s7-1200-g2/ctu-count-up-s7-1200-s7-1500-s7-1200-g2",
+          "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v21/scl-s7-1200-s7-1500-s7-1200-g2/counter-operations-s7-1200-s7-1500-s7-1200-g2/ctd-count-down-s7-1200-s7-1500-s7-1200-g2",
+          "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v21/scl-s7-1200-s7-1500-s7-1200-g2/counter-operations-s7-1200-s7-1500-s7-1200-g2/ctud-count-up-and-down-s7-1200-s7-1500-s7-1200-g2",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054). Type names from the CTU, CTD and CTUD pages (IEC_LCOUNTER/IEC_ULCOUNTER: S7-1500 only). The call form `<IEC_Counter_DB>.CTU();` is the documented syntax; lp-lower accepts the method names CTU, CTD and CTUD on such an instance and keeps the instruction name in the op's catalogue id."
+      ]
     },
     {
       "id": "siemens.move",
@@ -1576,6 +1702,217 @@
       "semantics_status": "S-RES",
       "treatment": "precise",
       "sources": [{"doc": "docs/research/08-format-samples.md", "section": "§1.2"}]
+    },
+    {
+      "id": "siemens.abs",
+      "title": "Absolute value (ABS)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "scl-instruction", "name": "ABS", "status": "documented"}],
+      "pins": [
+        {"name": "argument", "dir": "in", "status": "documented"},
+        {"name": "result", "dir": "out", "status": "documented"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "result", "from": ["argument"]}]},
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "Returns the absolute value of the input in the input's format."
+        }
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/abs-form-absolute-value-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+      ]
+    },
+    {
+      "id": "siemens.sqrt",
+      "title": "Square root (SQRT)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "scl-instruction", "name": "SQRT", "status": "documented"}],
+      "pins": [
+        {"name": "argument", "dir": "in", "status": "documented"},
+        {"name": "result", "dir": "out", "status": "documented"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "result", "from": ["argument"]}]},
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "Returns the square root of a floating-point input; a negative input gives an invalid floating-point number; 0 gives 0."
+        }
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/sqrt-form-square-root-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+      ]
+    },
+    {
+      "id": "siemens.min",
+      "title": "Minimum (MIN)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "scl-instruction", "name": "MIN", "status": "documented"}],
+      "pins": [
+        {"name": "IN", "dir": "in", "status": "documented", "variadic": true},
+        {"name": "result", "dir": "out", "status": "documented"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "result", "from": ["IN"]}]},
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "Returns the lowest of 2 to 32 inputs IN1..INn."
+        }
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/min-get-minimum-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+      ]
+    },
+    {
+      "id": "siemens.max",
+      "title": "Maximum (MAX)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "scl-instruction", "name": "MAX", "status": "documented"}],
+      "pins": [
+        {"name": "IN", "dir": "in", "status": "documented", "variadic": true},
+        {"name": "result", "dir": "out", "status": "documented"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "result", "from": ["IN"]}]},
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "Returns the greatest of 2 to 32 inputs IN1..INn."
+        }
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/max-get-maximum-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+      ]
+    },
+    {
+      "id": "siemens.limit",
+      "title": "Limit (LIMIT)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "scl-instruction", "name": "LIMIT", "status": "documented"}],
+      "pins": [
+        {"name": "MN", "dir": "in", "status": "documented"},
+        {"name": "IN", "dir": "in", "status": "documented"},
+        {"name": "MX", "dir": "in", "status": "documented"},
+        {"name": "result", "dir": "out", "status": "documented"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "result", "from": ["IN", "MN", "MX"]}]},
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "Returns IN limited to MN..MX (MN if IN < MN, MX if IN > MX); if MN > MX the result is IN and ENO is 0."
+        }
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/limit-set-limit-value-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+      ]
+    },
+    {
+      "id": "siemens.sel",
+      "title": "Select (SEL)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "scl-instruction", "name": "SEL", "status": "documented"}],
+      "pins": [
+        {"name": "G", "dir": "in", "status": "documented"},
+        {"name": "IN0", "dir": "in", "status": "documented"},
+        {"name": "IN1", "dir": "in", "status": "documented"},
+        {"name": "result", "dir": "out", "status": "documented"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [{"out": "result", "from": ["G", "IN0", "IN1"]}]},
+      "semantics": {
+        "named": {"kind": "select", "description": "Returns IN0 when G is 0 and IN1 when G is 1."}
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/word-logic-operations-s7-1200-s7-1500/sel-select-s7-1200-s7-1500",
+          "accessed": "2026-12-17"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+      ]
     },
     {
       "id": "siemens.dec",

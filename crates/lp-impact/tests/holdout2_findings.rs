@@ -111,9 +111,10 @@ fn f6_tof_time_resolves_like_ton_time() {
 
 #[test]
 fn f6_path_only_through_an_unknown_callee_is_unknown_not_affected() {
-    // `TONR_TIME` is not in the catalogue: the group may call unknown code, so `F_Old` may
-    // run, but only if that unknown code calls it. Never `affected` on such a path.
-    let old = edit(SD_F, "t : TON_TIME;", "t : TONR_TIME;");
+    // `FB_Missing` is not in the project: the group may call unknown code, so `F_Old` may
+    // run, but only if that unknown code calls it. Never `affected` on such a path. (Until
+    // catalogue 2026.12.4 this used `TONR_TIME`, which is now vendor-documented, ADR-0054.)
+    let old = edit(SD_F, "t : TON_TIME;", "t : \"FB_Missing\";");
     let new = edit(&old, "\"q2\" := \"b\";", "\"q2\" := NOT \"b\";");
     let r = sd_impact(&old, &new);
     let f = r.function("SF-2").unwrap();
