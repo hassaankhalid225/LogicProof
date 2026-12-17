@@ -325,7 +325,7 @@ here (accessed 2026-12-16); console steps are not reproduced.
 | `analyzer.timeout_secs` | `1800` | Per analysis; the process is killed after it |
 | `analyzer.memory_mib` | `8192` | Resident memory per analysis |
 | `analyzer.max_parallel` | `2` | Further jobs are queued |
-| `analyzer.max_output_mib` | `512` | Per output file |
+| `analyzer.max_output_mib` | `512` | Per output file, including the LAD/FBD drawings of a release pack (too large: `500 release.drawings`, analyzer code `render.too-large`, ADR-0053) |
 | `analyzer.cache_mib` | `2048` | Result cache per project in `data_dir/cache/<project id>/`; `0` = off. Clear one with `logicproof cache clear --cache <that folder>` (ADR-0042, `docs/user-guide/result-cache.md`) |
 | `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |
 | `audit_checkpoint_copy` | `null` (off) | A second folder for the signed audit checkpoint. It only helps where the service user can write new checkpoints but cannot put back an old one: another disk or share whose snapshots or retention the host owner controls (WORM, versioned share). Add it to the unit's `ReadWritePaths=` with a drop-in. Without it, use the journal head (see [Logs](#logs)). |

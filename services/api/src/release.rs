@@ -1418,14 +1418,18 @@ fn draw(s: &AppState, job_id: &str, mut a: Assembled) -> ApiResult<Assembled> {
                 e.code(),
                 e.detail()
             ));
-            problem(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "release.drawings",
-                format!(
-                    "the LAD/FBD drawings of the final version could not be made ({}); nothing was recorded",
+            let detail = match e.code() {
+                // ADR-0053: the drawings do not fit the analyzer's output limit.
+                "render.too-large" | "analysis.output-too-large" => format!(
+                    "the LAD/FBD drawings of the final version are larger than the analyzer output limit (analyzer.max_output_mib = {} MiB) ({}); raise the limit and build the release again; nothing was recorded",
+                    s.analyzer.max_output_bytes / (1024 * 1024),
                     e.code()
                 ),
-            )
+                code => format!(
+                    "the LAD/FBD drawings of the final version could not be made ({code}); nothing was recorded"
+                ),
+            };
+            problem(StatusCode::INTERNAL_SERVER_ERROR, "release.drawings", detail)
         })?;
     for x in d.drawings {
         let bytes = x.svg.into_bytes();

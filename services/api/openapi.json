@@ -6681,6 +6681,12 @@
       ],
       "description": "Drawing a network failed (drawing jobs; reported as `release.drawings`)."
     },
+    "render.too-large": {
+      "status": [
+        500
+      ],
+      "description": "The drawings of a drawing job do not fit `analyzer.max_output_mib` (ADR-0053; reported as `release.drawings`); nothing was written or recorded."
+    },
     "report.format": {
       "status": [
         400

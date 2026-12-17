@@ -151,7 +151,11 @@ folder. The server checks every drawing (SVG elements and attributes on an allow
 scripts, links or external references) before it is put into the pack, and keeps the drawings
 with the release, so a pack downloaded again later is the same bytes. If the drawings cannot
 be made (for example the analyzer runs out of time or memory), the release is not created and
-the server answers `500 release.drawings`; nothing is recorded.
+the server answers `500 release.drawings`; nothing is recorded. If the drawings are larger
+than the analyzer's output limit (`analyzer.max_output_mib`, default 512 MiB), the message
+says so (analyzer code `render.too-large`): your administrator raises the limit in the server
+configuration and you create the release again. A pack never contains a cut-off set of
+drawings.
 
 The EP-17 page and `elements/EP-17-logic-archive.json` say how the archive was made (`source`):
 `server-rendered` (server pack with drawings), `cli-rendered` (`logicproof pack`) or

@@ -286,3 +286,32 @@ fn render_refusals_are_structured() {
     assert_eq!(render_bin(&j).status.code(), Some(3));
     assert_eq!(refusal_code(&j), "job.invalid");
 }
+
+/// ADR-0053: drawings that do not fit the output limit are refused with `render.too-large`
+/// (never written cut off); under the limit the bytes do not depend on it.
+#[test]
+fn drawings_over_the_output_limit_are_refused_whole() {
+    let d = scratch("limit");
+    let files = files_of(&press());
+    let j = d.join("job");
+    let (job, sha) = spool(&j, &files, Some(&hints()), "en");
+    assert_eq!(render_bin(&j).status.code(), Some(0));
+    let written = std::fs::read(j.join(OUT_DIR).join(DRAWINGS_FILE)).unwrap();
+    let report = drawings(&j, &job, &sha).sandbox;
+    let draw = |limit: Option<u64>| lp_analyzer::render::draw(&j, &job, &sha, &report, limit);
+    // No limit, and a limit of exactly the file's size: the same bytes the binary wrote.
+    let len = written.len() as u64;
+    assert_eq!(draw(None).unwrap(), written);
+    assert_eq!(draw(Some(len)).unwrap(), written);
+    assert_eq!(draw(Some(512 << 20)).unwrap(), written);
+    // One byte less: the whole document is refused (checked after it was built).
+    let e = draw(Some(len - 1)).unwrap_err();
+    assert_eq!(e.code, lp_analyzer::render::TOO_LARGE);
+    assert!(e.detail.contains("make a file of"), "{}", e.detail);
+    assert!(e.detail.contains("analyzer.max_output_mib"), "{}", e.detail);
+    // Far below: refused while drawing, as soon as the SVG text alone is over the limit.
+    let e = draw(Some(100)).unwrap_err();
+    assert_eq!(e.code, lp_analyzer::render::TOO_LARGE);
+    assert!(e.detail.contains("bytes of SVG"), "{}", e.detail);
+    assert!(lp_spool::output::REFUSAL_CODES.contains(&e.code));
+}

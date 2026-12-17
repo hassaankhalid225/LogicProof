@@ -46,7 +46,8 @@ strict: canonical bytes only, unknown members refused, parents before children, 
 unique names per folder, blob ids well-formed. Refusal codes
 (`lp_spool::output::REFUSAL_CODES`): `input.register-invalid`, `input.hints-invalid`,
 `input.vendor-compare-invalid`, `input.folder`, `job.invalid`, `job.version`,
-`analysis.internal`, `sandbox.unavailable`, and `render.failed` for drawing jobs (AZ-12).
+`analysis.internal`, `sandbox.unavailable`, and `render.failed` and `render.too-large` for
+drawing jobs (AZ-12).
 
 **Not ARCHITECTURE §4.2 yet.** §4.2 describes a shared spool with `incoming/`, `running/`,
 `done/` and job id = SHA-256 of `job.json`. Here each job folder is private to one server
@@ -338,8 +339,15 @@ same sandbox and limits as an analysis.
   byte-identical to the CLI's for the same files, hints and language (`tests/render.rs`).
 - **Output** `out/drawings.json` (`logicproof.analyzer-drawings/1`): job hash,
   `render_version`, sandbox report, every file the walk read (path, SHA-256, sorted), the
-  drawings `{origin, svg}`. Or `out/error.json` (`render.failed`, `input.hints-invalid`,
-  `job.*`, `sandbox.unavailable`).
+  drawings `{origin, svg}`. Or `out/error.json` (`render.failed`, `render.too-large`,
+  `input.hints-invalid`, `job.*`, `sandbox.unavailable`).
+- **Output limit** (ADR-0053): drawings that do not fit `--max-output-mib` (the server's
+  `analyzer.max_output_mib`, also the `RLIMIT_FSIZE` of the process and the server's read
+  cap) are refused with `render.too-large` — while drawing, as soon as the SVG text alone is
+  over the limit, else once the canonical document is built and is over it. Before ADR-0053
+  the write hit `RLIMIT_FSIZE` and the process died by `SIGXFSZ` (`analysis.crashed`), leaving
+  a cut-off file in `out.tmp/`. Under the limit the bytes do not depend on it
+  (`tests/render.rs` `drawings_over_the_output_limit_are_refused_whole`).
 - **Server check** (`lp_spool::render::read_drawings`, AZ-06 applied to drawings): one file,
   size cap, canonical, schema, job hash, sandbox report, every file read is a file of the job
   with the same blob id, and (in `Analyzer::render`) the files read are exactly the files

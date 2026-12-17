@@ -25,7 +25,7 @@ pub const SUMMARY_SCHEMA: &str = "logicproof.analyzer-summary/2";
 pub const REFUSAL_SCHEMA: &str = "logicproof.analyzer-refusal/1";
 
 /// Codes a refusal may carry; any other code is treated as invalid output.
-pub const REFUSAL_CODES: [&str; 9] = [
+pub const REFUSAL_CODES: [&str; 10] = [
     "input.register-invalid",
     "input.hints-invalid",
     "input.vendor-compare-invalid",
@@ -36,6 +36,8 @@ pub const REFUSAL_CODES: [&str; 9] = [
     "sandbox.unavailable",
     // A drawing job (`crate::render`): a network could not be drawn (ADR-0047).
     "render.failed",
+    // A drawing job whose drawings do not fit the output limit (ADR-0053).
+    "render.too-large",
 ];
 
 /// Maximum characters of a refusal detail the server keeps.

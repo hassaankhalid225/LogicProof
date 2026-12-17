@@ -486,7 +486,9 @@ codes are `test-record`, `release`, `serial-assign`, `retention` and `export`.
   and checked against `binding.hints_sha256` as a precondition, and the pack language) and
   runs `lp-analyzer render` in the sandbox with the analysis limits; the output is checked
   (`lp_spool::render::read_drawings`: SVG allow-list, files read = files given) and any
-  failure is `500 release.drawings` with the analyzer's code (nothing recorded). The drawings
+  failure is `500 release.drawings` with the analyzer's code (nothing recorded); drawings
+  larger than `analyzer.max_output_mib` (`render.too-large`, ADR-0053) get a detail that
+  names the limit and says to raise it. The drawings
   are stored as `StoredLogic {origin: "<unit> network <n>", sha256, kind: "svg"}` after the
   export files, and the release records `logic_source: "server-rendered"`; releases stored
   before ADR-0047 have neither member and rebuild as `server-exports` packs, byte for byte.
