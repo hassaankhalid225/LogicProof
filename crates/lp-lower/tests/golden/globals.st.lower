@@ -16,11 +16,12 @@ unit FUNCTION Avg (dev:cpu0/unit:::Avg)
     B1 -> [B2, B4]
       op1: jump $loop-exit if not le(#k, tag[dev:cpu0/tag:N]) @22:1
     B2 -> [B3]
-      op2: #s := add(#s, lp.index[#v[*], #k]) {variable-index} @23:5
+      op2: #s := add(#s, ite(eq(#k, 1), #v[1], ite(eq(#k, 2), #v[2], ite(eq(#k, 3), #v[3], #v[4])))) @23:5
     B3 -> [B1]
       op3: #k := add(#k, 1) @22:1
     B4 -> []
       op4: #Ret_Val := div(#s, siemens.convert:INT_TO_REAL[tag[dev:cpu0/tag:N]]) @25:1
+  diag info lower.index-range @23:14 variable index narrowed to 4 element accesses: `k` in 1..4 (FOR loop bounds of k, line 22)
 unit PROGRAM Plant (dev:cpu0/unit:::Plant)
   language=ST protection=none
   var global_tag gLevel: ARRAY[1..4] OF REAL {lp.section=VAR_EXTERNAL (semantic)}
@@ -48,5 +49,5 @@ unit PROGRAM Plant (dev:cpu0/unit:::Plant)
 diag warning lower.non-literal-initializer @8:5 initial value is not a literal; kept as unknown with its text
 lossless true
 # unit.sem
-4814abe00ba3ee65705746220759c2c47dd4ea1d751336af4c03b35a7ef822aa  dev:cpu0/unit:::Avg
+7710bff0260d80a6e09983d841472e51561349fbf415b17ec8bc81249d4214c5  dev:cpu0/unit:::Avg
 8bb1523fa3bea3900cf7c7866718f183610c37b1a70bbae7f426976fcf5fb4fa  dev:cpu0/unit:::Plant

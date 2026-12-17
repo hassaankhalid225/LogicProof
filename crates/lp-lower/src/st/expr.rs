@@ -30,6 +30,9 @@ pub(crate) struct Place {
     pub pointer_reads: Vec<ExprId>,
     /// `true` if the root is a resolved variable (not unresolved/non-place).
     pub resolved: bool,
+    /// Proven range of the variable index, if any (L-19): the access may be lowered as one
+    /// guarded access per element instead of widening to every element.
+    pub ranged: Option<super::range::Ranged>,
 }
 
 impl Place {
@@ -41,6 +44,7 @@ impl Place {
             index_reads: Vec::new(),
             pointer_reads: Vec::new(),
             resolved: true,
+            ranged: None,
         }
     }
 
@@ -92,7 +96,7 @@ pub(crate) fn is_place_expr(e: &ast::Expr) -> bool {
 }
 
 /// Significant tokens of a callee expression without separators (`#motors[1].sub`).
-fn compact_text(node: &lp_st::SyntaxNode) -> String {
+pub(crate) fn compact_text(node: &lp_st::SyntaxNode) -> String {
     super::ctx::significant_tokens(node)
         .iter()
         .map(|t| t.text().to_owned())
@@ -302,7 +306,7 @@ impl Lowerer<'_, '_, '_, '_> {
     }
 
     /// Integer value of an index expression if it is constant.
-    fn const_index(&self, e: &ast::Expr) -> Option<i64> {
+    pub(crate) fn const_index(&self, e: &ast::Expr) -> Option<i64> {
         if let Some(c) = const_literal(e, RealWidth::Double)
             && let lp_ir::LiteralValue::Int(i) = c.literal.value
         {
@@ -408,12 +412,31 @@ impl Lowerer<'_, '_, '_, '_> {
                         .loc
                         .with(Sel::Elem(consts.into_iter().flatten().collect()));
                 } else {
+                    // A proven range (L-19) is only used on an otherwise exact place.
+                    let facts = if p.widen.is_empty()
+                        && p.pointer_reads.is_empty()
+                        && p.index_reads.is_empty()
+                        && p.resolved
+                    {
+                        self.index_facts(&indices, p.ty.as_ref())
+                    } else {
+                        None
+                    };
+                    let pos = p.loc.path.len();
                     p.loc = p.loc.with(Sel::AnyElem);
                     p.widen.insert(Widening::VariableIndex);
                     for i in &indices {
                         let v = self.expr(i);
                         p.index_reads.push(v);
                     }
+                    p.ranged = facts.map(|(elements, tested, explanation)| super::range::Ranged {
+                        pos,
+                        elements,
+                        tested,
+                        indices: p.index_reads.clone(),
+                        explanation,
+                        range: ix.syntax().text_range(),
+                    });
                 }
                 p.ty = match p.ty.take() {
                     Some(Type::Array { elem, .. }) => Some(*elem),
@@ -491,6 +514,25 @@ impl Lowerer<'_, '_, '_, '_> {
 
     /// The value of a place.
     pub(crate) fn read_place(&mut self, p: &Place) -> ExprId {
+        if let Some(alts) = self.ranged_alternatives(p) {
+            // `Ite(i = k1, a[k1], Ite(i = k2, a[k2], ... a[kn]))` (L-19).
+            self.pending_widen.extend(
+                p.widen
+                    .iter()
+                    .filter(|w| **w != Widening::VariableIndex)
+                    .cloned(),
+            );
+            let mut alts = alts.into_iter().rev();
+            let mut v = match alts.next() {
+                Some((loc, _)) => self.e(Expr::Read(loc)),
+                None => self.tru(),
+            };
+            for (loc, cond) in alts {
+                let then = self.e(Expr::Read(loc));
+                v = self.e(Expr::Ite { cond, then, els: v });
+            }
+            return v;
+        }
         self.pending_widen.extend(p.widen.iter().cloned());
         let base = self.e(Expr::Read(p.loc.clone()));
         let mut v = base;

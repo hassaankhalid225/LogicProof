@@ -165,12 +165,13 @@ fn s01_networks_fold_to_the_hand_derived_equations() {
             2,
             &["op0: #alarm := not(and(#a, #b)) uid[25,21,22,23,24]"],
         ),
-        // N3 Sr flip-flop (reset dominant per the catalogue; pin semantics catalogue-default).
+        // N3 Sr flip-flop (reset dominant; vendor-documented since catalogue 2026.12.4, so no
+        // longer catalogue-default, ADR-0054).
         (
             &lad,
             3,
             &[
-                "op0: setreset #sr_mem s=#a r=#b {catalogue-default} uid[25,21,22,23]",
+                "op0: setreset #sr_mem s=#a r=#b uid[25,21,22,23]",
                 "op1: #q1 := op0.q uid[26,21,22,24,25]",
                 "order op0<op1",
             ],

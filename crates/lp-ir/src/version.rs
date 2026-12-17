@@ -31,8 +31,15 @@ pub const CANON_VERSION: &str = "lpir-canon/1";
 /// alias tags are rewritten to the alias's base (lp-safety SB-15; unresolvable aliases give
 /// no criterion and verdict unknown), and in controller exports an undeclared name is an
 /// enumeration constant only as a non-output operand of a safety instruction, otherwise
-/// unresolved and widened (lp-l5x L5-14, L5-21).
-pub const ANALYSIS_VERSION: &str = "lp-analysis/4";
+/// unresolved and widened (lp-l5x L5-14, L5-21);
+/// `lp-analysis/5` (2026-12-17) = analysis coverage (ADR-0054): catalogue 2026.12.4 with
+/// vendor-documented IEC counters (`CTU`/`CTD`/`CTUD` and their typed variants), `TONR`,
+/// `IEC_COUNTER`/`IEC_TIMER` data blocks called as `"Db".CTU(...)`, set/reset-dominant
+/// `SR`/`RS`, and `ABS`/`SQRT`/`MIN`/`MAX`/`LIMIT`/`SEL` as pure functions; a pure function
+/// called with an output argument (`ENO => x`) is lowered as an unresolved call instead of
+/// dropping the write; variable array indices with a proven range are lowered as guarded
+/// element accesses instead of widening to every element (lp-lower L-19).
+pub const ANALYSIS_VERSION: &str = "lp-analysis/5";
 
 /// Hash algorithm name, spelled as the manifest `alg` field (ADR-0005).
 pub const HASH_ALG: &str = "sha256";

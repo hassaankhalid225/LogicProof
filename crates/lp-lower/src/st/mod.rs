@@ -15,6 +15,7 @@ mod ctx;
 mod decls;
 mod expr;
 mod opaque;
+mod range;
 mod units;
 
 use std::collections::BTreeMap;

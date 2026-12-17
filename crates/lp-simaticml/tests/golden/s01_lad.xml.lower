@@ -40,7 +40,7 @@ unit FB S01_Lad (dev:cpu0/unit:::S01_Lad)
   network 2 graph
     op0: #alarm := not(and(#a, #b)) @64:500 uid[25,21,22,23,24]
   network 3 graph
-    op0: setreset #sr_mem s=#a r=#b {catalogue-default} @73:473 uid[25,21,22,23]
+    op0: setreset #sr_mem s=#a r=#b @73:473 uid[25,21,22,23]
     op1: #q1 := op0.q @73:500 uid[26,21,22,24,25]
     order op0<op1
   network 4 graph
@@ -67,4 +67,4 @@ unit FB S01_Lad (dev:cpu0/unit:::S01_Lad)
   diag warning graph.unknown-instruction @136:334 instruction 'XYZ_VendorBox' is not in the catalogue; modelled as opaque (every output depends on every input)
 lossless true
 # unit.sem
-805e18732034b3a00b6f4ec411d9f00293c31b71dcbd802bf6e0d353a322c42c  dev:cpu0/unit:::S01_Lad
+4c6490fc90bd704dbab9428210dabc1c63e33c2b7289f96eba1974043166d0ac  dev:cpu0/unit:::S01_Lad
