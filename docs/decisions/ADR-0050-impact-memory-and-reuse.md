@@ -178,7 +178,8 @@ prints full paths so this mistake fails the test.
 
 S-03 outputs (`impact --json`) of the new binary are byte-identical to the reference at 600
 modules and 2,000 POUs for `new` and `new1` (each run of the table). The cache differential
-tests (`crates/lp-cli/tests/incr_differential.rs`) pass. `ANALYSIS_VERSION` is unchanged.
+tests (`crates/lp-cli/tests/incr_differential.rs`) pass, including the ignored
+`lp_eval_corpora` run over every lp-eval pair (release, 312 s). `ANALYSIS_VERSION` is unchanged.
 
 ## Consequences
 
