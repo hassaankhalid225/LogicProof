@@ -35,8 +35,11 @@ published RSA example keys used as test vectors).
   `scope=openid` + `extra_scopes`, `state`, `nonce`, `code_challenge` (S256 of the verifier,
   checked against RFC 7636 Appendix B) and `code_challenge_method=S256`. Re-authentication
   adds `prompt=login` and `max_age=0` (OIDC-08).
-- Flows are kept in memory, keyed by SHA-256 of `state`, at most `MAX_FLOWS` (10 000; the
-  oldest is dropped), for `FLOW_TTL_SECS` (600 s). `take_flow` removes the flow before any
+- Flows are kept in memory, keyed by SHA-256 of `state`, at most `MAX_FLOWS` (10 000), for
+  `FLOW_TTL_SECS` (600 s). When the table is full the oldest *sign-in* flow is dropped first;
+  link and re-authentication flows (only a signed-in person can start them) go only when no
+  sign-in flow is left, so an anonymous flood of sign-in starts cannot cancel an approver's
+  re-authentication (internal review OIDC-R-02, 2026-12-17). `take_flow` removes the flow before any
   check, so a `state` is single use even when the rest fails; it then requires the browser
   binding (the `lp_sso` cookie) to match, in constant time.
 - `finish` redeems the code at the token endpoint with the verifier (client authentication
@@ -59,8 +62,12 @@ encoding (RFC 6749 Appendix B).
 - One request per connection (`Connection: close`), whole exchange under one timeout
   (`timeout_secs`, default 10 s, 1–60), response at most 1 MiB, head at most 16 KiB and 64
   header fields. `Content-Length` conflicts, `Transfer-Encoding` other than `chunked` and any
-  `Content-Encoding` other than `identity` are refused. No redirects, no proxy, no compression,
-  no cookies.
+  `Content-Encoding` other than `identity` are refused; `Content-Length` must be digits only
+  and a chunk size hex digits only (no sign; OIDC-R-03). A connection end without TLS
+  `close_notify` is accepted only when the response is already complete by its
+  `Content-Length` or chunked framing; a body delimited by the connection end must end with
+  `close_notify`, so an attacker on the path cannot cut it short (OIDC-R-01). No redirects,
+  no proxy, no compression, no cookies.
 - Trust: the system store (`rustls-native-certs`) or, when `ca_file` is set, only the
   certificates in that PEM file. Certificates and host names are always checked; there is no
   switch to turn the checks off.
@@ -78,7 +85,10 @@ encoding (RFC 6749 Appendix B).
   key, so a token "signed" with the public key as HMAC secret cannot verify (algorithm
   confusion test in `tests/flow.rs`).
 - Header parameters `crit`, `jku`, `jwk`, `x5u`, `x5c`, `b64`, `zip`, `enc` are refused (no key
-  from the token itself, no unencoded payloads, no encryption). Compact JWS at most 16 KiB.
+  from the token itself, no unencoded payloads, no encryption). `typ`, when present, must be
+  `JWT` or `application/jwt` (case-insensitive): a token typed as an access token (`at+jwt`,
+  RFC 9068 §2.1), a logout token or anything else is refused (explicit typing, RFC 8725 §2.8,
+  §3.11; OIDC-R-04). Compact JWS at most 16 KiB.
 - Keys: RSA (2048–8192 bits, `ring`'s `*_2048_8192_*` verifiers), EC P-256/P-384 (fixed-size
   signatures), Ed25519. A key must fit the algorithm (`kty`, `crv`, JWK `alg` if present);
   keys with `use` other than `sig`, `key_ops` without `verify`, private members (`d`), `oct`
@@ -93,6 +103,10 @@ encoding (RFC 6749 Appendix B).
   future, both with the configured skew (`clock_skew_secs`, default 60, at most 300);
   `iat` at most 600 s + skew old; `nbf` respected; `nonce` equals the flow's nonce (constant
   time). `sub` non-empty, at most 255 bytes, no control characters.
+- Display hints (`name`, `preferred_username`, `email`) are dropped when they hold control,
+  bidirectional-override or invisible characters (OIDC-R-07); they are never used to identify
+  anyone. `email_verified` is not read: an e-mail hint may be one the person typed at the
+  provider (the administrator's list says the values are hints only).
 - NumericDate values may be JSON integers or decimals (floored).
 - Refusal reasons are short codes (`iss`, `aud`, `azp`, `exp`, `iat`, `nonce`, `alg`, `kid`,
   `signature`, …) that go into the audit entry `sso.refused`; never token content.
@@ -155,3 +169,9 @@ and hands the URL to the browser; without the endpoint, logout is local only.
   bundle does not ship it; only `lp-server`'s dev-dependencies and the E2E setup use it): RSA keys are the
   RFC 7515/7517 published examples (never secret), EC/Ed25519 keys and the TLS CA are
   generated per run, it listens on 127.0.0.1 only.
+
+## OIDC-12 Internal review (2026-12-17)
+
+`docs/security/OIDC_INTERNAL_REVIEW.md` reviews this crate and the server routes (findings
+OIDC-R-01..). It is an internal review and does not replace the external review ADR-0041
+requires before single sign-on is used in a pilot.
