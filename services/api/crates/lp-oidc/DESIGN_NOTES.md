@@ -117,7 +117,10 @@ encoding (RFC 6749 Appendix B).
   the configured issuer exactly (Discovery §4). Every endpoint must be HTTPS and on an
   allowed host. A provider whose `code_challenge_methods_supported` lists methods without
   `S256` is refused. The document is cached `CACHE_TTL_SECS` (1 h); when a refresh fails the
-  last good document is reused; a failed first fetch is retried after 10 s at the earliest.
+  last good document is reused. At most one discovery request starts per
+  `DISCOVERY_RETRY_SECS` (10 s), however many sign-ins start at once; meanwhile the stale
+  document is used, or, before the first one, the sign-in is refused (`sso.unavailable`;
+  internal review OIDC-R-06).
 - `endpoints` in the configuration skips discovery entirely (air-gapped providers);
   `jwks_file` replaces the JWK set fetch with a local file.
 - The JWK set is cached for 1 h. A token with an unknown `kid` triggers one refetch, at most
