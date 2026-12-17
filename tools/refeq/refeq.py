@@ -8,7 +8,7 @@ byte, and the bytes of every file the command writes. A refactoring that claims 
 unchanged" (no ANALYSIS_VERSION bump) must show 0 differences here.
 
 Inputs: every pair the lp-eval harnesses wrote under the eval folder (default
-`target/lp-eval`: sets `ci`, `open`, `holdout`, `holdout2`; layout
+`target/lp-eval`: sets `ci`, `open`, `holdout`, `holdout2`, `holdout3`; layout
 `<set>/<project>/{register.json, hints.json, base/, m/<mutation>/}`), produced by
 `cargo test --locked --release -p lp-eval -- --include-ignored` (`just refeq-corpora`).
 All of them are SYNTHETIC (self-authored generators), never customer code.
@@ -46,7 +46,7 @@ import subprocess
 import sys
 import tempfile
 
-SETS = ("ci", "open", "holdout", "holdout2")
+SETS = ("ci", "open", "holdout", "holdout2", "holdout3")
 RECORD_AT = "2026-12-16T09:30:00Z"
 
 
