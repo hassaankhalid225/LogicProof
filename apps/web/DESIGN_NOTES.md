@@ -289,3 +289,32 @@ Audit, findings table and decisions: `docs/decisions/ADR-0049-professional-ui-an
 - **Tests:** `src/ui.test.tsx`; `src/test/setup.ts` clears `localStorage` around each test;
   e2e `tests/e2e/ui.spec.ts`; screenshot tour `tests/e2e/screens.spec.ts`
   (`LP_E2E_SCREENS=<dir>`).
+
+## WEB-17 — UI follow-ups (ADR-0052)
+
+- **Layer:** `styles/followups.css` after `ui.css` (imported in `main.tsx`); tokens only.
+- **Shortcuts (`shortcuts.ts`):** `ACTIONS` table (id, default key, scope `global` /
+  `analysis` / `changes` / `trace`, `seq` for the second key of "go to"). `keyMap(prefs.keys)`
+  gives the effective keys (invalid or conflicting overrides dropped); `conflictFor` and
+  `overlaps` define what competes. `shortcutKey(e)` returns the typed character or null
+  (typing, dialog open, IME, `defaultPrevented`, meta, Ctrl alone, modifiers with letters or
+  digits). `useGlobalShortcuts` handles the palette key, global actions and the "go to"
+  sequence, then asks the current page's commands for an action bound to the key.
+- **Page commands (`commands.ts`):** `usePageCommands(cmds)` registers the current page's
+  commands (label, keywords, optional `action`); the palette lists them and the shortcut
+  handler runs the one whose `action` matches. `matchCommands` folds accents and case.
+- **Palette (`components/CommandPalette.tsx`):** modal `dialog`; combobox input with
+  `aria-activedescendant` over a listbox of grouped options; the result runs after the
+  dialog closes and focus is back on the opener.
+- **Settings:** "Rendered changes" layout radio (`prefs.diff`), `KeyRemap` table (one input
+  per action, per-row reset, reset all with undo), drafts policy text from the session.
+- **TableWrap:** fitting tables (`data-scrolls="false"`) get page-sticky headers on wide,
+  tall windows; the tallest sticky header height is published as `--lp-sticky-head` for
+  `scroll-padding-top`.
+- **Changes page:** `SideTable` per side, `RenderedViewFigure` with fit / full size, layout
+  `data-layout` on `.lp-diffsides`; `rowsOf` splits view rows by side.
+- **Sign-in / Help / Trace:** see ADR-0052 §4. `SignInHelp` is shared by the sign-in aside
+  and the signed-out Help page.
+- **Session:** `SessionInfo.clear_drafts_on_sign_out` (optional in the client type for old
+  servers); the shell clears `logicproof.draft/1:*` on explicit sign-out when true.
+- **Tests:** `src/followups.test.tsx`; e2e `tests/e2e/followups.spec.ts`.
