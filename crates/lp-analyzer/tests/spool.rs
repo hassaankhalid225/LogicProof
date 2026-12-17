@@ -247,11 +247,26 @@ fn a_walk_over_the_capture_equals_a_walk_over_the_folder() {
     // Only Unix builds the symbolic links above.
     #[cfg(unix)]
     assert!(a.entries.iter().any(|e| e.reason.starts_with("symlink")));
-    assert!(
-        a.entries
-            .iter()
-            .any(|e| e.reason.starts_with("path-collision"))
-    );
+    // Two names that differ only in case exist only on a case-sensitive file system
+    // (not on Windows or a default macOS volume).
+    let case_sensitive = std::fs::read_dir(old.join("blocks"))
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .eq_ignore_ascii_case("case.scl")
+        })
+        .count()
+        == 2;
+    if case_sensitive {
+        assert!(
+            a.entries
+                .iter()
+                .any(|e| e.reason.starts_with("path-collision"))
+        );
+    }
     // The whole ingested project, too.
     let h = Hints::parse(std::str::from_utf8(&hints).unwrap()).unwrap();
     let x = lp_pipeline::ingest(&fs, &h);

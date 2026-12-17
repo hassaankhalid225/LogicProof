@@ -1036,6 +1036,12 @@ fn element_files_validate_against_published_schemas() {
 #[test]
 fn verify_md_openssl_commands_check_the_signature() {
     use std::process::Command;
+    if cfg!(windows) {
+        // jq for Windows writes CR LF, so the last step (subject list against the files)
+        // reports every file; the user guide sends Windows users to WSL.
+        eprintln!("skipped: on Windows the VERIFY.md commands are run in WSL (release-pack.md)");
+        return;
+    }
     for (tool, arg) in [
         ("openssl", "version"),
         ("jq", "--version"),

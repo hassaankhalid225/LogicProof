@@ -662,19 +662,31 @@ mod tests {
     /// ADR-0051: `store.cas_dir` for both kinds; checked at start-up.
     #[test]
     fn cas_dir_is_checked() {
-        let c: Config = serde_json::from_str(
-            r#"{"data_dir":"/srv/lp/a","input_root":"i","signing_key":"k","store":{"kind":"file","cas_dir":"/srv/lp/cas"}}"#,
-        )
+        // An absolute path on this system (`/srv/…` is relative on Windows).
+        let a = |s: &str| {
+            if cfg!(windows) {
+                format!("C:{s}")
+            } else {
+                s.to_owned()
+            }
+        };
+        let c: Config = serde_json::from_str(&format!(
+            r#"{{"data_dir":"{}","input_root":"i","signing_key":"k","store":{{"kind":"file","cas_dir":"{}"}}}}"#,
+            a("/srv/lp/a"),
+            a("/srv/lp/cas")
+        ))
         .unwrap();
-        assert_eq!(c.cas_root(), Path::new("/srv/lp/cas"));
-        assert_eq!(c.checkpoint_dir(), Path::new("/srv/lp/a"), "file store");
+        assert_eq!(c.cas_root(), Path::new(&a("/srv/lp/cas")));
+        assert_eq!(c.checkpoint_dir(), Path::new(&a("/srv/lp/a")), "file store");
         assert!(c.check().is_ok());
-        let c: Config = serde_json::from_str(
-            r#"{"data_dir":"/srv/lp/a","input_root":"i","signing_key":"k","store":{"kind":"postgres","url_file":"f","cas_dir":"/srv/lp/cas"}}"#,
-        )
+        let c: Config = serde_json::from_str(&format!(
+            r#"{{"data_dir":"{}","input_root":"i","signing_key":"k","store":{{"kind":"postgres","url_file":"f","cas_dir":"{}"}}}}"#,
+            a("/srv/lp/a"),
+            a("/srv/lp/cas")
+        ))
         .unwrap();
-        assert_eq!(c.cas_root(), Path::new("/srv/lp/cas"));
-        assert_eq!(c.checkpoint_dir(), Path::new("/srv/lp/cas"), "shared");
+        assert_eq!(c.cas_root(), Path::new(&a("/srv/lp/cas")));
+        assert_eq!(c.checkpoint_dir(), Path::new(&a("/srv/lp/cas")), "shared");
         assert!(c.check().is_ok());
         let r: Result<Config, _> = serde_json::from_str(
             r#"{"data_dir":"d","input_root":"i","signing_key":"k","store":{"kind":"file","cas":"/x"}}"#,
@@ -682,9 +694,16 @@ mod tests {
         assert!(r.is_err(), "unknown field");
         let with = |data: &str, cas: &str| {
             let mut c = cfg("127.0.0.1:8080", false);
-            c.data_dir = data.into();
+            c.data_dir = a(data).into();
             c.store = StoreConfig::File(FileStoreConfig {
-                cas_dir: Some(cas.into()),
+                cas_dir: Some(
+                    if cas.starts_with('/') {
+                        a(cas)
+                    } else {
+                        cas.to_owned()
+                    }
+                    .into(),
+                ),
             });
             c.check()
         };

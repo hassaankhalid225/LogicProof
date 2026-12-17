@@ -75,7 +75,12 @@ fn sandbox_mode(analyzer: &Path) -> &'static str {
         .unwrap()
         .status
         .success();
-    if ok { "required" } else { "best-effort" }
+    // lp-server refuses `required` on Windows (no network layer there), whatever the probe says.
+    if ok && !cfg!(windows) {
+        "required"
+    } else {
+        "best-effort"
+    }
 }
 
 fn copy_dir(from: &Path, to: &Path) {
