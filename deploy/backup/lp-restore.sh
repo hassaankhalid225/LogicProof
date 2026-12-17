@@ -9,7 +9,9 @@
 #      started on a scratch copy must accept it under every start-up integrity rule;
 #   3. refuses while the logicproof service is running (stop it first);
 #   4. moves the current data folder and keys aside, puts the backup's data folder and keys in
-#      place (owner: the service user, data 0700, server.key 0600). The current server.json
+#      place (owner: the service user, data 0700, server.key 0600); with `store.cas_dir` set
+#      (ADR-0051) the objects go to <cas_dir>/objects and the current ones there are moved
+#      aside the same way. The current server.json
 #      is kept; the backup's is saved next to it as server.json.from-backup for comparison
 #      (and installed only when there is none);
 #   5. checks the restored folder once more with `logicproof audit verify`, and compares it
@@ -64,8 +66,11 @@ have=$(sha256sum "$ARCHIVE" | cut -d' ' -f1)
 [ "$want" = "$have" ] || die "archive SHA-256 $have does not match $SUM ($want): damaged or changed"
 say "archive SHA-256 ok"
 
+KIND=$("${CHECK[@]}" config "$CONFIG" store.kind)
+[ "$KIND" = file ] || die "store.kind is $KIND: this script restores the file store only. A PostgreSQL store is restored with the database's own tools together with the object store folder (docs/user-guide/postgresql-store.md, Backup)"
 DATA=$("${CHECK[@]}" config "$CONFIG" data_dir)
 KEY=$("${CHECK[@]}" config "$CONFIG" signing_key)
+CAS=$("${CHECK[@]}" config "$CONFIG" store.cas_dir)
 CPCOPY=$("${CHECK[@]}" config "$CONFIG" audit_checkpoint_copy)
 ETC=$(dirname "$CONFIG")
 PUB="${KEY%.key}.pub"
@@ -121,6 +126,7 @@ if [ "$START_CHECK" -eq 1 ]; then
     "$BIN/lp-server" verify-store --config "$SCRATCH/server.json" > "$STAGE/verify-store.log" 2>&1 \
         || die "verify-store FAILED on the backup: $(grep -v '^$' "$STAGE/verify-store.log" | tail -n 5)"
     LOGF="$STAGE/start-check.log"
+    : > "$LOGF"   # exists before the first poll
     "$BIN/lp-server" serve --config "$SCRATCH/server.json" 2> "$LOGF" &
     SPID=$!
     for _ in $(seq 1 600); do
@@ -152,6 +158,9 @@ fi
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 refuse_link() { [ ! -L "$1" ] || die "$1 is a symbolic link; refused (inspect it first)"; }
 refuse_link "$DATA"; refuse_link "$ETC/keys"; refuse_link "$KEY"; refuse_link "$PUB"
+if [ -n "$CAS" ] && [ "$CAS" != "$DATA" ]; then
+    refuse_link "$CAS"; refuse_link "$CAS/objects"
+fi
 if [ -e "$DATA" ]; then mv "$DATA" "$DATA.before-restore-$TS"; say "kept the previous data folder as $DATA.before-restore-$TS"; fi
 mkdir -p "$(dirname "$KEY")"
 for f in "$KEY" "$PUB"; do
@@ -159,6 +168,18 @@ for f in "$KEY" "$PUB"; do
 done
 rm -rf "$S/spool"
 mv "$S" "$DATA"
+if [ -n "$CAS" ] && [ "$CAS" != "$DATA" ]; then
+    # ADR-0051: the objects belong in store.cas_dir.
+    mkdir -p "$CAS"
+    if [ -e "$CAS/objects" ]; then
+        mv "$CAS/objects" "$CAS/objects.before-restore-$TS"
+        say "kept the previous objects as $CAS/objects.before-restore-$TS"
+    fi
+    if [ -d "$DATA/objects" ]; then mv "$DATA/objects" "$CAS/objects"; else mkdir -p "$CAS/objects"; fi
+    chmod 0700 "$CAS/objects"
+    if [ "$(id -u)" -eq 0 ]; then chown -R "$SVC_USER:" "$CAS/objects"; fi
+    say "restored the objects into $CAS/objects (store.cas_dir)"
+fi
 install -m 0600 "$TOP/etc/keys/server.key" "$KEY"
 install -m 0644 "$TOP/etc/keys/server.pub" "$PUB"
 if [ -f "$CONFIG" ]; then

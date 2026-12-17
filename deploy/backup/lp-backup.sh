@@ -2,8 +2,10 @@
 # lp-backup: consistent, verified backup of a LogicProof server (PRD FR-084, NFR-042;
 # deploy/backup/README.md). Runs while the server is running; no stop needed.
 #
-# What it copies: the data folder (state.json, state.seal, audit.log, audit.checkpoint,
-# objects/; not spool/, which holds only running jobs) and the configuration folder
+# What it copies: the data folder (state.json, state.seal, audit.log, audit.checkpoint; not
+# spool/, which holds only running jobs), the object store's objects/ (in the data folder, or
+# in `store.cas_dir` when that is set, ADR-0051; the archive holds them under data/objects/
+# either way) and the configuration folder
 # (server.json, keys/ including the PRIVATE signing key). The archive therefore needs the same
 # protection as the key: it is written 0600; encrypt it and keep copies off the host.
 #
@@ -67,11 +69,16 @@ command -v python3 >/dev/null || die "python3 is needed (RHEL 9: dnf install pyt
 [ -x "$BIN/logicproof" ] || die "$BIN/logicproof not found (--bin)"
 [ -d "$DEST" ] || die "destination $DEST does not exist (create it, owned by the account that runs backups, mode 0700)"
 
+KIND=$("${CHECK[@]}" config "$CONFIG" store.kind)
+[ "$KIND" = file ] || die "store.kind is $KIND: this script backs up the file store only. A PostgreSQL store is backed up with the database's own tools together with the object store folder and the signing key (docs/user-guide/postgresql-store.md, Backup)"
 DATA=$("${CHECK[@]}" config "$CONFIG" data_dir)
 KEY=$("${CHECK[@]}" config "$CONFIG" signing_key)
+CAS=$("${CHECK[@]}" config "$CONFIG" store.cas_dir)
+CAS=${CAS:-$DATA}
 ETC=$(dirname "$CONFIG")
 PUB="${KEY%.key}.pub"
 [ -d "$DATA" ] || die "data folder $DATA not found"
+[ -d "$CAS" ] || die "object store folder $CAS (store.cas_dir) not found"
 [ -f "$KEY" ] && [ -f "$PUB" ] || die "signing key $KEY or $PUB not found"
 
 STAGE=$(mktemp -d "$DEST/.lp-backup.XXXXXX")
@@ -118,8 +125,8 @@ fi
 say "consistent snapshot after $attempt attempt(s)"
 
 # 2. Objects (immutable, content-addressed; copied after the state that names them).
-if [ -d "$DATA/objects" ]; then
-    cp -pR "$DATA/objects" "$S/objects"
+if [ -d "$CAS/objects" ]; then
+    cp -pR "$CAS/objects" "$S/objects"
     find "$S/objects" -name '.*.tmp' -type f -delete
 fi
 OBJECTS=$("${CHECK[@]}" objects "$S") || die "object check failed (see above)"
