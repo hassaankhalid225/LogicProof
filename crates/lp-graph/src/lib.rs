@@ -256,6 +256,31 @@ impl ScanDg {
         build::Builder::new(model, catalog, opts)?.run(extra)
     }
 
+    /// A graph with no nodes, edges or frames. A caller that reads a graph no more replaces
+    /// it with this one to free its memory early (ADR-0050); it is not the graph of any model.
+    #[must_use]
+    pub fn empty(mode: Mode) -> Self {
+        Self {
+            mode,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            fwd: Csr::default(),
+            rev: Csr::default(),
+            flag_sets: Vec::new(),
+            locs: LocTable::default(),
+            overlaps: Overlaps::default(),
+            frames: Vec::new(),
+            contexts: Vec::new(),
+            defs_by_loc: Vec::new(),
+            uses_by_loc: Vec::new(),
+            coverage: Coverage::default(),
+            widened: BitSet::default(),
+            hubs: BitSet::default(),
+            units: Vec::new(),
+            frame_unit: Vec::new(),
+        }
+    }
+
     /// The mode.
     pub const fn mode(&self) -> Mode {
         self.mode

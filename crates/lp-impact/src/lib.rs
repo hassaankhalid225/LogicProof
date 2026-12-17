@@ -363,6 +363,8 @@ struct Version<'a> {
     invisible: BTreeSet<Sik>,
     /// Invisible units whose unchanged status is established: SIK → (name, sources).
     established: BTreeMap<Sik, (String, BTreeSet<String>)>,
+    /// The ci graph and its tables were freed: nothing reads them any more (ADR-0050).
+    ci_released: bool,
 }
 
 impl<'a> Version<'a> {
@@ -413,7 +415,25 @@ impl<'a> Version<'a> {
             is_to_ci: Vec::new(),
             invisible,
             established,
+            ci_released: false,
         })
+    }
+
+    /// Whether [`Self::graph`] answers `mode` with the ci graph.
+    const fn reads_ci(&self, mode: Mode) -> bool {
+        !matches!((mode, &self.is), (Mode::Is, Some(_)))
+    }
+
+    /// Frees the ci graph and its tables if none of `modes` reads them (ADR-0050): called once
+    /// the only passes left are those that read the graphs of the modes the verdicts used.
+    fn release_ci_unless(&mut self, mut modes: impl Iterator<Item = Mode>) {
+        if modes.any(|m| self.reads_ci(m)) {
+            return;
+        }
+        self.ci = ScanDg::empty(Mode::Ci);
+        self.ci_prep = Prepared::default();
+        self.is_to_ci = Vec::new();
+        self.ci_released = true;
     }
 
     fn ensure_is(
@@ -439,6 +459,10 @@ impl<'a> Version<'a> {
     }
 
     fn graph(&self, mode: Mode) -> (&ScanDg, &SeedMap) {
+        debug_assert!(
+            !(self.ci_released && self.reads_ci(mode)),
+            "the ci graph is read after it was released"
+        );
         match (mode, &self.is) {
             (Mode::Is, Some((g, s, _))) => (g, s),
             _ => (&self.ci, &self.ci_seeds),
@@ -446,6 +470,10 @@ impl<'a> Version<'a> {
     }
 
     fn prepared(&self, mode: Mode) -> &Prepared {
+        debug_assert!(
+            !(self.ci_released && self.reads_ci(mode)),
+            "the ci tables are read after they were released"
+        );
         match (mode, &self.is) {
             (Mode::Is, Some((_, _, p))) => p,
             _ => &self.ci_prep,
@@ -1337,6 +1365,19 @@ pub fn impact(
         None => None,
         Some(ro) => Some(rule_checks(&vn, &res_new, changes, ro)?),
     };
+    // The traceability graphs read only the graphs of the modes the verdicts used: free the
+    // forward closures above and a ci graph that no verdict used before they are built (peak
+    // memory, NFR-003; ADR-0050). Nothing below reads them.
+    drop(fwd);
+    drop(union_back);
+    for v in [&mut vo, &mut vn] {
+        let side = v.side;
+        v.release_ci_unless(
+            done.iter()
+                .filter(|((_, s), _)| *s == side)
+                .map(|(_, d)| d.mode),
+        );
+    }
     let trace = traceability(
         &TraceContext {
             vo: &vo,
