@@ -276,7 +276,9 @@ requests); nothing else changes about the network.
 | `timeout_secs` | `10` | Per request to the provider (1–60) |
 
 The audit log records `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`, `sso.refused`
-(with a short reason such as `aud` or `signature`), `sso.request` and
+(with a short reason such as `aud` or `signature`; a sign-in refused before the provider
+confirmed an identity, such as a cancelled sign-in, is written to the server log only),
+`sso.request` and
 `sso.request-dismiss`, each with the issuer and the SHA-256 of the subject; never a token,
 an authorization code or the client secret.
 

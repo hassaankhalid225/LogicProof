@@ -241,8 +241,21 @@ fn audit_sso(
     )
 }
 
-/// Records a refused sign-on (after the flow was valid: real round trips only, so the trail
-/// cannot be flooded with forged callbacks) and answers the redirect with its code.
+/// Whether a refused sign-on goes into the audit trail. Anyone can start a sign-in flow and
+/// then send its callback with a made-up `error` or `code`, so a sign-in refused before the
+/// provider vouched for an identity (provider error, token endpoint refusal, provider
+/// unreachable) is only logged: otherwise an anonymous caller could grow the trail and force
+/// a store write per request (internal review OIDC-R-05). Audited: refusals after a
+/// verified ID token or of a token the provider issued (`sso.id-token`), and every refusal
+/// of a link or re-authentication (started by a signed-in person).
+fn audited_refusal(purpose: &Purpose, code: &str, identity: Option<(&str, &str)>) -> bool {
+    identity.is_some()
+        || !matches!(purpose, Purpose::Login)
+        || matches!(code, "sso.id-token" | "sso.reauth-stale")
+}
+
+/// Records a refused sign-on (after the flow was valid; see [`audited_refusal`]) and answers
+/// the redirect with its code.
 fn refuse(
     s: &Shared,
     purpose: &Purpose,
@@ -250,6 +263,16 @@ fn refuse(
     reason: &str,
     identity: Option<(&str, &str)>,
 ) -> Response {
+    if !audited_refusal(purpose, code, identity) {
+        crate::log_line(&format!(
+            "single sign-on refused before the provider confirmed an identity (logged only): purpose {} code {code} reason {reason}",
+            purpose.as_str()
+        ));
+        let mut res = see_other(&error_target(purpose, code));
+        res.headers_mut()
+            .insert(header::SET_COOKIE, flow_cookie(s, "", true));
+        return res;
+    }
     let mut inner = s.lock();
     let actor = match purpose {
         Purpose::Login => SSO_ACTOR.to_owned(),

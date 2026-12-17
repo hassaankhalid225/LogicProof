@@ -557,9 +557,13 @@ has an `sso` section; `GET /api/v1/sso` tells the web app.
   (`lp_auth::session_key`), never the token.
 - **Callback** `GET /api/v1/sso/callback`: a wrong, replayed, expired or foreign `state` is
   answered with `/?sso_error=sso.state` and only logged (anyone can call this URL). After a
-  valid flow, every refusal is audited (`sso.refused` with purpose, code and reason) and
+  valid flow, a refusal is audited (`sso.refused` with purpose, code and reason) and
   answered `303 /?sso_error=<code>` (`#/account` for linking, `&sso_purpose=reauth` for
-  re-authentication).
+  re-authentication). Exception (internal OIDC review OIDC-R-05, 2026-12-17): a *sign-in*
+  refused before the provider vouched for an identity (provider `error`, token endpoint
+  refusal, provider unreachable) is only logged, because anyone can start a sign-in flow and
+  send a made-up `error` or `code` to its callback; ID-token failures, refusals with a
+  verified identity and every link or re-authentication refusal stay audited.
 - **Identity** is `(iss, sub)`; `User.sso: Option<SsoLink {issuer, subject, linked_by,
   linked_at}>`. Never e-mail or name; those are kept only as hints on sign-in requests.
 - **Provisioning.** `admin-approval` (default): an unlinked identity creates or refreshes a
