@@ -317,6 +317,10 @@ pub fn parse_response(
             .map_err(|_| HttpError("non-UTF-8 header".to_owned()))?
             .trim();
         if h.name.eq_ignore_ascii_case("content-length") {
+            // RFC 9110 §8.6: 1*DIGIT. `str::parse` would also take a leading `+`.
+            if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(HttpError("bad Content-Length".to_owned()));
+            }
             let n: usize = value
                 .parse()
                 .map_err(|_| HttpError("bad Content-Length".to_owned()))?;
@@ -392,7 +396,11 @@ fn dechunk(mut b: &[u8], max_body: usize) -> Result<Option<Vec<u8>>, HttpError> 
         let line = std::str::from_utf8(b.get(..eol).unwrap_or_default())
             .map_err(|_| HttpError("bad chunk size".to_owned()))?;
         let size_hex = line.split(';').next().unwrap_or("").trim();
-        if size_hex.is_empty() || size_hex.len() > 8 {
+        // RFC 9112 §7.1: chunk-size = 1*HEXDIG (`from_str_radix` would also take a `+`).
+        if size_hex.is_empty()
+            || size_hex.len() > 8
+            || !size_hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
             return Err(HttpError("bad chunk size".to_owned()));
         }
         let size = usize::from_str_radix(size_hex, 16)
@@ -524,6 +532,31 @@ mod tests {
         );
         let big = format!("HTTP/1.1 200 OK\r\nX: {}\r\n", "a".repeat(MAX_HEAD_BYTES));
         assert!(parse_response(big.as_bytes(), 10, false).is_err());
+    }
+
+    #[test]
+    fn signed_lengths_are_refused() {
+        // Internal review OIDC-R-03: `+` signs were accepted by `str::parse`/`from_str_radix`.
+        assert!(
+            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\n{}", 10, true).is_err()
+        );
+        assert!(parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: \r\n\r\n", 10, true).is_err());
+        assert!(
+            parse_response(
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\n{}\r\n0\r\n\r\n",
+                10,
+                true
+            )
+            .is_err()
+        );
+        let r = parse_response(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n02 ;ext\r\n{}\r\n0\r\n\r\n",
+            10,
+            true,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(r.body, b"{}");
     }
 
     proptest::proptest! {

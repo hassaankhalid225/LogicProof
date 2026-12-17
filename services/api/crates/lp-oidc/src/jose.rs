@@ -207,6 +207,16 @@ pub fn parse(token: &str, allowed: &[Alg]) -> Result<Jws, JoseError> {
             return Err(JoseError::Header(refused.to_owned()));
         }
     }
+    // Explicit typing (RFC 8725 §2.8, §3.11): an ID token is a plain JWT (`typ` absent or
+    // `JWT`; media types compare case-insensitively and may carry the `application/` prefix,
+    // RFC 7515 §4.1.9). A token typed as something else, such as a JWT access token (`at+jwt`,
+    // RFC 9068 §2.1) or a logout token, is refused (internal review OIDC-R-04).
+    match header.get("typ") {
+        None => {}
+        Some(Value::String(t))
+            if t.eq_ignore_ascii_case("JWT") || t.eq_ignore_ascii_case("application/jwt") => {}
+        Some(_) => return Err(JoseError::Header("typ".to_owned())),
+    }
     let alg_name = header
         .get("alg")
         .and_then(Value::as_str)
@@ -472,6 +482,42 @@ mod tests {
             assert_eq!(
                 parse(&t, &Alg::ALL).unwrap_err(),
                 JoseError::Header(h.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn only_plain_jwt_typ_is_accepted() {
+        // Internal review OIDC-R-04: explicit typing (RFC 8725 §3.11, RFC 9068 §2.1).
+        for ok in ["JWT", "jwt", "application/jwt", "Application/JWT"] {
+            let t = token(
+                &serde_json::json!({ "alg": "RS256", "typ": ok }),
+                b"{}",
+                b"x",
+            );
+            assert!(parse(&t, &Alg::ALL).is_ok(), "{ok}");
+        }
+        let t = token(&serde_json::json!({ "alg": "RS256" }), b"{}", b"x");
+        assert!(parse(&t, &Alg::ALL).is_ok(), "typ absent");
+        for bad in [
+            serde_json::json!("at+jwt"),
+            serde_json::json!("application/at+jwt"),
+            serde_json::json!("logout+jwt"),
+            serde_json::json!("secevent+jwt"),
+            serde_json::json!("JOSE"),
+            serde_json::json!(""),
+            serde_json::json!(1),
+            serde_json::json!(null),
+        ] {
+            let t = token(
+                &serde_json::json!({ "alg": "RS256", "typ": bad }),
+                b"{}",
+                b"x",
+            );
+            assert_eq!(
+                parse(&t, &Alg::ALL).unwrap_err(),
+                JoseError::Header("typ".to_owned()),
+                "{bad}"
             );
         }
     }
