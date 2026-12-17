@@ -23,9 +23,11 @@ use lp_canon::Sha256Digest;
 use lp_evidence::audit::{AuditEntry, EntryInput};
 use lp_evidence::{FileSigner, PublicKey};
 
-use crate::Inner;
+use std::collections::BTreeMap;
+
 use crate::config::{Config, StoreConfig};
 use crate::store::State;
+use crate::{Inner, JobEntry};
 
 /// How strictly [`StoreBackend::open`] checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +55,47 @@ pub(crate) struct TxState {
     /// The state as last committed (PostgreSQL): what is written is the difference to it, and
     /// what an aborted critical section falls back to.
     pub(crate) committed: Option<Box<State>>,
+    /// Generation of the shared sessions, lockout and jobs as last read or written
+    /// (PostgreSQL, `lp_runtime`; ADR-0051). `None`: not read yet, or a write failed.
+    pub(crate) runtime_generation: Option<i64>,
+    /// Sessions, lockout and jobs as last read or written (PostgreSQL): what is written at the
+    /// end of a critical section is the difference to it.
+    pub(crate) runtime: Option<Box<Runtime>>,
+}
+
+/// The per-request bookkeeping that is not part of the sealed state: sign-in sessions (keyed
+/// by the SHA-256 of their token), the failed-login lockout and analysis jobs. The file store
+/// keeps it in memory; the PostgreSQL store shares it between server processes (ADR-0051).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Runtime {
+    pub(crate) sessions: BTreeMap<String, lp_auth::Session>,
+    pub(crate) lockout: BTreeMap<String, lp_auth::Attempts>,
+    pub(crate) jobs: BTreeMap<String, JobEntry>,
+}
+
+impl Runtime {
+    /// A copy of what `inner` holds.
+    pub(crate) fn of(inner: &Inner) -> Self {
+        Self {
+            sessions: inner.sessions.entries().clone(),
+            lockout: inner.lockout.entries().clone(),
+            jobs: inner.jobs.clone(),
+        }
+    }
+
+    /// `true` if `inner` holds the same.
+    pub(crate) fn same_as(&self, inner: &Inner) -> bool {
+        self.sessions == *inner.sessions.entries()
+            && self.lockout == *inner.lockout.entries()
+            && self.jobs == inner.jobs
+    }
+
+    /// Puts this into `inner`.
+    pub(crate) fn install(self, inner: &mut Inner) {
+        inner.sessions = lp_auth::SessionStore::from_entries(self.sessions);
+        inner.lockout = lp_auth::Lockout::from_entries(self.lockout);
+        inner.jobs = self.jobs;
+    }
 }
 
 /// What [`StoreBackend::open`] found, checked.
@@ -123,7 +166,7 @@ pub(crate) fn open_backend(
     key: &PublicKey,
 ) -> Result<Box<dyn StoreBackend>, String> {
     match &config.store {
-        StoreConfig::File => Ok(Box::new(file::FileBackend {
+        StoreConfig::File(_) => Ok(Box::new(file::FileBackend {
             dir: config.data_dir.clone(),
         })),
         StoreConfig::Postgres(pg) => Ok(Box::new(postgres::PgBackend::new(pg, *key)?)),

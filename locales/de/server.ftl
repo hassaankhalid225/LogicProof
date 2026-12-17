@@ -1,6 +1,6 @@
 # lp-server Betriebsbefehle — Deutsch (services/api, ADR-0048). Die Protokollzeilen von `serve`
 # bleiben Englisch (journald, Skripte und Betriebsanleitungen suchen nach ihnen), ebenso die
-# Ergebniszeilen `verify-store: ok` und `FAILED`. Jeder Schlüssel ist in jeder Sprache
+# Ergebniszeilen `verify-store: ok`, `NOTE` und `FAILED`. Jeder Schlüssel ist in jeder Sprache
 # vorhanden (NFR-070; Test in lp-i18n).
 # ENTWURF: wartet auf die Durchsicht durch eine deutsche Muttersprachlerin oder einen deutschen
 # Muttersprachler (ADR-0048).
@@ -63,6 +63,7 @@ server-objects =
         [one] 1 Problem
        *[other] { $problems } Probleme
     }
+server-object-store = Objektspeicher { $path }: { $objects } gespeicherte Objekte gelesen und gegen ihren SHA-256 geprüft
 server-store-imported =
     { $entries } Audit-Einträge und der Zustand (sha256 { $sha256 }) importiert; { $objects ->
         [one] 1 Objekt

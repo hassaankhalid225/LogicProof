@@ -171,7 +171,7 @@ fn app(name: &str) -> Router {
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         sso: None,
-        store: lp_server::config::StoreConfig::File,
+        store: lp_server::config::StoreConfig::file(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),

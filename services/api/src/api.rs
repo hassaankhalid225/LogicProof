@@ -2100,6 +2100,7 @@ async fn create_analysis(
         prune_jobs(&mut inner);
         let now = s.now();
         let j = JobEntry {
+            owner: s.instance.clone(),
             project_id: pid.clone(),
             author_id: author.actor_id.clone(),
             created_at: rfc3339(now),

@@ -171,7 +171,7 @@ fn fixture_config(name: &str) -> (lp_server::Config, PathBuf) {
         approver_may_disposition: false,
         allowed_hosts: Vec::new(),
         sso: None,
-        store: lp_server::config::StoreConfig::File,
+        store: lp_server::config::StoreConfig::file(),
         analyzer: lp_server::config::AnalyzerConfig {
             program: Some(analyzer_bin()),
             sandbox: sandbox_mode(),
@@ -447,8 +447,9 @@ fn pg_fixture(name: &str) -> (lp_server::Config, PathBuf) {
     config.data_dir = dir.join("pgdata");
     let r = lp_server::import_file_store(&config, &src, clock().as_ref()).unwrap();
     assert_eq!(r.objects_copied, 3);
-    // ADR-0047: `store-import` and one `store-migration` per migration follow the copy.
-    assert_eq!(r.audit_added, 2);
+    // ADR-0047: `store-import` and one `store-migration` per migration follow the copy
+    // (migration 2 since ADR-0051).
+    assert_eq!(r.audit_added, 3);
     assert_eq!(
         r.state_sha256,
         lp_canon::sha256(&std::fs::read(fixture().join("state.json")).unwrap()).to_hex()
@@ -459,7 +460,7 @@ fn pg_fixture(name: &str) -> (lp_server::Config, PathBuf) {
 fn pg_of(config: &lp_server::Config) -> &lp_server::config::PgConfig {
     match &config.store {
         lp_server::config::StoreConfig::Postgres(pg) => pg,
-        lp_server::config::StoreConfig::File => panic!("postgres expected"),
+        lp_server::config::StoreConfig::File(_) => panic!("postgres expected"),
     }
 }
 
@@ -640,7 +641,7 @@ async fn the_same_actions_give_the_same_bytes_in_both_stores() {
     let added = &pg_log[fixture_log.len()..];
     assert_eq!(
         lp_server::testing::replay_audit_lines(&file_cfg, clock().as_ref(), added).unwrap(),
-        2
+        3
     );
     let f = lp_server::AppState::open(file_cfg.clone(), clock()).unwrap();
     let p = lp_server::AppState::open(pg_cfg.clone(), clock()).unwrap();
@@ -729,6 +730,11 @@ async fn the_import_and_the_migrations_are_audited() {
                     "lp-server".to_owned(),
                     "postgres/1".to_owned()
                 ),
+                (
+                    "store-migration".to_owned(),
+                    "lp-server".to_owned(),
+                    "postgres/2".to_owned()
+                ),
             ]
         );
         let entries = lp_evidence::audit::verify_chain(&log).unwrap();
@@ -754,6 +760,16 @@ async fn the_import_and_the_migrations_are_audited() {
         assert_eq!(
             migration.input.details.get("name"),
             Some(&lp_canon::Value::from("init"))
+        );
+        let runtime = &entries[usize::try_from(n).unwrap() + 2];
+        let sql = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/backend/migrations/0002_runtime.sql"),
+        )
+        .unwrap();
+        assert_eq!(runtime.input.object_hash, lp_canon::sha256(&sql));
+        assert_eq!(
+            runtime.input.details.get("name"),
+            Some(&lp_canon::Value::from("runtime"))
         );
         let text = String::from_utf8_lossy(&log[fixture_log.len()..]).into_owned();
         assert!(
@@ -813,6 +829,7 @@ async fn a_fresh_database_records_its_migrations_once() {
             drop(s);
             let mut want = vec![
                 ("genesis".to_owned(), "lp-server".to_owned()),
+                ("store-migration".to_owned(), "lp-server".to_owned()),
                 ("store-migration".to_owned(), "lp-server".to_owned()),
             ];
             if first == "user-add" {
@@ -952,9 +969,19 @@ async fn two_server_processes_share_one_database() {
     if pg_url().is_none() {
         return;
     }
-    let (cfg, _dir) = pg_fixture("two");
+    // ADR-0051: each process has its own data folder (job folder, cache, checkpoint) and the
+    // object store is shared (`store.cas_dir`); a second process on the same data folder is
+    // refused.
+    let (mut cfg, dir) = pg_fixture("two");
+    if let lp_server::config::StoreConfig::Postgres(pg) = &mut cfg.store {
+        pg.cas_dir = Some(cfg.data_dir.clone());
+    }
     let a = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
-    let b = lp_server::AppState::open(cfg.clone(), clock()).unwrap();
+    let e = lp_server::AppState::open(cfg.clone(), clock()).unwrap_err();
+    assert!(e.contains("another lp-server process"), "{e}");
+    let mut cfg_b = cfg.clone();
+    cfg_b.data_dir = dir.join("pgdata-b");
+    let b = lp_server::AppState::open(cfg_b.clone(), clock()).unwrap();
     let (app_a, app_b) = (
         lp_server::app(Arc::clone(&a)),
         lp_server::app(Arc::clone(&b)),

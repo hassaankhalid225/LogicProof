@@ -23,8 +23,8 @@
 //! - `DELETE …/releases/{rid}`: always refused (`retention.active` while younger than its
 //!   retention period, `retention.procedure` after); the attempt is audited as `retention`.
 //! - `POST …/releases/{rid}/archive`: administrator only, with a reason: writes the pack to
-//!   `<data>/archive/` and marks the release archived; nothing is deleted. Audited as
-//!   `retention`.
+//!   `<cas root>/archive/` (the data folder unless `store.cas_dir` is set, ADR-0051) and
+//!   marks the release archived; nothing is deleted. Audited as `retention`.
 //!
 //! The server does not parse vendor files (ADR-0029). Its packs carry the export files of the
 //! final version as they are and, since ADR-0047, the LAD/FBD drawings of their graphical
@@ -1890,9 +1890,9 @@ async fn archive_release(
     }
     let tar = s.objects.get(&r.pack_sha256).map_err(internal)?;
     let rel = format!("archive/{}/{}.tar", r.id, r.pack_id);
-    let dir = s.config.data_dir.join("archive").join(&r.id);
+    let dir = s.config.cas_root().join("archive").join(&r.id);
     crate::store::create_private_dir(&dir).map_err(|e| internal(e.to_string()))?;
-    crate::store::write_atomic(&s.config.data_dir.join(&rel), &tar).map_err(internal)?;
+    crate::store::write_atomic(&s.config.cas_root().join(&rel), &tar).map_err(internal)?;
     let seq = retention_entry(&s, &mut inner, &c, &r, "archive", "done", Some(reason))?;
     let at = rfc3339(s.now());
     if let Some(x) = inner.state.releases.get_mut(&rid) {

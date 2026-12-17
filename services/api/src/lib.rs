@@ -80,10 +80,15 @@ pub fn health_router() -> Router {
     Router::new().route("/healthz", get(healthz))
 }
 
-/// An analysis job (in memory: jobs do not survive a restart; the spool is cleared at
-/// start-up and a client polling a lost job gets `404 job.not-found`).
-#[derive(Debug, Clone)]
+/// An analysis job. The file store keeps jobs in memory; the PostgreSQL store keeps them in
+/// `lp_jobs`, so every server process of the database answers for them (ADR-0051). A job
+/// does not survive a restart of the process that runs it: the spool is cleared at start-up,
+/// the process drops its own open jobs, and a client polling such a job gets
+/// `404 job.not-found`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct JobEntry {
+    /// The server process that runs the job ([`AppState`]'s instance id).
+    pub(crate) owner: String,
     pub(crate) project_id: String,
     pub(crate) author_id: String,
     pub(crate) created_at: String,
@@ -95,6 +100,77 @@ pub(crate) struct JobEntry {
 
 /// Finished jobs kept for polling.
 pub(crate) const MAX_FINISHED_JOBS: usize = 500;
+
+/// The lock file in the data folder: one process per data folder (ADR-0051).
+pub const LOCK_FILE: &str = "lp-server.lock";
+
+/// How long [`lock_data_dir`] waits for a busy lock before it refuses (milliseconds).
+const LOCK_WAIT_MS: u64 = 3000;
+
+/// The file naming this data folder's server process in shared job rows (ADR-0051).
+pub const INSTANCE_FILE: &str = "instance-id";
+
+/// Takes the data folder's lock for as long as the returned file is open (ADR-0051): a second
+/// server process, or an offline command on a file store a server uses, is refused with an
+/// explanation instead of clearing another process's job folder or writing over its state.
+///
+/// # Errors
+/// Another process holds the lock, or the lock file cannot be opened.
+pub fn lock_data_dir(dir: &Path) -> Result<std::fs::File, String> {
+    let p = dir.join(LOCK_FILE);
+    let f = store::private_file()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&p)
+        .map_err(|e| format!("{}: {e}", p.display()))?;
+    // A process that forks a child (the analyzer) while another thread holds this lock lends
+    // the child a copy of the descriptor until it executes the new program: wait briefly
+    // before calling the folder busy.
+    let mut waited = 0;
+    let mut r = f.try_lock();
+    while matches!(r, Err(std::fs::TryLockError::WouldBlock)) && waited < LOCK_WAIT_MS {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        waited += 25;
+        r = f.try_lock();
+    }
+    match r {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => Err(format!(
+            "{}: another lp-server process (a server or an offline command such as user-add) is using this data folder. One process per data folder: stop the other process first. Several server processes need the PostgreSQL store, each with its own data_dir and one shared store.cas_dir (docs/user-guide/postgresql-store.md)",
+            dir.display()
+        )),
+        Err(std::fs::TryLockError::Error(e)) => Err(format!("{}: cannot lock: {e}", p.display())),
+    }
+}
+
+/// The id of the server process that uses `dir` (created once, random; [`INSTANCE_FILE`]).
+fn instance_id(dir: &Path) -> Result<String, String> {
+    let p = dir.join(INSTANCE_FILE);
+    match std::fs::read_to_string(&p) {
+        Ok(s) => {
+            let s = s.trim();
+            if s.is_empty()
+                || s.len() > 64
+                || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            {
+                return Err(format!(
+                    "{}: not an instance id; remove the file",
+                    p.display()
+                ));
+            }
+            Ok(s.to_owned())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let t = lp_auth::random_token().map_err(|e| e.to_string())?;
+            let id = format!("srv-{}", t.get(..16).unwrap_or(&t));
+            store::write_atomic(&p, id.as_bytes())?;
+            Ok(id)
+        }
+        Err(e) => Err(format!("{}: {e}", p.display())),
+    }
+}
 
 /// Mutable server state behind one lock.
 pub(crate) struct Inner {
@@ -186,6 +262,10 @@ pub struct AppState {
     /// Test hook called at named points outside the state lock (`release.rs`); never set in
     /// production. Lets a test hold a pack build open while it sends a concurrent request.
     test_hook: Mutex<Option<TestHook>>,
+    /// This process's id in shared job rows ([`INSTANCE_FILE`]).
+    pub(crate) instance: String,
+    /// The data folder's lock, held while the server runs ([`lock_data_dir`]).
+    dir_lock: std::fs::File,
     inner: Mutex<Inner>,
 }
 
@@ -307,6 +387,9 @@ impl AppState {
         config.data_dir = std::path::absolute(&config.data_dir)
             .map_err(|e| format!("{}: {e}", config.data_dir.display()))?;
         prepare_data_dir(&config.data_dir)?;
+        // One process per data folder (ADR-0051): before the spool is cleared below.
+        let dir_lock = lock_data_dir(&config.data_dir)?;
+        let instance = instance_id(&config.data_dir)?;
         let input_root = lp_spool::InputRoot::open(&config.input_root)
             .map_err(|e| format!("input_root {}: {e}", config.input_root.display()))?;
         let signer = read_signing_key(&config.signing_key)?;
@@ -314,7 +397,8 @@ impl AppState {
         let now = clock::rfc3339(clock.now());
         let backend = backend::open_backend(&config, &public_key)?;
         let data = backend.open(&config, &signer, &now, Check::Strict)?;
-        let objects = Objects::open(&config.data_dir)?;
+        let objects = Objects::open(config.cas_root())?;
+        check_objects_present(&data.state, &objects, config.cas_root())?;
         let analyzer = analyzer_of(&config)?;
         analyzer.check_program()?;
         let sandbox = analyzer.check_sandbox()?;
@@ -351,12 +435,31 @@ impl AppState {
             hash_slots: Arc::new(tokio::sync::Semaphore::new(hash_slots())),
             hash_waiting: std::sync::atomic::AtomicUsize::new(0),
             test_hook: Mutex::new(None),
+            instance,
+            dir_lock,
             inner: Mutex::new(Inner::new(data)),
         }))
         .and_then(|s| {
             // ADR-0047 (ADR-0044 F-6): changes made to the store itself (PostgreSQL schema
             // migrations) are audited before anything else.
             let mut inner = s.lock();
+            // This process's jobs of an earlier run ended with it (its spool was cleared):
+            // dropped, so they do not count against the queue limits (ADR-0051).
+            let before = inner.jobs.len();
+            let me = s.instance.clone();
+            inner.jobs.retain(|_, j| {
+                j.owner != me
+                    || matches!(
+                        j.state,
+                        lp_api_types::JobState::Done | lp_api_types::JobState::Failed
+                    )
+            });
+            if inner.jobs.len() < before {
+                log_line(&format!(
+                    "{} analysis job(s) of an earlier run of this process dropped",
+                    before - inner.jobs.len()
+                ));
+            }
             let now = clock::rfc3339(s.now());
             match append_store_events(s.backend.as_ref(), &mut inner, &now) {
                 Ok(0) => {}
@@ -520,6 +623,14 @@ impl AppState {
         }
     }
 
+    /// Test support: gives the data folder's lock up as a stopped server would, so that a
+    /// test can run offline commands or a restart on the folder while it keeps this value to
+    /// read from (never called by the server).
+    #[doc(hidden)]
+    pub fn release_dir_lock(&self) {
+        let _ = self.dir_lock.unlock();
+    }
+
     /// Key id of the signing key.
     pub fn key_id(&self) -> String {
         self.public_key.key_id()
@@ -556,9 +667,11 @@ fn write_checkpoint(
     now: &str,
 ) -> Result<(), String> {
     let cp = audit.sign_checkpoint(signer, now)?;
-    let mut paths =
-        integrity::checkpoint_paths(&config.data_dir, config.audit_checkpoint_copy.as_deref())
-            .into_iter();
+    let mut paths = integrity::checkpoint_paths(
+        config.checkpoint_dir(),
+        config.audit_checkpoint_copy.as_deref(),
+    )
+    .into_iter();
     if let Some(main) = paths.next() {
         store::write_atomic(&main, &cp)?;
     }
@@ -644,10 +757,21 @@ struct Offline {
     inner: Inner,
     signer: FileSigner,
     now: String,
+    /// File store: the data folder's lock (no server may run on it meanwhile, ADR-0051).
+    _dir_lock: Option<std::fs::File>,
 }
 
 impl Offline {
     fn open(config: &Config, clock: &dyn Clock, check: Check) -> Result<Self, String> {
+        // The file store has no other guard against a running server; PostgreSQL serialises
+        // with the servers through its advisory lock.
+        let dir_lock = match &config.store {
+            config::StoreConfig::File(_) => {
+                prepare_data_dir(&config.data_dir)?;
+                Some(lock_data_dir(&config.data_dir)?)
+            }
+            config::StoreConfig::Postgres(_) => None,
+        };
         let signer = read_signing_key(&config.signing_key)?;
         let now = clock::rfc3339(clock.now());
         let backend = backend::open_backend(config, &signer.public_key())?;
@@ -661,6 +785,7 @@ impl Offline {
             inner,
             signer,
             now,
+            _dir_lock: dir_lock,
         })
     }
 
@@ -837,7 +962,7 @@ pub mod testing {
         p
     }
 
-    pub use crate::backend::postgres::test_store;
+    pub use crate::backend::postgres::{session_tls, test_store};
 
     /// The store the API tests use: PostgreSQL when `LP_TEST_PG_URL` names a test cluster
     /// (`just test-pg`; a fresh database per test), else the file store.
@@ -857,7 +982,7 @@ pub mod testing {
                 )
                 .unwrap_or_else(|e| panic!("LP_TEST_PG_URL: {e}")),
             ),
-            _ => crate::config::StoreConfig::File,
+            _ => crate::config::StoreConfig::file(),
         }
     }
 
@@ -871,7 +996,7 @@ pub mod testing {
         f: impl FnOnce(&mut serde_json::Value),
     ) -> Result<(), String> {
         match &config.store {
-            crate::config::StoreConfig::File => {
+            crate::config::StoreConfig::File(_) => {
                 let p = config.data_dir.join("state.json");
                 let mut v: serde_json::Value =
                     serde_json::from_slice(&std::fs::read(&p).map_err(|e| e.to_string())?)
@@ -953,8 +1078,16 @@ pub struct StoreReport {
     pub state_sha256: String,
     /// Objects the state refers to, each read back and checked against its key.
     pub objects_referenced: u64,
+    /// The object store's folder (`store.cas_dir`, else the data folder; ADR-0051).
+    pub cas_root: std::path::PathBuf,
+    /// Objects in the store, each read and checked against its key (`lp-cas` fsck).
+    pub objects_stored: u64,
     /// Problems found (empty: everything verified).
     pub problems: Vec<String>,
+    /// Findings that do not fail the check: temporary files of writes in progress or
+    /// interrupted, and objects stored in both encodings (`lp-cas` CAS-08; several server
+    /// processes may write while the check runs).
+    pub notes: Vec<String>,
 }
 
 /// Checks a store after a restore (FR-084; `lp-server verify-store`, every server stopped):
@@ -973,7 +1106,7 @@ pub fn verify_store(config: &Config, clock: &dyn Clock) -> Result<StoreReport, S
     let log = loaded.audit.log_bytes()?;
     let entries = lp_evidence::audit::verify_chain(&log).map_err(|e| e.to_string())?;
     let head = entries.last().ok_or("empty audit log")?;
-    let objects = Objects::open(&config.data_dir)?;
+    let objects = Objects::open(config.cas_root())?;
     let mut problems = Vec::new();
     let keys = referenced_objects(&loaded.state);
     for (key, what) in &keys {
@@ -982,8 +1115,19 @@ pub fn verify_store(config: &Config, clock: &dyn Clock) -> Result<StoreReport, S
         }
     }
     let fsck = objects.fsck()?;
+    let mut notes = Vec::new();
     for p in &fsck.problems {
-        problems.push(format!("object store: {p:?}"));
+        let line = format!(
+            "object store: {} {}: {}",
+            p.kind.as_str(),
+            p.path.display(),
+            p.detail
+        );
+        if p.kind.is_serious() {
+            problems.push(line);
+        } else {
+            notes.push(line);
+        }
     }
     Ok(StoreReport {
         kind: b.kind(),
@@ -991,8 +1135,38 @@ pub fn verify_store(config: &Config, clock: &dyn Clock) -> Result<StoreReport, S
         head: (head.seq, head.entry_hash.to_hex()),
         state_sha256: lp_canon::sha256(&loaded.state.to_bytes()?).to_hex(),
         objects_referenced: u64::try_from(keys.len()).unwrap_or(u64::MAX),
+        cas_root: config.cas_root().to_path_buf(),
+        objects_stored: fsck.objects,
         problems,
+        notes,
     })
+}
+
+/// Refuses to start when the object store holds none of the objects the state refers to
+/// (ADR-0051): with several server processes this means `store.cas_dir` names another folder
+/// than the one the other processes use (or none). Some missing objects are only logged; run
+/// `lp-server verify-store` for the list. Checks file presence only (no read), so it is cheap.
+fn check_objects_present(state: &State, objects: &Objects, root: &Path) -> Result<(), String> {
+    let keys = referenced_objects(state);
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let missing = keys.keys().filter(|k| !objects.has(k)).count();
+    if missing == keys.len() {
+        return Err(format!(
+            "{}: the object store holds none of the {} objects the state refers to. With several server processes every process needs the same store.cas_dir (ADR-0051); after a restore, restore the objects too (docs/user-guide/postgresql-store.md)",
+            root.display(),
+            keys.len()
+        ));
+    }
+    if missing > 0 {
+        log_line(&format!(
+            "{missing} of {} objects the state refers to are missing from the object store {}; run `lp-server verify-store --config <file>`",
+            keys.len(),
+            root.display()
+        ));
+    }
+    Ok(())
 }
 
 /// Every object key the state refers to, with what refers to it (sorted, unique).
