@@ -171,6 +171,10 @@ fn ensure_dir(path: &Path) -> Result<(), CasError> {
         Ok(m) if m.is_dir() => Ok(()),
         Ok(_) => Err(CasError::NotRegular(path.to_path_buf(), "not a folder")),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            #[cfg_attr(
+                not(unix),
+                allow(unused_mut, reason = "only Unix sets a mode on the builder")
+            )]
             let mut b = fs::DirBuilder::new();
             #[cfg(unix)]
             {
