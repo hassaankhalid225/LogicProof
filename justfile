@@ -80,6 +80,28 @@ determinism-e2e runs="2":
 # FR-042 acceptance: 100 runs, every output hash identical.
 determinism-100: (determinism-e2e "100")
 
+# ---------------------------------------------------------------- Reference-binary equivalence (opt-in)
+
+# Output: target/refeq/logicproof-<rev> (sources of <rev> unpacked under target/refeq/src-<rev>).
+# Build a reference `logicproof` from a git revision (for `just refeq`; ADR-0050). Unix only.
+[unix]
+refeq-ref rev:
+    rm -rf target/refeq/src-{{rev}} && mkdir -p target/refeq/src-{{rev}}
+    git archive --format=tar {{rev}} | tar -x -C target/refeq/src-{{rev}}
+    cd target/refeq/src-{{rev}} && cargo build --locked --release -p lp-cli --bin logicproof --target-dir ../target
+    cp target/refeq/target/release/logicproof target/refeq/logicproof-{{rev}}
+
+# Pairs go to target/lp-eval/{ci,open,holdout,holdout2} (several minutes; runs the evaluations too).
+# Write every lp-eval mutation pair (inputs of `just refeq`).
+refeq-corpora:
+    cargo build --locked --release -p lp-cli --bin logicproof
+    LP_EVAL_BIN={{justfile_directory()}}/target/release/logicproof cargo test --locked --release -p lp-eval -- --include-ignored
+
+# Not part of `just ci`. Exit 1 on any difference in exit code, stdout, stderr or written files.
+# Compare two binaries over every lp-eval pair (ADR-0046, ADR-0050), e.g. `just refeq target/refeq/logicproof-<rev>`.
+refeq ref new="target/release/logicproof" jobs="3" *extra="":
+    {{python}} -I tools/refeq/refeq.py --ref {{ref}} --new {{new}} --eval-dir target/lp-eval --jobs {{jobs}} {{extra}}
+
 # Only with a reviewed change to canonical form or hashing, which also bumps the `canon`
 # version (IR_SPEC IR-35).
 # Rewrite the determinism golden file.
@@ -137,6 +159,7 @@ npm-audit:
 tools-test:
     {{python}} -I -m unittest discover -s tools/supply-chain/tests
     {{python}} -I -m unittest discover -s deploy/backup/tests
+    {{python}} -I -m unittest discover -s tools/refeq/tests
 
 # ---------------------------------------------------------------- Web (apps/web)
 
