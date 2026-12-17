@@ -55,6 +55,22 @@ export interface ReauthStatus {
   fresh: boolean;
 }
 
+/** One single sign-on identity linked to the signed-in account (ADR-0056). */
+export interface LinkedIdentity {
+  issuer: string;
+  subject: string;
+  /** The configured provider's name when the issuer is the configured one. */
+  provider?: string | null;
+  linked_at: string;
+  linked_by: "self" | "administrator" | "just-in-time";
+}
+
+/** `GET /api/v1/session/sso`. */
+export interface LinkedIdentities {
+  identities: LinkedIdentity[];
+  has_password: boolean;
+}
+
 /** `DELETE /api/v1/session` of a single sign-on session (200). */
 export interface LogoutInfo {
   idp_logout_url: string;
