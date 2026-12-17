@@ -167,6 +167,8 @@
 
 - 2026-12-17: v1 assurance merged (ADR-0053, accepted): lp-oidc fuzz targets ran 30 minutes each without a crash (ADR-0041 pilot condition, `docs/security/FUZZING.md`); internal lp-oidc review (`docs/security/OIDC_INTERNAL_REVIEW.md`: no Critical/High; R-01 … R-07 fixed — strict HTTP lengths, truncated-body refusal after unclean TLS close, JWS `typ` check, re-authentication flows protected from sign-in floods, one discovery attempt per retry window, no audit of unverified anonymous refusals); open R-02 residual, R-08, R-09 → wave-4 agent; **SSO stays out of pilots until those and the external review are done**. Drawings measured on S-03: new refusal code `render.too-large` (10 codes) instead of a cut-off pack, bytes unchanged under the limit, default 512 MiB kept. Found: SimaticML ingest is quadratic in block count (→ wave-4 agent). Lead checks after the merge: `just ci` 1194 Rust (+14 ignored) + 146 web, `just test-pg` 105/105, `just e2e` 43/43, `just e2e-pg` 43/43, fuzz targets build.
 
+- 2026-12-17: v1 server hardening merged (ADR-0056, accepted): token-bucket rate limits on the anonymous SSO routes (per address or IPv6 /64, per process; `429 sso.rate-limited` with `Retry-After`; `X-Forwarded-For` read only from `trusted_proxies`, right-most untrusted entry; bounded memory) — closes OIDC-R-09 and the R-02 residual within a process; SSO linking needs the password first (`POST /api/v1/session/sso/link`, 5-minute grant), links are listed and removable on the Account page, and a password change or admin reset removes them (audited `sso.unlink`) — closes R-08; job lease with heartbeat (`analyzer.job_lease_secs`, default 120 s): a killed process's job becomes `failed / job.lease-expired` (tested with two real processes and SIGKILL); palette offers "Traceability graph of <SF>" (EN/DE). Bug fixed: audit export filter refused every `sso.*` action. References (RFC 6585 §4, RFC 9110 §10.2.3, MDN X-Forwarded-For) re-read by the lead. SSO stays out of pilots until the external lp-oidc review. Lead checks after the merge: `just ci` 1211 Rust (+14 ignored) + 153 web, `just test-pg` 121/121, `just e2e` 44/44, `just e2e-pg` 44/44.
+
 ## In progress (parallel agents)
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16); v1 wave 1 is merged.
 
@@ -176,7 +178,6 @@ v1 build-out, wave 3 (started 2026-12-17): merged (ADR-0050 … ADR-0054).
 
 v1 build-out, wave 4 (started 2026-12-17; founder: "start everything that remains"):
 - Intake performance: near-linear SimaticML ingest (quadratic `globals` clone), byte-identical via `just refeq` (ADR-0055 reserved)
-- Server hardening: SSO rate limit (R-09/R-02 residual), safer SSO linking (R-08), job lease for dead processes (ADR-0051), palette traceability command (ADR-0056 reserved)
 - Independent evaluation `holdout3`: counters, SR/RS, TONR, variable indices, declared writability (evaluator does not read analysis code)
 
 

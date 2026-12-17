@@ -1,6 +1,6 @@
 # ADR-0056: Server hardening: SSO rate limits, link proof, job lease; trace commands in the palette
 
-- **Status:** Proposed by the server hardening agent (wave 4), 2026-12-17; for the lead
+- **Status:** Accepted (lead, 2026-12-17; proposed by the server hardening agent, wave 4)
 - **Date:** 2026-12-17
 - **Deciders:** lead; proposed by the server hardening agent
 - **Related:** ADR-0041 (single sign-on), `docs/security/OIDC_INTERNAL_REVIEW.md` (OIDC-R-02
@@ -201,16 +201,34 @@ function card that has focus); keywords include "trace", "traceability", "graph"
 - Q-56-2: should an administrator's reset keep the link when the administrator also made it?
   (Current choice: always remove.)
 
-## Sources (accessed 2026-12-17)
+## Sources (accessed 2026-12-17; re-read by the lead's fetch the same day)
 
-- RFC 6585, "Additional HTTP Status Codes", status 429 Too Many Requests,
-  https://www.rfc-editor.org/rfc/rfc6585 (section number 4 from memory, not re-read in this
-  session: UNVERIFIED).
-- RFC 9110, "HTTP Semantics", `Retry-After` header field,
-  https://www.rfc-editor.org/rfc/rfc9110 (section number not re-checked: UNVERIFIED).
-- `X-Forwarded-For` (de-facto header; the right-most untrusted entry rule),
-  https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-For (content not
-  re-read in this session: UNVERIFIED).
+- RFC 6585, "Additional HTTP Status Codes", §4 "429 Too Many Requests":
+  "MAY include a Retry-After header indicating how long to wait before making a new request."
+  https://www.rfc-editor.org/rfc/rfc6585
+- RFC 9110, "HTTP Semantics", §10.2.3 "Retry-After": "Retry-After = HTTP-date / delay-seconds";
+  "A delay-seconds value is a non-negative decimal integer, representing time in seconds."
+  https://www.rfc-editor.org/rfc/rfc9110
+- MDN, `X-Forwarded-For`: "The X-Forwarded-For IP list is searched from the rightmost, skipping
+  all addresses that are on the trusted proxy list"; "any part of the header not added by a
+  trusted proxy may be spoofed". The limiter follows this rule.
+  https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For
 - axum 0.8.9 `extract::ConnectInfo` and `Router::into_make_service_with_connect_info`
   (local cargo registry source; compile-checked with the pinned toolchain).
 - Internal: `docs/security/OIDC_INTERNAL_REVIEW.md` (R-02, R-08, R-09), ADR-0051.
+
+## Lead decisions (2026-12-17)
+
+1. **Accepted.** R-02 residual, R-08 and R-09 are closed by this ADR *inside one process*; the
+   per-process limits with several processes (ADR-0051) are acceptable because the allowance
+   grows only linearly with the process count and the flow table check holds per process.
+   SSO still stays out of pilots until the **external** lp-oidc review (ADR-0041).
+2. **Q-56-1:** defaults unchanged. A pilot site behind one NAT address raises
+   `rate_limit.sso_start_per_source` in `server.json` (shown in `docs/user-guide/single-sign-on.md`). A
+   start-up warning for "non-loopback bind and no trusted proxy" is a small follow-up, not a
+   pilot condition.
+3. **Q-56-2:** keep "an administrator's reset always removes the link". It is the simpler and
+   safer rule (a reset is the typical answer to a suspected takeover); the person links again
+   with the new password.
+4. **Residual "429 shows raw JSON on a page navigation"**: accepted for v1 (rare, the message
+   is readable); a styled error page is a UI follow-up.
