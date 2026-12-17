@@ -1,6 +1,6 @@
 # ADR-0050: Impact analysis memory; per-function reuse designed and not built
 
-- **Status:** Proposed by the wave-3 memory and reuse agent (2026-12-17); lead decision open
+- **Status:** Accepted by the lead 2026-12-17 (delegated per ADR-0021); proposed by the wave-3 memory and reuse agent
 - **Date:** 2026-12-17
 - **Deciders:** lead; proposed by the wave-3 memory and reuse agent
 - **Related:** ADR-0046 (lead decisions 2 to 4), ADR-0042 (result cache; IN-10, IN-11),
@@ -199,6 +199,24 @@ tests (`crates/lp-cli/tests/incr_differential.rs`) pass, including the ignored
    location table), or accept ≈ 2.0 GiB against the 8 GB requirement?
 3. A real-project measurement of slice overlap would show whether per-function reuse ever
    pays; no real project is available (corpus is SYNTHETIC).
+
+## Lead decisions (2026-12-17)
+
+1. **Unit de-duplication, smaller graph nodes and early freeing accepted** (S-03 2,000 POUs:
+   peak 3,040 → 2,076 MiB, output byte-identical). NFR-003 (≤ 8 GB) is met; the "well under
+   2 GB" aim is not, and further work (one graph mode at a time in the per-function loop, a
+   compact location table) waits until a pilot project shows the need.
+2. **Per-function reuse is not built.** The design and its correctness argument stay in this
+   ADR. On S-03 a sound key gets 0 of 50 hits after a one-file change, so it would only add
+   risk and cost. Re-measure slice overlap on the first real pilot exports, locally and with
+   the customer's consent, before deciding again.
+3. **NFR-002 (one-file change < 30 s) stays open at 2,000 POUs** (≈ 80 s CPU, a full
+   recomputation); it is met at 600 modules (≈ 20 s). The PRD target is not changed by us;
+   the founder decides whether it is a pilot blocker (`docs/founder/pilot-readiness.md`).
+4. Follow-up: the unexplained ≈ 5 % extra CPU in one of the two 2,000-POU cases.
+5. Lead re-check after merging with the analysis-coverage work (`lp-analysis/5`): `just refeq`
+   between the merge's first parent and the merge result over every eval pair, plus
+   `just ci` and `just e2e` (numbers in `docs/STATUS.md`).
 
 ## UNVERIFIED / ESTIMATE
 

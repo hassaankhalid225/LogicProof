@@ -68,6 +68,11 @@ The VM session and the screen-reader test can share one VM: after
   - `Fuzz smoke (nightly, Linux)`: `can't find crate for 'core'` when building the fuzz
     targets.
   `Rust (ubuntu-latest)` was still running at the time of the check.
+  **Lead update 2026-12-17:** all four fixed (`74f890a`; one more Windows-only lint in
+  `lp-cas` fixed afterwards). In run `50155387159` (`88ec8dd`) every job passed except
+  `Rust (windows-latest)` (that lint), including "Determinism across OSes (FR-042)" over
+  Linux x86-64, Linux arm64 and Windows. ADR-0030 condition 2 (arm64 runtime evidence) is
+  closed by the lead on the green `aarch64-sandbox` runs.
 - **Founder action now:** none, unless jobs stop starting again. If they do:
   1. Personal account: profile picture → **Settings** → **Billing & Licensing** →
      **Payment information** → **Edit** under "Payment method"; update the card or PayPal
@@ -232,6 +237,7 @@ Packet: [standards-and-purchases.md](standards-and-purchases.md).
 | Professional indemnity insurance | `CONCIERGE_PILOT.md` §5 "before the first paid pilot" | Policy in place |
 | Manual review of blocked sources | `docs/research/09-gap-closing-log.md` "Blocked — needs manual review" | Notes per row |
 | Customer outreach | `docs/validation/OUTREACH.md`; no German cold e-mail (UWG §7) | First pilot customer |
+| Decide whether NFR-002 is a pilot blocker | A one-file change on a 2,000-POU project takes ≈ 80 s (target < 30 s; met at 600 modules, ≈ 20 s). ADR-0046/0050: reuse would not help on our synthetic data; real pilot data decides. | Founder decision recorded in STATUS |
 
 ## 4. ADR-0030 conditions at a glance
 
