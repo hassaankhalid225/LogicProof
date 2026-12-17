@@ -309,6 +309,7 @@ fn harness_users(
         audit_checkpoint_copy: None,
         two_admin_rule: false,
         approver_may_disposition: false,
+        clear_drafts_on_sign_out: false,
         allowed_hosts: Vec::new(),
         sso: None,
         analyzer: lp_server::config::AnalyzerConfig {
@@ -698,6 +699,8 @@ async fn sessions_cookies_and_csrf() {
     assert_eq!(r.json()["csrf_token"], alice.csrf);
     assert_eq!(r.json()["user"]["username"], "alice");
     assert_eq!(r.json()["two_admin_rule"], false);
+    // ADR-0052: the drafts policy is off unless the site sets it.
+    assert_eq!(r.json()["clear_drafts_on_sign_out"], false);
     let r = h
         .call(Method::DELETE, "/api/v1/session", Some(&alice), true, None)
         .await;
@@ -1931,6 +1934,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         audit_checkpoint_copy: None,
         two_admin_rule: false,
         approver_may_disposition: false,
+        clear_drafts_on_sign_out: false,
         allowed_hosts: Vec::new(),
         sso: None,
         store: h.state.config().store.clone(),
@@ -1985,6 +1989,7 @@ fn offline_config(h: &H) -> lp_server::Config {
         audit_checkpoint_copy: None,
         two_admin_rule: false,
         approver_may_disposition: false,
+        clear_drafts_on_sign_out: false,
         allowed_hosts: Vec::new(),
         sso: None,
         store: h.state.config().store.clone(),
@@ -2384,6 +2389,29 @@ async fn one_admin_cannot_supply_both_sides_of_the_four_eyes_rule() {
     assert_eq!(accounts["author"]["password_set_by"], admin_id.as_str());
     assert_eq!(accounts["approver"]["password_set_by"], p2p.as_str());
     assert_eq!(accounts["rule"], "password");
+}
+
+/// The drafts policy (config `clear_drafts_on_sign_out`, ADR-0052) reaches the web app in the
+/// login answer and in `GET /session`; the server stores no drafts.
+#[tokio::test]
+async fn the_drafts_policy_is_in_the_session_answer() {
+    let h = harness_users("drafts-policy", |c| c.clear_drafts_on_sign_out = true, &[]);
+    let r = h
+        .call(
+            Method::POST,
+            "/api/v1/session",
+            None,
+            false,
+            Some(json!({"username": "alice", "password": PW})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["clear_drafts_on_sign_out"], true);
+    let alice = h.login("alice").await;
+    assert_eq!(
+        h.get("/api/v1/session", &alice).await.json()["clear_drafts_on_sign_out"],
+        true
+    );
 }
 
 /// The two-admin rule (config `two_admin_rule`): one admin granting the roles of both the
@@ -3107,6 +3135,7 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         audit_checkpoint_copy: None,
         two_admin_rule: false,
         approver_may_disposition: false,
+        clear_drafts_on_sign_out: false,
         allowed_hosts: Vec::new(),
         sso: None,
         store: h.state.config().store.clone(),

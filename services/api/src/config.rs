@@ -57,6 +57,12 @@ pub struct Config {
     /// statement and audit entry names.
     #[serde(default)]
     pub approver_may_disposition: bool,
+    /// Site policy for shared workstations (ADR-0052; ADR-0049 Q-3): the web app deletes the
+    /// unsent texts (drafts) it keeps in the browser's storage when a person signs out. Drafts
+    /// never reach the server; the server only passes the setting on in `GET /session`.
+    /// Default off: drafts survive a sign-out and a session timeout.
+    #[serde(default)]
+    pub clear_drafts_on_sign_out: bool,
     /// Host names (without port) the server answers to (M8 review F-15: DNS rebinding).
     /// Requests with another `Host` get `421 host.not-allowed`. Empty: `localhost`,
     /// `127.0.0.1`, `::1` and the bind address, which is what a reverse proxy sends unless it
@@ -453,6 +459,7 @@ mod tests {
             audit_checkpoint_copy: None,
             two_admin_rule: false,
             approver_may_disposition: false,
+            clear_drafts_on_sign_out: false,
             allowed_hosts: Vec::new(),
             sso: None,
             store: StoreConfig::File,
