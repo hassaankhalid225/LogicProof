@@ -84,6 +84,10 @@ pub struct Config {
     /// (ADR-0051).
     #[serde(default)]
     pub store: StoreConfig,
+    /// Limits for the anonymous single sign-on routes (ADR-0056 §1); every field has a
+    /// default, so the section can be left out.
+    #[serde(default)]
+    pub rate_limit: crate::limit::RateLimitConfig,
 }
 
 /// The `store` section.
@@ -521,6 +525,7 @@ impl Config {
         if let Some(s) = &self.sso {
             s.check(crate::sso::CALLBACK_PATH)?;
         }
+        self.rate_limit.check()?;
         if let StoreConfig::Postgres(pg) = &self.store {
             pg.check()?;
         }
@@ -588,6 +593,7 @@ mod tests {
             two_admin_rule: false,
             approver_may_disposition: false,
             clear_drafts_on_sign_out: false,
+            rate_limit: crate::limit::RateLimitConfig::default(),
             allowed_hosts: Vec::new(),
             sso: None,
             store: StoreConfig::file(),

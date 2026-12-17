@@ -2687,6 +2687,9 @@
           "421": {
             "$ref": "#/components/responses/Problem"
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
           "500": {
             "$ref": "#/components/responses/Problem"
           },
@@ -2698,6 +2701,7 @@
           "host.not-allowed",
           "server.internal",
           "sso.not-configured",
+          "sso.rate-limited",
           "store.unavailable"
         ],
         "security": []
@@ -2751,6 +2755,9 @@
           "421": {
             "$ref": "#/components/responses/Problem"
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
           "500": {
             "$ref": "#/components/responses/Problem"
           },
@@ -2765,6 +2772,7 @@
           "input.purpose",
           "server.internal",
           "sso.not-configured",
+          "sso.rate-limited",
           "sso.reauth-not-sso",
           "store.unavailable"
         ],
@@ -3483,7 +3491,7 @@
       },
       "AnalysisDetail": {
         "type": "object",
-        "description": "`GET …/analyses/{aid}`. `result` is the analysis result document (as `logicproof impact --json --revalidation --rules`); its own schemas are published with the analysis (not repeated here).",
+        "description": "`GET \u2026/analyses/{aid}`. `result` is the analysis result document (as `logicproof impact --json --revalidation --rules`); its own schemas are published with the analysis (not repeated here).",
         "properties": {
           "summary": {
             "$ref": "#/components/schemas/AnalysisSummary"
@@ -3688,7 +3696,7 @@
       },
       "AnalysisJob": {
         "type": "object",
-        "description": "An analysis job (in memory; lost on restart).",
+        "description": "An analysis job. Kept by the server process that runs it (file store) or in the database for every process (PostgreSQL store, ADR-0051); a job whose process stops renewing its lease is marked failed with `job.lease-expired` (ADR-0056).",
         "properties": {
           "id": {
             "type": "string"
@@ -3925,7 +3933,7 @@
       },
       "ArchiveRequest": {
         "type": "object",
-        "description": "`POST …/releases/{rid}/archive` (administrator).",
+        "description": "`POST \u2026/releases/{rid}/archive` (administrator).",
         "properties": {
           "reason": {
             "type": "string"
@@ -3961,7 +3969,7 @@
       },
       "AssignSerialsRequest": {
         "type": "object",
-        "description": "`POST …/releases/{rid}/serials`: a list or a range, a date `YYYY-MM-DD`, a reason to move serials of another release.",
+        "description": "`POST \u2026/releases/{rid}/serials`: a list or a range, a date `YYYY-MM-DD`, a reason to move serials of another release.",
         "properties": {
           "serials": {
             "type": "string"
@@ -4170,7 +4178,7 @@
       },
       "CommentRequest": {
         "type": "object",
-        "description": "`POST …/findings/{fid}/comments`: plain text, 1 to 2000 characters.",
+        "description": "`POST \u2026/findings/{fid}/comments`: plain text, 1 to 2000 characters.",
         "properties": {
           "text": {
             "type": "string"
@@ -4216,7 +4224,7 @@
       },
       "CreateAnalysis": {
         "type": "object",
-        "description": "`POST …/analyses`: paths relative to the input root (and the project's input folder). `vendor_compare_typed_by` is refused when given (`input.vendor-compare-typed-by`).",
+        "description": "`POST \u2026/analyses`: paths relative to the input root (and the project's input folder). `vendor_compare_typed_by` is refused when given (`input.vendor-compare-typed-by`).",
         "properties": {
           "title": {
             "type": "string"
@@ -4294,7 +4302,7 @@
       },
       "CreateReleaseRequest": {
         "type": "object",
-        "description": "`POST …/releases` (release manager).",
+        "description": "`POST \u2026/releases` (release manager).",
         "properties": {
           "label": {
             "type": "string"
@@ -4442,7 +4450,7 @@
       },
       "DecisionRequest": {
         "type": "object",
-        "description": "`POST …/decisions`.",
+        "description": "`POST \u2026/decisions`.",
         "properties": {
           "action": {
             "$ref": "#/components/schemas/Action"
@@ -4537,7 +4545,7 @@
       },
       "DispositionRequest": {
         "type": "object",
-        "description": "`PUT …/findings/{fid}/disposition`.",
+        "description": "`PUT \u2026/findings/{fid}/disposition`.",
         "properties": {
           "kind": {
             "$ref": "#/components/schemas/DispositionKind"
@@ -4864,7 +4872,7 @@
       },
       "JobError": {
         "type": "object",
-        "description": "Why an analysis job failed: a stable code and an English detail.",
+        "description": "Why an analysis job failed: a stable code and an English detail. Codes: the analysis codes of `x-problem-codes` (`analysis.*`, `job.*`), `rbac.role` (the author lost the role while the job ran) and `job.lease-expired` (the server process that ran the job stopped renewing its lease; ADR-0056).",
         "properties": {
           "code": {
             "type": "string"
@@ -5310,7 +5318,7 @@
       },
       "RecordTestsRequest": {
         "type": "object",
-        "description": "`PUT …/analyses/{aid}/tests`.",
+        "description": "`PUT \u2026/analyses/{aid}/tests`.",
         "properties": {
           "acceptance_confirmed": {
             "type": "boolean"
@@ -5408,7 +5416,7 @@
       },
       "ReleasesView": {
         "type": "object",
-        "description": "`GET …/releases`.",
+        "description": "`GET \u2026/releases`.",
         "properties": {
           "releases": {
             "type": "array",
@@ -5628,7 +5636,7 @@
       },
       "SetMemberRoles": {
         "type": "object",
-        "description": "`PUT …/members/{username}` (administrator); an empty list removes the member.",
+        "description": "`PUT \u2026/members/{username}` (administrator); an empty list removes the member.",
         "properties": {
           "roles": {
             "type": "array",
@@ -6236,6 +6244,25 @@
             }
           }
         }
+      },
+      "RateLimited": {
+        "description": "Too many single sign-on requests from this client address, or from all clients of this server process together (ADR-0056). `Retry-After` gives the seconds after which a retry can succeed; a refused request uses up nothing.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait (at least 1).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -6806,6 +6833,12 @@
         404
       ],
       "description": "No identity is linked to the account."
+    },
+    "sso.rate-limited": {
+      "status": [
+        429
+      ],
+      "description": "Too many single sign-on requests from this client address or on this server; retry after the `Retry-After` seconds (ADR-0056)."
     },
     "sso.reauth-not-sso": {
       "status": [

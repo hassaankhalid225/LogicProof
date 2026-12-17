@@ -726,13 +726,13 @@ fn two_server_processes_on_one_postgresql_store() {
 #[cfg(unix)]
 #[test]
 fn a_job_of_a_killed_process_fails_after_its_lease() {
+    const LEASE: u64 = 2;
     let Some(url) = std::env::var("LP_TEST_PG_URL")
         .ok()
         .filter(|u| !u.is_empty())
     else {
         return;
     };
-    const LEASE: u64 = 2;
     let dir = fresh("lease");
     let (root, key) = inputs(&dir);
     let pg = lp_server::testing::test_store(&url, "lp-mp-lease", &dir.join("pg")).unwrap();

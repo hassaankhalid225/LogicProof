@@ -162,6 +162,15 @@ impl Res {
 /// A server with the press fixture, users admin, alice (author + safety approver), bob (safety
 /// approver), and single sign-on against a fresh mock provider.
 async fn harness(name: &str, provisioning: &str) -> H {
+    harness_with(name, provisioning, |_| {}).await
+}
+
+/// [`harness`] with a change to the server configuration.
+async fn harness_with(
+    name: &str,
+    provisioning: &str,
+    change: impl FnOnce(&mut lp_server::Config),
+) -> H {
     let clock = Arc::new(AtomicU64::new(T0));
     let c = Arc::clone(&clock);
     let idp = MockIdp::start(MockOptions {
@@ -227,6 +236,7 @@ async fn harness(name: &str, provisioning: &str) -> H {
         two_admin_rule: false,
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
+        rate_limit: lp_server::limit::RateLimitConfig::default(),
         allowed_hosts: Vec::new(),
         sso: Some(sso),
         store: lp_server::testing::store_for_test(&dir),
@@ -236,6 +246,8 @@ async fn harness(name: &str, provisioning: &str) -> H {
             ..lp_server::config::AnalyzerConfig::default()
         },
     };
+    let mut config = config;
+    change(&mut config);
     let server_clock = SharedClock(Arc::clone(&clock));
     for (u, admin) in [("admin", true), ("alice", false), ("bob", false)] {
         lp_server::add_user(
@@ -286,6 +298,31 @@ impl H {
                 .unwrap(),
             None => b.body(Body::empty()).unwrap(),
         };
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        Res {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    /// An anonymous `GET` as it arrives from the client address `peer` (the server reads the
+    /// peer from the connection, ADR-0056), with optional extra headers.
+    async fn from(&self, peer: &str, path: &str, cookies: &[&str], extra: &[(&str, &str)]) -> Res {
+        let mut b = Request::builder().method(Method::GET).uri(path);
+        if !cookies.is_empty() {
+            b = b.header(header::COOKIE, cookies.join("; "));
+        }
+        for (k, v) in extra {
+            b = b.header(*k, *v);
+        }
+        let mut req = b.body(Body::empty()).unwrap();
+        let addr = std::net::SocketAddr::new(peer.parse().unwrap(), 40000);
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(addr));
         let res = self.app.clone().oneshot(req).await.unwrap();
         let status = res.status();
         let headers = res.headers().clone();
@@ -1168,4 +1205,222 @@ async fn anonymous_forged_callbacks_do_not_grow_the_audit_trail() {
         assert_eq!(r.location(), format!("/?sso_error={code}"));
     }
     assert_eq!(h.audit().0.len(), before);
+}
+
+/// A `429 sso.rate-limited` problem with a `Retry-After` of `secs`; the detail names the scope.
+fn assert_limited(r: &Res, secs: u64, scope: &str) {
+    assert_eq!(
+        r.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(r.code(), "sso.rate-limited");
+    assert_eq!(
+        r.headers[header::CONTENT_TYPE].to_str().unwrap(),
+        "application/problem+json"
+    );
+    assert_eq!(
+        r.headers[header::RETRY_AFTER].to_str().unwrap(),
+        secs.to_string()
+    );
+    let detail = r.json()["detail"].as_str().unwrap().to_owned();
+    assert!(detail.contains(scope), "{detail}");
+    assert!(
+        detail.contains(&format!("try again in {secs} seconds")),
+        "{detail}"
+    );
+}
+
+/// ADR-0056 §1 (internal review OIDC-R-09): sign-in starts and callbacks are limited per client
+/// address; another address is not affected; a refused request takes nothing; the limit
+/// refills with time. IPv6 addresses of one /64 count together.
+#[tokio::test]
+async fn anonymous_sso_routes_are_limited_per_client_address() {
+    let h = harness("limit-source", "admin-approval").await;
+    let login = "/api/v1/sso/login?purpose=login";
+    for _ in 0..10 {
+        assert_eq!(
+            h.from("198.51.100.7", login, &[], &[]).await.status,
+            StatusCode::SEE_OTHER
+        );
+    }
+    // 10 per minute: the next one in 6 seconds.
+    assert_limited(
+        &h.from("198.51.100.7", login, &[], &[]).await,
+        6,
+        "from your address",
+    );
+    h.advance(2);
+    assert_limited(
+        &h.from("198.51.100.7", login, &[], &[]).await,
+        4,
+        "from your address",
+    );
+    // Another address still signs in.
+    assert_eq!(
+        h.from("198.51.100.8", login, &[], &[]).await.status,
+        StatusCode::SEE_OTHER
+    );
+    h.advance(4);
+    assert_eq!(
+        h.from("198.51.100.7", login, &[], &[]).await.status,
+        StatusCode::SEE_OTHER
+    );
+
+    // IPv6: one /64 is one source.
+    for i in 0..10 {
+        let ip = format!("2001:db8:5:6::{i:x}");
+        let r = h.from(&ip, login, &[], &[]).await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+    }
+    assert_limited(
+        &h.from("2001:db8:5:6:ffff::1", login, &[], &[]).await,
+        6,
+        "from your address",
+    );
+    assert_eq!(
+        h.from("2001:db8:5:7::1", login, &[], &[]).await.status,
+        StatusCode::SEE_OTHER
+    );
+
+    // Forged callbacks: bounded per address too (each would be a log line).
+    for i in 0..10 {
+        let r = h
+            .from(
+                "203.0.113.9",
+                &format!("/api/v1/sso/callback?state=forged-{i}&code=x"),
+                &[],
+                &[],
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+        assert_eq!(r.location(), "/?sso_error=sso.state");
+    }
+    assert_limited(
+        &h.from(
+            "203.0.113.9",
+            "/api/v1/sso/callback?state=forged-x&code=x",
+            &[],
+            &[],
+        )
+        .await,
+        6,
+        "from your address",
+    );
+    // A real sign-in from another address completes meanwhile.
+    let (url, flow) = {
+        let r = h.from("192.0.2.1", login, &[], &[]).await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+        let flow = r
+            .cookies()
+            .into_iter()
+            .find(|c| c.starts_with("lp_sso="))
+            .unwrap();
+        (r.location(), flow)
+    };
+    let redirect = h.idp.authorize(&url, "erin-idp").unwrap();
+    let path = redirect.strip_prefix("http://127.0.0.1:8080").unwrap();
+    let r = h.from("192.0.2.1", path, &[&flow], &[]).await;
+    assert_eq!(r.location(), "/?sso_error=sso.pending");
+}
+
+/// ADR-0056 §1 and the residual of OIDC-R-02: a flood of sign-in starts from many addresses
+/// cannot push out a pending sign-in. Twelve thousand starts from twelve thousand addresses
+/// over 500 seconds (without the limit they overflow the flow table of 10 000 and push out the
+/// oldest flows, the pending one first) are cut by the global bucket to at most its burst plus
+/// refill, so the sign-in started before the flood still completes; the refused ones get
+/// `429` naming the server-wide limit.
+#[tokio::test]
+async fn a_flood_from_many_addresses_cannot_push_out_a_pending_sign_in() {
+    let h = harness("limit-global", "admin-approval").await;
+    let login = "/api/v1/sso/login?purpose=login";
+    let r = h.from("192.0.2.1", login, &[], &[]).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER);
+    let flow = r
+        .cookies()
+        .into_iter()
+        .find(|c| c.starts_with("lp_sso="))
+        .unwrap();
+    let url = r.location();
+    let (mut allowed, mut refused) = (0u64, 0u64);
+    let mut global_refusal = None;
+    for i in 0u32..12_000 {
+        if i % 24 == 23 {
+            h.advance(1);
+        }
+        let ip = std::net::Ipv4Addr::from(0x0a00_0000 + i).to_string();
+        let r = h.from(&ip, login, &[], &[]).await;
+        if r.status == StatusCode::SEE_OTHER {
+            allowed += 1;
+        } else {
+            refused += 1;
+            if global_refusal.is_none() {
+                global_refusal = Some(r);
+            }
+        }
+    }
+    // The sign-in started before the flood is still pending and completes.
+    let redirect = h.idp.authorize(&url, "pat-idp").unwrap();
+    let path = redirect.strip_prefix("http://127.0.0.1:8080").unwrap();
+    let r = h.from("192.0.2.1", path, &[&flow], &[]).await;
+    assert_eq!(r.location(), "/?sso_error=sso.pending");
+    // 300 at once and 10 per second over 500 seconds at most.
+    let most = 300 + 10 * 500;
+    assert!(allowed <= most, "{allowed}");
+    assert!(allowed >= 1000, "{allowed}");
+    assert_eq!(allowed + refused, 12_000);
+    assert_limited(&global_refusal.unwrap(), 1, "on this server");
+}
+
+/// ADR-0056 §1: behind a listed reverse proxy the client address is the right-most
+/// `X-Forwarded-For` entry that is not a proxy; from anyone else the header is ignored, so a
+/// client cannot pick a fresh address per request.
+#[tokio::test]
+async fn forwarded_for_counts_only_from_listed_proxies() {
+    let h = harness_with("limit-proxy", "admin-approval", |c| {
+        c.rate_limit.trusted_proxies = vec!["127.0.0.1".parse().unwrap()];
+    })
+    .await;
+    let login = "/api/v1/sso/login?purpose=login";
+    for _ in 0..10 {
+        let r = h
+            .from(
+                "127.0.0.1",
+                login,
+                &[],
+                &[("x-forwarded-for", "203.0.113.1")],
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+    }
+    let spoofed = [("x-forwarded-for", "198.51.100.99, 203.0.113.1")];
+    assert_limited(
+        &h.from("127.0.0.1", login, &[], &spoofed).await,
+        6,
+        "from your address",
+    );
+    // Another client behind the same proxy is its own source.
+    let other = [("x-forwarded-for", "203.0.113.2")];
+    assert_eq!(
+        h.from("127.0.0.1", login, &[], &other).await.status,
+        StatusCode::SEE_OTHER
+    );
+    // Not a listed proxy: a made-up header does not give a fresh bucket.
+    for i in 0..10 {
+        let xff = format!("192.0.2.{i}");
+        let r = h
+            .from("198.51.100.5", login, &[], &[("x-forwarded-for", &xff)])
+            .await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+    }
+    let r = h
+        .from(
+            "198.51.100.5",
+            login,
+            &[],
+            &[("x-forwarded-for", "192.0.2.200")],
+        )
+        .await;
+    assert_limited(&r, 6, "from your address");
 }

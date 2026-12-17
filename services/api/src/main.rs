@@ -171,10 +171,15 @@ async fn serve(config: lp_server::Config) -> Result<(), String> {
         "listening on http://{addr} (signing key {})",
         state.key_id()
     ));
-    let r = axum::serve(listener, lp_server::app(Arc::clone(&state)))
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .map_err(|e| e.to_string());
+    // The peer address is the client address of the single sign-on rate limits (ADR-0056).
+    let r = axum::serve(
+        listener,
+        lp_server::app(Arc::clone(&state))
+            .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .map_err(|e| e.to_string());
     // A signed checkpoint of the audit log as this run leaves it (F-07). The log line says
     // what happened (M8 re-check N-08).
     match state.checkpoint_now() {

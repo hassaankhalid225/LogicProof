@@ -131,6 +131,65 @@ fn see_other(to: &str) -> Response {
     res
 }
 
+/// Which anonymous route a request is for (ADR-0056 §1).
+#[derive(Clone, Copy)]
+enum Limited {
+    Start,
+    Callback,
+}
+
+/// `429 sso.rate-limited` with `Retry-After` when the request's client address, or all
+/// clients of this process together, used up their allowance for the route (ADR-0056 §1;
+/// internal review OIDC-R-09). Nothing is taken from the buckets by a refused request.
+fn rate_limit(
+    s: &Shared,
+    route: Limited,
+    headers: &HeaderMap,
+    ext: &axum::http::Extensions,
+) -> Option<Response> {
+    let peer = ext
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip());
+    let forwarded: Vec<&str> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .collect();
+    let source =
+        crate::limit::client_address(peer, &forwarded, &s.config.rate_limit.trusted_proxies)
+            .map_or(crate::limit::Source::Unknown, crate::limit::Source::of);
+    let now = s.now();
+    let mut l = s
+        .sso_limits
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (limiter, path) = match route {
+        Limited::Start => (&mut l.start, "/api/v1/sso/login"),
+        Limited::Callback => (&mut l.callback, CALLBACK_PATH),
+    };
+    let crate::limit::Verdict::Refused { retry_after, scope } = limiter.check(source, now) else {
+        return None;
+    };
+    if let Some(line) = l.note_refusal(path, scope, now) {
+        crate::log_line(&line);
+    }
+    drop(l);
+    let who = match scope {
+        crate::limit::Scope::Source => "from your address",
+        crate::limit::Scope::Global => "on this server",
+    };
+    let mut res = problem(
+        StatusCode::TOO_MANY_REQUESTS,
+        "sso.rate-limited",
+        format!("too many single sign-on requests {who}; try again in {retry_after} seconds"),
+    )
+    .into_response();
+    if let Ok(v) = HeaderValue::from_str(&retry_after.to_string()) {
+        res.headers_mut().insert(header::RETRY_AFTER, v);
+    }
+    Some(res)
+}
+
 #[derive(Debug, Deserialize)]
 struct StartQuery {
     #[serde(default)]
@@ -142,9 +201,13 @@ struct StartQuery {
 async fn start(
     State(s): State<Shared>,
     headers: HeaderMap,
+    ext: axum::http::Extensions,
     Query(q): Query<StartQuery>,
 ) -> ApiResult<Response> {
     let oidc = client(&s)?;
+    if let Some(refused) = rate_limit(&s, Limited::Start, &headers, &ext) {
+        return Ok(refused);
+    }
     let purpose = match q.purpose.as_deref().unwrap_or("login") {
         "login" => Purpose::Login,
         p @ ("link" | "reauth") => {
@@ -305,9 +368,13 @@ fn error_target(purpose: &Purpose, code: &str) -> String {
 async fn callback(
     State(s): State<Shared>,
     headers: HeaderMap,
+    ext: axum::http::Extensions,
     Query(q): Query<CallbackQuery>,
 ) -> ApiResult<Response> {
     let oidc = client(&s)?;
+    if let Some(refused) = rate_limit(&s, Limited::Callback, &headers, &ext) {
+        return Ok(refused);
+    }
     let now = s.now();
     let binding = flow_binding(&s, &headers);
     let flow = match oidc.take_flow(q.state.as_deref().unwrap_or(""), binding.as_deref(), now) {

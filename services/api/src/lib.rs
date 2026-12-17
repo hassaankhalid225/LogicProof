@@ -26,6 +26,7 @@ mod backend;
 pub mod clock;
 pub mod config;
 pub mod integrity;
+pub mod limit;
 pub mod paths;
 mod release;
 mod review;
@@ -294,6 +295,8 @@ pub struct AppState {
     pub(crate) analyzer: analyzer::Analyzer,
     /// The `OpenID` Connect relying party, when an `sso` section is configured (ADR-0041).
     pub(crate) sso: Option<lp_oidc::OidcClient>,
+    /// Request limits of the anonymous single sign-on routes, per process (ADR-0056 §1).
+    pub(crate) sso_limits: Mutex<limit::SsoLimits>,
     /// The server's own sandbox probe at start-up (`lp-analyzer sandbox-status`), stored next
     /// to each job's self-attested report (Q-AZ-5, M8 review F-17).
     pub(crate) sandbox_probe: lp_api_types::SandboxState,
@@ -398,8 +401,23 @@ fn log_sandbox(report: &lp_spool::output::SandboxReport) {
     }
 }
 
+/// A heartbeat that waits for the store's lock cannot renew a job's lease meanwhile (ADR-0056
+/// §3): with a lease shorter than twice the lock timeout another process could give up a job
+/// that is still running. Logged, not refused (tests use short leases on purpose).
+fn warn_short_lease(config: &Config) {
+    if let config::StoreConfig::Postgres(pg) = &config.store
+        && config.analyzer.job_lease_secs < pg.lock_timeout_secs.saturating_mul(2)
+    {
+        log_line(&format!(
+            "analyzer.job_lease_secs ({}) is less than twice store.lock_timeout_secs ({}): a slow store can make another server process mark running jobs failed",
+            config.analyzer.job_lease_secs, pg.lock_timeout_secs
+        ));
+    }
+}
+
 /// The configured analyzer, or `lp-analyzer` next to the running binary.
 fn analyzer_of(config: &Config) -> Result<analyzer::Analyzer, String> {
+    warn_short_lease(config);
     let a = &config.analyzer;
     let program = match &a.program {
         Some(p) => p.clone(),
@@ -446,16 +464,6 @@ impl AppState {
         let objects = Objects::open(config.cas_root())?;
         check_objects_present(&data.state, &objects, config.cas_root())?;
         let analyzer = analyzer_of(&config)?;
-        if let config::StoreConfig::Postgres(pg) = &config.store
-            && config.analyzer.job_lease_secs < pg.lock_timeout_secs.saturating_mul(2)
-        {
-            // A heartbeat that waits for the store's lock cannot renew the lease meanwhile
-            // (ADR-0056 §3): another process could give up a job that is still running.
-            log_line(&format!(
-                "analyzer.job_lease_secs ({}) is less than twice store.lock_timeout_secs ({}): a slow store can make another server process mark running jobs failed",
-                config.analyzer.job_lease_secs, pg.lock_timeout_secs
-            ));
-        }
         analyzer.check_program()?;
         let sandbox = analyzer.check_sandbox()?;
         log_sandbox(&sandbox);
@@ -473,6 +481,8 @@ impl AppState {
             .hash(&lp_auth::random_token().map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
         Ok(Arc::new(Self {
+            // Before `config` moves in.
+            sso_limits: Mutex::new(limit::SsoLimits::new(&config.rate_limit)),
             config,
             input_root,
             objects,
