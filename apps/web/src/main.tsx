@@ -5,6 +5,7 @@ import { negotiateLocale } from "./i18n";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/ui.css";
+import "./styles/followups.css";
 
 const root = document.getElementById("root");
 if (root === null) {

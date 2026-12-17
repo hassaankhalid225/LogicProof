@@ -40,6 +40,8 @@ export interface SessionInfo {
   two_admin_rule?: boolean;
   /** `sso` sessions re-authenticate for approvals at the identity provider. */
   auth_method?: AuthMethod;
+  /** Site policy: unsent texts are deleted on sign-out (ADR-0052); absent on older servers. */
+  clear_drafts_on_sign_out?: boolean;
 }
 
 /** `GET /api/v1/sso`. */

@@ -71,10 +71,10 @@ a supported device; **M** = slows a core task or hides information; **L** = poli
 | A-20 | L | Unknown route | Bare "not found" text. | Page header with a way back to the dashboard. | Fixed |
 | A-21 | L | Header | The button "Password" led to an account page with more than the password. | Renamed "Account" ("Konto"); the page has an intro line. | Fixed |
 | A-22 | L | All | No route to help from every page. | Footer links: Help, Keyboard shortcuts, Settings. | Fixed |
-| A-23 | M | Changes (rendered) | Side-by-side element tables still scroll horizontally at 390 px. | — (needs a stacked diff layout; changes page owned by ADR-0039/WEB-14 work). | Left |
-| A-24 | L | All tables | Header rows stick only inside a scrolling table wrapper, not to the page. | — (page-sticky headers conflicted with the sticky top bar and WCAG 2.4.11 "not obscured" checks). | Left |
-| A-25 | L | Analysis | DESIGN_SYSTEM §8 lists more shortcuts (command palette `Ctrl/⌘+K`, `n`/`p`, `v`, `e`, `d`, `c`, `1`/`2`/`3`, remapping). | Only the subset in Decision 4; turning off is offered, remapping is not. | Left |
-| A-26 | L | Trace, login | Pages restyled through shared tokens only; no structural review beyond the `x` shortcut now honouring the off switch. | — | Left |
+| A-23 | M | Changes (rendered) | Side-by-side element tables still scroll horizontally at 390 px. | — (needs a stacked diff layout; changes page owned by ADR-0039/WEB-14 work). Follow-up: per-side tables, stacked layout and layout setting (ADR-0052 §1). | Done in ADR-0052 |
+| A-24 | L | All tables | Header rows stick only inside a scrolling table wrapper, not to the page. | — (page-sticky headers conflicted with the sticky top bar and WCAG 2.4.11 "not obscured" checks). Follow-up: headers of fitting tables stick to the page with `scroll-padding-top` (ADR-0052 §2). | Done in ADR-0052 |
+| A-25 | L | Analysis | DESIGN_SYSTEM §8 lists more shortcuts (command palette `Ctrl/⌘+K`, `n`/`p`, `v`, `e`, `d`, `c`, `1`/`2`/`3`, remapping). | Only the subset in Decision 4; turning off is offered, remapping is not. Follow-up: palette, `n`/`p`, `]`/`[`, `e`, `c`, `1`–`3`, `d`, remapping (ADR-0052 §3; `v`, `u`, `Ctrl/⌘+Enter` not done, reasons there). | Mostly done in ADR-0052 |
+| A-26 | L | Trace, login | Pages restyled through shared tokens only; no structural review beyond the `x` shortcut now honouring the off switch. | — Follow-up: structural review of both pages (ADR-0052 §4). | Done in ADR-0052 |
 | A-27 | L | Analysis | "Send for review" has no confirmation (the author can still change dispositions while in review). | — open question Q-1. | Left |
 
 ## Decision
@@ -173,6 +173,8 @@ Counted as page visits and deliberate actions; scrolling not counted.
 - **Q-3** Sign-out keeps drafts (they are per user, local only, dropped after 30 days, and
   "Delete unsent texts" is in Settings). A site policy "clear drafts on sign-out" is a
   follow-up for shared workstations, to be asked of the pilot.
+  *Follow-up (2026-12-17):* the site option `clear_drafts_on_sign_out` (default off) exists
+  now; see ADR-0052 §5.
 - **Q-4** German strings stay drafts until the native review (founder item);
   `DESIGN_SYSTEM.md` glossary updated to "Unbekannt" / "Änderungsnachweis".
 

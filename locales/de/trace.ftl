@@ -11,7 +11,7 @@ trace-loading = Rückverfolgungsgraph wird geladen…
 trace-view = Ansicht
 trace-view-graph = Graph
 trace-view-table = Tabelle
-trace-keys = Tasten: Tab springt in den Graphen, Pfeiltasten wechseln zwischen Elementen, Eingabe oder Leertaste zeigt die Details eines Elements, X wechselt zwischen Graph und Tabelle.
+trace-keys = Tasten: Tab springt in den Graphen, Pfeiltasten wechseln zwischen Elementen, Eingabe oder Leertaste zeigt die Details eines Elements, { $key } wechselt zwischen Graph und Tabelle.
 trace-graph-label = Rückverfolgungsgraph von { $sf }: { $nodes ->
     [one] 1 Element
    *[other] { $nodes } Elemente

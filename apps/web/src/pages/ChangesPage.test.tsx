@@ -1,11 +1,13 @@
 import { LocalizationProvider } from "@fluent/react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReportViews } from "../api/reports";
 import { createLocalization, type Locale } from "../i18n";
+import { DEFAULT_PREFS, type Prefs, PrefsContext } from "../prefs";
 import { parseHash } from "../router";
 import { fetchStub } from "../test/fixtures";
-import { ChangesPage } from "./ChangesPage";
+import { ChangesPage, rowsOf } from "./ChangesPage";
 
 afterEach(() => {
   cleanup();
@@ -63,10 +65,29 @@ function setup(locale: Locale = "en", status = 200) {
   vi.stubGlobal("fetch", vi.fn(stub.impl));
   render(
     <LocalizationProvider l10n={createLocalization(locale)}>
-      <ChangesPage pid="P-0001" aid="CA-0001" />
+      <WithPrefs>
+        <ChangesPage pid="P-0001" aid="CA-0001" />
+      </WithPrefs>
     </LocalizationProvider>,
   );
   return stub;
+}
+
+function WithPrefs({ children }: { children: ReactNode }) {
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
+  return (
+    <PrefsContext.Provider
+      value={{
+        prefs,
+        update: (p) => setPrefs((x) => ({ ...x, ...p })),
+        replace: setPrefs,
+        persistent: true,
+        locale: "en",
+      }}
+    >
+      {children}
+    </PrefsContext.Provider>
+  );
 }
 
 describe("ChangesPage", () => {
@@ -74,13 +95,21 @@ describe("ChangesPage", () => {
     setup();
     const img = await screen.findByRole("img", { name: "Main n1/op0" });
     expect(img.getAttribute("src")?.startsWith("data:image/svg+xml;charset=utf-8,")).toBe(true);
-    const table = screen.getByRole("table", { name: "Table view" });
-    const rows = within(table).getAllByRole("row");
-    expect(rows).toHaveLength(3);
-    // Marks are text in the table, not colour.
-    expect(within(table).getByText("removed")).toBeDefined();
-    expect(within(table).getByText("added")).toBeDefined();
-    expect(within(table).getByText("Old version")).toBeDefined();
+    // One table per version (ADR-0052 A-23), each named by its version.
+    const old = screen.getByRole("table", { name: "Table view: Old version" });
+    const neu = screen.getByRole("table", { name: "Table view: New version" });
+    expect(within(old).getAllByRole("row")).toHaveLength(2);
+    expect(within(neu).getAllByRole("row")).toHaveLength(2);
+    // Marks are text in the table (with a glyph), not colour.
+    expect(within(old).getByText("removed")).toBeDefined();
+    expect(within(neu).getByText("added")).toBeDefined();
+    expect(within(old).queryByText("added")).toBeNull();
+    // Each version is a named section with a text heading and a glyph.
+    const oldSection = screen.getByRole("region", { name: "Old version" });
+    expect(oldSection.className).toContain("lp-diffside--old");
+    expect(screen.getByRole("region", { name: "New version" }).className).toContain(
+      "lp-diffside--new",
+    );
   });
 
   it("chooses the change with a labelled native select; elements without text are skipped", async () => {
@@ -105,7 +134,50 @@ describe("ChangesPage", () => {
     expect(links.some((h) => h.endsWith("format=html&lang=en"))).toBe(true);
     expect(links.some((h) => h.endsWith("format=html&lang=de"))).toBe(true);
     expect(links.some((h) => h.includes("format=sarif"))).toBe(true);
-    expect(screen.getByText("Tabellenansicht", { selector: "caption" })).toBeDefined();
+    expect(
+      screen.getByText("Tabellenansicht: Alte Version", { selector: "caption" }),
+    ).toBeDefined();
+  });
+
+  it("lays the versions out side by side or stacked, from the preference", async () => {
+    setup();
+    await screen.findByRole("img", { name: "Main n1/op0" });
+    const sides = document.querySelector(".lp-diffsides");
+    expect(sides?.getAttribute("data-layout")).toBe("side");
+    const stacked = screen.getByRole("button", { name: "Stacked" });
+    expect(stacked.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(stacked);
+    expect(document.querySelector(".lp-diffsides")?.getAttribute("data-layout")).toBe("stacked");
+    expect(screen.getByRole("button", { name: "Stacked" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("steps through the changes with buttons and says where it is", async () => {
+    setup();
+    await screen.findByRole("img", { name: "Main n1/op0" });
+    expect(screen.getByText("Change 1 of 2")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Next change" }));
+    expect(await screen.findByRole("img", { name: "Fb n2/op1" })).toBeDefined();
+    expect(screen.getByText("Change 2 of 2")).toBeDefined();
+    // Wraps round.
+    fireEvent.click(screen.getByRole("button", { name: "Next change" }));
+    expect(await screen.findByRole("img", { name: "Main n1/op0" })).toBeDefined();
+    // The drawing fits the width unless asked for at full size.
+    const full = screen.getByRole("button", { name: "Drawing at full size" });
+    expect(document.querySelector(".lp-figure__drawing")?.getAttribute("data-full")).toBe("false");
+    fireEvent.click(full);
+    expect(full.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("puts unchanged rows on both sides", () => {
+    const rows = [
+      { side: "old" as const, element: "1", kind: "Line", detail: "a", mark: "removed" as const },
+      { element: "2 / 2", kind: "Line", detail: "b", mark: "unchanged" as const },
+      { side: "new" as const, element: "1", kind: "Line", detail: "c", mark: "added" as const },
+    ];
+    expect(rowsOf(rows, "old").map((r) => r.detail)).toEqual(["a", "b"]);
+    expect(rowsOf(rows, "new").map((r) => r.detail)).toEqual(["b", "c"]);
   });
 
   it("reports an API error as an alert", async () => {

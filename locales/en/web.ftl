@@ -745,3 +745,111 @@ help-hash = Record hash
 help-hash-text = A fingerprint (SHA-256) of the record. The same inputs always give the same hash, so a changed record is detectable.
 help-stale = Withdrawn approval
 help-stale-text = An approval is withdrawn when a disposition changes after it, or when the server runs another rule set. The audit log keeps the withdrawn approval.
+
+## UI follow-ups (ADR-0052): command palette, shortcut keys, sign-in, rendered changes, trace
+palette-open = Commands
+palette-heading = Go to or do
+palette-search = Search pages and actions
+palette-help = Type to filter. Up and down arrows choose, Enter runs, Escape closes. Nothing here sends, approves or signs anything.
+palette-results = Pages and actions
+palette-count = { $n ->
+    [one] 1 result
+   *[other] { $n } results
+}
+palette-none = Nothing matches “{ $q }”.
+palette-group-page = On this page
+palette-group-go = Go to
+palette-group-prefs = Display and keyboard
+palette-go-words = go open page
+palette-section-words = section jump
+palette-go-analysis = Analysis { $aid }
+palette-go-changes = Rendered changes of { $aid }
+palette-go-project = Project { $pid }
+palette-go-releases = Releases of { $pid }
+palette-shortcuts = Show the keyboard shortcuts
+palette-shortcuts-words = keys keyboard shortcut
+palette-keys-off = Turn single-key shortcuts off
+palette-keys-on = Turn single-key shortcuts on
+palette-lang = Language: { $lang }
+palette-theme-light = Colour scheme: light
+palette-theme-dark = Colour scheme: dark
+palette-theme-system = Colour scheme: same as the operating system
+kbd-palette = Command palette: search pages and actions
+kbd-go = Start a “go to” (then the second key)
+kbd-next-finding = Next finding
+kbd-previous-finding = Previous finding
+kbd-next-function = Next safety function
+kbd-previous-function = Previous safety function
+kbd-evidence = Evidence path of the current safety function
+kbd-comment = Comment on the current finding
+kbd-choice-1 = Choose the first disposition of the current finding (you still save it)
+kbd-choice-2 = Choose the second disposition of the current finding (you still save it)
+kbd-choice-3 = Choose the third disposition of the current finding (you still save it)
+kbd-next-change = Next change
+kbd-previous-change = Previous change
+kbd-diff-layout = Switch between side by side and stacked
+kbd-scope-changes = On rendered changes
+kbd-scope-go = After the “go to” key
+kbd-layout-note = Keys are matched by the character they type, so they also work on German keyboards. Keys that need AltGr or Shift there can be changed to letters.
+kbd-change-keys = Change keys in Settings
+help-back-to-sign-in = Back to sign-in
+login-help-heading = Trouble signing in?
+login-help-password = Forgot your password? Ask an administrator of this server to set a new one. There is no reset by e-mail.
+login-help-locked = After { $attempts } failed attempts the account is locked for { $minutes } minutes. Then try again.
+login-help-session = A session ends after { $idle } minutes without activity and after { $hours } hours at the latest. What you typed and did not send is kept in this browser.
+login-help-sso = If your site uses { $provider }, use the button above. Your administrator must have created or approved your account first.
+login-help-cookie = LogicProof needs its session cookie for this site. Allow cookies for this address.
+login-username-missing = Enter your username.
+login-password-missing = Enter your password.
+login-show-password = Show password
+login-caps-lock = Caps Lock is on.
+settings-diff = Rendered changes
+settings-diff-auto = Side by side on wide screens, stacked on narrow ones
+settings-diff-auto-help = Below about 640 pixels the old and new version are always shown one above the other.
+settings-diff-side = Side by side
+settings-diff-stacked = Stacked (old above new)
+settings-keymap-heading = Shortcut keys
+settings-keymap-help = Type one character in a field to use it for that action; it applies at once. A key that another action already uses on the same page is not saved. Keys are matched by the character they type (layout-independent).
+settings-keymap-col-where = Where
+settings-keymap-col-key = Key
+settings-keymap-col-default = Default
+settings-key-label = Key for: { $action }
+settings-key-saved = { $action }: now “{ $key }”.
+settings-key-empty = Type one character. The key stays “{ $key }”.
+settings-key-invalid = Use one visible character, not a space. The key stays “{ $key }”.
+settings-key-conflict = “{ $typed }” is already used for “{ $other }”. Not saved; the key stays “{ $key }”. Change the other action first or choose another key.
+settings-key-is-default = (default)
+settings-key-reset = Back to “{ $key }”
+settings-key-reset-label = Back to “{ $key }”: { $action }
+settings-keys-reset = Reset shortcut keys
+settings-keys-reset-done = Shortcut keys reset to defaults.
+settings-keys-changed = { $n ->
+    [0] All keys are the defaults.
+    [one] 1 key changed.
+   *[other] { $n } keys changed.
+}
+settings-drafts-policy-on = Your administrator has set this server to delete unsent texts on this device when you sign out.
+settings-drafts-policy-off = Signing out keeps unsent texts. Delete them here on a shared computer.
+diff-page-layout = Layout
+diff-page-layout-side = Side by side
+diff-page-layout-stacked = Stacked
+diff-page-cmd-side = Show old and new side by side
+diff-page-cmd-stacked = Show old above new (stacked)
+diff-page-position = Change { $n } of { $total }
+diff-page-previous = Previous change
+diff-page-next = Next change
+diff-page-full-size = Drawing at full size
+diff-page-table-side = Table view: { $side }
+diff-page-side-empty = Nothing in this version.
+trace-cmd-toggle = Switch between graph and table
+trace-cmd-path = Go to the change path
+trace-error-help = The graph is built from the stored analysis. If it stays unavailable, open the analysis: its evidence paths hold the same chain in words.
+trace-summary-rule = Decided by
+trace-summary-no-path = none reported
+trace-summary-steps = { $n ->
+    [one] 1 step
+   *[other] { $n } steps
+}
+trace-summary-shown = Shown
+trace-summary-counts = { $nodes } elements, { $edges } connections
+trace-keys-off = Keys: Tab moves to the graph, arrow keys move between elements, Enter or Space shows an element's details.

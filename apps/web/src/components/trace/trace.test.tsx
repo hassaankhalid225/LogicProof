@@ -5,10 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // bytes the Rust golden test pins, so the page is tested on real analysis output.
 import pressGolden from "../../../../../crates/lp-impact/tests/golden/press-trace.json?raw";
 import type { FunctionTrace, TraceResponse } from "../../api/trace";
+import { pageActions } from "../../commands";
 import { createLocalization, FTL_SOURCES, SUPPORTED_LOCALES } from "../../i18n";
 import { AnalysisPage } from "../../pages/AnalysisPage";
 import { TracePage } from "../../pages/TracePage";
 import { href, parseHash } from "../../router";
+import { DEFAULT_KEYS, useGlobalShortcuts } from "../../shortcuts";
 import { analysisDetail, fetchStub } from "../../test/fixtures";
 import { layout, MIN_SCALE, NODE_H, NODE_W, neighbour } from "./layout";
 
@@ -166,9 +168,16 @@ function renderPage(fn: FunctionTrace | null, locale: "en" | "de" = "en", code =
   vi.stubGlobal("fetch", vi.fn(stub.impl));
   return render(
     <LocalizationProvider l10n={createLocalization(locale)}>
+      <Keys />
       <TracePage pid="P-0001" aid="CA-0001" sf={fn?.id ?? "SF-09"} />
     </LocalizationProvider>,
   );
+}
+
+/** The shell's shortcut handler (page keys such as `x` run through it, ADR-0052). */
+function Keys() {
+  useGlobalShortcuts({ enabled: true, keys: DEFAULT_KEYS, onHelp: () => undefined, pageActions });
+  return null;
 }
 
 /** Graph node ids and edge keys, then switch to the table and read its rows. */

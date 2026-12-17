@@ -197,6 +197,10 @@ pub struct SessionInfo {
     /// re-authenticates for approvals at the identity provider, not with a password.
     #[serde(default = "password_method")]
     pub auth_method: String,
+    /// Site policy (server config `clear_drafts_on_sign_out`, ADR-0052): the web app deletes
+    /// the unsent texts it keeps in this browser when the person signs out.
+    #[serde(default)]
+    pub clear_drafts_on_sign_out: bool,
 }
 
 fn password_method() -> String {

@@ -193,6 +193,7 @@ fn harness(name: &str) -> H {
         audit_checkpoint_copy: None,
         two_admin_rule: false,
         approver_may_disposition: false,
+        clear_drafts_on_sign_out: false,
         sso: None,
         store: lp_server::testing::store_for_test(&dir),
         allowed_hosts: Vec::new(),

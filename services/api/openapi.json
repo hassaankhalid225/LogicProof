@@ -5604,6 +5604,10 @@
           "two_admin_rule": {
             "type": "boolean"
           },
+          "clear_drafts_on_sign_out": {
+            "type": "boolean",
+            "description": "Site policy (server config `clear_drafts_on_sign_out`, ADR-0052): the web app deletes the unsent texts it keeps in the browser when the person signs out."
+          },
           "auth_method": {
             "type": "string",
             "enum": [
@@ -5617,7 +5621,8 @@
           "csrf_token",
           "idle_timeout_secs",
           "two_admin_rule",
-          "auth_method"
+          "auth_method",
+          "clear_drafts_on_sign_out"
         ],
         "additionalProperties": false
       },

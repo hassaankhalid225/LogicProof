@@ -1,12 +1,218 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { formatTime } from "../components/Time";
 import { useToast } from "../components/Toasts";
 import { clearAllDrafts, draftKeys } from "../drafts";
 import { useT } from "../i18n/useT";
 import { CHOICES, DEFAULT_PREFS, type Prefs, ROW_CHOICES, usePrefs } from "../prefs";
+import {
+  ACTIONS,
+  type ActionId,
+  conflictFor,
+  type KeyMap,
+  keyMap,
+  normKey,
+  overridesOf,
+  validKey,
+} from "../shortcuts";
 
-type Option<V extends string> = { value: V; label: string; help?: string };
+type KeyIssue =
+  | { kind: "empty" }
+  | { kind: "invalid"; key: string }
+  | {
+      kind: "conflict";
+      key: string;
+      other: ActionId;
+    };
+
+/**
+ * Remapping of the single-key shortcuts (ADR-0052). One text field per action: typing a
+ * character assigns it at once (the last character typed counts, so selecting the field
+ * is not needed). A key another action already uses where this one acts is refused with the
+ * name of that action; nothing is saved until the key is free. Per-row and global reset.
+ */
+function KeyRemap() {
+  const t = useT();
+  const id = useId();
+  const toast = useToast();
+  const { prefs, update } = usePrefs();
+  const map = useMemo(() => keyMap(prefs.keys), [prefs.keys]);
+  const [typed, setTyped] = useState<Partial<Record<ActionId, string>>>({});
+  const [issues, setIssues] = useState<Partial<Record<ActionId, KeyIssue>>>({});
+  const [said, setSaid] = useState("");
+  const scopeOf = (a: (typeof ACTIONS)[number]) =>
+    a.seq ? t("kbd-scope-go") : t(`kbd-scope-${a.scope}`);
+
+  function save(next: KeyMap) {
+    update({ keys: overridesOf(next) });
+  }
+
+  function assign(a: ActionId, raw: string) {
+    const chars = [...raw];
+    const k = chars.length === 0 ? "" : (chars[chars.length - 1] ?? "");
+    setTyped((x) => ({ ...x, [a]: k }));
+    let issue: KeyIssue | null = null;
+    if (k === "") issue = { kind: "empty" };
+    else if (!validKey(k)) issue = { kind: "invalid", key: k };
+    else {
+      const other = conflictFor(map, a, k);
+      if (other !== null) issue = { kind: "conflict", key: k, other };
+    }
+    setIssues((x) => {
+      const n = { ...x };
+      if (issue === null) delete n[a];
+      else n[a] = issue;
+      return n;
+    });
+    if (issue === null) {
+      save({ ...map, [a]: normKey(k) });
+      setTyped((x) => {
+        const n = { ...x };
+        delete n[a];
+        return n;
+      });
+      setSaid(t("settings-key-saved", { action: t(`kbd-${a}`), key: normKey(k) }));
+    }
+  }
+
+  function resetOne(a: ActionId) {
+    const def = ACTIONS.find((x) => x.id === a)?.key ?? map[a];
+    setTyped((x) => {
+      const n = { ...x };
+      delete n[a];
+      return n;
+    });
+    setIssues((x) => {
+      const n = { ...x };
+      delete n[a];
+      return n;
+    });
+    const other = conflictFor(map, a, def);
+    if (other !== null) {
+      setIssues((x) => ({ ...x, [a]: { kind: "conflict", key: def, other } }));
+      return;
+    }
+    save({ ...map, [a]: def });
+    setSaid(t("settings-key-saved", { action: t(`kbd-${a}`), key: def }));
+  }
+
+  function resetAll() {
+    const before = prefs.keys;
+    setTyped({});
+    setIssues({});
+    update({ keys: {} });
+    toast({
+      kind: "success",
+      text: t("settings-keys-reset-done"),
+      action: { label: t("undo"), run: () => update({ keys: before }) },
+    });
+  }
+
+  const message = (a: ActionId, i: KeyIssue): string =>
+    i.kind === "empty"
+      ? t("settings-key-empty", { key: map[a] })
+      : i.kind === "invalid"
+        ? t("settings-key-invalid", { key: map[a] })
+        : t("settings-key-conflict", {
+            typed: i.key,
+            other: t(`kbd-${i.other}`),
+            key: map[a],
+          });
+
+  const changed = Object.keys(prefs.keys).length;
+  return (
+    <div className="lp-keymap">
+      <h4 id={`${id}-h`}>{t("settings-keymap-heading")}</h4>
+      <p className="lp-prose" id={`${id}-help`}>
+        {t("settings-keymap-help")}
+      </p>
+      <div className="lp-table-wrap">
+        <table
+          className="lp-table lp-table--cards lp-keymap__table"
+          aria-describedby={`${id}-help`}
+        >
+          <caption className="lp-visually-hidden">{t("settings-keymap-heading")}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t("kbd-col-action")}</th>
+              <th scope="col">{t("settings-keymap-col-where")}</th>
+              <th scope="col">{t("settings-keymap-col-key")}</th>
+              <th scope="col">{t("settings-keymap-col-default")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ACTIONS.map((a) => {
+              const issue = issues[a.id];
+              const fid = `${id}-${a.id}`;
+              const shown = typed[a.id] ?? map[a.id];
+              return (
+                <tr key={a.id}>
+                  <th scope="row" data-label={t("kbd-col-action")}>
+                    {t(`kbd-${a.id}`)}
+                  </th>
+                  <td data-label={t("settings-keymap-col-where")}>{scopeOf(a)}</td>
+                  <td data-label={t("settings-keymap-col-key")}>
+                    <input
+                      id={fid}
+                      className="lp-input lp-input--key"
+                      type="text"
+                      value={shown}
+                      onChange={(e) => assign(a.id, e.target.value)}
+                      onFocus={(e) => e.target.select()}
+                      aria-label={t("settings-key-label", { action: t(`kbd-${a.id}`) })}
+                      aria-invalid={issue !== undefined || undefined}
+                      aria-errormessage={issue === undefined ? undefined : `${fid}-err`}
+                      aria-describedby={issue === undefined ? undefined : `${fid}-err`}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      data-action={a.id}
+                    />
+                    {issue !== undefined && (
+                      <p id={`${fid}-err`} className="lp-field-error">
+                        {message(a.id, issue)}
+                      </p>
+                    )}
+                  </td>
+                  <td data-label={t("settings-keymap-col-default")}>
+                    {map[a.id] === a.key && issue === undefined ? (
+                      <span className="lp-note">
+                        <kbd className="lp-kbd">{a.key}</kbd> {t("settings-key-is-default")}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="lp-button lp-button--small"
+                        onClick={() => resetOne(a.id)}
+                        aria-label={t("settings-key-reset-label", {
+                          action: t(`kbd-${a.id}`),
+                          key: a.key,
+                        })}
+                      >
+                        {t("settings-key-reset", { key: a.key })}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="lp-note" role="status">
+        {said}
+      </p>
+      <p className="lp-button-row">
+        <button type="button" className="lp-button" onClick={resetAll} disabled={changed === 0}>
+          {t("settings-keys-reset")}
+        </button>
+        <span className="lp-note">{t("settings-keys-changed", { n: changed })}</span>
+      </p>
+    </div>
+  );
+}
+
+type Option<V extends string> = { value: V; label: string; help?: string | undefined };
 
 function RadioGroup<V extends string>({
   legend,
@@ -64,7 +270,14 @@ function RadioGroup<V extends string>({
  * Personal settings (ADR-0049). Each change applies at once and is kept in this browser only
  * (no server, no telemetry). "Reset to defaults" can be undone from the message.
  */
-export function SettingsPage({ onShortcuts }: { onShortcuts: () => void }) {
+export function SettingsPage({
+  onShortcuts,
+  clearDraftsOnSignOut = false,
+}: {
+  onShortcuts: () => void;
+  /** Site policy from the server configuration (ADR-0052). */
+  clearDraftsOnSignOut?: boolean;
+}) {
   const t = useT();
   const id = useId();
   const toast = useToast();
@@ -175,6 +388,17 @@ export function SettingsPage({ onShortcuts }: { onShortcuts: () => void }) {
           onChange={(v) => set({ start: v })}
           options={CHOICES.start.map((v) => ({ value: v, label: t(`settings-start-${v}`) }))}
         />
+        <RadioGroup
+          legend={t("settings-diff")}
+          name="diff"
+          value={prefs.diff}
+          onChange={(v) => set({ diff: v })}
+          options={CHOICES.diff.map((v) => ({
+            value: v,
+            label: t(`settings-diff-${v}`),
+            help: v === "auto" ? t("settings-diff-auto-help") : undefined,
+          }))}
+        />
         <div className="lp-field lp-settings__group">
           <label htmlFor={`${id}-rows`}>{t("settings-rows")}</label>
           <select
@@ -215,11 +439,16 @@ export function SettingsPage({ onShortcuts }: { onShortcuts: () => void }) {
             {t("kbd-open")}
           </button>
         </p>
+        <KeyRemap />
       </section>
 
       <section className="lp-card" aria-labelledby={`${id}-device`}>
         <h3 id={`${id}-device`}>{t("settings-device-heading")}</h3>
         <p className="lp-prose">{t("settings-device-intro")}</p>
+        <p className="lp-prose" data-testid="drafts-policy">
+          <span aria-hidden="true">{clearDraftsOnSignOut ? "ⓘ " : ""}</span>
+          {clearDraftsOnSignOut ? t("settings-drafts-policy-on") : t("settings-drafts-policy-off")}
+        </p>
         <p>{t("settings-drafts-count", { n: drafts })}</p>
         <p className="lp-button-row">
           <button

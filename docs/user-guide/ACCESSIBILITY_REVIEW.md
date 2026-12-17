@@ -243,6 +243,42 @@ data tables and the narrow-screen menu (ADR-0049, WEB-16):
 Still for a human: screen-reader announcement of toasts and dialogs (NVDA, JAWS,
 VoiceOver), and `?`, `/`, `[`, `]` on non-US keyboard layouts.
 
+## ADR-0052 additions (2026-12-17), checked the same way
+
+Command palette, page shortcuts and remapping, rendered changes at 390 px, page-sticky
+table headers, sign-in and trace structure, drafts policy (ADR-0052, WEB-17):
+
+- **2.1.4 Character key shortcuts.** Every single-key shortcut can be turned off and
+  remapped (Settings → Keyboard → Shortcut keys; conflicts are shown and not saved) and acts
+  only when focus is not in a field or dialog. The palette key `Ctrl/⌘+K` is a modified key
+  and stays on.
+- **2.4.11 Focus not obscured (minimum).** Header rows of tables that fit the page stick to
+  the top of the window; `scroll-padding-top` equals the measured header height. Scripted:
+  Tab through the 22 key fields at 1440 × 600; every focused field lies below the header row
+  and inside the viewport while the header is stuck.
+- **1.4.10 Reflow / 1.4.1 Use of colour.** Rendered changes at 390 px: no horizontal
+  scrolling of the page or of the element tables (one table per side, card layout); old and
+  new are stacked, each with a heading in words, a − / + sign and a dashed or solid rule.
+  The server drawing is fitted; at full size it scrolls in a focusable named region
+  (two-dimensional content).
+- **4.1.2 / 1.3.1.** The palette is a modal dialog with a combobox and a listbox
+  (`aria-activedescendant`, grouped options with visible group labels, live result count);
+  focus returns to the opener. Layout and view switches use `aria-pressed`.
+- **3.3.1 / 3.3.3 Error identification and suggestion (sign-in).** The banner links to each
+  invalid field; each field has its own message via `aria-errormessage`; focus moves to the
+  first invalid field. "Show password" is a toggle button; the Caps Lock note is polite.
+- **2.4.3 Focus order (trace).** "Back to the analysis" comes before the graph; the change
+  path length is a button that moves focus to the "Change path" heading.
+- `tests/e2e/ui-followups.spec.ts` runs axe on the palette (light and dark), the analysis after
+  shortcuts, the key table with a conflict (light and dark), Settings with the sticky header,
+  rendered changes at 1440 and 390 (light and dark), sign-in (empty, errors, 390), Help while
+  signed out, the trace graph (light and dark) and table, and Settings with the drafts policy
+  on.
+
+Still for a human: screen-reader behaviour of the palette and of the sign-in field errors,
+and the shortcuts on real German and other hardware layouts (only synthetic key events in
+Chromium were used).
+
 ## What still needs a human
 
 This pass used a browser automation tool and axe. It did not use a screen reader, real

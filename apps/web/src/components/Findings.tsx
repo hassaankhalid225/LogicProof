@@ -463,6 +463,7 @@ function Comments({
             )}
             <textarea
               id={`${id}-comment`}
+              data-shortcut="comment"
               ref={ref}
               className="lp-input lp-textarea"
               value={text}
@@ -519,7 +520,7 @@ function FindingCard({
       className={`lp-finding${open ? " lp-finding--open" : ""}`}
       aria-labelledby={titleId}
       tabIndex={-1}
-      data-nav-item
+      data-nav-item="finding"
     >
       <header className="lp-sf__head">
         <h4 id={titleId}>

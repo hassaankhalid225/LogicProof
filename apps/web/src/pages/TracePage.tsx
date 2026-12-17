@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import {
   fetchTrace,
@@ -7,6 +7,7 @@ import {
   type TraceResponse,
   type TraceTruncated,
 } from "../api/trace";
+import { type Command, usePageCommands } from "../commands";
 import { Hash, VerdictBadge } from "../components/Badges";
 import { Banner } from "../components/Banner";
 import { LoadError, PageHeader, Skeleton } from "../components/PageHeader";
@@ -30,7 +31,7 @@ import type { Translate } from "../i18n";
 import { useErrorText, useT } from "../i18n/useT";
 import { usePrefs } from "../prefs";
 import { href } from "../router";
-import { isShortcutEvent } from "../shortcuts";
+import { keyMap } from "../shortcuts";
 import "../styles/trace.css";
 
 type View = "graph" | "table";
@@ -81,14 +82,17 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
   const [active, setActive] = useState<string>("");
   const [selected, setSelected] = useState<string | null>(null);
   const toggles = useRef<Record<View, HTMLButtonElement | null>>({ graph: null, table: null });
+  const [attempt, setAttempt] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the request (Try again)
   useEffect(() => {
+    setError(null);
     fetchTrace(pid, aid, sf)
       .then(setData)
       .catch((e: unknown) =>
         setError(errorText(e instanceof ApiError ? e.code : "server.internal")),
       );
-  }, [pid, aid, sf, errorText]);
+  }, [pid, aid, sf, errorText, attempt]);
 
   useEffect(() => {
     document.title = `${t("trace-title", { sf })} · ${aid} · LogicProof`;
@@ -101,25 +105,46 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
   );
   const steps = useMemo(() => pathSteps(fn?.path?.steps), [fn]);
 
-  // `x` toggles the view unless the user is typing (DESIGN_SYSTEM §7.3) or has turned
-  // single-key shortcuts off (WCAG 2.1.4; ADR-0049).
-  const shortcutsOn = usePrefs().prefs.shortcuts;
-  useEffect(() => {
-    if (!shortcutsOn) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "x" && e.key !== "X") return;
-      if (!isShortcutEvent(e)) return;
-      e.preventDefault();
-      setView((v) => {
-        const next = v === "graph" ? "table" : "graph";
-        // The focused node may disappear with the graph: keep focus on the view switch.
-        window.setTimeout(() => toggles.current[next]?.focus(), 0);
-        return next;
-      });
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [shortcutsOn]);
+  // The view switch (`x` by default, DESIGN_SYSTEM §7.3) runs through the shell's shortcuts,
+  // so it honours the off switch (WCAG 2.1.4) and a remapped key (ADR-0052), and it is in the
+  // command palette.
+  const { prefs } = usePrefs();
+  const toggleKey = keyMap(prefs.keys)["trace-toggle"];
+  const switchView = useCallback(() => {
+    setView((v) => {
+      const next = v === "graph" ? "table" : "graph";
+      // The focused node may disappear with the graph: keep focus on the view switch.
+      window.setTimeout(() => toggles.current[next]?.focus(), 0);
+      return next;
+    });
+    return true;
+  }, []);
+  const commands = useMemo<Command[]>(
+    () => [
+      {
+        id: "trace-toggle",
+        label: t("trace-cmd-toggle"),
+        keywords: `${t("trace-view-graph")} ${t("trace-view-table")}`,
+        action: "trace-toggle",
+        run: switchView,
+      },
+      {
+        id: "trace-path",
+        label: t("trace-cmd-path"),
+        run: () => focusSection("trace-path"),
+      },
+      {
+        id: "trace-back",
+        label: t("trace-back"),
+        run: () => {
+          window.location.hash = href({ name: "analysis", pid, aid });
+          return true;
+        },
+      },
+    ],
+    [t, switchView, pid, aid],
+  );
+  usePageCommands(commands);
   const projectName = useProjectName(pid);
   const crumbs = [
     { label: t("projects-heading"), href: href({ name: "projects" }) },
@@ -128,17 +153,18 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
     { label: t("trace-title", { sf }) },
   ];
 
-  const back = (
-    <p>
-      <a href={href({ name: "analysis", pid, aid })}>{t("trace-back")}</a>
-    </p>
+  const backAction = (
+    <a className="lp-button" href={href({ name: "analysis", pid, aid })}>
+      <span aria-hidden="true">← </span>
+      {t("trace-back")}
+    </a>
   );
   if (error !== null) {
     return (
       <main className="lp-main" id="main" tabIndex={-1}>
-        <PageHeader crumbs={crumbs} title={t("trace-title", { sf })} />
-        <LoadError message={error} />
-        {back}
+        <PageHeader crumbs={crumbs} title={t("trace-title", { sf })} actions={backAction} />
+        <LoadError message={error} retry={() => setAttempt((n) => n + 1)} />
+        <p className="lp-prose">{t("trace-error-help")}</p>
       </main>
     );
   }
@@ -171,40 +197,46 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
         crumbs={crumbs}
         title={t("trace-heading", { sf: fn.id, name: fn.name })}
         status={<VerdictBadge verdict={fn.verdict} />}
+        actions={backAction}
+        intro={t("trace-intro")}
       />
-      <p>
-        <span className="lp-chip lp-chip--rule">{t("rule-label", { rule: fn.rule })}</span>{" "}
-        <span className="lp-muted">{t("sf-engine-reason")} </span>
-        <span lang="en">{fn.reason}</span>
-      </p>
-      <p>{t("trace-intro")}</p>
+      <dl className="lp-summary-strip lp-trace-summary">
+        <div>
+          <dt>{t("trace-summary-rule")}</dt>
+          <dd>
+            <span className="lp-chip lp-chip--rule">{t("rule-label", { rule: fn.rule })}</span>
+          </dd>
+        </div>
+        <div className="lp-trace-summary__wide">
+          <dt>{t("sf-engine-reason")}</dt>
+          <dd lang="en">{fn.reason}</dd>
+        </div>
+        <div>
+          <dt>{t("trace-path-heading")}</dt>
+          <dd>
+            {fn.path === undefined ? (
+              t("trace-summary-no-path")
+            ) : (
+              <button
+                type="button"
+                className="lp-linkbutton"
+                onClick={() => focusSection("trace-path")}
+              >
+                {t("trace-summary-steps", { n: fn.path.steps.length })}
+              </button>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("trace-summary-shown")}</dt>
+          <dd>{t("trace-summary-counts", { nodes: fn.nodes.length, edges: fn.edges.length })}</dd>
+        </div>
+      </dl>
 
-      <section aria-labelledby="trace-legend" className="lp-trace-legend">
-        <h3 id="trace-legend">{t("trace-legend")}</h3>
-        <ul className="lp-list">
-          {[
-            "sensor",
-            "block",
-            "opaque",
-            "source",
-            "collapsed",
-            "actuator",
-            "affected",
-            "unknown",
-            "none",
-            "step",
-            "changed",
-          ].map((k) => (
-            <li key={k} className={`lp-trace-legend__item lp-trace-legend__item--${k}`}>
-              <span className="lp-trace-legend__sample" aria-hidden="true" />
-              {t(`trace-legend-${k}`)}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {data.truncated !== undefined && <TruncatedNote tr={data.truncated} t={t} />}
 
       <div className="lp-trace-toolbar">
-        <fieldset className="lp-segmented">
+        <fieldset className="lp-segmented" aria-describedby="trace-keys">
           <legend>{t("trace-view")}</legend>
           {(["graph", "table"] as const).map((v) => (
             <button
@@ -221,10 +253,12 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
             </button>
           ))}
         </fieldset>
-        <p className="lp-muted">{t("trace-keys")}</p>
+        <p className="lp-muted" id="trace-keys">
+          {prefs.shortcuts
+            ? t("trace-keys", { key: toggleKey.toUpperCase() })
+            : t("trace-keys-off")}
+        </p>
       </div>
-
-      {data.truncated !== undefined && <TruncatedNote tr={data.truncated} t={t} />}
 
       {fn.nodes.length === 0 ? (
         <Banner kind="info" title={t("trace-empty", { reason: fn.notes.join("; ") || fn.rule })} />
@@ -241,94 +275,103 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
               onSelect={setSelected}
             />
           </div>
-          <section className="lp-trace-details" aria-labelledby="trace-details" aria-live="polite">
-            <h3 id="trace-details">{t("trace-details")}</h3>
-            {sel === undefined ? (
-              <p className="lp-muted">{t("trace-details-none")}</p>
-            ) : (
-              <dl className="lp-trace-dl">
-                <dt>{t("trace-col-element")}</dt>
-                <dd>{nodeName(t, sel)}</dd>
-                <dt>{t("trace-details-kind")}</dt>
-                <dd>{kindText(t, sel.kind)}</dd>
-                <dt>{t("trace-details-column")}</dt>
-                <dd>{columnText(t, sel.role)}</dd>
-                <dt>{t("trace-details-impact")}</dt>
-                <dd>
-                  <span aria-hidden="true">{IMPACT_GLYPH[impactOf(sel.impact)]} </span>
-                  {impactText(t, sel.impact)}
-                  {sel.basis !== undefined && <> · {basisText(t, sel.basis)}</>}
-                </dd>
-                {nodeFlags(t, sel, steps.get(sel.id)).length > 0 && (
-                  <>
-                    <dt>{t("trace-col-notes")}</dt>
-                    <dd>{nodeFlags(t, sel, steps.get(sel.id)).join(", ")}</dd>
-                  </>
-                )}
-                <dt>{t("trace-versions")}</dt>
-                <dd>{versionsText(t, sel.versions)}</dd>
-                {sel.detail !== undefined && (
-                  <>
-                    <dt>{t("trace-details-detail")}</dt>
-                    <dd lang="en">{sel.detail}</dd>
-                  </>
-                )}
-                {sel.changes.length > 0 && (
-                  <>
-                    <dt>{t("trace-details-changes")}</dt>
-                    <dd>
-                      {sel.changes.map((c) => (
-                        <Hash key={c} value={c} />
-                      ))}
-                    </dd>
-                  </>
-                )}
-                {sel.members.length > 0 && (
-                  <>
-                    <dt>{t("trace-details-members")}</dt>
-                    <dd>
-                      <ul className="lp-list">
-                        {sel.members.map((m) => (
-                          <li key={m}>
-                            <code className="lp-code">{m}</code>
-                          </li>
+          <div className="lp-trace-side">
+            <section
+              className="lp-trace-details"
+              aria-labelledby="trace-details"
+              aria-live="polite"
+            >
+              <h3 id="trace-details">{t("trace-details")}</h3>
+              {sel === undefined ? (
+                <p className="lp-muted">{t("trace-details-none")}</p>
+              ) : (
+                <dl className="lp-trace-dl">
+                  <dt>{t("trace-col-element")}</dt>
+                  <dd>{nodeName(t, sel)}</dd>
+                  <dt>{t("trace-details-kind")}</dt>
+                  <dd>{kindText(t, sel.kind)}</dd>
+                  <dt>{t("trace-details-column")}</dt>
+                  <dd>{columnText(t, sel.role)}</dd>
+                  <dt>{t("trace-details-impact")}</dt>
+                  <dd>
+                    <span aria-hidden="true">{IMPACT_GLYPH[impactOf(sel.impact)]} </span>
+                    {impactText(t, sel.impact)}
+                    {sel.basis !== undefined && <> · {basisText(t, sel.basis)}</>}
+                  </dd>
+                  {nodeFlags(t, sel, steps.get(sel.id)).length > 0 && (
+                    <>
+                      <dt>{t("trace-col-notes")}</dt>
+                      <dd>{nodeFlags(t, sel, steps.get(sel.id)).join(", ")}</dd>
+                    </>
+                  )}
+                  <dt>{t("trace-versions")}</dt>
+                  <dd>{versionsText(t, sel.versions)}</dd>
+                  {sel.detail !== undefined && (
+                    <>
+                      <dt>{t("trace-details-detail")}</dt>
+                      <dd lang="en">{sel.detail}</dd>
+                    </>
+                  )}
+                  {sel.changes.length > 0 && (
+                    <>
+                      <dt>{t("trace-details-changes")}</dt>
+                      <dd>
+                        {sel.changes.map((c) => (
+                          <Hash key={c} value={c} />
                         ))}
-                      </ul>
-                    </dd>
-                  </>
-                )}
-                {(["in", "out"] as const).map((dir) => {
-                  const list = fn.edges.filter((e) =>
-                    dir === "in" ? e.to === sel.id : e.from === sel.id,
-                  );
-                  if (list.length === 0) return null;
-                  return (
-                    <Fragment key={dir}>
-                      <dt>{t(`trace-details-${dir}`)}</dt>
+                      </dd>
+                    </>
+                  )}
+                  {sel.members.length > 0 && (
+                    <>
+                      <dt>{t("trace-details-members")}</dt>
                       <dd>
                         <ul className="lp-list">
-                          {list.map((e) => (
-                            <li key={`${e.from}→${e.to}`}>
-                              {name(dir === "in" ? e.from : e.to)} ({edgeHow(t, e)}) —{" "}
-                              <span aria-hidden="true">{IMPACT_GLYPH[impactOf(e.impact)]} </span>
-                              {impactText(t, e.impact)}
+                          {sel.members.map((m) => (
+                            <li key={m}>
+                              <code className="lp-code">{m}</code>
                             </li>
                           ))}
                         </ul>
                       </dd>
-                    </Fragment>
-                  );
-                })}
-              </dl>
-            )}
-          </section>
+                    </>
+                  )}
+                  {(["in", "out"] as const).map((dir) => {
+                    const list = fn.edges.filter((e) =>
+                      dir === "in" ? e.to === sel.id : e.from === sel.id,
+                    );
+                    if (list.length === 0) return null;
+                    return (
+                      <Fragment key={dir}>
+                        <dt>{t(`trace-details-${dir}`)}</dt>
+                        <dd>
+                          <ul className="lp-list">
+                            {list.map((e) => (
+                              <li key={`${e.from}→${e.to}`}>
+                                {name(dir === "in" ? e.from : e.to)} ({edgeHow(t, e)}) —{" "}
+                                <span aria-hidden="true">{IMPACT_GLYPH[impactOf(e.impact)]} </span>
+                                {impactText(t, e.impact)}
+                              </li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </Fragment>
+                    );
+                  })}
+                </dl>
+              )}
+            </section>
+            <Legend />
+          </div>
         </div>
       ) : (
         <TraceTable fn={fn} layout={lay} steps={steps} />
       )}
 
-      <section aria-labelledby="trace-path">
-        <h3 id="trace-path">{t("trace-path-heading")}</h3>
+      <section aria-labelledby="trace-path" className="lp-trace-section">
+        <h3 id="trace-path" tabIndex={-1}>
+          {t("trace-path-heading")}
+        </h3>
         {fn.path === undefined ? (
           <p>{t("trace-path-none")}</p>
         ) : (
@@ -337,7 +380,7 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
       </section>
 
       {fn.unchanged_paths.length > 0 && (
-        <section aria-labelledby="trace-unchanged">
+        <section aria-labelledby="trace-unchanged" className="lp-trace-section">
           <h3 id="trace-unchanged">{t("trace-unchanged-heading")}</h3>
           <p>{t("trace-unchanged-intro")}</p>
           {fn.unchanged_paths.map((u) => (
@@ -350,7 +393,7 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
       )}
 
       {fn.notes.length > 0 && (
-        <section aria-labelledby="trace-notes">
+        <section aria-labelledby="trace-notes" className="lp-trace-section">
           <h3 id="trace-notes">{t("trace-notes")}</h3>
           <ul className="lp-list">
             {fn.notes.map((n) => (
@@ -366,8 +409,46 @@ export function TracePage({ pid, aid, sf }: { pid: string; aid: string; sf: stri
         {t("trace-hash-graph")} <Hash value={data.trace_hash} /> · {t("trace-hash-impact")}{" "}
         <Hash value={data.impact_hash} />
       </p>
-      {back}
     </main>
+  );
+}
+
+/** Moves focus to a section heading (in-page link without changing the hash route). */
+function focusSection(id: string): boolean {
+  const el = document.getElementById(id);
+  if (el === null) return false;
+  el.scrollIntoView?.({ block: "start" });
+  el.focus();
+  return true;
+}
+
+/** How to read the graph: every shape and line style in words (never colour alone). */
+function Legend() {
+  const t = useT();
+  return (
+    <section aria-labelledby="trace-legend" className="lp-trace-legend lp-card">
+      <h3 id="trace-legend">{t("trace-legend")}</h3>
+      <ul className="lp-list">
+        {[
+          "sensor",
+          "block",
+          "opaque",
+          "source",
+          "collapsed",
+          "actuator",
+          "affected",
+          "unknown",
+          "none",
+          "step",
+          "changed",
+        ].map((k) => (
+          <li key={k} className={`lp-trace-legend__item lp-trace-legend__item--${k}`}>
+            <span className="lp-trace-legend__sample" aria-hidden="true" />
+            {t(`trace-legend-${k}`)}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

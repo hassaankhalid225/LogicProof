@@ -543,6 +543,7 @@ async fn login(State(s): State<Shared>, Json(req): Json<LoginRequest>) -> ApiRes
         idle_timeout_secs: lp_auth::IDLE_TIMEOUT_SECS,
         two_admin_rule: s.config.two_admin_rule,
         auth_method: session.method.as_str().to_owned(),
+        clear_drafts_on_sign_out: s.config.clear_drafts_on_sign_out,
     };
     let mut res = Json(body).into_response();
     res.headers_mut()
@@ -564,6 +565,7 @@ async fn session_get(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<J
         idle_timeout_secs: lp_auth::IDLE_TIMEOUT_SECS,
         two_admin_rule: s.config.two_admin_rule,
         auth_method: session.method.as_str().to_owned(),
+        clear_drafts_on_sign_out: s.config.clear_drafts_on_sign_out,
     }))
 }
 
