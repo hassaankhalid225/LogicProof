@@ -276,7 +276,9 @@ requests); nothing else changes about the network.
 | `timeout_secs` | `10` | Per request to the provider (1–60) |
 
 The audit log records `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`, `sso.refused`
-(with a short reason such as `aud` or `signature`), `sso.request` and
+(with a short reason such as `aud` or `signature`; a sign-in refused before the provider
+confirmed an identity, such as a cancelled sign-in, is written to the server log only),
+`sso.request` and
 `sso.request-dismiss`, each with the issuer and the SHA-256 of the subject; never a token,
 an authorization code or the client secret.
 
@@ -323,7 +325,7 @@ here (accessed 2026-12-16); console steps are not reproduced.
 | `analyzer.timeout_secs` | `1800` | Per analysis; the process is killed after it |
 | `analyzer.memory_mib` | `8192` | Resident memory per analysis |
 | `analyzer.max_parallel` | `2` | Further jobs are queued |
-| `analyzer.max_output_mib` | `512` | Per output file |
+| `analyzer.max_output_mib` | `512` | Per output file, including the LAD/FBD drawings of a release pack (too large: `500 release.drawings`, analyzer code `render.too-large`, ADR-0053) |
 | `analyzer.cache_mib` | `2048` | Result cache per project in `data_dir/cache/<project id>/`; `0` = off. Clear one with `logicproof cache clear --cache <that folder>` (ADR-0042, `docs/user-guide/result-cache.md`) |
 | `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |
 | `audit_checkpoint_copy` | `null` (off) | A second folder for the signed audit checkpoint. It only helps where the service user can write new checkpoints but cannot put back an old one: another disk or share whose snapshots or retention the host owner controls (WORM, versioned share). Add it to the unit's `ReadWritePaths=` with a drop-in. Without it, use the journal head (see [Logs](#logs)). |

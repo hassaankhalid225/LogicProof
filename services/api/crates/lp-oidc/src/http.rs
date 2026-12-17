@@ -249,8 +249,13 @@ impl HttpClient {
             }
             let n = match tls.read(&mut chunk).await {
                 Ok(n) => n,
-                // A peer that closes without close_notify: the framing decides below.
-                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => 0,
+                // The peer closed without TLS close_notify. An attacker on the path can cause
+                // that, so the connection end cannot delimit a body: only a response whose
+                // framing (Content-Length or chunked) is already complete is used
+                // (internal review OIDC-R-01, truncation).
+                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    return finish_unclean(&buf, self.max_body, &who);
+                }
                 Err(e) => return Err(HttpError(format!("{who}: read: {e}"))),
             };
             if n == 0 {
@@ -266,6 +271,19 @@ impl HttpClient {
             }
         }
     }
+}
+
+/// The response after a connection end without TLS `close_notify`: complete only if its own
+/// framing says so (a body delimited by the connection end could be truncated).
+///
+/// # Errors
+/// The response is incomplete or malformed.
+pub fn finish_unclean(buf: &[u8], max_body: usize, who: &str) -> Result<Response, HttpError> {
+    parse_response(buf, max_body, false)?.ok_or_else(|| {
+        HttpError(format!(
+            "{who}: connection closed without TLS close_notify before the response was complete"
+        ))
+    })
 }
 
 /// rustls with the *ring* provider. rustls 0.23.48 deprecated it because *ring* has no
@@ -317,6 +335,10 @@ pub fn parse_response(
             .map_err(|_| HttpError("non-UTF-8 header".to_owned()))?
             .trim();
         if h.name.eq_ignore_ascii_case("content-length") {
+            // RFC 9110 §8.6: 1*DIGIT. `str::parse` would also take a leading `+`.
+            if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(HttpError("bad Content-Length".to_owned()));
+            }
             let n: usize = value
                 .parse()
                 .map_err(|_| HttpError("bad Content-Length".to_owned()))?;
@@ -392,7 +414,11 @@ fn dechunk(mut b: &[u8], max_body: usize) -> Result<Option<Vec<u8>>, HttpError> 
         let line = std::str::from_utf8(b.get(..eol).unwrap_or_default())
             .map_err(|_| HttpError("bad chunk size".to_owned()))?;
         let size_hex = line.split(';').next().unwrap_or("").trim();
-        if size_hex.is_empty() || size_hex.len() > 8 {
+        // RFC 9112 §7.1: chunk-size = 1*HEXDIG (`from_str_radix` would also take a `+`).
+        if size_hex.is_empty()
+            || size_hex.len() > 8
+            || !size_hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
             return Err(HttpError("bad chunk size".to_owned()));
         }
         let size = usize::from_str_radix(size_hex, 16)
@@ -524,6 +550,61 @@ mod tests {
         );
         let big = format!("HTTP/1.1 200 OK\r\nX: {}\r\n", "a".repeat(MAX_HEAD_BYTES));
         assert!(parse_response(big.as_bytes(), 10, false).is_err());
+    }
+
+    #[test]
+    fn unclean_close_needs_complete_framing() {
+        // Internal review OIDC-R-01: without close_notify the connection end may be an
+        // attacker's truncation, so an EOF-delimited body is refused...
+        assert!(finish_unclean(b"HTTP/1.1 200 OK\r\n\r\n{\"keys\":[]}", 100, "idp").is_err());
+        assert!(
+            finish_unclean(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n{}",
+                100,
+                "idp"
+            )
+            .is_err()
+        );
+        // ...while a response complete by its own framing is used.
+        let r = finish_unclean(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}",
+            100,
+            "idp",
+        )
+        .unwrap();
+        assert_eq!(r.body, b"{}");
+        let r = finish_unclean(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+            100,
+            "idp",
+        )
+        .unwrap();
+        assert_eq!(r.body, b"{}");
+    }
+
+    #[test]
+    fn signed_lengths_are_refused() {
+        // Internal review OIDC-R-03: `+` signs were accepted by `str::parse`/`from_str_radix`.
+        assert!(
+            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\n{}", 10, true).is_err()
+        );
+        assert!(parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: \r\n\r\n", 10, true).is_err());
+        assert!(
+            parse_response(
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\n{}\r\n0\r\n\r\n",
+                10,
+                true
+            )
+            .is_err()
+        );
+        let r = parse_response(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n02 ;ext\r\n{}\r\n0\r\n\r\n",
+            10,
+            true,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(r.body, b"{}");
     }
 
     proptest::proptest! {

@@ -151,7 +151,8 @@ pub struct Metadata {
 #[derive(Debug, Default)]
 struct Cache {
     meta: Option<(Metadata, u64)>,
-    meta_failed_at: Option<u64>,
+    /// Last discovery attempt (started), successful or not.
+    meta_tried_at: Option<u64>,
     jwks: Vec<Jwk>,
     jwks_at: Option<u64>,
     jwks_tried_at: Option<u64>,
@@ -284,35 +285,40 @@ impl OidcClient {
             });
         }
         {
-            let c = self.lock();
+            let mut c = self.lock();
             if let Some((m, at)) = &c.meta
                 && now.saturating_sub(*at) < CACHE_TTL_SECS
             {
                 return Ok(m.clone());
             }
-            if c.meta.is_none()
-                && c.meta_failed_at
-                    .is_some_and(|t| now.saturating_sub(t) < DISCOVERY_RETRY_SECS)
+            // One discovery attempt per DISCOVERY_RETRY_SECS, however many sign-ins start at
+            // the same time: anyone can call the sign-in route, so it must not turn into one
+            // outbound request each (internal review OIDC-R-06). Meanwhile a stale document is
+            // used; without one the sign-in is refused.
+            if c.meta_tried_at
+                .is_some_and(|t| now.saturating_sub(t) < DISCOVERY_RETRY_SECS)
             {
-                return Err(Self::unavailable(
-                    "discovery failed moments ago; not retried yet",
-                ));
+                return match &c.meta {
+                    Some((m, _)) => Ok(m.clone()),
+                    None => Err(Self::unavailable(
+                        "discovery is in progress or failed moments ago; not retried yet",
+                    )),
+                };
             }
+            c.meta_tried_at = Some(now);
         }
         match self.discover().await {
             Ok(m) => {
                 let mut c = self.lock();
                 c.meta = Some((m.clone(), now));
-                c.meta_failed_at = None;
                 Ok(m)
             }
             Err(e) => {
-                let mut c = self.lock();
+                let c = self.lock();
                 // A stale document is still used while the provider is unreachable.
                 if let Some((m, _)) = &c.meta {
                     return Ok(m.clone());
                 }
-                c.meta_failed_at = Some(now);
                 Err(e)
             }
         }
@@ -418,10 +424,14 @@ impl OidcClient {
         c.flows
             .retain(|_, f| now.saturating_sub(f.started) < FLOW_TTL_SECS);
         while c.flows.len() >= MAX_FLOWS {
+            // Anyone can start a sign-in flow, but only a signed-in person a link or a
+            // re-authentication. So a flood of sign-in starts evicts sign-in flows first and
+            // can never push out an approver's pending re-authentication (internal review
+            // OIDC-R-02). Among flows of the same kind the oldest goes.
             let oldest = c
                 .flows
                 .iter()
-                .min_by_key(|(_, f)| f.started)
+                .min_by_key(|(k, f)| (!matches!(f.purpose, Purpose::Login), f.started, *k))
                 .map(|(k, _)| k.clone());
             match oldest {
                 Some(k) => {

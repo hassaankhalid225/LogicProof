@@ -181,6 +181,26 @@ Four gaps remained in lp-server after ADR-0044 and ADR-0045:
 4. **Stale action list in `logicproof audit --help`:** fixed by the lead after the merge, with a
    test that compares the EN and DE lists with `lp_evidence::audit::ACTIONS`.
 
+### Measured (2026-12-17, follow-up to open question 2)
+
+Measured in ADR-0053 with release builds on copies of the S-03 SYNTHETIC inputs:
+
+- S-03 as generated (600 modules / 2,000 POUs) has **no LAD/FBD network** (ST/SCL and an SD
+  program in SCL only): `drawings.json` is 63,496 B / 203,912 B (files list only), 223 / 685 MiB
+  peak RSS, 1 / 3 s CPU.
+- With one SYNTHETIC LAD block per module (10 rungs of 8 contacts each): 6,000 drawings →
+  26.3 MiB (5.1 % of the 512 MiB default), 1.18 GiB peak RSS; 20,000 drawings → 87.7 MiB
+  (17.1 %), 3.87 GiB peak RSS, 652–851 s CPU.
+- About 940 + 460 × (rung elements) bytes per network; the cap would be reached near 117,000
+  networks of that size, but memory (default 8 GiB) stops the job first, at roughly
+  200–250 MiB of drawings (extrapolated, UNVERIFIED for real projects).
+- Before ADR-0053 a job over the cap died by `SIGXFSZ` (`analysis.crashed`); it now refuses
+  with `render.too-large` and a message naming `analyzer.max_output_mib`. Packs under the cap
+  are byte-identical (checked on all four inputs).
+- Found on the way: SimaticML ingest is quadratic in the number of blocks
+  (`lp_simaticml::read` clones the global scope per file); flagged in ADR-0053 for the
+  analysis/intake owner.
+
 ## Residual risks
 
 - The SVG allow-list trusts `lp-render`'s output shape. A future `lp-render` change that

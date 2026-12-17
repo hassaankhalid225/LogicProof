@@ -113,12 +113,31 @@ fn date(o: &Map<String, Value>, name: &'static str) -> Result<Option<u64>, Claim
     }
 }
 
-/// A display hint: a short string without control characters, else nothing.
+/// Bidirectional-text controls (Unicode UAX #9: LRM, RLM, ALM, LRE…RLO, LRI…PDI) and
+/// invisible separators. In a display hint they can make a name or address shown to an
+/// administrator read differently from its characters (internal review OIDC-R-07).
+fn is_spoofing_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+/// A display hint: a short string without control, bidirectional or invisible characters,
+/// else nothing.
 fn hint(o: &Map<String, Value>, name: &str) -> Option<String> {
     o.get(name)
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|s| !s.is_empty() && s.chars().count() <= 200 && !s.chars().any(char::is_control))
+        .filter(|s| {
+            !s.is_empty()
+                && s.chars().count() <= 200
+                && !s.chars().any(|c| c.is_control() || is_spoofing_char(c))
+        })
         .map(str::to_owned)
 }
 
@@ -330,6 +349,23 @@ mod tests {
         assert_eq!(check(&without("sub")), Err(ClaimError::Subject));
         assert_eq!(validate(b"[]", &expect()), Err(ClaimError::Malformed));
         assert_eq!(check(&with("name", json!("a\nb"))).unwrap().name, None);
+    }
+
+    #[test]
+    fn spoofing_hints_are_dropped() {
+        // Internal review OIDC-R-07: a right-to-left override would make the hint read
+        // differently in the administrator's list of sign-in requests.
+        for bad in [
+            "Ada\u{202E}elpmaxE",
+            "ad\u{200B}a",
+            "\u{2066}ada\u{2069}",
+            "a\u{FEFF}",
+        ] {
+            let c = check(&with("name", json!(bad))).unwrap();
+            assert!(c.name.is_none(), "{bad:?}");
+        }
+        let c = check(&with("name", json!("Ada Überprüfung"))).unwrap();
+        assert_eq!(c.name.as_deref(), Some("Ada Überprüfung"));
     }
 
     #[test]

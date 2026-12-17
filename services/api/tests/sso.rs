@@ -965,7 +965,8 @@ async fn refusals_reach_the_web_app_as_codes() {
             "sso.id-token/aud",
             "sso.id-token/exp",
             "sso.id-token/nonce",
-            "sso.denied/access_denied",
+            // The provider's `error` on a sign-in is only logged: anyone can send it with a
+            // flow they started (internal review OIDC-R-05).
             "sso.refused/disabled",
         ]
     );
@@ -1146,4 +1147,25 @@ async fn an_admin_created_sso_account_counts_for_four_eyes() {
         "{}",
         String::from_utf8_lossy(&r.body)
     );
+}
+
+/// Internal review OIDC-R-05: anyone can start a sign-in flow and send its callback with a
+/// made-up provider error or code. Those refusals reach the web app as codes but do not grow
+/// the audit trail (and so force no store write).
+#[tokio::test]
+async fn anonymous_forged_callbacks_do_not_grow_the_audit_trail() {
+    let h = harness("flood", "admin-approval").await;
+    let before = h.audit().0.len();
+    for i in 0..10 {
+        let (url, flow) = h.start("login", None).await;
+        let state = lp_oidc_mock::query_of(&url)["state"].clone();
+        let (query, code) = if i % 2 == 0 {
+            (format!("error=access_denied&state={state}"), "sso.denied")
+        } else {
+            (format!("code=made-up-{i}&state={state}"), "sso.token")
+        };
+        let r = h.back(&format!("{REDIRECT}?{query}"), &[&flow]).await;
+        assert_eq!(r.location(), format!("/?sso_error={code}"));
+    }
+    assert_eq!(h.audit().0.len(), before);
 }

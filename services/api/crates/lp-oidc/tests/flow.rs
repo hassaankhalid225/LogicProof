@@ -481,3 +481,81 @@ async fn static_endpoints_and_jwks_file() {
     );
     assert!(c.logout_url(None).is_none());
 }
+
+/// Internal review OIDC-R-02: anyone can start sign-in flows; a flood of them evicts sign-in
+/// flows only, never a signed-in approver's pending re-authentication.
+#[tokio::test]
+async fn login_flood_does_not_evict_reauthentication() {
+    let e = env().await;
+    let c = e.client();
+    let now = e.now();
+    let state_of = |url: &str| lp_oidc_mock::query_of(url)["state"].clone();
+    let reauth = c
+        .begin(
+            Purpose::Reauth {
+                actor_id: "p-1".to_owned(),
+                session_key: "k".to_owned(),
+            },
+            now,
+        )
+        .await
+        .unwrap();
+    let first_login = c.begin(Purpose::Login, now).await.unwrap();
+    for _ in 0..lp_oidc::MAX_FLOWS {
+        c.begin(Purpose::Login, now + 1).await.unwrap();
+    }
+    assert_eq!(c.flows_in_progress(), lp_oidc::MAX_FLOWS);
+    // The oldest sign-in flow went; the older re-authentication flow stayed.
+    assert_eq!(
+        c.take_flow(
+            &state_of(&first_login.authorization_url),
+            Some(&first_login.binding),
+            now + 2
+        )
+        .unwrap_err()
+        .code,
+        "sso.state"
+    );
+    let flow = c
+        .take_flow(
+            &state_of(&reauth.authorization_url),
+            Some(&reauth.binding),
+            now + 2,
+        )
+        .unwrap();
+    assert_eq!(flow.purpose.as_str(), "reauth");
+}
+
+/// Internal review OIDC-R-06: many sign-in starts at once (anyone can send them) make one
+/// discovery request, not one each — before the first document and when it is stale.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_sign_in_starts_make_one_discovery_request() {
+    let e = env().await;
+    let c = Arc::new(e.client());
+    let burst = |now: u64| {
+        let tasks: Vec<_> = (0..32)
+            .map(|_| {
+                let c = Arc::clone(&c);
+                tokio::spawn(async move { c.begin(Purpose::Login, now).await.is_ok() })
+            })
+            .collect();
+        async move {
+            let mut ok = 0;
+            for t in tasks {
+                ok += usize::from(t.await.unwrap());
+            }
+            ok
+        }
+    };
+    // No document yet: one request; the starts that came while it ran are refused.
+    let ok = burst(e.now()).await;
+    assert!(ok >= 1, "the start that fetched the document succeeds");
+    assert_eq!(e.idp.discovery_fetches(), 1);
+    // Stale after an hour: one refresh; everyone else gets the stale document meanwhile.
+    e.advance(lp_oidc::CACHE_TTL_SECS + 1);
+    assert_eq!(burst(e.now()).await, 32);
+    assert_eq!(e.idp.discovery_fetches(), 2);
+    // Fresh again: no request.
+    assert_eq!(burst(e.now()).await, 32);
+    assert_eq!(e.idp.discovery_fetches(), 2);
+}
