@@ -158,12 +158,20 @@
 ## In progress (parallel agents)
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16); v1 wave 1 is merged.
 
-v1 build-out, wave 2 (started 2026-12-16): merged (ADR-0046, ADR-0047, ADR-0048, ADR-0049). No agent running.
+v1 build-out, wave 2 (started 2026-12-16): merged (ADR-0046, ADR-0047, ADR-0048, ADR-0049).
+
+v1 build-out, wave 3 (started 2026-12-17; founder: "start everything that remains"):
+- Impact memory toward 2 GB and one-file-change reuse design/implementation (ADR-0050), oracle mutation gap, committed reference-binary comparison
+- Store scale-out (ADR-0051): PostgreSQL TLS test, shared object store (F-2), several server processes (F-3), S3-compatible object store if the dependency passes `just deny` (F-1)
+- UI follow-ups (ADR-0052): A-23..A-26, command palette and shortcut remapping, site policy to clear drafts on sign-out
+- Assurance: 30-minute lp-oidc fuzz runs, internal lp-oidc review (does not replace the external review), `drawings.json` size vs `max_output_mib` (ADR-0053 if needed)
+- Analysis coverage (ADR-0054): sourced IEC standard FBs/counters, range facts for variable indices, declared HMI/communication writability
+- Founder packets (`docs/founder/`): pilot readiness, German review workbook, screen-reader protocol, VM session checklist, lawyer brief, standards purchases, pilot customer pack
 
 
 ## Next steps
-1. Before the first pilot (ADR-0030 conditions still open, founder/human): run `deploy/CLEAN_VM_RUNBOOK.md` on real VMs with stock kernels (bundle via `just bundle-el9`, kit via `just clean-vm-kit`); human screen-reader test; German UI review by a native speaker; D-09 release-key custody decision; second review of the Windows `unsafe` module and a run on a real Windows host before any Windows pilot (pilots stay Linux-only until then). Technical follow-ups: `register.input-not-read-by-safety` fires for AOI-call actual reads; AN-10 (per-difference decisions not recorded); aarch64 runtime test (first green `aarch64-sandbox` CI run, needs GitHub billing fixed).
-2. Follow-ups: add an analysis/lowering version to snapshot metadata so lowering changes that alter `unit.sem` force a rebuild (before first pilot); wire `Incompleteness` reasons into lp-impact's V3 explanations; S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
+1. Before the first pilot (ADR-0030 conditions still open, founder/human): run `deploy/CLEAN_VM_RUNBOOK.md` on real VMs with stock kernels (bundle via `just bundle-el9`, kit via `just clean-vm-kit`); human screen-reader test; German UI review by a native speaker; D-09 release-key custody decision; second review of the Windows `unsafe` module and a run on a real Windows host before any Windows pilot (pilots stay Linux-only until then). Technical follow-up: aarch64 runtime test (first green `aarch64-sandbox` CI run, needs GitHub billing fixed).
+2. Follow-ups (snapshot analysis version, V3 incompleteness explanations, AOI-call reads and AN-10 were done in ADR-0034/0036): S7-GRAPH remains opaque (30 public files blocked as unsupported version); IEC standard functions/CTUD in catalogue need sources; range facts for variable indices; HMI/communication writability facts.
 3. Milestones M1–M8 are done; the next step is the first concierge pilot.
 4. M0 done; first concierge pilot needs a signed NDA and real exports (founder). Real TIA safety exports remain the biggest validation gap (ADR-0022/0023 caveats).
 5. CI hygiene: gitleaks and `pnpm audit` are in CI; **GitHub Actions starts no job until the account billing is fixed (founder)**; then observe the first full run incl. arm64/Windows jobs.
