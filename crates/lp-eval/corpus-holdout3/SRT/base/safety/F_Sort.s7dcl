@@ -1,0 +1,33 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_Sort"
+    VAR_TEMP
+        i : Int;
+        r : Int;
+        jam_any : Bool;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // diverter gates 5 and 1: drive enable needs both E-stop channels and a clear lane
+        "ena_g5" := "estop_a" AND "estop_b" AND "Lane".clear[5]; // LP:F-G5
+        "ena_g1" := "estop_a" AND "estop_b" AND "Lane".clear[1]; // LP:F-G1
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // infeed: stop when lane 6 or 7 is jammed
+        #jam_any := FALSE;
+        FOR #i := 6 TO 7 DO
+            #jam_any := #jam_any OR "Lane".jam[#i]; // LP:XR-JAM
+        END_FOR;
+        "ena_inf" := "estop_a" AND "estop_b" AND NOT #jam_any; // LP:F-INF
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // reject flap: lane selected on the HMI must not be flagged
+        #r := "Hmi".sel; // LP:XR-RSEL
+        "ena_rej" := "estop_a" AND NOT "Lane".rej[#r]; // LP:F-REJ
+    END_NETWORK
+END_FUNCTION_BLOCK

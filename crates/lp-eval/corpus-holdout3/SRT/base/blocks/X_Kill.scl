@@ -1,0 +1,14 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lane 1, then the HMI lane (fact replaced)
+FUNCTION "X_Kill" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      k : Int;
+   END_VAR
+BEGIN
+	#k := 1;
+	"Lane".clear[#k] := "pe_20"; // LP:XP-KILL1
+	#k := "Hmi".lane;
+	"Lane".clear[#k] := "pe_21"; // LP:XU-KILL2
+END_FUNCTION

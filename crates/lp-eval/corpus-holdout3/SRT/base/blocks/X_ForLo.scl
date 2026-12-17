@@ -1,0 +1,13 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lanes 2..3 clear (FOR bounds)
+FUNCTION "X_ForLo" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+   END_VAR
+BEGIN
+	FOR #i := 2 TO 3 DO
+		"Lane".clear[#i] := "pe_02"; // LP:XP-LO
+	END_FOR;
+END_FUNCTION

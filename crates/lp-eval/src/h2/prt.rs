@@ -233,5 +233,7 @@ pub(super) fn machine() -> Machine {
             "SafetyTask (PERIODIC 20 ms, Class=Safety): SafetyProg -> SafetyMain",
             "MainTask (CONTINUOUS): CellProg -> MainRoutine -> Secret (protected, JSR); VendorValve AOI (protected)",
         ],
+        seed: super::SEED2,
+        rules: None,
     }
 }

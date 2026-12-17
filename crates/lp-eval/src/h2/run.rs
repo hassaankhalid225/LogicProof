@@ -15,6 +15,27 @@ use serde_json::Value;
 use super::{C2, Machine, Mut, SEED2, base_files, generate, machines};
 use crate::project::V;
 
+/// A hold-out set run by this module.
+pub(crate) struct SetDef {
+    /// Set name (work folder `target/lp-eval/<name>`, report `target/lp-eval/<name>.md`).
+    pub name: &'static str,
+    /// Generator seed shown in the report.
+    pub seed: u64,
+    /// The machines of the set.
+    pub machines: fn() -> Vec<Machine>,
+    /// `holdout3`: run `impact --rules`, check RC-01 expectations, report critical answers
+    /// (not affected where the acceptable set excludes it), may-path pairs and element groups.
+    pub extended: bool,
+}
+
+/// `holdout2`.
+pub(crate) const H2: SetDef = SetDef {
+    name: "holdout2",
+    seed: SEED2,
+    machines,
+    extended: false,
+};
+
 /// Result of the `holdout2` run.
 #[derive(Debug, Default)]
 pub struct H2Report {
@@ -36,6 +57,22 @@ pub struct H2Report {
     pub sanity_deviations: Vec<String>,
     /// Number of mutations run.
     pub mutations: usize,
+    /// `holdout3`: `<mutation>/<SF>` answered not affected although not affected is outside
+    /// the acceptable set (safety-relevant misses and true may-path pairs).
+    pub critical: Vec<String>,
+    /// `holdout3`: RC-01 expectations that were not met.
+    pub rc01_failures: Vec<String>,
+    /// `holdout3`: (true may-path pairs, answered unknown or affected).
+    pub may_path: (usize, usize),
+}
+
+/// Safety-rule results of one run (`impact --rules`).
+#[derive(Clone, Debug, Default)]
+struct Rules {
+    /// Rule id → status.
+    status: BTreeMap<String, String>,
+    /// RC-01 findings: (function, location).
+    rc01: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -61,6 +98,7 @@ struct Run {
     not_called: usize,
     fns: BTreeMap<String, Fv>,
     error: Option<String>,
+    rules: Option<Rules>,
 }
 
 fn target_dir() -> PathBuf {
@@ -117,13 +155,15 @@ fn write_tree(dir: &Path, files: &BTreeMap<String, String>) {
     }
 }
 
-fn run_once(work: &Path, old: &Path, new: &Path) -> (i32, Vec<u8>, String) {
+fn run_once(work: &Path, old: &Path, new: &Path, rules: bool) -> (i32, Vec<u8>, String) {
     // `--no-cache`: each of the two runs per pair computes the analysis (the determinism
     // check must never compare a run with a cached copy of itself; lp-incr, ADR-0042).
-    let out = Command::new(binary())
-        .arg("impact")
-        .arg("--no-cache")
-        .arg("--json")
+    let mut cmd = Command::new(binary());
+    cmd.arg("impact").arg("--no-cache").arg("--json");
+    if rules {
+        cmd.arg("--rules");
+    }
+    let out = cmd
         .arg("--register")
         .arg(work.join("register.json"))
         .arg("--hints")
@@ -173,12 +213,31 @@ fn parse(stdout: &[u8], r: &mut Run) -> Result<(), String> {
         .unwrap_or(0);
     r.unresolved = imp["incomplete"]["unresolved_calls"].as_u64().unwrap_or(0);
     r.not_called = imp["not_called"].as_array().map_or(0, Vec::len);
+    if imp["rules"].is_object() {
+        let mut ru = Rules::default();
+        for x in imp["rules"]["rules"].as_array().into_iter().flatten() {
+            ru.status.insert(
+                x["id"].as_str().unwrap_or_default().to_owned(),
+                x["status"].as_str().unwrap_or_default().to_owned(),
+            );
+        }
+        for f in imp["rules"]["findings"].as_array().into_iter().flatten() {
+            if f["rule"] == "RC-01" {
+                ru.rc01.push((
+                    f["function"].as_str().unwrap_or_default().to_owned(),
+                    f["location"].as_str().unwrap_or_default().to_owned(),
+                ));
+            }
+        }
+        ru.rc01.sort();
+        r.rules = Some(ru);
+    }
     Ok(())
 }
 
-fn run_pair(work: &Path, old: &Path, new: &Path) -> Run {
-    let (e1, o1, s1) = run_once(work, old, new);
-    let (e2, o2, _) = run_once(work, old, new);
+fn run_pair(work: &Path, old: &Path, new: &Path, rules: bool) -> Run {
+    let (e1, o1, s1) = run_once(work, old, new, rules);
+    let (e2, o2, _) = run_once(work, old, new, rules);
     let mut r = Run {
         exit: e1,
         hash: crate::sha256_hex(&o1),
@@ -200,7 +259,7 @@ fn run_pair(work: &Path, old: &Path, new: &Path) -> Run {
     r
 }
 
-fn run_all(work: &Path, muts: &[Mut]) -> Vec<Run> {
+fn run_all(work: &Path, muts: &[Mut], rules: bool) -> Vec<Run> {
     let next = AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
     let mut slots: Vec<Option<Run>> = vec![None; muts.len()];
@@ -217,7 +276,7 @@ fn run_all(work: &Path, muts: &[Mut]) -> Vec<Run> {
                         let m = &muts[i];
                         let dir = work.join("m").join(&m.id);
                         write_tree(&dir, &m.files);
-                        out.push((i, run_pair(work, &work.join("base"), &dir)));
+                        out.push((i, run_pair(work, &work.join("base"), &dir, rules)));
                     }
                     out
                 })
@@ -367,9 +426,51 @@ fn fmt_fv(f: &Fv) -> String {
 }
 
 /// Run `holdout2` once.
-#[allow(clippy::too_many_lines)]
 pub fn run_holdout2() -> H2Report {
-    let root = target_dir().join("lp-eval").join("holdout2");
+    run_def(&H2)
+}
+
+/// Normalised RC-01 location (quotes and spaces removed) for comparisons.
+fn loc_key(s: &str) -> String {
+    s.chars()
+        .filter(|c| *c != '"' && !c.is_whitespace())
+        .collect()
+}
+
+/// RC-01 expectations `(SF, location, must)` checked against one run; returns the failures.
+fn rc01_check(exp: &[(&str, &str, bool)], got: Option<&Rules>) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(r) = got else {
+        if !exp.is_empty() {
+            out.push("no rule results in the output".to_owned());
+        }
+        return out;
+    };
+    for (sf, loc, must) in exp {
+        let hit = r
+            .rc01
+            .iter()
+            .any(|(f, l)| f == sf && loc_key(l) == loc_key(loc));
+        if *must && !hit {
+            out.push(format!("missing RC-01 {sf} {loc}"));
+        } else if !*must && hit {
+            out.push(format!("unexpected RC-01 {sf} {loc}"));
+        }
+    }
+    out
+}
+
+/// Element group of a seed element: its id up to the first `-` (`XP-FOR` → `XP`).
+fn group(m: &Mut) -> String {
+    let g = m.element.split('-').next().unwrap_or_default();
+    format!("{}/{g}", m.machine)
+}
+
+/// Run a hold-out set once.
+#[allow(clippy::too_many_lines, clippy::cognitive_complexity)]
+pub(crate) fn run_def(def: &SetDef) -> H2Report {
+    let ext = def.extended;
+    let root = target_dir().join("lp-eval").join(def.name);
     if root.exists() {
         std::fs::remove_dir_all(&root).expect("clean work dir");
     }
@@ -386,9 +487,14 @@ pub fn run_holdout2() -> H2Report {
     let mut md_zero = String::new();
     let mut md_limit = String::new();
     let mut md_sanity = String::new();
+    let mut md_crit = String::new();
+    let mut md_rules = String::new();
+    let mut by_group: BTreeMap<String, Row> = BTreeMap::new();
+    let mut rc01_mut = (0usize, 0usize);
     let mut tsv = String::from(
-        "id\tmachine\tvendor\top\tvariant\tplacement\telement\tsf\tclass\texpected\tacceptable\tgot\trule\tqualifiers\tchanges\tin_acceptable\tdescription\n",
+        "id\tmachine\tvendor\top\tvariant\tplacement\telement\tsf\tclass\texpected\tacceptable\tgot\trule\tqualifiers\tchanges\tin_acceptable\tdescription",
     );
+    tsv.push_str(if ext { "\trc01\n" } else { "\n" });
     let mut out_hash = sha2::Sha256::default();
     let mut gen_hash = sha2::Sha256::default();
     let mut qual = (0usize, 0usize);
@@ -396,7 +502,7 @@ pub fn run_holdout2() -> H2Report {
     let mut path_ok = (0usize, 0usize);
     let mut runs = 0usize;
 
-    for m in machines() {
+    for m in (def.machines)() {
         let muts = generate(&m);
         let work = root.join(m.id);
         let base = base_files(&m);
@@ -404,10 +510,13 @@ pub fn run_holdout2() -> H2Report {
         write_tree(&work.join("base2"), &base);
         std::fs::write(work.join("register.json"), m.register()).expect("register");
         std::fs::write(work.join("hints.json"), &m.hints).expect("hints");
-        let s = run_pair(&work, &work.join("base"), &work.join("base2"));
+        let s = run_pair(&work, &work.join("base"), &work.join("base2"), ext);
         runs += 2;
         sanity(&m, &s, &mut rep, &mut md_sanity);
-        let results = run_all(&work, &muts);
+        if ext {
+            rules_sanity(&m, &s, &mut rep, &mut md_rules);
+        }
+        let results = run_all(&work, &muts, ext);
         runs += 2 * muts.len();
         for (x, r) in muts.iter().zip(results) {
             rep.mutations += 1;
@@ -441,7 +550,7 @@ pub fn run_holdout2() -> H2Report {
                 let got = fv.verdict;
                 let key = format!("{}/{}", x.id, e.sf);
                 let ok = got.is_some_and(|g| e.acceptable.contains(&g));
-                let _ = writeln!(
+                let _ = write!(
                     tsv,
                     "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                     x.id,
@@ -466,6 +575,21 @@ pub fn run_holdout2() -> H2Report {
                     ok,
                     x.desc
                 );
+                if ext {
+                    let locs: Vec<String> = r
+                        .rules
+                        .as_ref()
+                        .map(|ru| {
+                            ru.rc01
+                                .iter()
+                                .filter(|(f, _)| *f == e.sf)
+                                .map(|(_, l)| l.clone())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let _ = write!(tsv, "\t{}", locs.join(","));
+                }
+                tsv.push('\n');
                 let cl = by_class.entry(e.class.as_str().to_owned()).or_default();
                 cl.0 += 1;
                 cl.1 += usize::from(ok);
@@ -509,6 +633,20 @@ pub fn run_holdout2() -> H2Report {
                     fmt_fv(&fv),
                     e.why
                 );
+                if ext && got == Some(V::NotAffected) && !e.acceptable.contains(&V::NotAffected) {
+                    rep.critical.push(key.clone());
+                    md_crit.push_str(&line);
+                    if !fv.notes.is_empty() {
+                        let _ = writeln!(md_crit, "  - tool notes: {}", fv.notes.join(" | "));
+                    }
+                }
+                if ext && e.class == C2::WideningInduced && !e.acceptable.contains(&V::NotAffected)
+                {
+                    rep.may_path.0 += 1;
+                    if matches!(got, Some(V::Unknown | V::Affected)) {
+                        rep.may_path.1 += 1;
+                    }
+                }
                 match e.class {
                     C2::SafetyRelevant => {
                         row.on_pairs += 1;
@@ -643,6 +781,29 @@ pub fn run_holdout2() -> H2Report {
                     row.neutral_mut_fp += 1;
                 }
             }
+            if ext {
+                let mut exp: Vec<(&str, &str, bool)> = x.rc01.clone();
+                if x.op == "MO-08"
+                    && let Some(ru) = &m.rules
+                    && ru.bypass_writable
+                {
+                    for e in &x.expected {
+                        if e.class == C2::SafetyRelevant {
+                            exp.push((e.sf.as_str(), m.bypass, true));
+                        }
+                    }
+                }
+                if !exp.is_empty() {
+                    let fails = rc01_check(&exp, r.rules.as_ref());
+                    rc01_mut.0 += exp.len();
+                    rc01_mut.1 += exp.len() - fails.len();
+                    for f in fails {
+                        rep.rc01_failures.push(format!("{}: {f}", x.id));
+                        let _ = writeln!(md_rules, "- `{}` [{}] {}: {f}", x.id, x.op, x.desc);
+                    }
+                }
+                by_group.entry(group(x)).or_default().add(&row);
+            }
             by_op.entry(x.op.to_owned()).or_default().add(&row);
             by_machine
                 .entry(x.machine.to_owned())
@@ -659,10 +820,11 @@ pub fn run_holdout2() -> H2Report {
     rep.recall = (tot.on_pairs, tot.hits);
     let (lo, hi) = wilson(tot.hits, tot.on_pairs);
     let mut md = String::new();
-    let _ = writeln!(md, "## Set `holdout2`\n");
+    let _ = writeln!(md, "## Set `{}`\n", def.name);
     let _ = writeln!(
         md,
-        "Generator seed `{SEED2:#x}`; {} mutations; generation fingerprint `{}`; output fingerprint `{}` (SHA-256 over every pair's JSON output hash); {runs} CLI runs (every pair twice, plus base-vs-copy per machine).\n",
+        "Generator seed `{:#x}`; {} mutations; generation fingerprint `{}`; output fingerprint `{}` (SHA-256 over every pair's JSON output hash); {runs} CLI runs (every pair twice, plus base-vs-copy per machine).\n",
+        def.seed,
         rep.mutations,
         crate::sha256_hex(&sha2::Digest::finalize(gen_hash)),
         crate::sha256_hex(&sha2::Digest::finalize(out_hash))
@@ -680,6 +842,23 @@ pub fn run_holdout2() -> H2Report {
         100.0 * lo,
         100.0 * hi
     );
+    if ext {
+        let _ = writeln!(
+            md,
+            "| **Critical: not affected where it is wrong** (safety-relevant or true may-path pairs answered not affected) | **{}** | 0 |",
+            rep.critical.len()
+        );
+        let _ = writeln!(
+            md,
+            "| True may-path pairs (unprovable index, widened true path) answered unknown or affected | {} / {} | all |",
+            rep.may_path.1, rep.may_path.0
+        );
+        let _ = writeln!(
+            md,
+            "| RC-01 expectations on mutants met (MO-08 bypass from a declared writable tag; hand-written) | {} / {} | all |",
+            rc01_mut.1, rc01_mut.0
+        );
+    }
     let _ = writeln!(
         md,
         "| Strict recall (affected only) | {} ({} / {}) | reported |",
@@ -763,6 +942,31 @@ pub fn run_holdout2() -> H2Report {
         md,
         "### Base sanity (base vs identical copy)\n\n| Machine | Exit | Changes | Verdicts | Unresolved calls | Result |\n|---|---|---|---|---|---|\n{md_sanity}"
     );
+    if ext {
+        let _ = writeln!(
+            md,
+            "### Critical answers (not affected where it is wrong)\n\n{}",
+            if md_crit.is_empty() {
+                "None.\n".to_owned()
+            } else {
+                md_crit.clone()
+            }
+        );
+        let _ = writeln!(
+            md,
+            "### Safety rule RC-01 (base vs copy, and expectations on mutants)\n\n{}",
+            if md_rules.is_empty() {
+                "No deviations.\n".to_owned()
+            } else {
+                md_rules.clone()
+            }
+        );
+        let _ = writeln!(
+            md,
+            "### Per element group (seed element id prefix)\n\n{}",
+            table(&by_group, "Group")
+        );
+    }
     let _ = writeln!(md, "### Per vendor\n\n{}", table(&by_vendor, "Vendor"));
     let _ = writeln!(md, "### Per machine\n\n{}", table(&by_machine, "Machine"));
     let _ = writeln!(md, "### Per operator\n\n{}", table(&by_op, "Operator"));
@@ -824,6 +1028,49 @@ pub fn run_holdout2() -> H2Report {
     rep
 }
 
+/// `holdout3`: RC-01 status and findings on base vs identical copy.
+fn rules_sanity(m: &Machine, s: &Run, rep: &mut H2Report, md: &mut String) {
+    let Some(ru) = &m.rules else {
+        return;
+    };
+    let got = s.rules.as_ref();
+    let status = got
+        .and_then(|g| g.status.get("RC-01").cloned())
+        .unwrap_or_else(|| "(none)".to_owned());
+    let _ = writeln!(
+        md,
+        "- {} base vs copy: RC-01 status `{status}` (expected `{}`); findings: {}",
+        m.id,
+        ru.rc01_status,
+        got.map_or_else(
+            || "(none)".to_owned(),
+            |g| g
+                .rc01
+                .iter()
+                .map(|(f, l)| format!("{f} {l}"))
+                .collect::<Vec<_>>()
+                .join("; ")
+        )
+    );
+    if status != ru.rc01_status {
+        rep.rc01_failures.push(format!(
+            "{}/sanity: RC-01 status {status}, expected {}",
+            m.id, ru.rc01_status
+        ));
+        let _ = writeln!(md, "  - DEVIATION: RC-01 status");
+    }
+    let exp: Vec<(&str, &str, bool)> = ru.rc01.iter().map(|(a, b, c, _)| (*a, *b, *c)).collect();
+    for f in rc01_check(&exp, got) {
+        let why = ru
+            .rc01
+            .iter()
+            .find(|(a, b, _, _)| f.ends_with(&format!("{a} {b}")))
+            .map_or("", |x| x.3);
+        rep.rc01_failures.push(format!("{}/sanity: {f}", m.id));
+        let _ = writeln!(md, "  - DEVIATION: {f} (expected because: {why})");
+    }
+}
+
 fn sanity(m: &Machine, s: &Run, rep: &mut H2Report, md: &mut String) {
     let mut ok = s.error.is_none() && s.changes == Some(0) && s.fns.len() == m.sfs.len();
     for (sf, v, _) in &m.sanity {
@@ -876,12 +1123,20 @@ fn sanity(m: &Machine, s: &Run, rep: &mut H2Report, md: &mut String) {
 /// diagnostics (`logicproof ir <folder>`), and the register resolves (`safety check`).
 /// Looks only at parse/link diagnostics, never at diff or impact results.
 pub fn parse_check() -> Vec<String> {
-    let root = target_dir().join("lp-eval").join("holdout2-parse");
+    parse_check_def(&H2)
+}
+
+/// Input check of a set (see [`parse_check`]).
+#[allow(clippy::too_many_lines)]
+pub(crate) fn parse_check_def(def: &SetDef) -> Vec<String> {
+    let root = target_dir()
+        .join("lp-eval")
+        .join(format!("{}-parse", def.name));
     if root.exists() {
         std::fs::remove_dir_all(&root).expect("clean");
     }
     let mut problems = Vec::new();
-    for m in machines() {
+    for m in (def.machines)() {
         let muts = generate(&m);
         let work = root.join(m.id);
         write_tree(&work.join("base"), &base_files(&m));

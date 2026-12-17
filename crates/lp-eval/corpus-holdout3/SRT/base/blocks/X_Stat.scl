@@ -1,0 +1,12 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lane from the HMI kept in a static variable
+FUNCTION_BLOCK "X_Stat"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      idx : Int;
+   END_VAR
+BEGIN
+	#idx := "Hmi".lane;
+	"Lane".clear[#idx] := "pe_09"; // LP:XU-STAT
+END_FUNCTION_BLOCK

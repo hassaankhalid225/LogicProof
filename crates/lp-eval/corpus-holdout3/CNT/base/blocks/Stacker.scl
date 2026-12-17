@@ -1,0 +1,25 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine CNT. Hand-written; not a TIA Portal export; names invented.
+// stacker sequence data (standard)
+FUNCTION_BLOCK "Stacker"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      cyc : TONR_TIME;
+      space : CTD_INT;
+      blink : TP_TIME;
+      hours : TONR_TIME;
+   END_VAR
+BEGIN
+	#cyc(IN := "lift_up", R := "hmi_ack", PT := T#10S); // LP:TR-CYC
+	"Std2F".stack_reset := "unload_done" AND NOT #cyc.Q; // LP:S-RST
+	#space(CD := "part_in", LD := "unload_done", PV := 20); // LP:CT-SPACE
+	"Std2F".space_ok := NOT #space.Q; // LP:S-SPACE
+	"TurnDb".TON(IN := "turn_pos", PT := T#200MS); // LP:TM-TURN
+	"Std2F".turn_run := "TurnDb".Q AND "auto_sel"; // LP:S-RUN
+	"WipDb".CTU(CU := "part_in", R := "hmi_ack", PV := 50); // LP:CT-WIP
+	"lamp_wip" := "WipDb".Q; // LP:S-WIP
+	#blink(IN := "blink_en" AND NOT #blink.Q, PT := T#500MS); // LP:TM-BLINK
+	"lamp_blink" := #blink.Q; // LP:S-BLINK
+	#hours(IN := "motor_on", R := "hmi_ack", PT := T#100H); // LP:TR-HRS
+	"lamp_service" := #hours.Q; // LP:S-SVC
+END_FUNCTION_BLOCK

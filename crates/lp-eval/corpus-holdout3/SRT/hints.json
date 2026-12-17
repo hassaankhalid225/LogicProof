@@ -1,0 +1,31 @@
+{
+  "schema": "logicproof.model-hints/2",
+  "source": "user",
+  "tasks": [
+    { "ob": "Main", "kind": "program-cycle" },
+    { "ob": "FOB_1", "kind": "cyclic", "priority": 12 }
+  ],
+  "runtime_groups": [
+    { "id": "RTG1", "main_block": "F_Sort", "calling_ob": "FOB_1" }
+  ],
+  "f_io": [
+    { "tag": "estop_a", "direction": "in", "module": "F-DI 8x24VDC", "channel": "0" },
+    { "tag": "estop_b", "direction": "in", "module": "F-DI 8x24VDC", "channel": "1" },
+    { "tag": "ena_g5", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "0" },
+    { "tag": "ena_g1", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "1" },
+    { "tag": "ena_inf", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "2" },
+    { "tag": "ena_rej", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "3" }
+  ],
+  "standard_io": ["jam_a", "jam_b", "lamp_lane", "lamp_x", "lamp_neg", "lamp_jam"],
+  "external_access": {
+    "writable": ["\"Hmi\".bypass"],
+    "entries": [
+      { "ref": "\"Hmi\".lane", "channel": "hmi", "source": "SYNTHETIC HMI tag list SRT-HMI 2026-12-17" },
+      { "ref": "\"Hmi\".sel", "channel": "hmi", "source": "SYNTHETIC HMI tag list SRT-HMI 2026-12-17" },
+      { "ref": "\"Hmi\".mode", "channel": "opc-ua", "source": "SYNTHETIC OPC UA server configuration 2026-12-17" },
+      { "ref": "\"Hmi\".n", "channel": "communication" }
+    ],
+    "complete": false,
+    "note": "SYNTHETIC: declared by the holdout3 evaluator; other locations not stated"
+  }
+}

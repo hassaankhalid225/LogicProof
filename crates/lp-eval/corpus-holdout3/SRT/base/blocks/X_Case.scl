@@ -1,0 +1,17 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lane mode from the HMI (CASE labels)
+FUNCTION "X_Case" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      m : Int;
+   END_VAR
+BEGIN
+	#m := "Hmi".mode;
+	CASE #m OF
+		2..3:
+			"Lane".clear[#m] := "pe_04"; // LP:XP-CASE1
+		5:
+			"Lane".clear[#m] := "pe_05"; // LP:XP-CASE2
+	END_CASE;
+END_FUNCTION

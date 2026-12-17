@@ -32,6 +32,7 @@
 
 mod corpus;
 mod h2;
+mod h3;
 mod harness;
 mod model;
 mod mutate;
@@ -39,6 +40,17 @@ mod project;
 mod rng;
 
 pub use h2::run::{H2Report, parse_check as holdout2_parse_check, run_holdout2};
+
+/// Run `holdout3` once (report `target/lp-eval/holdout3.md`, pairs TSV
+/// `target/lp-eval/holdout3/pairs.tsv`).
+pub fn run_holdout3() -> H2Report {
+    h2::run::run_def(&h3::H3)
+}
+
+/// `holdout3` input check before freezing (parse/link diagnostics only).
+pub fn holdout3_parse_check() -> Vec<String> {
+    h2::run::parse_check_def(&h3::H3)
+}
 pub use harness::{Set, SetReport, run_set};
 
 use sha2::{Digest, Sha256};
@@ -124,6 +136,49 @@ pub fn holdout2_fingerprint() -> (Vec<(String, usize)>, String) {
     let mut h = Sha256::new();
     let mut per = Vec::new();
     for m in h2::machines() {
+        let muts = h2::generate(&m);
+        per.push((m.id.to_owned(), muts.len()));
+        for x in &muts {
+            h.update(x.id.as_bytes());
+            for e in &x.expected {
+                h.update(e.sf.as_bytes());
+                h.update(e.verdict.file().as_bytes());
+            }
+            for (k, v) in &x.files {
+                h.update(k.as_bytes());
+                h.update(v.as_bytes());
+            }
+        }
+    }
+    (per, sha256_hex(&h.finalize()))
+}
+
+/// `holdout3` corpus files as committed under `crates/lp-eval/corpus-holdout3/<machine>/`:
+/// every base artefact, the register, the hints and the ground-truth manifest (with every
+/// mutation, its expected verdicts, RC-01 expectations and the SHA-256 of its changed files).
+pub fn holdout3_files() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for m in h3::machines() {
+        let muts = h2::generate(&m);
+        for (path, text) in h2::base_files(&m) {
+            out.push((format!("{}/base/{path}", m.id), text));
+        }
+        out.push((format!("{}/register.json", m.id), m.register()));
+        out.push((format!("{}/hints.json", m.id), m.hints.clone()));
+        out.push((
+            format!("{}/ground-truth.json", m.id),
+            serde_json::to_string_pretty(&h2::manifest_with(&m, &muts, &h3::META3)).expect("json")
+                + "\n",
+        ));
+    }
+    out
+}
+
+/// (mutation count, fingerprint) of the `holdout3` generator, per machine and in total.
+pub fn holdout3_fingerprint() -> (Vec<(String, usize)>, String) {
+    let mut h = Sha256::new();
+    let mut per = Vec::new();
+    for m in h3::machines() {
         let muts = h2::generate(&m);
         per.push((m.id.to_owned(), muts.len()));
         for x in &muts {

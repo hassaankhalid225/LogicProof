@@ -1,0 +1,15 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lanes 4 and 5 (WHILE loop)
+FUNCTION "X_While" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+   END_VAR
+BEGIN
+	#i := 4;
+	WHILE #i < 6 DO
+		"Lane".clear[#i] := "pe_17"; // LP:XU-WHILE
+		#i := #i + 1;
+	END_WHILE;
+END_FUNCTION

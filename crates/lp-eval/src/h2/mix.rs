@@ -1473,5 +1473,7 @@ pub(super) fn machine() -> Machine {
             "FOB_RTG1 (cyclic, OB123): F-runtime group RTG1, main block F_MixMain (F_MixMain_DB) -> F_LockLogic",
             "not called: F_MixOld (F-FB), F_LockAlt (F-FC)",
         ],
+        seed: super::SEED2,
+        rules: None,
     }
 }

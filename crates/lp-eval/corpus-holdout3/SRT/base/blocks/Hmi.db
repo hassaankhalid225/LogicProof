@@ -1,0 +1,14 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// operator and communication data
+DATA_BLOCK "Hmi"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      lane : Int;
+      sel : Int;
+      mode : Int;
+      n : Int;
+      bypass : Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

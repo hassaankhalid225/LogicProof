@@ -1,0 +1,11 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lane given as an input parameter
+FUNCTION "X_Input" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      lane : Int;
+   END_VAR
+BEGIN
+	"Lane".clear[#lane] := "pe_22"; // LP:XU-INPUT
+END_FUNCTION

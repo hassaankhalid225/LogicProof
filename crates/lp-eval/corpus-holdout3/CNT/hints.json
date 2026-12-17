@@ -1,0 +1,29 @@
+{
+  "schema": "logicproof.model-hints/1",
+  "source": "user",
+  "tasks": [
+    { "ob": "Main", "kind": "program-cycle" },
+    { "ob": "FOB_1", "kind": "cyclic", "priority": 12 }
+  ],
+  "runtime_groups": [
+    { "id": "RTG1", "main_block": "F_Cnt", "calling_ob": "FOB_1" }
+  ],
+  "f_io": [
+    { "tag": "estop_a", "direction": "in", "module": "F-DI 16x24VDC", "channel": "0" },
+    { "tag": "estop_b", "direction": "in", "module": "F-DI 16x24VDC", "channel": "1" },
+    { "tag": "door_a", "direction": "in", "module": "F-DI 16x24VDC", "channel": "2" },
+    { "tag": "door_b", "direction": "in", "module": "F-DI 16x24VDC", "channel": "3" },
+    { "tag": "layer_pe", "direction": "in", "module": "F-DI 16x24VDC", "channel": "4" },
+    { "tag": "pe_enter", "direction": "in", "module": "F-DI 16x24VDC", "channel": "5" },
+    { "tag": "pe_leave", "direction": "in", "module": "F-DI 16x24VDC", "channel": "6" },
+    { "tag": "unlock_req", "direction": "in", "module": "F-DI 16x24VDC", "channel": "7" },
+    { "tag": "turn_moving", "direction": "in", "module": "F-DI 16x24VDC", "channel": "8" },
+    { "tag": "door_c", "direction": "in", "module": "F-DI 16x24VDC", "channel": "9" },
+    { "tag": "pe_spare", "direction": "in", "module": "F-DI 16x24VDC", "channel": "10" },
+    { "tag": "ena_lift", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "0" },
+    { "tag": "ena_turn", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "1" },
+    { "tag": "unlock", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "2" },
+    { "tag": "ena_robot", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "3" }
+  ],
+  "standard_io": ["part_in", "lift_up", "unload_done", "hmi_ack", "turn_pos", "auto_sel", "zone_btn", "door_fault", "jam_any", "motor_on", "blink_en", "spare_in", "spare_in2", "lamp_wip", "lamp_jam", "lamp_hold", "lamp_blink", "lamp_service"]
+}

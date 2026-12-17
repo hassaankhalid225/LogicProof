@@ -1,0 +1,34 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+ORGANIZATION_BLOCK "Main"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"X_For"();
+	"X_ForLo"();
+	"X_And"();
+	"X_Case"();
+	"X_Arith"();
+	"X_Sub"();
+	"X_Even"();
+	"X_Stat_DB"();
+	"X_StatC_DB"();
+	"X_Call"();
+	"X_Goto"();
+	"X_Oob"();
+	"X_Or"();
+	"X_Loop"();
+	"X_While"();
+	"X_After"();
+	"X_Else"();
+	"X_Kill"();
+	"X_Input"(lane := "Hmi".lane);
+	"X_Elsif"();
+	"X_Nest"();
+	"X_VarB"();
+	"X_Down"();
+	"X_Const"();
+	"X_Fixed"();
+	"JamDet"();
+	"RejDet"();
+	"Lamps"();
+END_ORGANIZATION_BLOCK

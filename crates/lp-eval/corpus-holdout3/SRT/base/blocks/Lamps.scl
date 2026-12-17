@@ -1,0 +1,8 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lamps
+FUNCTION "Lamps" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"lamp_jam" := "Lane".jam[0] OR "Lane".jam[6]; // LP:S-LJAM
+END_FUNCTION

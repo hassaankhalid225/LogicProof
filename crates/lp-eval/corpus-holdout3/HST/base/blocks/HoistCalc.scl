@@ -1,0 +1,29 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine HST. Hand-written; not a TIA Portal export; names invented.
+// hoist limits and plausibility (standard)
+FUNCTION_BLOCK "HoistCalc"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      warm : TONR_TIME;
+      hours : TONR_TIME;
+   END_VAR
+   VAR_TEMP
+      a : Int;
+      dev : Int;
+   END_VAR
+BEGIN
+	#a := MIN(IN1 := "Cfg".v_max_req, IN2 := "Cfg".v_mode); // LP:FN-MIN
+	"Std2F".v_lim := LIMIT(MN := 0, IN := #a, MX := 250); // LP:FN-LIM
+	#dev := ABS("load_a" - "load_b"); // LP:FN-ABS
+	"Std2F".load_ok := #dev < 50 AND "load_a" < "Cfg".load_max; // LP:FN-LOAD
+	"Std2F".sway_ok := SQRT("sway_x" * "sway_x" + "sway_y" * "sway_y") < 4.0; // LP:FN-SQRT
+	#warm(IN := "brake_heat", R := "Cfg".brake_reset, PT := T#20S); // LP:TR-WARM
+	"Std2F".brake_ok := #warm.Q; // LP:S-BRK
+	"Std2F".t_lim := SEL(G := "Cfg".setup, IN0 := "Cfg".t_fast, IN1 := 100); // LP:FN-SEL
+	"Disp".v_show := MAX(IN1 := "spd_act", IN2 := 0); // LP:FN-MAX
+	"Disp".dim := LIMIT(MN := 10, IN := "Cfg".lamp_dim, MX := 90); // LP:FN-DIM
+	"Disp".dev_show := ABS(#dev); // LP:FN-DSH
+	"Disp".sway_show := SQRT("sway_x" * "sway_x"); // LP:FN-SQ2
+	#hours(IN := "motor_on", R := "Cfg".hours_rst, PT := T#100H); // LP:TR-HRS
+	"lamp_service" := #hours.Q; // LP:S-SVC
+END_FUNCTION_BLOCK

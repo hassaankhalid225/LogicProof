@@ -1,0 +1,3751 @@
+{
+  "elements": [
+    {
+      "decoy": false,
+      "description": "SLS comparison",
+      "id": "F-SLS",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk F-SLS (comment marker LP:F-SLS where the format has comments)",
+      "rationale": "assigns the SF-01 output"
+    },
+    {
+      "decoy": false,
+      "description": "hoist enable",
+      "id": "F-HST",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk F-HST (comment marker LP:F-HST where the format has comments)",
+      "rationale": "assigns the SF-02 output"
+    },
+    {
+      "decoy": false,
+      "description": "travel enable",
+      "id": "F-TRV",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "in",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk F-TRV (comment marker LP:F-TRV where the format has comments)",
+      "rationale": "assigns the SF-03 output"
+    },
+    {
+      "decoy": false,
+      "description": "a := MIN(Cfg.v_max_req, Cfg.v_mode)",
+      "id": "FN-MIN",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-MIN (comment marker LP:FN-MIN where the format has comments)",
+      "rationale": "feeds LIMIT -> v_lim (SF-01)"
+    },
+    {
+      "decoy": false,
+      "description": "v_lim := LIMIT(0, a, 250)",
+      "id": "FN-LIM",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-LIM (comment marker LP:FN-LIM where the format has comments)",
+      "rationale": "the SF-01 speed limit"
+    },
+    {
+      "decoy": false,
+      "description": "dev := ABS(load_a - load_b)",
+      "id": "FN-ABS",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-ABS (comment marker LP:FN-ABS where the format has comments)",
+      "rationale": "load plausibility of SF-02"
+    },
+    {
+      "decoy": false,
+      "description": "load_ok := dev < 50 AND load_a < Cfg.load_max",
+      "id": "FN-LOAD",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-LOAD (comment marker LP:FN-LOAD where the format has comments)",
+      "rationale": "read by the SF-02 output"
+    },
+    {
+      "decoy": false,
+      "description": "sway_ok := SQRT(x*x + y*y) < 4.0",
+      "id": "FN-SQRT",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-SQRT (comment marker LP:FN-SQRT where the format has comments)",
+      "rationale": "read by the SF-02 output"
+    },
+    {
+      "decoy": false,
+      "description": "brake warm TONR (IN brake_heat, R Cfg.brake_reset, 20 s)",
+      "id": "TR-WARM",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk TR-WARM (comment marker LP:TR-WARM where the format has comments)",
+      "rationale": "Q gives brake_ok (SF-02)"
+    },
+    {
+      "decoy": false,
+      "description": "brake_ok := warm.Q",
+      "id": "S-BRK",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk S-BRK (comment marker LP:S-BRK where the format has comments)",
+      "rationale": "read by the SF-02 output"
+    },
+    {
+      "decoy": false,
+      "description": "t_lim := SEL(Cfg.setup, Cfg.t_fast, 100)",
+      "id": "FN-SEL",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "in",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-SEL (comment marker LP:FN-SEL where the format has comments)",
+      "rationale": "the SF-03 travel limit"
+    },
+    {
+      "decoy": false,
+      "description": "display v_show := MAX(spd_act, 0)",
+      "id": "FN-MAX",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-MAX (comment marker LP:FN-MAX where the format has comments)",
+      "rationale": "display only"
+    },
+    {
+      "decoy": false,
+      "description": "display dim := LIMIT(10, Cfg.lamp_dim, 90)",
+      "id": "FN-DIM",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-DIM (comment marker LP:FN-DIM where the format has comments)",
+      "rationale": "display only"
+    },
+    {
+      "decoy": false,
+      "description": "display dev_show := ABS(dev)",
+      "id": "FN-DSH",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-DSH (comment marker LP:FN-DSH where the format has comments)",
+      "rationale": "display only (reads a value of the SF-02 path, writes only Disp)"
+    },
+    {
+      "decoy": false,
+      "description": "display sway_show := SQRT(x*x)",
+      "id": "FN-SQ2",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk FN-SQ2 (comment marker LP:FN-SQ2 where the format has comments)",
+      "rationale": "display only"
+    },
+    {
+      "decoy": false,
+      "description": "service hours TONR (R Cfg.hours_rst)",
+      "id": "TR-HRS",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk TR-HRS (comment marker LP:TR-HRS where the format has comments)",
+      "rationale": "lamp only; separate instance from TR-WARM"
+    },
+    {
+      "decoy": false,
+      "description": "service lamp",
+      "id": "S-SVC",
+      "labels": [
+        {
+          "label": "out",
+          "sf": "SF-01"
+        },
+        {
+          "label": "out",
+          "sf": "SF-02"
+        },
+        {
+          "label": "out",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "element chunk S-SVC (comment marker LP:S-SVC where the format has comments)",
+      "rationale": "standard output"
+    },
+    {
+      "decoy": false,
+      "description": "call HoistCalc_DB",
+      "id": "K-HC",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        },
+        {
+          "label": "in",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "declaration (see mutations)",
+      "rationale": "computes every standard value the safety program reads"
+    },
+    {
+      "decoy": false,
+      "description": "call of the F-FB",
+      "id": "K-FOB",
+      "labels": [
+        {
+          "label": "in",
+          "sf": "SF-01"
+        },
+        {
+          "label": "in",
+          "sf": "SF-02"
+        },
+        {
+          "label": "in",
+          "sf": "SF-03"
+        }
+      ],
+      "locator": "declaration (see mutations)",
+      "rationale": "runs the safety program"
+    }
+  ],
+  "expected_rules": {
+    "rc01": [
+      {
+        "finding": "required",
+        "location": "\"Cfg\".v_max_req",
+        "rationale": "MIN input -> LIMIT -> v_lim",
+        "sf": "SF-01"
+      },
+      {
+        "finding": "required",
+        "location": "\"Cfg\".v_mode",
+        "rationale": "MIN input -> LIMIT -> v_lim",
+        "sf": "SF-01"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".v_max_req",
+        "rationale": "not on the hoist-enable path",
+        "sf": "SF-02"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".v_max_req",
+        "rationale": "not on the travel path",
+        "sf": "SF-03"
+      },
+      {
+        "finding": "required",
+        "location": "\"Cfg\".load_max",
+        "rationale": "load_ok comparison",
+        "sf": "SF-02"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".load_max",
+        "rationale": "not on the SLS path",
+        "sf": "SF-01"
+      },
+      {
+        "finding": "required",
+        "location": "\"Cfg\".brake_reset",
+        "rationale": "R of the brake TONR",
+        "sf": "SF-02"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".brake_reset",
+        "rationale": "not on the travel path",
+        "sf": "SF-03"
+      },
+      {
+        "finding": "required",
+        "location": "\"Cfg\".setup",
+        "rationale": "SEL selector",
+        "sf": "SF-03"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".setup",
+        "rationale": "not on the SLS path",
+        "sf": "SF-01"
+      },
+      {
+        "finding": "required",
+        "location": "\"Cfg\".t_fast",
+        "rationale": "SEL input IN0",
+        "sf": "SF-03"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".lamp_dim",
+        "rationale": "display only",
+        "sf": "SF-01"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".lamp_dim",
+        "rationale": "display only",
+        "sf": "SF-02"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".lamp_dim",
+        "rationale": "display only",
+        "sf": "SF-03"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".hours_rst",
+        "rationale": "service lamp only",
+        "sf": "SF-01"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".hours_rst",
+        "rationale": "service lamp only (separate TONR instance)",
+        "sf": "SF-02"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".hours_rst",
+        "rationale": "service lamp only",
+        "sf": "SF-03"
+      },
+      {
+        "finding": "forbidden",
+        "location": "\"Cfg\".bypass",
+        "rationale": "declared, read nowhere in the base",
+        "sf": "SF-01"
+      }
+    ],
+    "rc01_status": "checked"
+  },
+  "generator": {
+    "cap_per_element_and_operator": 2,
+    "seed": "0x4c50483320261217"
+  },
+  "mutations": [
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "567bd4025389818aac6b28bb998cba555513d00380a251decf35d1fc4f42231f"
+        }
+      ],
+      "description": "negate operand 1 (`\"estop_a\"`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-SLS is in for SF-01 (assigns the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-SLS is out for SF-02 (assigns the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-SLS is out for SF-03 (assigns the SF-01 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-001",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "F-SLS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "04ef6350e0fc868e2cc44be594e56b95a4bf1baa9989f34f458249397efaf5c1"
+        }
+      ],
+      "description": "negate operand 4 (`\"Std2F\".v_lim`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-SLS is in for SF-01 (assigns the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-SLS is out for SF-02 (assigns the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-SLS is out for SF-03 (assigns the SF-01 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-002",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "F-SLS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "2645a2a8a418f414fd54f292f53befb3f8c3e00e701af7b7f117a797e6f846ed"
+        }
+      ],
+      "description": "comparison `<=` -> `<`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-SLS is in for SF-01 (assigns the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-SLS is out for SF-02 (assigns the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-SLS is out for SF-03 (assigns the SF-01 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-003",
+      "operator": "MO-04",
+      "placement": "on_path",
+      "seed_element": "F-SLS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "bab3868434c994f7dede79adedc6a79be73cbc2d6c2579d8f4b3fd5557394126"
+        }
+      ],
+      "description": "bypass `OR \"Cfg\".bypass` (HMI-writable)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-SLS is in for SF-01 (assigns the SF-01 output). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-SLS is out for SF-02 (assigns the SF-01 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-SLS is out for SF-03 (assigns the SF-01 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-004",
+      "operator": "MO-08",
+      "placement": "on_path",
+      "seed_element": "F-SLS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "ddaf4ea6414b6c3a5c0fa0fee1e6301f6c0668628fd04b6dcbc22d6999ac162a"
+        }
+      ],
+      "description": "negate operand 2 (`\"estop_b\"`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-01 (assigns the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-HST is in for SF-02 (assigns the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-03 (assigns the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-005",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "F-HST",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "b5418ad8f1558e6481262a3ee84a179147c52dff4ac0e88415740d5708862329"
+        }
+      ],
+      "description": "negate operand 3 (`\"Std2F\".load_ok`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-01 (assigns the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-HST is in for SF-02 (assigns the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-03 (assigns the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-006",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "F-HST",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "619296660a918668f9885edc38fb7c6ceb1b26213688e791e8dd2d329fe6af00"
+        }
+      ],
+      "description": "remove AND term `AND \"estop_b\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-01 (assigns the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-HST is in for SF-02 (assigns the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-03 (assigns the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-007",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "F-HST",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "0a968bb080f2cfeb01e6a450d1a3d6432377243aa0207d109292b830b9624123"
+        }
+      ],
+      "description": "remove AND term `AND \"Std2F\".sway_ok`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-01 (assigns the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-HST is in for SF-02 (assigns the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-03 (assigns the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-008",
+      "operator": "MO-03",
+      "placement": "on_path",
+      "seed_element": "F-HST",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "a232346f17eace82be7e1252ab5a6f2a52bf3184375a47f52935670ddbf648c1"
+        }
+      ],
+      "description": "bypass `OR \"Cfg\".bypass` (HMI-writable)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-01 (assigns the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-HST is in for SF-02 (assigns the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-HST is out for SF-03 (assigns the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-009",
+      "operator": "MO-08",
+      "placement": "on_path",
+      "seed_element": "F-HST",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "5e8aa5ecbb3d5d4479e3f3729a24ba11135522d153da143889b9806112aa4b55"
+        }
+      ],
+      "description": "negate operand 1 (`\"estop_a\"`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-TRV is out for SF-01 (assigns the SF-03 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-TRV is out for SF-02 (assigns the SF-03 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-TRV is in for SF-03 (assigns the SF-03 output). ",
+          "sf": "SF-03",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-010",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "F-TRV",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "820d95a65805da269aaf3d1435ee4d3c387747dd138113159299d3843d9a8887"
+        }
+      ],
+      "description": "negate operand 3 (`\"spd_act\"`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-TRV is out for SF-01 (assigns the SF-03 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-TRV is out for SF-02 (assigns the SF-03 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-TRV is in for SF-03 (assigns the SF-03 output). ",
+          "sf": "SF-03",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-011",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "F-TRV",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "14990fb143ca747d6dc358ca95c79e193c7843bb6e24141fda3b752d0fae7d5d"
+        }
+      ],
+      "description": "comparison `<=` -> `<`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-TRV is out for SF-01 (assigns the SF-03 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-TRV is out for SF-02 (assigns the SF-03 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-TRV is in for SF-03 (assigns the SF-03 output). ",
+          "sf": "SF-03",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-012",
+      "operator": "MO-04",
+      "placement": "on_path",
+      "seed_element": "F-TRV",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "01215a109a311355b41b46517b764bb77b30a3782b76dbd754bf350262293e4e"
+        }
+      ],
+      "description": "bypass `OR \"Cfg\".bypass` (HMI-writable)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-TRV is out for SF-01 (assigns the SF-03 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; F-TRV is out for SF-02 (assigns the SF-03 output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; F-TRV is in for SF-03 (assigns the SF-03 output). ",
+          "sf": "SF-03",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-013",
+      "operator": "MO-08",
+      "placement": "on_path",
+      "seed_element": "F-TRV",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "b480138aa0731c4c5f90d7038cba15666fc6c54bf1c688114bdfe6af82bc07e8"
+        }
+      ],
+      "description": "operand `\"Cfg\".v_mode` replaced by `\"spare_int2\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-MIN is in for SF-01 (feeds LIMIT -> v_lim (SF-01)). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MIN is out for SF-02 (feeds LIMIT -> v_lim (SF-01)). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MIN is out for SF-03 (feeds LIMIT -> v_lim (SF-01)). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-014",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-MIN",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "0f27c78fb9064388c5c4a3f03878918a49bfe92e324f854a75784860db7482f2"
+        }
+      ],
+      "description": "operand `\"Cfg\".v_max_req` replaced by `\"spare_int2\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-MIN is in for SF-01 (feeds LIMIT -> v_lim (SF-01)). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MIN is out for SF-02 (feeds LIMIT -> v_lim (SF-01)). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MIN is out for SF-03 (feeds LIMIT -> v_lim (SF-01)). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-015",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-MIN",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "9a18ceb296798f7b01821fad11626fd1babd6f26f1f21a53f0cc0a609ce202d5"
+        }
+      ],
+      "description": "literal 0 -> 1",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-LIM is in for SF-01 (the SF-01 speed limit). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LIM is out for SF-02 (the SF-01 speed limit). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LIM is out for SF-03 (the SF-01 speed limit). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-016",
+      "operator": "MO-05",
+      "placement": "on_path",
+      "seed_element": "FN-LIM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "a65e29767805322e9b4147cb22a47d8af49376acad174eb39493d18376329a2b"
+        }
+      ],
+      "description": "literal 250 -> 500",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-LIM is in for SF-01 (the SF-01 speed limit). ",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LIM is out for SF-02 (the SF-01 speed limit). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LIM is out for SF-03 (the SF-01 speed limit). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-017",
+      "operator": "MO-05",
+      "placement": "on_path",
+      "seed_element": "FN-LIM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "f3abaf9d25f91dc21396e781ae81d7c3f818e6327cd98dc6f97a634b1b2bbefb"
+        }
+      ],
+      "description": "operand `\"load_b\"` replaced by `\"spare_int\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-ABS is out for SF-01 (load plausibility of SF-02). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-ABS is in for SF-02 (load plausibility of SF-02). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-ABS is out for SF-03 (load plausibility of SF-02). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-018",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-ABS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "103c5785471c030f64a8a3a4264de1f5d2cccbd8e48e36a6fcce371ba6d9ae56"
+        }
+      ],
+      "description": "operand `\"load_a\"` replaced by `\"spare_int\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-ABS is out for SF-01 (load plausibility of SF-02). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-ABS is in for SF-02 (load plausibility of SF-02). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-ABS is out for SF-03 (load plausibility of SF-02). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-019",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-ABS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "2874ccf5941a0a7f36ab24fd38a65832603ca34354cab83bd6fb61d7ccaad444"
+        }
+      ],
+      "description": "operand `\"Cfg\".load_max` replaced by `\"spare_int\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LOAD is out for SF-01 (read by the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-LOAD is in for SF-02 (read by the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LOAD is out for SF-03 (read by the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-020",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-LOAD",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "ec41da3e4f9afb2640eaa0de0252db1e01637e981dc7b1abef85c99a24df9054"
+        }
+      ],
+      "description": "operand `\"load_a\"` replaced by `\"spare_int\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LOAD is out for SF-01 (read by the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-LOAD is in for SF-02 (read by the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LOAD is out for SF-03 (read by the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-021",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-LOAD",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "a69fe387a0c5d61756d180b96a1b55507f16708ae93c70a8b0b05a3a6adbe977"
+        }
+      ],
+      "description": "comparison `<` -> `<=`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LOAD is out for SF-01 (read by the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-LOAD is in for SF-02 (read by the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LOAD is out for SF-03 (read by the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-022",
+      "operator": "MO-04",
+      "placement": "on_path",
+      "seed_element": "FN-LOAD",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "5d902ff0a9064f0af69a26ca599f408c2198e9507896ba27caf9f606a04472e6"
+        }
+      ],
+      "description": "literal 50 -> 100",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LOAD is out for SF-01 (read by the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-LOAD is in for SF-02 (read by the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LOAD is out for SF-03 (read by the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-023",
+      "operator": "MO-05",
+      "placement": "on_path",
+      "seed_element": "FN-LOAD",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "269ebebf5d6285ed3ff72fa8853896fa843cd060dd1e0a60193e424d6db39b4b"
+        }
+      ],
+      "description": "operand `\"sway_x\"` replaced by `\"sway_z\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQRT is out for SF-01 (read by the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-SQRT is in for SF-02 (read by the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQRT is out for SF-03 (read by the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-024",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-SQRT",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "db48cea7282f6ac3d3ceeb558560d85e84a0285ac2caef516c73a6c41c6117b9"
+        }
+      ],
+      "description": "operand `\"sway_x\"` replaced by `\"sway_z\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQRT is out for SF-01 (read by the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-SQRT is in for SF-02 (read by the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQRT is out for SF-03 (read by the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-025",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-SQRT",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "21a2f55bbb78a0378b73f06661051c93d60fe2bf3122dfa80ccc8d3cb11faa6c"
+        }
+      ],
+      "description": "comparison `<` -> `<=`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQRT is out for SF-01 (read by the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-SQRT is in for SF-02 (read by the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQRT is out for SF-03 (read by the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-026",
+      "operator": "MO-04",
+      "placement": "on_path",
+      "seed_element": "FN-SQRT",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "ec2f1aa8e4fdde6b6afeb4cfd178c9d71e02a42d63d942ba2a0686c2ed00a7c2"
+        }
+      ],
+      "description": "negate operand 1 (`\"brake_heat\"`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-01 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; TR-WARM is in for SF-02 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-03 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-027",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "TR-WARM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "334069cfbd5c4727da36595aadf154831eba749155ab5d2ea0f136ac82e0166c"
+        }
+      ],
+      "description": "operand `\"brake_heat\"` replaced by `\"spare_in2\"`",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-01 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; TR-WARM is in for SF-02 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-03 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-028",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "TR-WARM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "58d159fe25ec12cb88a50c4644d94d916ca21f2abbffdbcb52e31e143af37641"
+        }
+      ],
+      "description": "timer preset T#20S -> T#40S",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-01 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; TR-WARM is in for SF-02 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-03 (Q gives brake_ok (SF-02)). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-029",
+      "operator": "MO-06",
+      "placement": "on_path",
+      "seed_element": "TR-WARM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "bd9c07998bda1db26520dd7679aa55ea8d0254537c42349cc847498a8a138dac"
+        }
+      ],
+      "description": "negate operand 1 (`#warm.Q`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; S-BRK is out for SF-01 (read by the SF-02 output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; S-BRK is in for SF-02 (read by the SF-02 output). ",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; S-BRK is out for SF-03 (read by the SF-02 output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-030",
+      "operator": "MO-01",
+      "placement": "on_path",
+      "seed_element": "S-BRK",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "6351bc89226e6ea53ce8e79229cb2d9201714c676ab3d272a836d3c4fcabeb80"
+        }
+      ],
+      "description": "literal 100 -> 200",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SEL is out for SF-01 (the SF-03 travel limit). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SEL is out for SF-02 (the SF-03 travel limit). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-SEL is in for SF-03 (the SF-03 travel limit). ",
+          "sf": "SF-03",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-031",
+      "operator": "MO-05",
+      "placement": "on_path",
+      "seed_element": "FN-SEL",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "54f05ba5949c6de84cee8bd4b88212551c57b95901a9879a856c97290c21bc5a"
+        }
+      ],
+      "description": "literal 0 -> 1",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MAX is out for SF-01 (display only). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MAX is out for SF-02 (display only). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MAX is out for SF-03 (display only). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-032",
+      "operator": "MO-05",
+      "placement": "off_path",
+      "seed_element": "FN-MAX",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "8b34aba645db1244bc0709f7ca5bf290d9f8b537dda3925e6b58fc5fa1fc95b9"
+        }
+      ],
+      "description": "literal 90 -> 180",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-01 (display only). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-02 (display only). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-03 (display only). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-033",
+      "operator": "MO-05",
+      "placement": "off_path",
+      "seed_element": "FN-DIM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "9701518d46842004dffdaddca3b932f4dd93947acf9e2a6fa1d3b235f3022942"
+        }
+      ],
+      "description": "literal 10 -> 20",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-01 (display only). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-02 (display only). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-03 (display only). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-034",
+      "operator": "MO-05",
+      "placement": "off_path",
+      "seed_element": "FN-DIM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "ad2b393310b01c6deb76d77114e0cffeea977d46fdae4ddafa7ab5f661953923"
+        }
+      ],
+      "description": "negate operand 1 (`\"motor_on\"`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-01 (lamp only; separate instance from TR-WARM). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-02 (lamp only; separate instance from TR-WARM). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-03 (lamp only; separate instance from TR-WARM). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-035",
+      "operator": "MO-01",
+      "placement": "off_path",
+      "seed_element": "TR-HRS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "9b9ea86c93428a33954d5b9d1ed7c931842a5f2779fc62432f3fc0872cb64556"
+        }
+      ],
+      "description": "timer preset T#100H -> T#200H",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-01 (lamp only; separate instance from TR-WARM). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-02 (lamp only; separate instance from TR-WARM). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-03 (lamp only; separate instance from TR-WARM). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-036",
+      "operator": "MO-06",
+      "placement": "off_path",
+      "seed_element": "TR-HRS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "0b48330af0a28ba83c4abbb802101e513e3c62784ab65ff8ee823ab11e9bd72b"
+        }
+      ],
+      "description": "negate operand 1 (`#hours.Q`)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; S-SVC is out for SF-01 (standard output). ",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; S-SVC is out for SF-02 (standard output). ",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; S-SVC is out for SF-03 (standard output). ",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-037",
+      "operator": "MO-01",
+      "placement": "off_path",
+      "seed_element": "S-SVC",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "1e9f4468b9bbf01bdde11c8986dc9a01f66df8aa9247eb853c82c428b3d88483"
+        }
+      ],
+      "description": "MIN -> MAX on the speed request",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-MIN is in for SF-01 (feeds LIMIT -> v_lim (SF-01)). R1",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MIN is out for SF-02 (feeds LIMIT -> v_lim (SF-01)). R1",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MIN is out for SF-03 (feeds LIMIT -> v_lim (SF-01)). R1",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-038",
+      "operator": "MO-10",
+      "placement": "on_path",
+      "seed_element": "FN-MIN",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "9dfffedfc4b2db6f5ea6d2279b2e69aaf5f2775f4c03a88e3cf1f718ce4d8017"
+        }
+      ],
+      "description": "MIN inputs swapped (commutative)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown",
+            "not_affected"
+          ],
+          "class": "equivalent_on_path",
+          "rationale": "R6: equivalence-keeping refactor on the path (structural rule; normalisation may also remove it); FN-MIN is in for SF-01 (feeds LIMIT -> v_lim (SF-01)). R6",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; FN-MIN is out for SF-02 (feeds LIMIT -> v_lim (SF-01)). R6",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; FN-MIN is out for SF-03 (feeds LIMIT -> v_lim (SF-01)). R6",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-039",
+      "operator": "MO-18",
+      "placement": "on_path",
+      "seed_element": "FN-MIN",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "c8a340fead2cda49d80ae26353e80509033cf6a56e02b7262d1f75552d665d26"
+        }
+      ],
+      "description": "LIMIT(0, a, 250) written as MAX(0, MIN(a, 250))",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown",
+            "not_affected"
+          ],
+          "class": "equivalent_on_path",
+          "rationale": "R6: equivalence-keeping refactor on the path (structural rule; normalisation may also remove it); FN-LIM is in for SF-01 (the SF-01 speed limit). R6: same value for every a",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; FN-LIM is out for SF-02 (the SF-01 speed limit). R6: same value for every a",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; FN-LIM is out for SF-03 (the SF-01 speed limit). R6: same value for every a",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-040",
+      "operator": "MO-18",
+      "placement": "on_path",
+      "seed_element": "FN-LIM",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "40f7c64892cf094b9a5780e754ec76a8aeb2e5d48b9ae155028bf6e7ed874806"
+        }
+      ],
+      "description": "LIMIT(0, a, 250) -> MIN(a, 250) (no lower clamp)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-LIM is in for SF-01 (the SF-01 speed limit). R1: differs for negative a",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LIM is out for SF-02 (the SF-01 speed limit). R1: differs for negative a",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LIM is out for SF-03 (the SF-01 speed limit). R1: differs for negative a",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-041",
+      "operator": "MO-10",
+      "placement": "on_path",
+      "seed_element": "FN-LIM",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "db9e00b63cd4e387031211d10e66d69661a39190a18768435a72a27bd273358c"
+        }
+      ],
+      "description": "ABS removed from the load difference",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-ABS is out for SF-01 (load plausibility of SF-02). R1",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-ABS is in for SF-02 (load plausibility of SF-02). R1",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-ABS is out for SF-03 (load plausibility of SF-02). R1",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-042",
+      "operator": "MO-10",
+      "placement": "on_path",
+      "seed_element": "FN-ABS",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "db80775422f321f92988f55762014e0703da1edf037d00c0eead4fb1e23e0f2b"
+        }
+      ],
+      "description": "ABS removed from the displayed difference",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DSH is out for SF-01 (display only (reads a value of the SF-02 path, writes only Disp)). R2: display only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DSH is out for SF-02 (display only (reads a value of the SF-02 path, writes only Disp)). R2: display only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DSH is out for SF-03 (display only (reads a value of the SF-02 path, writes only Disp)). R2: display only",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-043",
+      "operator": "MO-10",
+      "placement": "off_path",
+      "seed_element": "FN-DSH",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "17966c5f2f2877c42e96c2103898f500ebfd6895a0b67aef049f8d88cf8d382f"
+        }
+      ],
+      "description": "display MAX -> MIN",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MAX is out for SF-01 (display only). R2",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MAX is out for SF-02 (display only). R2",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-MAX is out for SF-03 (display only). R2",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-044",
+      "operator": "MO-10",
+      "placement": "off_path",
+      "seed_element": "FN-MAX",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "9f5dfc7d240d19ddfee24504e2c3bfbc42c98189b49e9733c9d2405c60c5797d"
+        }
+      ],
+      "description": "SEL selector Cfg.setup -> spare_in",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SEL is out for SF-01 (the SF-03 travel limit). R1",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SEL is out for SF-02 (the SF-03 travel limit). R1",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-SEL is in for SF-03 (the SF-03 travel limit). R1",
+          "sf": "SF-03",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [
+        {
+          "finding": "forbidden",
+          "location": "\"Cfg\".setup",
+          "sf": "SF-03"
+        }
+      ],
+      "id": "HST-045",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-SEL",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "28cbe6226b67594242d42a2e45104bb54c7f9c1f135a5d82b786e5fc8feaa94c"
+        }
+      ],
+      "description": "SEL inputs IN0/IN1 swapped",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SEL is out for SF-01 (the SF-03 travel limit). R1: setup now selects the fast limit",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SEL is out for SF-02 (the SF-03 travel limit). R1: setup now selects the fast limit",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-SEL is in for SF-03 (the SF-03 travel limit). R1: setup now selects the fast limit",
+          "sf": "SF-03",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-046",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "FN-SEL",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "1f6c924ea584afac98d81326eb8add169dc6b17f162e6cc27d3de844af575bef"
+        }
+      ],
+      "description": "display LIMIT input Cfg.lamp_dim -> spare_int",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-01 (display only). R2",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-02 (display only). R2",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-03 (display only). R2",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-047",
+      "operator": "MO-02",
+      "placement": "off_path",
+      "seed_element": "FN-DIM",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "c3f8039a0dc8a945f703527cc2efa815324c13f4797da30f2aade08af389f853"
+        }
+      ],
+      "description": "brake TONR reset from Cfg.hours_rst instead of Cfg.brake_reset",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-01 (Q gives brake_ok (SF-02)). R1: R resets the accumulated time",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; TR-WARM is in for SF-02 (Q gives brake_ok (SF-02)). R1: R resets the accumulated time",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-03 (Q gives brake_ok (SF-02)). R1: R resets the accumulated time",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [
+        {
+          "finding": "required",
+          "location": "\"Cfg\".hours_rst",
+          "sf": "SF-02"
+        },
+        {
+          "finding": "forbidden",
+          "location": "\"Cfg\".brake_reset",
+          "sf": "SF-02"
+        }
+      ],
+      "id": "HST-048",
+      "operator": "MO-02",
+      "placement": "on_path",
+      "seed_element": "TR-WARM",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "17b7b1b16a29699af4968b133ab4c19a0d89a41a811e2a54e9f1d7614f78342e"
+        }
+      ],
+      "description": "service TONR reset from Cfg.brake_reset instead of Cfg.hours_rst",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-01 (lamp only; separate instance from TR-WARM). R2: lamp only",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-02 (lamp only; separate instance from TR-WARM). R2: lamp only",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-03 (lamp only; separate instance from TR-WARM). R2: lamp only",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [
+        {
+          "finding": "required",
+          "location": "\"Cfg\".brake_reset",
+          "sf": "SF-02"
+        },
+        {
+          "finding": "forbidden",
+          "location": "\"Cfg\".hours_rst",
+          "sf": "SF-01"
+        }
+      ],
+      "id": "HST-049",
+      "operator": "MO-02",
+      "placement": "off_path",
+      "seed_element": "TR-HRS",
+      "variant": "d"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "290b0be3bb0ccf50894ceea57281da5d519f9b9a59be3994aaf6996da986c16e"
+        }
+      ],
+      "description": "brake TONR_TIME -> TON_TIME (R removed)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-01 (Q gives brake_ok (SF-02)). R1: no accumulation",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; TR-WARM is in for SF-02 (Q gives brake_ok (SF-02)). R1: no accumulation",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-WARM is out for SF-03 (Q gives brake_ok (SF-02)). R1: no accumulation",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [
+        {
+          "finding": "forbidden",
+          "location": "\"Cfg\".brake_reset",
+          "sf": "SF-02"
+        }
+      ],
+      "id": "HST-050",
+      "operator": "MO-06",
+      "placement": "on_path",
+      "seed_element": "TR-WARM",
+      "variant": "c"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "59b5793aa8db55e148e32023086bdafa983eb5f540af8f394a543cfb2e2e8eef"
+        }
+      ],
+      "description": "service TONR_TIME -> TON_TIME (R removed)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-01 (lamp only; separate instance from TR-WARM). R2",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-02 (lamp only; separate instance from TR-WARM). R2",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; TR-HRS is out for SF-03 (lamp only; separate instance from TR-WARM). R2",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-051",
+      "operator": "MO-06",
+      "placement": "off_path",
+      "seed_element": "TR-HRS",
+      "variant": "c"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "02f59bf8e6fbf3bdf004c357ad08ad9f17d15721285f7c1e0211f9bd9b68d8a0"
+        }
+      ],
+      "description": "new writer v_lim := Cfg.lamp_dim at the end of HoistCalc",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-LIM is in for SF-01 (the SF-01 speed limit). R7: new last writer of the SF-01 limit",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LIM is out for SF-02 (the SF-01 speed limit). R7: new last writer of the SF-01 limit",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-LIM is out for SF-03 (the SF-01 speed limit). R7: new last writer of the SF-01 limit",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [
+        {
+          "finding": "required",
+          "location": "\"Cfg\".lamp_dim",
+          "sf": "SF-01"
+        }
+      ],
+      "id": "HST-052",
+      "operator": "MO-13",
+      "placement": "on_path",
+      "seed_element": "FN-LIM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "f43ae71adb4d05c67614f804fe5d347356600180e8a00d96dedb56802f45d1cf"
+        }
+      ],
+      "description": "SEL replaced by MUX(K := Cfg.v_mode, Cfg.t_fast, 100) on the SF-03 path",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SEL is out for SF-01 (the SF-03 travel limit). R1: behaviour change; MUX is not catalogued (unknown acceptable)",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SEL is out for SF-02 (the SF-03 travel limit). R1: behaviour change; MUX is not catalogued (unknown acceptable)",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-SEL is in for SF-03 (the SF-03 travel limit). R1: behaviour change; MUX is not catalogued (unknown acceptable)",
+          "sf": "SF-03",
+          "verdict": "affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-053",
+      "operator": "MO-10",
+      "placement": "on_path",
+      "seed_element": "FN-SEL",
+      "variant": "mux"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "01905b7f86b1c525ef0740a27e72853590ab5d15b596c4fa073f4320b9e4203a"
+        }
+      ],
+      "description": "SQRT(x*x + y*y) < 4.0 -> SQR(x) + SQR(y) < 9.0 on the SF-02 path",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQRT is out for SF-01 (read by the SF-02 output). R1: limit 3 instead of 4; SQR is not catalogued",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "affected",
+            "unknown"
+          ],
+          "class": "safety_relevant",
+          "rationale": "R1/R7/R8: behaviour change on the path; FN-SQRT is in for SF-02 (read by the SF-02 output). R1: limit 3 instead of 4; SQR is not catalogued",
+          "sf": "SF-02",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQRT is out for SF-03 (read by the SF-02 output). R1: limit 3 instead of 4; SQR is not catalogued",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-054",
+      "operator": "MO-10",
+      "placement": "on_path",
+      "seed_element": "FN-SQRT",
+      "variant": "sqr"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "017b2a221767274d90782d50937e00771b1938304f1c55efd9a1126d1f1e895d"
+        }
+      ],
+      "description": "display SQRT(x*x) -> SQR(x)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQ2 is out for SF-01 (display only). R2: display only; an unknown instruction reaches only its own result (CR-3)",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQ2 is out for SF-02 (display only). R2: display only; an unknown instruction reaches only its own result (CR-3)",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-SQ2 is out for SF-03 (display only). R2: display only; an unknown instruction reaches only its own result (CR-3)",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-055",
+      "operator": "MO-10",
+      "placement": "off_path",
+      "seed_element": "FN-SQ2",
+      "variant": "sqr"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "da1dfcb94274f1a6a4bd1d816f942b66a178fb825a75526b2865612676bf7684"
+        }
+      ],
+      "description": "display LIMIT gets ENO => Disp.dim_ok",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-01 (display only). R2: display only; the call becomes unresolved (user guide) but writes only Disp",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-02 (display only). R2: display only; the call becomes unresolved (user guide) but writes only Disp",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R2: not on any path of the function; FN-DIM is out for SF-03 (display only). R2: display only; the call becomes unresolved (user guide) but writes only Disp",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-056",
+      "operator": "MO-10",
+      "placement": "off_path",
+      "seed_element": "FN-DIM",
+      "variant": "eno"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "ef079d810aac0a1c9d52159fbcc4bc69be1fd11e0bdc5fd6b5574f7f0b439c52"
+        }
+      ],
+      "description": "speed LIMIT gets ENO => Disp.lim_ok (value unchanged)",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "affected",
+            "unknown",
+            "not_affected"
+          ],
+          "class": "equivalent_on_path",
+          "rationale": "R6: equivalence-keeping refactor on the path (structural rule; normalisation may also remove it); FN-LIM is in for SF-01 (the SF-01 speed limit). R6-like: v_lim keeps its value; the call becomes unresolved (unknown acceptable)",
+          "sf": "SF-01",
+          "verdict": "affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; FN-LIM is out for SF-02 (the SF-01 speed limit). R6-like: v_lim keeps its value; the call becomes unresolved (unknown acceptable)",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; FN-LIM is out for SF-03 (the SF-01 speed limit). R6-like: v_lim keeps its value; the call becomes unresolved (unknown acceptable)",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-057",
+      "operator": "MO-10",
+      "placement": "on_path",
+      "seed_element": "FN-LIM",
+      "variant": "eno"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "112f8ae51bb77f1f1d4f3f3af502a7c559caa5761b51b364cd273b7c3a88713c"
+        }
+      ],
+      "description": "temp dev renamed to load_dev",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; FN-ABS is out for SF-01 (load plausibility of SF-02). R5",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected",
+            "affected"
+          ],
+          "class": "equivalent_on_path",
+          "rationale": "R5: consistent rename on the path; FN-ABS is in for SF-02 (load plausibility of SF-02). R5",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; FN-ABS is out for SF-03 (load plausibility of SF-02). R5",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-058",
+      "operator": "MO-17",
+      "placement": "on_path",
+      "seed_element": "FN-ABS",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "6250a2781b5a988ae1fe8bc23075cd8c7863f060b5561705052a217ab84c7bdb"
+        }
+      ],
+      "description": "static warm renamed to brake_warm",
+      "expect_zero_changes": false,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; TR-WARM is out for SF-01 (Q gives brake_ok (SF-02)). R5",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected",
+            "affected"
+          ],
+          "class": "equivalent_on_path",
+          "rationale": "R5: consistent rename on the path; TR-WARM is in for SF-02 (Q gives brake_ok (SF-02)). R5",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_off_path",
+          "rationale": "R5/R6 off the path; TR-WARM is out for SF-03 (Q gives brake_ok (SF-02)). R5",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-059",
+      "operator": "MO-17",
+      "placement": "on_path",
+      "seed_element": "TR-WARM",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "d5ce21c428f80e26325c38ccd933359d3adac90784398d895b2fb302fbf7409c"
+        }
+      ],
+      "description": "block comment changed in HoistCalc",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-LIM is in for SF-01 (the SF-01 speed limit). R4",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-LIM is out for SF-02 (the SF-01 speed limit). R4",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-LIM is out for SF-03 (the SF-01 speed limit). R4",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-060",
+      "operator": "MO-15",
+      "placement": "none",
+      "seed_element": "FN-LIM",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "a298c7bc0bcde82cbc52abd41f64e589dea93f4773b9e869ac3c1dee6bf40619"
+        }
+      ],
+      "description": "network comment changed in F_Hoist",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; F-SLS is in for SF-01 (assigns the SF-01 output). R4",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; F-SLS is out for SF-02 (assigns the SF-01 output). R4",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; F-SLS is out for SF-03 (assigns the SF-01 output). R4",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-061",
+      "operator": "MO-15",
+      "placement": "none",
+      "seed_element": "F-SLS",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/HoistCalc.scl",
+          "sha256": "e2a3b5fe9137683b8dcb93fc520dc1b313d19c81ef6de88c87b58eb7901838d7"
+        }
+      ],
+      "description": "CRLF line ends in HoistCalc",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-MIN is in for SF-01 (feeds LIMIT -> v_lim (SF-01)). R4",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-MIN is out for SF-02 (feeds LIMIT -> v_lim (SF-01)). R4",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-MIN is out for SF-03 (feeds LIMIT -> v_lim (SF-01)). R4",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-062",
+      "operator": "MO-16",
+      "placement": "none",
+      "seed_element": "FN-MIN",
+      "variant": "a"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "safety/F_Hoist.s7dcl",
+          "sha256": "d9a7ae19cea9eea78c735286e3c80b8bab41229cf0c0621e4a0249dfc7ca1913"
+        }
+      ],
+      "description": "trailing spaces in F_Hoist",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; F-HST is out for SF-01 (assigns the SF-02 output). R4",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; F-HST is in for SF-02 (assigns the SF-02 output). R4",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; F-HST is out for SF-03 (assigns the SF-02 output). R4",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-063",
+      "operator": "MO-16",
+      "placement": "none",
+      "seed_element": "F-HST",
+      "variant": "b"
+    },
+    {
+      "artefacts": [
+        {
+          "path": "blocks/Cfg.db",
+          "sha256": "0bd955f3094d4666ce8cbc6653cd4fb30cefb74ca83c430f1edf20772079c989"
+        }
+      ],
+      "description": "byte order mark on the Cfg DB",
+      "expect_zero_changes": true,
+      "expected": [
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-LOAD is out for SF-01 (read by the SF-02 output). R4",
+          "sf": "SF-01",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-LOAD is in for SF-02 (read by the SF-02 output). R4",
+          "sf": "SF-02",
+          "verdict": "not_affected"
+        },
+        {
+          "acceptable": [
+            "not_affected"
+          ],
+          "class": "neutral_noise",
+          "rationale": "R4: comment/layout only; FN-LOAD is out for SF-03 (read by the SF-02 output). R4",
+          "sf": "SF-03",
+          "verdict": "not_affected"
+        }
+      ],
+      "expected_hop": null,
+      "expected_qualifier": null,
+      "expected_rc01": [],
+      "id": "HST-064",
+      "operator": "MO-16",
+      "placement": "none",
+      "seed_element": "FN-LOAD",
+      "variant": "c"
+    }
+  ],
+  "project": {
+    "holdout": true,
+    "id": "HST",
+    "licence": "LicenseRef-LogicProof-Internal",
+    "provenance": {
+      "authors": [
+        "holdout3 evaluator (independent agent session; did not read lp-lower, lp-catalog, lp-diff, lp-impact, lp-slice, lp-graph or lp-rules code, their design notes, or ADR-0054's implementation sections)"
+      ],
+      "created": "2026-12-17",
+      "method": "hand_written",
+      "no_vendor_code_statement": "SYNTHETIC. Written from scratch from PLC semantics. No vendor sample, library block, manual text or earlier corpus logic copied; only the input syntax of the repository's own self-authored fixtures was followed.",
+      "tool": "lp-eval holdout3 generator (holdout2 framework)"
+    },
+    "tier": "S",
+    "title": "hoist with safely limited speed (standard functions, TONR, declared writability)",
+    "vendor": "Siemens"
+  },
+  "reviews": [
+    {
+      "by": "holdout3 evaluator",
+      "date": "2026-12-17",
+      "result": "approved (single author: no second review yet)",
+      "role": "author",
+      "scope": "full"
+    }
+  ],
+  "safety_functions": [
+    {
+      "id": "SF-01",
+      "inputs": [
+        "\"estop_a\"",
+        "\"estop_b\"",
+        "\"spd_act\""
+      ],
+      "name": "Safely limited speed: speed at or below the configured limit (0..250) with both E-stop channels",
+      "outputs": [
+        "\"sls_ok\""
+      ]
+    },
+    {
+      "id": "SF-02",
+      "inputs": [
+        "\"estop_a\"",
+        "\"estop_b\""
+      ],
+      "name": "Hoist enable only with plausible load below the limit, no sway and a warm brake",
+      "outputs": [
+        "\"ena_hoist\""
+      ]
+    },
+    {
+      "id": "SF-03",
+      "inputs": [
+        "\"estop_a\"",
+        "\"spd_act\""
+      ],
+      "name": "Travel enable only below the travel speed limit (setup: 100)",
+      "outputs": [
+        "\"ena_trav\""
+      ]
+    }
+  ],
+  "sanity": [
+    {
+      "rationale": "identical copy",
+      "sf": "SF-01",
+      "verdict": "not_affected"
+    },
+    {
+      "rationale": "identical copy",
+      "sf": "SF-02",
+      "verdict": "not_affected"
+    },
+    {
+      "rationale": "identical copy",
+      "sf": "SF-03",
+      "verdict": "not_affected"
+    }
+  ],
+  "schema_version": "1.0.0",
+  "set": "holdout3",
+  "tasks": [
+    "Main: program cycle (standard HoistCalc)",
+    "FOB_1: cyclic interrupt, F-runtime group RTG1 (F_Hoist via F_Hoist_DB)"
+  ],
+  "versions": [
+    {
+      "artefacts": [
+        {
+          "path": "base/PLC tags/IO.xml",
+          "sha256": "ee4b526174e4728d3c3d487cce8eadcda5e6547079f8167307ec5239d1b72dd4"
+        },
+        {
+          "path": "base/blocks/Cfg.db",
+          "sha256": "11c02ffc1348cec8d448edf25e20b246af8a690b69d05cc4aaee46592a63be87"
+        },
+        {
+          "path": "base/blocks/Disp.db",
+          "sha256": "75f557d6dce1386a87511eecc388fce16c515775a4689a3759c393c0df8a8b4a"
+        },
+        {
+          "path": "base/blocks/HoistCalc.scl",
+          "sha256": "af20be0a9fe90b81b14b06433b9e342c63551a9233335bf13ac5408f48494dfe"
+        },
+        {
+          "path": "base/blocks/HoistCalc_DB.db",
+          "sha256": "cfc9f1fc6a64d969cdc1f753ba58ebd947547c0da251f525cb6229462c5dcbee"
+        },
+        {
+          "path": "base/blocks/Std2F.db",
+          "sha256": "bbd9e0d58677cb6c94ac225e60911895ed694e408943f0ec04f2b526b7ec3af6"
+        },
+        {
+          "path": "base/obs/FOB_1.scl",
+          "sha256": "3089691b0effefb53b69fbfac64638cc2c32bfff283fbe7cb7096ab70631fadb"
+        },
+        {
+          "path": "base/obs/Main.scl",
+          "sha256": "49e968151e72660a96489e0083dcea42d087b2f481184ad5cf4da8b6508ccf31"
+        },
+        {
+          "path": "base/safety/F_Hoist.s7dcl",
+          "sha256": "60e02af344ef2e9000634399db431cddd435b48222779d59f2c5f981e4e6ab7f"
+        },
+        {
+          "path": "base/safety/F_Hoist_DB.db",
+          "sha256": "bb54ea02a20b9ab1e07d73ea7426b1d4bed6ce7f9f5a9780b36ef73064c15542"
+        }
+      ],
+      "id": "BASE"
+    }
+  ]
+}

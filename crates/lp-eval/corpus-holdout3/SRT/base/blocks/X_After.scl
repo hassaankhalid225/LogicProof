@@ -1,0 +1,15 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// write after the guarded block (guard does not hold here)
+FUNCTION "X_After" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      k : Int;
+   END_VAR
+BEGIN
+	#k := "Hmi".lane;
+	IF #k >= 2 AND #k <= 3 THEN
+		"lamp_lane" := TRUE;
+	END_IF;
+	"Lane".clear[#k] := "pe_18"; // LP:XU-AFTER
+END_FUNCTION

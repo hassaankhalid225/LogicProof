@@ -153,7 +153,7 @@ fn text_ops(m: &Machine, e: &El, s: &str) -> Vec<Hand> {
     };
     let opds = operands(s, a, b, rock);
     let pool: Vec<&str> = e.pool.map(|p| m.pool(p).to_vec()).unwrap_or_default();
-    let mut rng = Rng::new(super::SEED2, &format!("{}/{}/text", m.id, e.id));
+    let mut rng = Rng::new(m.seed, &format!("{}/{}/text", m.id, e.id));
     for op in &e.ops {
         match *op {
             "01" => {
@@ -389,7 +389,7 @@ fn rll_ops(m: &Machine, e: &El, s: &str) -> Vec<Hand> {
     };
     let ins = rll(s);
     let pool: Vec<&str> = e.pool.map(|p| m.pool(p).to_vec()).unwrap_or_default();
-    let mut rng = Rng::new(super::SEED2, &format!("{}/{}/rll", m.id, e.id));
+    let mut rng = Rng::new(m.seed, &format!("{}/{}/rll", m.id, e.id));
     let contacts: Vec<&Ins> = ins
         .iter()
         .filter(|i| i.name == "XIC" || i.name == "XIO")
@@ -622,7 +622,7 @@ fn flg_ops(m: &Machine, e: &El) -> Vec<Hand> {
         .pool
         .map(|p| m.pool(p).iter().map(|s| mo(s)).collect())
         .unwrap_or_default();
-    let mut rng = Rng::new(super::SEED2, &format!("{}/{}/flg", m.id, e.id));
+    let mut rng = Rng::new(m.seed, &format!("{}/{}/flg", m.id, e.id));
     let mut probe = net.clone();
     let Some(expr) = expr_of(&mut probe.body).cloned() else {
         return out;

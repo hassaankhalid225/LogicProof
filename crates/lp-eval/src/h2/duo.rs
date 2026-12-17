@@ -683,5 +683,7 @@ pub(super) fn machine() -> Machine {
             "FOB_Robot (cyclic): F-runtime group RTG_R, main block F_Robot (SimaticML F_LAD)",
             "not called: F_RobotOld",
         ],
+        seed: super::SEED2,
+        rules: None,
     }
 }

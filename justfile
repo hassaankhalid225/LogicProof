@@ -92,7 +92,7 @@ refeq-ref rev:
     cd target/refeq/src-{{rev}} && cargo build --locked --release -p lp-cli --bin logicproof --target-dir ../target
     cp target/refeq/target/release/logicproof target/refeq/logicproof-{{rev}}
 
-# Pairs go to target/lp-eval/{ci,open,holdout,holdout2} (several minutes; runs the evaluations too).
+# Pairs go to target/lp-eval/{ci,open,holdout,holdout2,holdout3} (several minutes; runs the evaluations too).
 # Write every lp-eval mutation pair (inputs of `just refeq`).
 refeq-corpora:
     cargo build --locked --release -p lp-cli --bin logicproof

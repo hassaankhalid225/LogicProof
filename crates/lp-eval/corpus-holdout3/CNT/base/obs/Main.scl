@@ -1,0 +1,8 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine CNT. Hand-written; not a TIA Portal export; names invented.
+ORGANIZATION_BLOCK "Main"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"Stacker_DB"(); // LP:K-ST
+	"Latches"(); // LP:K-LT
+END_ORGANIZATION_BLOCK

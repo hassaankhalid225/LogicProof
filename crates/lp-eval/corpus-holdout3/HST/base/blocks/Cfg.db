@@ -1,0 +1,18 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine HST. Hand-written; not a TIA Portal export; names invented.
+// configuration written by HMI, OPC UA and communication partners
+DATA_BLOCK "Cfg"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      v_max_req : Int;
+      v_mode : Int;
+      setup : Bool;
+      load_max : Int;
+      brake_reset : Bool;
+      lamp_dim : Int;
+      hours_rst : Bool;
+      t_fast : Int;
+      bypass : Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

@@ -754,5 +754,7 @@ pub(crate) fn machine() -> Machine {
             "MainTask (CONTINUOUS, standard): CellProg -> MainRoutine -> Alarms; LampBlink AOI",
             "not executed: SafetyProg/DiagOld, FastProg/SpeedCalcOld, CellProg/Unused (no JSR); OldProg (in no task)",
         ],
+        seed: super::SEED2,
+        rules: None,
     }
 }

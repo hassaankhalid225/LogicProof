@@ -1,0 +1,15 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine CNT. Hand-written; not a TIA Portal export; names invented.
+// standard data read by the safety program
+DATA_BLOCK "Std2F"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      stack_reset : Bool;
+      space_ok : Bool;
+      turn_run : Bool;
+      turn_block : Bool;
+      zone_rst : Bool;
+      hmi_bypass : Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

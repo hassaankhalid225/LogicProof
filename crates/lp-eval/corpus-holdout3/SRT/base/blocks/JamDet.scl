@@ -1,0 +1,15 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// jam flags
+FUNCTION "JamDet" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+   END_VAR
+BEGIN
+	"Lane".jam[0] := "jam_a"; // LP:J-0
+	"Lane".jam[6] := "jam_b" AND "pe_30"; // LP:J-6
+	FOR #i := 2 TO 4 DO
+		"Lane".jam[#i] := "jam_a" AND "pe_31"; // LP:J-LOOP
+	END_FOR;
+END_FUNCTION

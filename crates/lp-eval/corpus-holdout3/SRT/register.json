@@ -1,0 +1,111 @@
+{
+  "project": "SYNTHETIC parcel sorter with eight lanes (variable array indices) (SRT)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-01",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"estop_b\""
+        }
+      ],
+      "name": "Diverter gate 5: drive enable only with both E-stop channels and lane 5 clear",
+      "outputs": [
+        {
+          "ref": "\"ena_g5\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-01",
+          "text": "Validate: Diverter gate 5: drive enable only with both E-stop channels and lane 5 clear"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-02",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"estop_b\""
+        }
+      ],
+      "name": "Diverter gate 1: drive enable only with both E-stop channels and lane 1 clear",
+      "outputs": [
+        {
+          "ref": "\"ena_g1\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-02",
+          "text": "Validate: Diverter gate 1: drive enable only with both E-stop channels and lane 1 clear"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-03",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"estop_b\""
+        }
+      ],
+      "name": "Infeed: drive enable only with both E-stop channels and lanes 6 and 7 not jammed",
+      "outputs": [
+        {
+          "ref": "\"ena_inf\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-03",
+          "text": "Validate: Infeed: drive enable only with both E-stop channels and lanes 6 and 7 not jammed"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-04",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        }
+      ],
+      "name": "Reject flap: enable only with E-stop channel A and the selected lane not flagged",
+      "outputs": [
+        {
+          "ref": "\"ena_rej\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-04",
+          "text": "Validate: Reject flap: enable only with E-stop channel A and the selected lane not flagged"
+        }
+      ]
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}
