@@ -169,6 +169,9 @@
 
 - 2026-12-17: v1 server hardening merged (ADR-0056, accepted): token-bucket rate limits on the anonymous SSO routes (per address or IPv6 /64, per process; `429 sso.rate-limited` with `Retry-After`; `X-Forwarded-For` read only from `trusted_proxies`, right-most untrusted entry; bounded memory) — closes OIDC-R-09 and the R-02 residual within a process; SSO linking needs the password first (`POST /api/v1/session/sso/link`, 5-minute grant), links are listed and removable on the Account page, and a password change or admin reset removes them (audited `sso.unlink`) — closes R-08; job lease with heartbeat (`analyzer.job_lease_secs`, default 120 s): a killed process's job becomes `failed / job.lease-expired` (tested with two real processes and SIGKILL); palette offers "Traceability graph of <SF>" (EN/DE). Bug fixed: audit export filter refused every `sso.*` action. References (RFC 6585 §4, RFC 9110 §10.2.3, MDN X-Forwarded-For) re-read by the lead. SSO stays out of pilots until the external lp-oidc review. Lead checks after the merge: `just ci` 1211 Rust (+14 ignored) + 153 web, `just test-pg` 121/121, `just e2e` 44/44, `just e2e-pg` 44/44.
 
+- 2026-12-17: independent evaluation `holdout3` merged (`crates/lp-eval/RESULTS_HOLDOUT3.md`; evaluator did not read analysis code; labels and corpus frozen before the first run): 3 SYNTHETIC Siemens machines (array index ranges, counters/timers/SR/RS, math functions), 381 mutations, 1,460 pairs. Recall Q-06 226/226 (strict 98.2 %), Q-07 FP 6/70, noise 0/16, deterministic, **unexpected unknown 87/1340 (6.5 %) — fails the ≤ 5 % target** (82 from one precision gap F-1: one unprovable `arr[#k]` write joins every element). **Two critical findings from probes after the frozen run: C-1 counter instance width (`CTU_INT` → `CTU_SINT`) is not compared (0 changes, SF "not affected"); C-2 a DB type change seeded on an unmappable unit ends "not affected" (`unmapped_seeds`).** Fix agent running (ADR-0057). Lead check: `just ci` 1213 Rust (+16 ignored), holdout2 corpus unchanged.
+- 2026-12-17: GitHub Windows job with `--no-fail-fast` (run `50178667706`) listed six Windows-only failures, all fixed in `8e52efc`. One was a product bug: the low-integrity Windows analyzer could not write the result cache (ADR-0042), so the cache never filled on Windows; the cache objects folder now gets the same low label as the job folder (DACL unchanged). The others were Unix assumptions in tests. The `VERIFY.md` OpenSSL commands fail in Git Bash on Windows (`jq` writes CR LF); the release-pack guide now says to use WSL there.
+
 ## In progress (parallel agents)
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16); v1 wave 1 is merged.
 
@@ -178,7 +181,7 @@ v1 build-out, wave 3 (started 2026-12-17): merged (ADR-0050 … ADR-0054).
 
 v1 build-out, wave 4 (started 2026-12-17; founder: "start everything that remains"):
 - Intake performance: near-linear SimaticML ingest (quadratic `globals` clone), byte-identical via `just refeq` (ADR-0055 reserved)
-- Independent evaluation `holdout3`: counters, SR/RS, TONR, variable indices, declared writability (evaluator does not read analysis code)
+- Soundness fixes from `holdout3`: C-1 counter type width, C-2 unmapped seeds never "not affected"; F-4 unresolved-call reach, O-1 RC-01 text, F-1 array precision if sound (ADR-0057 reserved)
 
 
 ## Next steps
