@@ -44,8 +44,9 @@ and the list of files read:
 
 **Finding 2: with one graphical block per module, the drawings stay far below the cap.** To
 measure drawings at S-03 scale, a SYNTHETIC LAD function block was added per module
-(`gen_lad.py`, kept in the session scratchpad, structure of
-`crates/lp-simaticml/tests/fixtures/m2_lad.xml`): 10 networks per block, each a rung of 8
+(`bench/drawings/gen_lad.py <out> <blocks> 10 8`, structure of
+`crates/lp-simaticml/tests/fixtures/m2_lad.xml`, put in a `lad/` folder next to a copy of the
+S-03 version folder): 10 networks per block, each a rung of 8
 contacts in series into a coil — so 6,000 and 20,000 networks:
 
 | Input | Files | Drawings | SVG text | `drawings.json` | Share of 512 MiB | CPU (user+sys) | Peak RSS |
