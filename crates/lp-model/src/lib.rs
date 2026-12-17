@@ -28,6 +28,8 @@ pub mod scope;
 pub mod tasks;
 pub mod types;
 
-pub use link::{LinkOptions, Linked, LoweredArtefact, SourceFile, link};
+pub use link::{
+    LinkInfo, LinkOptions, Linked, LinkedArtefact, LoweredArtefact, SourceFile, link,
+};
 pub use model::ProjectModel;
 pub use tasks::ModelHints;

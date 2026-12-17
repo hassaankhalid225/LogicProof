@@ -10,7 +10,7 @@ use lp_ir::{ArtefactFormat, Diagnostic, Form, Severity, ToCanonical as _, ToolVe
 use lp_lower::graph::{InstructionCatalog as _, LpCatalog};
 use lp_lower::st::LoweredFile;
 use lp_lower::{StOptions, TextOrigin};
-use lp_model::link::{LinkOptions, Linked, LoweredArtefact, SourceFile};
+use lp_model::link::{LinkInfo, LinkOptions, Linked, LoweredArtefact, SourceFile};
 use lp_model::model::{DEFAULT_DEVICE, ProjectModel};
 use lp_model::scope::GlobalScope;
 use lp_model::tasks::ModelHints;
@@ -39,13 +39,17 @@ pub struct IngestOptions {
 }
 
 /// A linked project with everything it was built from.
+///
+/// Every lowered unit is held once: in the model's device ([`Ingested::units`]); the link
+/// result keeps the per-file unit SIKs only (`lp-model` LM-23, ADR-0050).
 #[derive(Debug, Clone)]
 pub struct Ingested {
     /// The folder inventory.
     pub inventory: Inventory,
-    /// Linked units and tags.
-    pub linked: Linked,
-    /// The project model.
+    /// The link result without the merged units and tags (see [`Ingested::units`] and
+    /// [`Ingested::tags`]).
+    pub link: LinkInfo,
+    /// The project model; its device holds the merged units and tags.
     pub model: ProjectModel,
     /// `.s7res` text files by path.
     pub resources: BTreeMap<String, ResFile>,
@@ -233,11 +237,11 @@ pub fn ingest_inventory(inventory: Inventory, options: &IngestOptions) -> Ingest
     }
     let entries: Vec<&Entry> = lowered.iter().map(|(e, _)| *e).collect();
     let linked = link_entries(&entries, &resources, options);
-    let model = ProjectModel::build(&linked, &options.hints);
+    let (model, link) = ProjectModel::build_owned(linked, &options.hints);
     let tool_versions = ToolVersions::current(LpCatalog::builtin().version(), ATTR_TABLE_VERSION);
     Ingested {
         inventory,
-        linked,
+        link,
         model,
         resources,
         diagnostics,
@@ -245,7 +249,28 @@ pub fn ingest_inventory(inventory: Inventory, options: &IngestOptions) -> Ingest
     }
 }
 
+static NO_UNITS: BTreeMap<lp_ir::Sik, lp_ir::Unit> = BTreeMap::new();
+static NO_TAGS: BTreeMap<lp_ir::Sik, lp_ir::Declaration> = BTreeMap::new();
+
 impl Ingested {
+    /// The merged units by SIK (the model's device; conflicts replaced, `lp-model` LM-03).
+    pub fn units(&self) -> &BTreeMap<lp_ir::Sik, lp_ir::Unit> {
+        self.model
+            .project
+            .devices
+            .get(&self.model.device)
+            .map_or(&NO_UNITS, |d| &d.units)
+    }
+
+    /// The merged global tags by SIK (the model's device).
+    pub fn tags(&self) -> &BTreeMap<lp_ir::Sik, lp_ir::Declaration> {
+        self.model
+            .project
+            .devices
+            .get(&self.model.device)
+            .map_or(&NO_TAGS, |d| &d.tags)
+    }
+
     /// The `project.sem` hash.
     ///
     /// # Errors
@@ -260,14 +285,14 @@ impl Ingested {
             .diagnostics
             .iter()
             .chain(&self.diagnostics)
-            .chain(&self.linked.diagnostics)
+            .chain(&self.link.diagnostics)
             .chain(
-                self.linked
+                self.link
                     .files
                     .iter()
                     .flat_map(|f| &f.lowered.diagnostics),
             )
-            .chain(self.linked.units.values().flat_map(|u| &u.diagnostics))
+            .chain(self.units().values().flat_map(|u| &u.diagnostics))
             .chain(&self.model.diagnostics)
     }
 
@@ -301,12 +326,12 @@ impl Ingested {
         root.insert("inventory", self.inventory.to_value());
         root.insert("units", self.units_value(pres)?);
         let mut tags = Object::new();
-        for (sik, d) in &self.linked.tags {
+        for (sik, d) in self.tags() {
             tags.insert(sik.as_str(), d.to_canonical(Form::Semantic));
         }
         root.insert("tags", Value::Object(tags));
         root.insert("files", self.files_value());
-        root.insert("model", self.model.to_value(&self.linked));
+        root.insert("model", self.model.to_value(&self.link));
         let diags = |ds: &[Diagnostic]| -> Value {
             Value::Array(
                 ds.iter()
@@ -316,7 +341,7 @@ impl Ingested {
         };
         let mut d = Object::new();
         d.insert("intake", diags(&self.diagnostics));
-        d.insert("link", diags(&self.linked.diagnostics));
+        d.insert("link", diags(&self.link.diagnostics));
         d.insert("model", diags(&self.model.diagnostics));
         root.insert("diagnostics", Value::Object(d));
         root.insert("blocking", self.has_blocking());
@@ -325,7 +350,7 @@ impl Ingested {
 
     fn units_value(&self, pres: bool) -> Result<Value, String> {
         let mut units = Vec::new();
-        for (sik, u) in &self.linked.units {
+        for (sik, u) in self.units() {
             let mut o = Object::new();
             o.insert("sik", sik.as_str());
             o.insert("name", u.name.as_str());
@@ -334,7 +359,7 @@ impl Ingested {
                 "unit.sem",
                 u.sem_hash().map_err(|e| e.to_string())?.to_hex(),
             );
-            if let Some(d) = self.linked.definitions.get(sik) {
+            if let Some(d) = self.link.definitions.get(sik) {
                 o.insert(
                     "files",
                     Value::Array(d.paths().into_iter().map(Value::from).collect()),
@@ -359,7 +384,7 @@ impl Ingested {
 
     fn files_value(&self) -> Value {
         Value::Array(
-            self.linked
+            self.link
                 .files
                 .iter()
                 .map(|f| {
@@ -373,7 +398,7 @@ impl Ingested {
                             f.lowered
                                 .units
                                 .iter()
-                                .map(|u| Value::from(u.sik.as_str()))
+                                .map(|sik| Value::from(sik.as_str()))
                                 .collect(),
                         ),
                     );
@@ -413,7 +438,7 @@ impl Ingested {
             .map_or_else(|| "-".to_owned(), |h| h.to_hex());
         let _ = writeln!(s, "{snap}  snapshot");
         let _ = writeln!(s, "{}  project.sem", self.project_sem()?.to_hex());
-        for (sik, u) in &self.linked.units {
+        for (sik, u) in self.units() {
             let h = u.sem_hash().map_err(|e| e.to_string())?;
             let _ = writeln!(s, "{}  {}", h.to_hex(), sik.as_str());
         }
@@ -431,7 +456,7 @@ impl Ingested {
         s.push('\n');
         let _ = writeln!(s, "project.sem {}", self.project_sem()?.to_hex());
         s.push_str("# units\n");
-        for (sik, d) in &self.linked.tags {
+        for (sik, d) in self.tags() {
             let _ = writeln!(
                 s,
                 "tag {} {}",
@@ -439,11 +464,11 @@ impl Ingested {
                 to_canonical_string(&d.to_canonical(Form::Semantic))
             );
         }
-        for u in self.linked.units.values() {
+        for u in self.units().values() {
             s.push_str(&lp_lower::dump::unit(u));
         }
         s.push_str("# model\n");
-        s.push_str(&self.model.dump(&self.linked));
+        s.push_str(&self.model.dump(&self.link));
         s.push_str("# diagnostics\n");
         for d in self.all_diagnostics() {
             let _ = writeln!(s, "{} {}: {}", d.severity.as_str(), d.code, d.message);

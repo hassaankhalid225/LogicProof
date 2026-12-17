@@ -81,7 +81,7 @@ pub fn draw(
         .collect();
     files.sort();
     let mut drawings = Vec::new();
-    for u in ing.linked.units.values() {
+    for u in ing.units().values() {
         let Some(Body::Networks(ns)) = &u.body else {
             continue;
         };

@@ -52,8 +52,7 @@ fn source(files: &[(String, Vec<u8>)]) -> MemSource {
 }
 
 fn unit_sems(p: &Ingested) -> BTreeMap<Sik, String> {
-    p.linked
-        .units
+    p.units()
         .iter()
         .map(|(s, u)| (s.clone(), u.sem_hash().unwrap().to_hex()))
         .collect()
@@ -63,7 +62,7 @@ fn unit_sems(p: &Ingested) -> BTreeMap<Sik, String> {
 fn baseline_is_clean() {
     let p = ingest(&source(&plant_files()), &IngestOptions::default());
     assert!(!p.has_blocking());
-    assert!(p.linked.units.len() >= 10);
+    assert!(p.units().len() >= 10);
 }
 
 /// Renames every top-level directory by appending `suffix` and puts everything under
@@ -126,6 +125,16 @@ proptest! {
         let a = ProjectModel::build(&sorted, &options.hints).project.sem_hash().unwrap();
         let b = ProjectModel::build(&other, &options.hints).project.sem_hash().unwrap();
         prop_assert_eq!(a, b);
+        // Moving the units into the model (LM-23) builds the same model as copying them,
+        // and keeps the rest of the link result.
+        let (owned, info) = ProjectModel::build_owned(other.clone(), &options.hints);
+        prop_assert_eq!(&owned, &ProjectModel::build(&other, &options.hints));
+        prop_assert_eq!(&info.files, &other.files);
+        prop_assert_eq!(&info.definitions, &other.definitions);
+        prop_assert_eq!(&info.diagnostics, &other.diagnostics);
+        prop_assert_eq!(&info.scope, &other.scope);
+        prop_assert_eq!(&info.tasks, &other.tasks);
+        prop_assert_eq!((info.passes, info.converged), (other.passes, other.converged));
     }
 
     #[test]

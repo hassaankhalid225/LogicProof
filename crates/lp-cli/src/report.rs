@@ -203,8 +203,8 @@ fn diagrams(a: &Args, io: &Io<'_>, result: &ResultInput) -> Result<(Vec<Diagram>
     let mut out = Vec::new();
     let mut skipped = 0;
     for (sik, net) in changed_networks(&changes) {
-        let o = network(&pair.old.linked.units, &sik, net);
-        let n = network(&pair.new.linked.units, &sik, net);
+        let o = network(&pair.old.units(), &sik, net);
+        let n = network(&pair.new.units(), &sik, net);
         let is_graph = |x: Option<(&Unit, &Network)>| {
             x.is_some_and(|(_, n)| matches!(n.content, NetworkContent::Graph(_)))
         };

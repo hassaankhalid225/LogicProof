@@ -90,13 +90,31 @@ impl LoweredArtefact {
     }
 }
 
+/// The final lowering of one artefact after linking, without the units themselves: they are
+/// moved into [`Linked::units`] (one copy per unit, `DESIGN_NOTES.md` LM-23, ADR-0050).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LinkedArtefact {
+    /// The SIKs of the units the artefact defines, in source order (duplicates kept).
+    pub units: Vec<Sik>,
+    /// Global tags by SIK.
+    pub tags: BTreeMap<Sik, Declaration>,
+    /// File-level diagnostics (unit diagnostics stay on the units).
+    pub diagnostics: Vec<Diagnostic>,
+    /// Format keys (namespace URIs ...) by key name.
+    pub format_keys: BTreeMap<String, BTreeSet<String>>,
+    /// `Engineering version`, when the format has one (presentation).
+    pub engineering_version: Option<String>,
+    /// Tasks declared by the artefact, by SIK.
+    pub tasks: BTreeMap<Sik, Task>,
+}
+
 /// One artefact after linking.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkedFile {
     /// Identity.
     pub source: SourceFile,
-    /// The final lowering (last pass).
-    pub lowered: LoweredArtefact,
+    /// The final lowering (last pass); its units are in [`Linked::units`].
+    pub lowered: LinkedArtefact,
 }
 
 /// How many artefacts define a symbol, and whether the definitions agree.
@@ -174,6 +192,55 @@ impl Linked {
             .chain(self.units.values().flat_map(|u| u.diagnostics.iter()))
             .any(|d| d.severity == Severity::Blocking)
     }
+
+    /// Splits off the merged units and tags (moved, not copied) from the rest of the link
+    /// result (LM-23): [`crate::ProjectModel::build_owned`] moves them into the model's device.
+    pub fn split(self) -> (BTreeMap<Sik, Unit>, BTreeMap<Sik, Declaration>, LinkInfo) {
+        let Self {
+            files,
+            scope,
+            passes,
+            converged,
+            units,
+            tags,
+            tasks,
+            definitions,
+            diagnostics,
+        } = self;
+        (
+            units,
+            tags,
+            LinkInfo {
+                files,
+                scope,
+                passes,
+                converged,
+                tasks,
+                definitions,
+                diagnostics,
+            },
+        )
+    }
+}
+
+/// The link result without the merged units and tags, which live in the model's device
+/// after [`crate::ProjectModel::build_owned`] (LM-23): one copy of every unit per version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkInfo {
+    /// Artefacts in input order with their final lowering (units by SIK only).
+    pub files: Vec<LinkedFile>,
+    /// The global scope of the final pass (merged over all artefacts).
+    pub scope: GlobalScope,
+    /// Number of lowering passes run.
+    pub passes: usize,
+    /// `true` if the scope reached a fixpoint within the pass limit.
+    pub converged: bool,
+    /// Declared tasks by SIK (first declaration in input order wins, LM-19).
+    pub tasks: BTreeMap<Sik, Task>,
+    /// Where each unit and tag SIK is defined.
+    pub definitions: BTreeMap<Sik, Definition>,
+    /// Link diagnostics (duplicates, conflicts, case clashes, convergence).
+    pub diagnostics: Vec<Diagnostic>,
 }
 
 /// Adds `unit` under its namespace-qualified name (`N.X`; the plain name in the root
@@ -232,13 +299,35 @@ where
             source: None,
         });
     }
-    let linked_files: Vec<LinkedFile> = files
-        .iter()
-        .cloned()
-        .zip(lowered)
-        .map(|(source, lowered)| LinkedFile { source, lowered })
-        .collect();
-    let (units, tags, definitions) = merge(&linked_files, &mut diagnostics);
+    // The units move out of the per-file lowerings into the merge: one copy per unit (LM-23).
+    let mut unit_defs: BTreeMap<Sik, Vec<(usize, Unit)>> = BTreeMap::new();
+    let mut linked_files: Vec<LinkedFile> = Vec::with_capacity(files.len());
+    for (i, (source, l)) in files.iter().cloned().zip(lowered).enumerate() {
+        let LoweredArtefact {
+            units,
+            tags,
+            diagnostics: file_diagnostics,
+            format_keys,
+            engineering_version,
+            tasks,
+        } = l;
+        let siks = units.iter().map(|u| u.sik.clone()).collect();
+        for u in units {
+            unit_defs.entry(u.sik.clone()).or_default().push((i, u));
+        }
+        linked_files.push(LinkedFile {
+            source,
+            lowered: LinkedArtefact {
+                units: siks,
+                tags,
+                diagnostics: file_diagnostics,
+                format_keys,
+                engineering_version,
+                tasks,
+            },
+        });
+    }
+    let (units, tags, definitions) = merge(&linked_files, unit_defs, &mut diagnostics);
     let tasks = merge_tasks(&linked_files, &mut diagnostics);
     case_clashes(&units, &tags, &mut diagnostics);
     Linked {
@@ -312,16 +401,15 @@ fn src_ref(f: &SourceFile) -> SourceRef {
     SourceRef::artefact(f.sha256, f.path.clone(), f.format)
 }
 
-fn merge(files: &[LinkedFile], diagnostics: &mut Vec<Diagnostic>) -> Merged {
-    let mut unit_defs: BTreeMap<Sik, Vec<(&SourceFile, &Unit)>> = BTreeMap::new();
+/// Merges the definitions of every unit (`unit_defs`: by SIK, in input order, with the index of
+/// the defining file) and every tag of `files`.
+fn merge(
+    files: &[LinkedFile],
+    unit_defs: BTreeMap<Sik, Vec<(usize, Unit)>>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Merged {
     let mut tag_defs: BTreeMap<Sik, Vec<(&SourceFile, &Declaration)>> = BTreeMap::new();
     for f in files {
-        for u in &f.lowered.units {
-            unit_defs
-                .entry(u.sik.clone())
-                .or_default()
-                .push((&f.source, u));
-        }
         for (sik, d) in &f.lowered.tags {
             tag_defs
                 .entry(sik.clone())
@@ -333,7 +421,11 @@ fn merge(files: &[LinkedFile], diagnostics: &mut Vec<Diagnostic>) -> Merged {
     let mut tags = BTreeMap::new();
     let mut definitions = BTreeMap::new();
     for (sik, defs) in unit_defs {
-        let (unit, def) = merge_unit(&sik, &defs, diagnostics);
+        let defs: Vec<(&SourceFile, Unit)> = defs
+            .into_iter()
+            .filter_map(|(i, u)| files.get(i).map(|f| (&f.source, u)))
+            .collect();
+        let (unit, def) = merge_unit(&sik, defs, diagnostics);
         units.insert(sik.clone(), unit);
         definitions.insert(sik, def);
     }
@@ -363,7 +455,7 @@ fn blocking(code: &str, message: String, source: Option<SourceRef>) -> Diagnosti
     }
 }
 
-fn paths_of<T>(defs: &[(&SourceFile, &T)]) -> Vec<String> {
+fn paths_of<T>(defs: &[(&SourceFile, T)]) -> Vec<String> {
     defs.iter().map(|(f, _)| f.path.clone()).collect()
 }
 
@@ -385,34 +477,47 @@ fn unit_hash(u: &Unit) -> String {
     )
 }
 
+/// Merges the definitions of one unit; takes them by value, so a single definition is moved,
+/// not copied (LM-23).
 fn merge_unit(
     sik: &Sik,
-    defs: &[(&SourceFile, &Unit)],
+    defs: Vec<(&SourceFile, Unit)>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> (Unit, Definition) {
-    let Some((first_file, first)) = defs.first() else {
-        return (
-            Unit::new(sik.clone(), UnitKind::Fc, ""),
-            Definition::Single {
-                path: String::new(),
+    if defs.len() <= 1 {
+        return defs.into_iter().next().map_or_else(
+            || {
+                (
+                    Unit::new(sik.clone(), UnitKind::Fc, ""),
+                    Definition::Single {
+                        path: String::new(),
+                    },
+                )
             },
-        );
-    };
-    if defs.len() == 1 {
-        return (
-            (*first).clone(),
-            Definition::Single {
-                path: first_file.path.clone(),
+            |(f, u)| {
+                (
+                    u,
+                    Definition::Single {
+                        path: f.path.clone(),
+                    },
+                )
             },
         );
     }
-    let paths = paths_of(defs);
+    let paths = paths_of(&defs);
     let hashes: BTreeSet<String> = defs.iter().map(|(_, u)| unit_hash(u)).collect();
-    let source = Some(src_ref(first_file));
+    let source = defs.first().map(|(f, _)| src_ref(f));
     if hashes.len() == 1 {
-        let mut unit = (*first).clone();
-        for (f, u) in defs.iter().skip(1) {
-            unit.provenance.extend(u.provenance.iter().cloned());
+        let count = defs.len();
+        let mut it = defs.into_iter();
+        let Some((_, mut unit)) = it.next() else {
+            return (
+                Unit::new(sik.clone(), UnitKind::Fc, ""),
+                Definition::Identical { paths },
+            );
+        };
+        for (f, u) in it {
+            unit.provenance.extend(u.provenance);
             unit.provenance.push(src_ref(f));
         }
         diagnostics.push(blocking(
@@ -420,7 +525,7 @@ fn merge_unit(
             format!(
                 "{} is defined {} times with the same semantic form in: {}",
                 sik.as_str(),
-                defs.len(),
+                count,
                 paths.join(", ")
             ),
             source,
@@ -437,8 +542,9 @@ fn merge_unit(
         ),
         source,
     ));
+    let refs: Vec<(&SourceFile, &Unit)> = defs.iter().map(|(f, u)| (*f, u)).collect();
     (
-        conflict_unit(sik, defs, digest),
+        conflict_unit(sik, &refs, digest),
         Definition::Conflicting { paths, digest },
     )
 }

@@ -137,7 +137,7 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
             return Err(usage(&tr!("cli-render-one-folder")));
         };
         let ing = ingest(io, folder, &hints).map_err(|e| usage(&e))?;
-        let sik = resolve(&ing.linked.units, unit)
+        let sik = resolve(&ing.units(), unit)
             .map_err(|e| usage(&e))?
             .ok_or_else(|| {
                 usage(&tr!(
@@ -146,7 +146,7 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
                     unit = unit.as_str()
                 ))
             })?;
-        let (u, net) = network(&ing.linked.units, &sik, n).ok_or_else(|| {
+        let (u, net) = network(&ing.units(), &sik, n).ok_or_else(|| {
             usage(&tr!(
                 "cli-render-no-network",
                 folder = folder.as_str(),
@@ -181,8 +181,8 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
             s.push('\n');
             let nets = changed_networks(&changes);
             for (sik, n) in &nets {
-                let name = network(&pair.new.linked.units, sik, *n)
-                    .or_else(|| network(&pair.old.linked.units, sik, *n))
+                let name = network(&pair.new.units(), sik, *n)
+                    .or_else(|| network(&pair.old.units(), sik, *n))
                     .map_or(sik.as_str(), |(u, _)| u.name.as_str());
                 let _ = writeln!(s, "  --unit {name} --network {n}    ({sik})");
             }
@@ -192,10 +192,10 @@ fn draw(args: &[String], io: &Io<'_>) -> Result<Outcome, Outcome> {
             s.pop();
             return Ok(Outcome::Stdout(s));
         };
-        let so = resolve(&pair.old.linked.units, unit).map_err(|e| usage(&e))?;
-        let sn = resolve(&pair.new.linked.units, unit).map_err(|e| usage(&e))?;
-        let o = so.and_then(|s| network(&pair.old.linked.units, &s, n));
-        let nw = sn.and_then(|s| network(&pair.new.linked.units, &s, n));
+        let so = resolve(&pair.old.units(), unit).map_err(|e| usage(&e))?;
+        let sn = resolve(&pair.new.units(), unit).map_err(|e| usage(&e))?;
+        let o = so.and_then(|s| network(&pair.old.units(), &s, n));
+        let nw = sn.and_then(|s| network(&pair.new.units(), &s, n));
         if o.is_none() && nw.is_none() {
             return Err(usage(&tr!(
                 "cli-render-no-network-either",
