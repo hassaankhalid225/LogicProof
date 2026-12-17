@@ -124,7 +124,7 @@ fn invariants_hold_and_build_is_deterministic() {
     // Invariant 1: every op node has a source reference.
     for n in a.nodes() {
         if matches!(n.kind, NodeKind::Op { .. } | NodeKind::Br { .. }) {
-            assert!(!n.source.is_empty(), "{:?}", n.kind);
+            assert!(!n.source().is_empty(), "{:?}", n.kind);
         }
     }
     // Invariant 2 (checked in construction) + every edge has a rule: by type.

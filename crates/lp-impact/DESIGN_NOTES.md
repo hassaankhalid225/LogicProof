@@ -314,6 +314,17 @@ bump). The per-function analysis of `analyse_both` is split:
 - *Numbers* (S-03, release, shared 4-core VM, noisy): 600 modules 51.2 s → 19.5 s, 1,066 →
   969 MiB; 2,000 POUs 240.0 s → 82.5 s, 3,341 → 3,043 MiB; outputs byte-identical (ADR-0046).
 
+**IM-26 Memory and qualifier tests (2026-12-17; ADR-0050).** Performance only, outputs
+byte-identical (no `ANALYSIS_VERSION` bump). Before the trace builder, `impact` frees the
+forward closures of §g.4 and, per version, the `ci` graph and its tables if no verdict of that
+version used them (`Version::release_ci_unless`, `ScanDg::empty`): the trace builder reads only
+the graphs of the modes the verdicts used; `reached_no_output` and the rule checks, which read
+the `ci` graph, run before. Debug builds assert that a freed graph is never read
+(`Version::graph` / `prepared`). `qualifier_tests.rs` separates the two qualifiers that the
+oracle compares: a change upstream of a coarse catalogue entry gives `[coarse]` (all modes), a
+change in one of two instances of one FB gives `ci` `[context-merged]`. Dropping the K check in
+`reaches_not_coarse` escaped every other lp-impact test and is caught by the coarse test.
+
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 
 **RV-01 The plan comes from the register.** `ValidationPlan::from_register` collects every

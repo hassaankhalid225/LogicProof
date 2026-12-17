@@ -259,6 +259,16 @@ entries of hundreds of MiB per version and mode. A next step with payoff would r
 inside the per-function loop and the trace builder (per function, keyed by the content of its
 slices); not designed yet (ADR-0046 open question 3).
 
+**Status (2026-12-17, ADR-0050): per-function reuse designed, not built.** The key that makes
+a reused per-function result equal a recomputed one is the subgraph induced by the function's
+backward slice (closed under predecessors) in global node order, with node and edge content,
+the seeds and records in it, the criterion, the invisible/established sets, renames, graph
+options, catalogue, rules, `ANALYSIS_VERSION` and the executable hash. On S-03 at 2,000 POUs a
+one-file change (`new` vs `new1`) leaves 1 of 50 function entries and 0 of 50 trace rows
+unchanged, and every function's slice holds the changed file: 0 of 50 possible hits, at a key
+cost near the trace builder's (ESTIMATE). NFR-002 stays open at 2,000 POUs. The approval re-run
+never reuses (unchanged).
+
 ## Open questions
 
 - Q-IN-1: should the CLI cache default to on? It stores results derived from customer code

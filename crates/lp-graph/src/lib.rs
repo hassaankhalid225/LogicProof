@@ -176,7 +176,7 @@ impl Coverage {
         }
         for (i, n) in (0_u32..).zip(nodes) {
             if n.widened {
-                c.widened_nodes.push((i, n.widen_reasons.clone()));
+                c.widened_nodes.push((i, n.widen_reasons().to_vec()));
             }
             if n.reads_top {
                 c.top_reads.push(i);
@@ -254,6 +254,31 @@ impl ScanDg {
         extra: &[Location],
     ) -> Result<Self, GraphError> {
         build::Builder::new(model, catalog, opts)?.run(extra)
+    }
+
+    /// A graph with no nodes, edges or frames. A caller that reads a graph no more replaces
+    /// it with this one to free its memory early (ADR-0050); it is not the graph of any model.
+    #[must_use]
+    pub fn empty(mode: Mode) -> Self {
+        Self {
+            mode,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            fwd: Csr::default(),
+            rev: Csr::default(),
+            flag_sets: Vec::new(),
+            locs: LocTable::default(),
+            overlaps: Overlaps::default(),
+            frames: Vec::new(),
+            contexts: Vec::new(),
+            defs_by_loc: Vec::new(),
+            uses_by_loc: Vec::new(),
+            coverage: Coverage::default(),
+            widened: BitSet::default(),
+            hubs: BitSet::default(),
+            units: Vec::new(),
+            frame_unit: Vec::new(),
+        }
     }
 
     /// The mode.
@@ -553,10 +578,10 @@ impl ScanDg {
         for (i, n) in (0_u32..).zip(&self.nodes) {
             let _ = write!(s, "n{i} {}", self.node_label(i));
             if n.widened {
-                let _ = write!(s, " widened({})", n.widen_reasons.join(","));
+                let _ = write!(s, " widened({})", n.widen_reasons().join(","));
             }
-            if !n.source.is_empty() {
-                let _ = write!(s, " @{}", n.source.join(";"));
+            if !n.source().is_empty() {
+                let _ = write!(s, " @{}", n.source().join(";"));
             }
             s.push('\n');
         }

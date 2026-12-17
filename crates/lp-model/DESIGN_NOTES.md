@@ -248,6 +248,19 @@ left in `$unscheduled` (a routine no static `JSR` calls, a program in no task) a
 are tasks (lp-l5x L5-20), so they are reached. The model JSON lists `not_scheduled` when it is
 non-empty; the dump prints `pou X : not scheduled (widened)`.
 
+## LM-21 Every lowered unit held once (2026-12-17; ADR-0050)
+`link` moves each file's lowered units into the merge (one definition moves; identical
+definitions keep the first and add the others' file paths; conflicting ones build the conflict
+unit as before) and keeps per file only `LinkedArtefact` (the SIKs of its units in source
+order, tags, diagnostics, format keys, engineering version, tasks). `ProjectModel::build_owned`
+moves the linked units and tags into the device and returns the rest as `LinkInfo` (files,
+scope, passes, converged, tasks, definitions, diagnostics); `to_value` and `dump` read
+`LinkInfo`. `ProjectModel::build(&Linked)` stays (clones) for callers that keep `Linked`; the
+lp-intake property test asserts both give equal models. The alias model keeps no copy of unit
+interfaces or the type table: `AliasCx` borrows the model, the units and the types for
+`instance_storage`, `resolve` and `local`. Same model JSON, dumps and hashes; S-03 2,000 POUs
+peak RSS 3,041 → 2,369 MiB with this entry alone (ADR-0050).
+
 ## UNVERIFIED vendor facts used
 - `SecondaryType` values beyond `ProgramCycle`/`CyclicInterrupt`/`Startup` and their mapping.
 - `PriorityNumber` as the exported priority attribute.

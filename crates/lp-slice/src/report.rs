@@ -201,7 +201,7 @@ impl SliceReport {
                 line.tier = tier;
             }
             if let Some(x) = g.node(n32) {
-                src.extend(x.source.iter().map(String::as_str));
+                src.extend(x.source().iter().map(String::as_str));
             }
         }
         let ops: Vec<OpLine> = ops
@@ -245,7 +245,7 @@ impl SliceReport {
             let n32 = u32::try_from(n).unwrap_or(u32::MAX);
             let Some(info) = g.node(n32) else { continue };
             if info.widened {
-                widened.push((g.node_label(n32), info.widen_reasons.clone()));
+                widened.push((g.node_label(n32), info.widen_reasons().to_vec()));
                 wit_targets.insert(n32);
             }
             match &info.kind {

@@ -256,7 +256,7 @@ impl<'a> Ctx<'a> {
         .iter()
         .find_map(|k| g.find(k))
         .and_then(|n| g.node(n))
-        .map(|x| x.source.clone())
+        .map(|x| x.source().to_vec())
         .unwrap_or_default()
     }
 

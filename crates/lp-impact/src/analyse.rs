@@ -348,11 +348,11 @@ pub(crate) fn path_of(g: &ScanDg, tree: &WitnessTree, cands: &BTreeSet<u32>) -> 
         .collect();
     let not_scheduled = on_path.iter().any(|n| {
         g.node(*n)
-            .is_some_and(|x| x.widen_reasons.iter().any(|r| r == "not-scheduled"))
+            .is_some_and(|x| x.widen_reasons().iter().any(|r| r == "not-scheduled"))
     });
     let unknown_caller = on_path.iter().any(|n| {
         g.node(*n)
-            .is_some_and(|x| x.widen_reasons.iter().any(|r| r == "unknown-caller"))
+            .is_some_and(|x| x.widen_reasons().iter().any(|r| r == "unknown-caller"))
     });
     Some(Path {
         cost: best.0,

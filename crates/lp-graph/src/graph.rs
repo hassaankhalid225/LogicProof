@@ -697,22 +697,170 @@ impl FlagTable {
 }
 
 /// A node with its display label and the facts slicing needs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct NodeInfo {
     /// Kind.
     pub kind: NodeKind,
     /// The node is widened (`ANALYSIS_SPEC.md` §b.2): an opaque op, an unresolved call,
     /// `Top`/`Undef` hubs. Paths that pass through or start at it count as widened.
     pub widened: bool,
-    /// Why it is widened (sorted, unique; raw reasons for coverage).
-    pub widen_reasons: Vec<String>,
-    /// Source references (op nodes: the IR op's provenance, rendered `path:line:col`).
-    pub source: Vec<String>,
     /// The node defines a location (for feeder traces: "writer").
     pub defines: bool,
     /// The node reads `Top`.
     pub reads_top: bool,
+    /// Widen reasons and source references, boxed because most nodes have neither (memory:
+    /// 56 instead of 96 bytes per node, `DESIGN_NOTES.md` G-22, ADR-0050).
+    extra: Option<Box<NodeExtra>>,
+}
+
+/// The rarely present lists of a node.
+#[derive(Debug, Clone, Default)]
+struct NodeExtra {
+    widen_reasons: Vec<String>,
+    source: Vec<String>,
+}
+
+impl NodeInfo {
+    /// A node of `kind` with no facts yet.
+    pub(crate) const fn new(kind: NodeKind) -> Self {
+        Self {
+            kind,
+            widened: false,
+            defines: false,
+            reads_top: false,
+            extra: None,
+        }
+    }
+
+    /// Why it is widened (sorted, unique; raw reasons for coverage).
+    pub fn widen_reasons(&self) -> &[String] {
+        self.extra
+            .as_ref()
+            .map_or(&[], |x| x.widen_reasons.as_slice())
+    }
+
+    /// Source references (op nodes: the IR op's provenance, rendered `path:line:col`).
+    pub fn source(&self) -> &[String] {
+        self.extra.as_ref().map_or(&[], |x| x.source.as_slice())
+    }
+
+    fn extra_mut(&mut self) -> &mut NodeExtra {
+        self.extra.get_or_insert_with(Box::default)
+    }
+
+    /// Adds `reason` to the sorted, unique widen reasons.
+    pub(crate) fn add_widen_reason(&mut self, reason: &str) {
+        if !self.widen_reasons().iter().any(|r| r == reason) {
+            let x = self.extra_mut();
+            x.widen_reasons.push(reason.to_owned());
+            x.widen_reasons.sort();
+        }
+    }
+
+    /// Replaces the source references (nothing is stored for an empty list).
+    pub(crate) fn set_source(&mut self, source: Vec<String>) {
+        if source.is_empty() {
+            if let Some(x) = &mut self.extra {
+                x.source = source;
+            }
+        } else {
+            self.extra_mut().source = source;
+        }
+    }
+
+    /// Sorts and deduplicates the source references.
+    pub(crate) fn normalise_source(&mut self) {
+        if let Some(x) = &mut self.extra {
+            x.source.sort();
+            x.source.dedup();
+        }
+    }
+}
+
+// Equality and the debug form are those of the former plain struct (every field in the
+// former order), so no test or dump depends on how the lists are stored.
+impl PartialEq for NodeInfo {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.widened == other.widened
+            && self.widen_reasons() == other.widen_reasons()
+            && self.source() == other.source()
+            && self.defines == other.defines
+            && self.reads_top == other.reads_top
+    }
+}
+
+impl Eq for NodeInfo {}
+
+#[allow(
+    clippy::missing_fields_in_debug,
+    reason = "`extra` is shown as the two lists it holds, in the former field order"
+)]
+impl std::fmt::Debug for NodeInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeInfo")
+            .field("kind", &self.kind)
+            .field("widened", &self.widened)
+            .field("widen_reasons", &self.widen_reasons())
+            .field("source", &self.source())
+            .field("defines", &self.defines)
+            .field("reads_top", &self.reads_top)
+            .finish()
+    }
 }
 
 /// Set of nodes (bitset over node indices).
 pub type NodeSet = BitSet;
+
+#[cfg(test)]
+mod node_info_tests {
+    use super::{NodeInfo, NodeKind};
+
+    #[test]
+    fn a_node_without_lists_stores_nothing_and_reads_empty() {
+        let mut n = NodeInfo::new(NodeKind::Clock);
+        n.set_source(Vec::new());
+        n.normalise_source();
+        assert!(n.extra.is_none());
+        assert!(n.source().is_empty() && n.widen_reasons().is_empty());
+        assert_eq!(size_of::<NodeInfo>(), 56, "G-22");
+    }
+
+    #[test]
+    fn widen_reasons_stay_sorted_and_unique() {
+        let mut n = NodeInfo::new(NodeKind::TopIn);
+        for r in ["unresolved-call", "pointer-target", "unresolved-call", "a"] {
+            n.add_widen_reason(r);
+        }
+        assert_eq!(
+            n.widen_reasons(),
+            ["a", "pointer-target", "unresolved-call"]
+        );
+        assert!(n.source().is_empty());
+    }
+
+    #[test]
+    fn equality_and_debug_ignore_how_the_lists_are_stored() {
+        let plain = NodeInfo::new(NodeKind::Clock);
+        let mut emptied = NodeInfo::new(NodeKind::Clock);
+        emptied.set_source(vec!["a.scl:1:1".to_owned()]);
+        emptied.set_source(Vec::new());
+        assert!(emptied.extra.is_some());
+        assert_eq!(plain, emptied);
+        assert_eq!(format!("{plain:?}"), format!("{emptied:?}"));
+        assert_eq!(
+            format!("{plain:?}"),
+            "NodeInfo { kind: Clock, widened: false, widen_reasons: [], source: [], \
+             defines: false, reads_top: false }"
+        );
+        let mut s = NodeInfo::new(NodeKind::Clock);
+        s.set_source(vec![
+            "b:2:1".to_owned(),
+            "a:1:1".to_owned(),
+            "b:2:1".to_owned(),
+        ]);
+        s.normalise_source();
+        assert_eq!(s.source(), ["a:1:1", "b:2:1"]);
+        assert_ne!(s, plain);
+    }
+}

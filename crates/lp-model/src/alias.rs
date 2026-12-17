@@ -19,8 +19,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lp_ir::{
-    Body, Callee, Declaration, Location, NetworkOps, OpKind, PinIn, PinOut, Root, Scope, Sel, Sik,
-    Unit, UnitKind,
+    Body, Callee, Location, NetworkOps, OpKind, PinIn, PinOut, Root, Scope, Sel, Sik, Unit,
+    UnitKind,
 };
 
 use crate::calls::CallSite;
@@ -101,8 +101,19 @@ pub struct AliasModel {
     pub bindings: BTreeMap<(Sik, String), BTreeSet<Binding>>,
     /// The FB of each instance DB.
     pub instance_dbs: BTreeMap<Sik, Sik>,
-    interfaces: BTreeMap<Sik, (UnitKind, Vec<Declaration>)>,
-    types: TypeTable,
+}
+
+/// What [`AliasModel::resolve`] reads besides the bindings: the units (their kind and
+/// interface) and the type table the model was built from. Borrowed, not copied into the
+/// alias model (memory, LM-23, ADR-0050).
+#[derive(Debug, Clone, Copy)]
+pub struct AliasCx<'a> {
+    /// The bindings.
+    pub model: &'a AliasModel,
+    /// The units by SIK.
+    pub units: &'a BTreeMap<Sik, Unit>,
+    /// The type table of `units`.
+    pub types: &'a TypeTable,
 }
 
 fn bind_value(ops: &NetworkOps, p: &PinIn) -> Actual {
@@ -124,14 +135,9 @@ fn bind_loc(p: &PinOut) -> Actual {
 
 impl AliasModel {
     /// Collects the bindings of every resolved call.
-    pub fn build(units: &BTreeMap<Sik, Unit>, scope: &GlobalScope, types: &TypeTable) -> Self {
-        let mut m = Self {
-            types: types.clone(),
-            ..Self::default()
-        };
+    pub fn build(units: &BTreeMap<Sik, Unit>, scope: &GlobalScope) -> Self {
+        let mut m = Self::default();
         for (sik, u) in units {
-            m.interfaces
-                .insert(sik.clone(), (u.kind, u.interface.clone()));
             if u.kind == UnitKind::InstanceDb {
                 let fb = u
                     .attributes
@@ -187,7 +193,9 @@ impl AliasModel {
         }
         m
     }
+}
 
+impl AliasCx<'_> {
     /// The innermost instance storage for `fields` below an instance of `fb`: follows
     /// multi-instance members (arrays of instances merged) to the deepest FB type.
     fn instance_storage(&self, fb: &Sik, path: &[Sel]) -> Location {
@@ -246,7 +254,7 @@ impl AliasModel {
                         frame: None,
                         loc: loc.clone(),
                     });
-                    if let Some(fb) = self.instance_dbs.get(sik) {
+                    if let Some(fb) = self.model.instance_dbs.get(sik) {
                         out.widened.insert("merged-instances".to_owned());
                         out.storage.insert(Storage {
                             frame: None,
@@ -278,7 +286,7 @@ impl AliasModel {
             frame: Some(frame.clone()),
             loc: loc.clone(),
         };
-        let Some((kind, iface)) = self.interfaces.get(frame) else {
+        let Some((kind, iface)) = self.units.get(frame).map(|u| (u.kind, &u.interface)) else {
             out.widened.insert("unknown-frame".to_owned());
             out.storage.insert(own);
             return;
@@ -312,7 +320,7 @@ impl AliasModel {
         if !formal {
             return;
         }
-        let Some(bs) = self.bindings.get(&(frame.clone(), name.to_owned())) else {
+        let Some(bs) = self.model.bindings.get(&(frame.clone(), name.to_owned())) else {
             return;
         };
         let callers: BTreeSet<&Sik> = bs.iter().map(|b| &b.site.unit).collect();
@@ -332,7 +340,7 @@ impl AliasModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lp_ir::{ExprPool, Network, NetworkContent, Op, OpOrder, Type};
+    use lp_ir::{Declaration, ExprPool, Network, NetworkContent, Op, OpOrder, Type};
     use std::collections::BTreeMap as Map;
 
     fn dev() -> Sik {
@@ -398,7 +406,12 @@ mod tests {
             .into_iter()
             .collect();
         let types = TypeTable::new(units.values());
-        let m = AliasModel::build(&units, &GlobalScope::new(), &types);
+        let model = AliasModel::build(&units, &GlobalScope::new());
+        let m = AliasCx {
+            model: &model,
+            units: &units,
+            types: &types,
+        };
         let set = m.resolve(&fc, &Location::local("io", &[]));
         assert!(set.storage.contains(&Storage {
             frame: None,

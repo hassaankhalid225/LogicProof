@@ -647,19 +647,16 @@ impl Builder<'_> {
         src.sort();
         src.dedup();
         if let Some(info) = self.nodes.info.get_mut(node as usize)
-            && info.source.is_empty()
+            && info.source().is_empty()
         {
-            info.source = src;
+            info.set_source(src);
         }
     }
 
     fn mark_widened(&mut self, node: u32, reason: &str) {
         if let Some(info) = self.nodes.info.get_mut(node as usize) {
             info.widened = true;
-            if !info.widen_reasons.iter().any(|r| r == reason) {
-                info.widen_reasons.push(reason.to_owned());
-                info.widen_reasons.sort();
-            }
+            info.add_widen_reason(reason);
         }
     }
 
@@ -1090,7 +1087,7 @@ impl Builder<'_> {
         src.sort();
         src.dedup();
         if let Some(i) = self.nodes.info.get_mut(node as usize) {
-            i.source = src;
+            i.set_source(src);
         }
         let mut s = Step {
             node,

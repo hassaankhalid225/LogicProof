@@ -135,7 +135,7 @@ fn ctx(p: &Ingested, u: &str) -> Vec<String> {
 fn plant_model_links_tasks_groups_and_instances() {
     let p = ingest_dir(&projects_dir().join("plant"));
     assert!(!p.has_blocking(), "{}", p.dump().unwrap());
-    assert!(p.linked.converged);
+    assert!(p.link.converged);
     // Two OBs (tasks) call the same FC.
     assert_eq!(
         ctx(&p, "Scale"),
@@ -196,7 +196,7 @@ fn plant_model_links_tasks_groups_and_instances() {
         .unwrap();
     assert!(format!("{ty:?}").contains("Int"), "{ty:?}");
     // The .s7res texts were applied to the .s7dcl block (presentation only).
-    let sm = p.linked.units.get(&unit("SafetyMain")).unwrap();
+    let sm = p.units().get(&unit("SafetyMain")).unwrap();
     assert!(format!("{:?}", sm.title).contains("Synthetic safety main block"));
 }
 
@@ -212,7 +212,7 @@ const FC_A: &str = "FUNCTION \"Fc\" : Void\nVAR_INPUT x : Int; END_VAR\nVAR_OUTP
 const FB_CALLER: &str = "FUNCTION_BLOCK \"Caller\"\nVAR v : Int; END_VAR\nBEGIN\n  \"Fc\"(x := 1, y => #v);\nEND_FUNCTION_BLOCK\n";
 
 fn codes(p: &Ingested) -> Vec<(String, Severity)> {
-    p.linked
+    p.link
         .diagnostics
         .iter()
         .map(|d| (d.code.clone(), d.severity))
@@ -227,7 +227,7 @@ fn identical_duplicates_are_blocking_and_kept() {
     );
     assert!(p.has_blocking());
     assert!(codes(&p).contains(&("link.duplicate-unit".to_owned(), Severity::Blocking)));
-    let def = p.linked.definitions.get(&unit("Fc")).unwrap();
+    let def = p.link.definitions.get(&unit("Fc")).unwrap();
     assert_eq!(def.status(), "duplicate-identical");
     assert_eq!(def.paths(), ["a/fc.scl", "b/fc.scl"]);
     // The kept definition is resolvable: the call edge goes to the unit.
@@ -250,7 +250,7 @@ fn conflicting_definitions_fail_closed() {
         "link.conflicting-definitions".to_owned(),
         Severity::Blocking
     )));
-    let u = p.linked.units.get(&unit("Fc")).unwrap();
+    let u = p.units().get(&unit("Fc")).unwrap();
     assert!(matches!(u.body, Some(lp_ir::Body::Opaque(_))));
     // A caller of the conflicting FC may reach unknown code.
     let reach = p.model.calls.reach([&unit("Caller")]);
@@ -317,7 +317,7 @@ fn skipped_files_block_but_the_rest_is_linked() {
     let p = ingest(&m, &options);
     assert!(p.has_blocking());
     assert!(p.inventory.has_blocking());
-    assert_eq!(p.linked.units.len(), 2);
+    assert_eq!(p.units().len(), 2);
     let empty = ingest(&mem(&[("README.md", "x")]), &IngestOptions::default());
     assert!(
         empty
@@ -350,7 +350,7 @@ fn real_symlinks_are_never_followed() {
         .map(|e| e.path.as_str())
         .collect();
     assert_eq!(skipped, ["dir-link", "file-link.scl", "rel-link"]);
-    assert!(!p.linked.units.contains_key(&unit("Fc")));
+    assert!(!p.units().contains_key(&unit("Fc")));
     assert!(p.has_blocking());
     // A root that is itself a link is refused.
     std::os::unix::fs::symlink(&root, base.join("root-link")).unwrap();
@@ -376,13 +376,13 @@ fn same_block_name_in_two_namespaces_in_two_files_stays_apart() {
         ]),
         &IngestOptions::default(),
     );
-    assert!(p.linked.diagnostics.is_empty(), "{:?}", codes(&p));
+    assert!(p.link.diagnostics.is_empty(), "{:?}", codes(&p));
     assert!(!p.has_blocking(), "{}", p.dump().unwrap());
     let dev = Sik::device("cpu0");
     let a = Sik::siemens_unit(&dev, "Plant.A", "Valve");
     let b = Sik::siemens_unit(&dev, "Plant.B", "Valve");
     assert_ne!(a, b);
-    assert!(p.linked.units.contains_key(&a) && p.linked.units.contains_key(&b));
+    assert!(p.units().contains_key(&a) && p.units().contains_key(&b));
     let callees = |u: &Sik| p.model.calls.callees.get(u).cloned().unwrap_or_default();
     let user = Sik::siemens_unit(&dev, "Plant.B", "User");
     assert_eq!(
@@ -409,14 +409,19 @@ fn link_registration_matches_lp_lower_namespace_rule() {
     );
     let mut ours = lp_model::scope::GlobalScope::new();
     let mut theirs = lp_model::scope::GlobalScope::new();
-    for f in &p.linked.files {
-        f.lowered.register(&mut ours);
-        for u in &f.lowered.units {
-            let _ = lp_lower::namespace::register_unit(&mut theirs, u);
-        }
-        for (sik, d) in &f.lowered.tags {
-            let _ = theirs.add_tag(sik.clone(), d);
-        }
+    // The merged units (each held once after linking, LM-23) registered with both rules.
+    let lowered = lp_model::LoweredArtefact {
+        units: p.units().values().cloned().collect(),
+        tags: p.tags().clone(),
+        ..lp_model::LoweredArtefact::default()
+    };
+    lowered.register(&mut ours);
+    for u in &lowered.units {
+        let _ = lp_lower::namespace::register_unit(&mut theirs, u);
     }
+    for (sik, d) in &lowered.tags {
+        let _ = theirs.add_tag(sik.clone(), d);
+    }
+    assert!(lowered.units.len() >= 3, "{:?}", p.units().keys());
     assert_eq!(ours, theirs);
 }

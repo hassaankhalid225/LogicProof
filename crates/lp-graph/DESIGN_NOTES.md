@@ -188,6 +188,13 @@ nodes and edges into canonical order instead of cloning them, so the build peak 
 copy (debug assertion: kinds strictly increasing). Same nodes, edges, digests and dumps; test
 `find_returns_every_node_and_nothing_else`. `BitSet::from_fn` builds a set from a predicate.
 
+**G-22 Smaller nodes; empty graph (2026-12-17; ADR-0050).** `NodeInfo` is 56 bytes instead of
+96: `widen_reasons` and `source` (empty for almost every node) live in one optional box,
+allocated only when either is non-empty, and are read through methods (`widen_reasons()`,
+`source()`); `PartialEq` and `Debug` keep the former field order, so dumps and digests are
+unchanged (test `node_info_tests`). `ScanDg::empty(mode)` is a graph with nothing in it, used
+by lp-impact to free a graph it reads no more (IM-26); it is not the graph of any model.
+
 ## Deviations from ANALYSIS_SPEC (summary)
 
 | Spec | Here | Why |

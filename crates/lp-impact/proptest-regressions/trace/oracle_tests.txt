@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 80c77e01fc1925b0849eff907e922667e75912b37453262b37852f8bb6318979 # shrinks to p = Prog { fcs: [[(0, 0, 0, false)]], calls: [0, 0], missing: [], inputs: [false, false, false] }, pick = Index(0), mode = 1, unchanged = false
+cc 50d405316d51739ee7962f7e669d861329bec69e8db1c2441391a24fde28a1c6 # shrinks to modules = 6, sfs = 2, reps = 0, opaque_every = 0, varidx_every = 0, file = 9, k = 0, inputs = false, mode = 1

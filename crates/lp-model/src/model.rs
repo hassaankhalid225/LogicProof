@@ -7,14 +7,15 @@ use std::fmt::Write as _;
 use lp_canon::{Int, Object, Value};
 use lp_ir::{
     Body, Diagnostic, Fact, Form, Location, Project, PseudoKind, Root, SafetyClass, Sel, Severity,
-    Sik, ToCanonical, Unit, Vendor,
+    Sik, Task, ToCanonical, Unit, Vendor,
 };
 
 use crate::access::op_access;
-use crate::alias::{Actual, AliasModel};
+use crate::alias::{Actual, AliasCx, AliasModel};
 use crate::calls::{CallGraph, CallSite, Target, is_code};
 use crate::instances::InstanceTree;
-use crate::link::{Linked, definitions_value};
+use crate::link::{LinkInfo, Linked, LinkedFile, definitions_value};
+use crate::scope::GlobalScope;
 use crate::tasks::{ModelHints, TaskModel};
 use crate::types::TypeTable;
 
@@ -136,11 +137,59 @@ fn fact_str<T>(f: &Fact<T>, show: impl Fn(&T) -> String) -> String {
     }
 }
 
+/// What [`ProjectModel::build_from`] reads of a link result.
+struct Parts<'a> {
+    units: &'a BTreeMap<Sik, Unit>,
+    scope: &'a GlobalScope,
+    tasks: &'a BTreeMap<Sik, Task>,
+    files: &'a [LinkedFile],
+}
+
 impl ProjectModel {
-    /// Builds the model of a linked device.
+    /// Builds the model of a linked device; the device gets a copy of the merged units and
+    /// tags, so `linked` stays whole. [`ProjectModel::build_owned`] moves them instead.
     pub fn build(linked: &Linked, hints: &ModelHints) -> Self {
+        let mut m = Self::build_from(
+            &Parts {
+                units: &linked.units,
+                scope: &linked.scope,
+                tasks: &linked.tasks,
+                files: &linked.files,
+            },
+            hints,
+        );
+        if let Some(dev) = m.project.devices.get_mut(&m.device) {
+            dev.units.clone_from(&linked.units);
+            dev.tags.clone_from(&linked.tags);
+        }
+        m
+    }
+
+    /// Builds the model of a linked device and moves the merged units and tags into it (no
+    /// second copy of the units, LM-23, ADR-0050). Returns the rest of the link result. The
+    /// model equals [`ProjectModel::build`] of the same `linked`.
+    pub fn build_owned(linked: Linked, hints: &ModelHints) -> (Self, LinkInfo) {
+        let mut m = Self::build_from(
+            &Parts {
+                units: &linked.units,
+                scope: &linked.scope,
+                tasks: &linked.tasks,
+                files: &linked.files,
+            },
+            hints,
+        );
+        let (units, tags, info) = linked.split();
+        if let Some(dev) = m.project.devices.get_mut(&m.device) {
+            dev.units = units;
+            dev.tags = tags;
+        }
+        (m, info)
+    }
+
+    /// The model with an empty device unit and tag table (the callers fill them).
+    fn build_from(linked: &Parts<'_>, hints: &ModelHints) -> Self {
         let device = Sik::device(DEFAULT_DEVICE);
-        let units = &linked.units;
+        let units = linked.units;
         let types = TypeTable::new(units.values());
         let mut diagnostics = Vec::new();
         for udt in types.recursive_udts() {
@@ -154,17 +203,22 @@ impl ProjectModel {
                 source: None,
             });
         }
-        let calls = CallGraph::build(units, &linked.scope, &types);
-        let mut instances = InstanceTree::build(units, &linked.scope, &types);
-        let tasks = TaskModel::build_with_declared(&device, units, &linked.tasks, &calls, hints);
+        let calls = CallGraph::build(units, linked.scope, &types);
+        let mut instances = InstanceTree::build(units, linked.scope, &types);
+        let tasks = TaskModel::build_with_declared(&device, units, linked.tasks, &calls, hints);
         instances.assign_contexts(&tasks.pou_contexts, &tasks.unknown_contexts);
-        let aliases = AliasModel::build(units, &linked.scope, &types);
-        let globals = global_access(units, &aliases);
+        let aliases = AliasModel::build(units, linked.scope);
+        let globals = global_access(
+            units,
+            AliasCx {
+                model: &aliases,
+                units,
+                types: &types,
+            },
+        );
         diagnostics.extend(safety_storage_writers(units, &globals));
 
         let mut dev = lp_ir::Device::new(DEFAULT_DEVICE);
-        dev.units.clone_from(units);
-        dev.tags.clone_from(&linked.tags);
         dev.tasks.clone_from(&tasks.tasks);
         dev.runtime_groups.clone_from(&tasks.runtime_groups);
         // The vendor of the export formats (LM-19): L5X files make it a Rockwell project.
@@ -232,7 +286,7 @@ impl ProjectModel {
 
     /// The model as canonical JSON (deterministic; the units themselves are emitted by the
     /// caller).
-    pub fn to_value(&self, linked: &Linked) -> Value {
+    pub fn to_value(&self, linked: &LinkInfo) -> Value {
         let mut o = Object::new();
         o.insert("device", self.device.as_str());
         o.insert("definitions", definitions_value(&linked.definitions));
@@ -453,7 +507,7 @@ impl ProjectModel {
     }
 
     /// A human-readable listing of the model (deterministic).
-    pub fn dump(&self, linked: &Linked) -> String {
+    pub fn dump(&self, linked: &LinkInfo) -> String {
         let mut s = String::new();
         let _ = writeln!(
             s,
@@ -648,7 +702,7 @@ fn safety_storage_writers(
 
 fn global_access(
     units: &BTreeMap<Sik, Unit>,
-    aliases: &AliasModel,
+    aliases: AliasCx<'_>,
 ) -> BTreeMap<String, GlobalAccess> {
     let mut out: BTreeMap<String, GlobalAccess> = BTreeMap::new();
     for (sik, u) in units.iter().filter(|(_, u)| is_code(u.kind)) {

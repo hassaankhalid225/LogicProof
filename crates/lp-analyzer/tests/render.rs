@@ -129,7 +129,7 @@ fn direct(dir: &Path, hints: &[u8], lang: lp_i18n::Lang) -> Vec<(String, String)
     let h = Hints::parse(std::str::from_utf8(hints).unwrap()).unwrap();
     let ing = lp_pipeline::ingest(&FsSource::new(dir).unwrap(), &h);
     let mut out = Vec::new();
-    for u in ing.linked.units.values() {
+    for u in ing.units().values() {
         let Some(Body::Networks(ns)) = &u.body else {
             continue;
         };
