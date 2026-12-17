@@ -32,17 +32,17 @@ Each data file is `{"schema": "lp-catalogue-file/1", "vendor": ..., "entries": [
 | `id` | Catalogue id, dot-separated `[a-z0-9_-]` segments (`siemens.contact`) |
 | `title`, `spec_ref` | Spec row name and section (`§3.1`) |
 | `vendor`, `class` | `siemens`/`rockwell`/`generic`; `instruction`, `modifier`, `attribute`, `control`, `call-form`, `operator`, `fallback`, `known-name-unverified` |
-| `names` | `{dialect, name \| pattern, negated?, status}`; dialects `simaticml-part`, `simaticml-element`, `simaticml-template`, `scl-instruction`, `system-type`, `sd`, `l5x`, `st`; status `observed`/`third-party`/`unverified` |
+| `names` | `{dialect, name \| pattern, negated?, status}`; dialects `simaticml-part`, `simaticml-element`, `simaticml-template`, `scl-instruction`, `system-type`, `sd`, `l5x`, `st`; status `observed`/`documented`/`third-party`/`unverified` (`documented` = on a vendor help page, needs a `url` source) |
 | `versions` | `{applies?, observed?}`: `applies` absent = every vendor `Version` |
-| `pins` | `{name, dir, status, type?, aliases?, variadic?}`; `dir` = `in`, `out`, `inout`, `power-in`, `power-out`, `unknown`; `status: unverified` = spec `name?` |
+| `pins` | `{name, dir, status, type?, aliases?, variadic?}`; `dir` = `in`, `out`, `inout`, `power-in`, `power-out`, `unknown`; `status: unverified` = spec `name?`; `documented` = named on a vendor help page |
 | `state` | `{name, kind, status}`; `internal` (instance, edge memory) or `operand` (a written pin that keeps its value) |
 | `timed`, `side_effects` | Reads `Clock`; pseudo-locations written (`fio-status-runtime-group`) |
 | `dependence` | `"all-to-all"` or `{"exact": [{"out", "from": [...]}]}`; `from` names input pins, state or `$clock` |
 | `semantics` | `{"formulas": [{target, guard?, value}]}` in the closed expression language, or `{"named": {kind, description}}` |
 | `lowers_to` | IR construct: `expression`, `assign`, `box`, `set-reset`, `edge`, `stateful`, `pure-call`, `jump`, `jump-list`, `return`, `label`, `zone`, `call`, `no-op`, `modifier`, `attribute`, `operator`, `statement`, `opaque` |
-| `edge`, `dominance` | Required exactly for `edge` / `set-reset` (`dominance` is `unknown` until VB-2) |
+| `edge`, `dominance` | Required exactly for `edge` / `set-reset` (`Sr` reset, `Rs` set since 2026.12.4, VB-2 partly closed; otherwise `unknown`) |
 | `equiv`, `safety_op` | Usable by the equivalence check (CR-4); safety instruction (§3.9, §3.10) |
-| `encoding_status`, `semantics_status` | §1.2 levels; absent where the spec states none |
+| `encoding_status`, `semantics_status` | §1.2 levels (`E-OBS`, `E-VEN`, `E-3P`, `E-UNV`; `S-VEN`, `S-RES`, `S-UNV`); absent where the spec states none. `E-VEN`/`S-VEN` and any `documented` name or pin need a `url` source (validation error otherwise, ADR-0054) |
 | `treatment` | CR-6: `precise`, `coarse` (`K(entry)` flag), `widened` (`W(...)` flag) |
 | `sources` | `{doc, section}` or `{url, accessed: YYYY-MM-DD}`; at least one |
 | `notes` | Every `UNVERIFIED` caveat of the spec row, and transcription decisions |
@@ -93,7 +93,7 @@ Loading fails on any of:
 
 ## Version and hash (FR-015, IR-35)
 
-- `Catalogue::version()` (`2026.12.1`) and `Catalogue::content_hash()` form the
+- `Catalogue::version()` (`2026.12.4`) and `Catalogue::content_hash()` form the
   `CatalogueStamp` every output names (`{"hash": ..., "version": ...}`).
 - The hash is `HashKind::Catalogue` (`"catalogue"`, added to `lp-canon` as a proposal; not yet in
   IR_SPEC §11) over the canonical JSON of `{schema, version, spec, temps_initialized, entries}`
@@ -114,9 +114,11 @@ Loading fails on any of:
    entry list changed, the `SPEC` table in `tests/status_levels.rs` (from the spec text).
 5. Add a regression test for the changed behaviour; record the change in `CHANGELOG.md`.
 
-Closing a verification-backlog item (INSTRUCTION_SEMANTICS §4, VB-1..VB-9) changes the entry's
-status to vendor-verified; the level `S-VEN` does not exist yet and must be added to the spec, to
-`SemanticsStatus` and to the status test together.
+Closing a verification-backlog item (INSTRUCTION_SEMANTICS §4, VB-1..VB-9), or adding an
+entry from a vendor help page, sets `E-VEN`/`S-VEN` (added in 2026.12.4, ADR-0054) with the
+page's `url` and access date; names and pins named on the page get status `documented`. Never
+quote the page; describe only what the entry uses. Facts the page does not state stay in
+`notes` as `UNVERIFIED`.
 
 ## Transcription decisions and open questions
 
@@ -143,3 +145,13 @@ status to vendor-verified; the level `S-VEN` does not exist yet and must be adde
   `lp-ir::ToolVersions` use one `catalogue` string (`2026.12.0`). This crate follows IR-35.
 - CQ-8: The SD instruction name for `ESTOP1` (`lsafe-estop` fixtures) and the `ACK_NEC`
   parameter are not stated; neither is in the catalogue.
+- CQ-9 (2026.12.4, ADR-0054): vendor-documented entries `siemens.ctd`, `siemens.ctud`,
+  `siemens.iec-counter`, `siemens.iec-timer`, `siemens.tonr`, `siemens.abs`/`sqrt`/`min`/`max`/
+  `limit`/`sel`; `siemens.ctu` typed variants and pins, `siemens.{ton,tof,tp}.iec-instance`
+  names, `Sr`/`Rs` dominance from the vendor pages (INSTRUCTION_SEMANTICS §5 `[VEN-*]`). The old
+  combined entry `siemens.ctd-ctud` (E-UNV) is gone. Still `unknown`: `MUX`, `SQR`, typed
+  spellings the pages do not list (`CTU_BOOL`, `TONR_DINT`). UNVERIFIED: the SimaticML `Part`
+  names of `CTD`/`CTUD`/`TONR` (only the SCL/system-type spellings are documented), the LAD
+  `SR` page and SD `S_SR` (assumed to be the same instruction as the FBD box), ENO behaviour.
+  The file schema stays `lp-catalogue-file/1`: the new enum values are additive, and older
+  catalogue data still loads.

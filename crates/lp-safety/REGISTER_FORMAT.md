@@ -81,20 +81,27 @@ alias chain does not resolve (a cycle, more than 8 steps, or a base that is not 
 `check` reports CL-10 as **blocking** for a confirmed function, the function produces no
 criteria, and `impact` reports it **unknown** (never not affected).
 
-## Model-hints file (`logicproof.model-hints/1`)
+## Model-hints file (`logicproof.model-hints/2`, also `/1`)
 
 The hints file states facts that the export does not contain. Pass it with `--hints <file>`.
+Schema `logicproof.model-hints/2` (ADR-0054) adds `external_access.entries`; files with
+`logicproof.model-hints/1` keep loading with the same meaning (they may not use `entries`).
+JSON Schema: `schemas/hints/logicproof.model-hints-2.schema.json` (the loader is stricter:
+unique names, no control characters, 4 MiB).
 
 ```json
 {
-  "schema": "logicproof.model-hints/1",
+  "schema": "logicproof.model-hints/2",
   "source": "user",
   "tasks": [ { "ob": "Cyclic", "kind": "cyclic", "priority": 7 },
              { "ob": "Startup", "kind": "startup", "restart_only": true } ],
   "runtime_groups": [ { "id": "RTG1", "main_block": "SafetyMain", "calling_ob": "Cyclic" } ],
   "f_io": [ { "tag": "estop_ch", "direction": "in", "module": "F-DI 8x24VDC", "channel": "0" } ],
   "standard_io": [ "ack_btn", "lamp" ],
-  "external_access": { "writable": [ "\"HMI_Reset\"", "\"Recipe\".speed_sp" ],
+  "external_access": { "writable": [ "\"Recipe\".speed_sp" ],
+                       "entries": [ { "ref": "\"HMI_Reset\"", "channel": "hmi",
+                                      "source": "HMI tag list exported 2026-12-01" },
+                                    { "ref": "\"Line\".mode", "channel": "opc-ua" } ],
                        "complete": false,
                        "note": "HMI tag list exported 2026-12-01" }
 }
@@ -107,10 +114,11 @@ The hints file states facts that the export does not contain. Pass it with `--hi
 | `runtime_groups[]` | F-runtime group `id`, `main_block` name, optional `calling_ob`; ids and main blocks unique. A group listed here is **confirmed**; groups LogicProof infers stay unconfirmed until listed |
 | `f_io[]` | PLC `tag` that is an F-I/O channel; optional `direction` (`in`/`out`, else from the address), `module`, `channel` (text) |
 | `standard_io[]` | PLC tags that are standard I/O, i.e. not F-I/O candidates; must not overlap `f_io` |
-| `external_access` | Optional (SB-17). `writable[]`: references in register syntax that an HMI, SCADA or communication partner can write (unique); `complete` (default `false`): `true` states that the list names **every** externally writable location; `note`: where the list comes from. Input of the safety rule `RC-01` only (`crates/lp-rules/RULES.md`); it never changes the model, slices or verdicts |
+| `external_access` | Optional (SB-17). `writable[]`: references in register syntax that an HMI, SCADA or communication partner can write (unique); `complete` (default `false`): `true` states that the list names **every** externally writable location; `entries[]` (schema 2 only): `{ref, channel, source?}` with `channel` one of `hmi` (HMI or SCADA), `opc-ua` (an OPC UA client), `communication` (another partner: PLC-to-PLC, fieldbus master, web server …), `other` (needs `source` saying what writes it); `source` = where the statement comes from. A reference may appear once across `writable` and `entries`. `note`: where the list comes from. Input of the safety rule `RC-01` only (`crates/lp-rules/RULES.md`); it never changes the model, slices or verdicts |
 
 Writability for `RC-01`, per location on a safety path: listed in `external_access.writable`
-→ writable (stated by a person); else the export says writable (L5X `ExternalAccess=
+or `entries` → writable (stated by a person; for `entries` the finding's evidence also names
+the `channel` and, if given, `declared-in` = `source`); else the export says writable (L5X `ExternalAccess=
 "Read/Write"`, meaning UNVERIFIED) → writable; else `complete: true` → not writable; else the
 location is listed under "not checked" (never guessed). Without `external_access` and without
 writability in the export (most TIA Portal exports), `RC-01` is **not checked**.

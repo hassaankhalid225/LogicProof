@@ -85,11 +85,17 @@ Add `external_access` to your hints file (format: `crates/lp-safety/REGISTER_FOR
 
 ```json
 {
-  "schema": "logicproof.model-hints/1",
+  "schema": "logicproof.model-hints/2",
   "external_access": {
-    "writable": ["\"HMI_Reset\"", "\"Recipe\".speed_sp"],
+    "writable": ["\"Recipe\".speed_sp"],
+    "entries": [
+      { "ref": "\"HMI_Reset\"", "channel": "hmi",
+        "source": "HMI tag list exported 2026-12-01" },
+      { "ref": "\"Line\".mode", "channel": "opc-ua",
+        "source": "OPC UA server configuration, 2026-11-30" }
+    ],
     "complete": false,
-    "note": "HMI tag list exported 2026-12-01"
+    "note": "HMI tag list and OPC UA configuration"
   }
 }
 ```
@@ -99,7 +105,19 @@ Add `external_access` to your hints file (format: `crates/lp-safety/REGISTER_FOR
 - `complete: true` states that the list names **every** externally writable location; then
   everything else counts as not writable. With `false` (the default), locations neither in
   the list nor marked writable by the export stay "not checked".
+- `entries` (hints schema `logicproof.model-hints/2`): the same statement with **how** the
+  location is written: `channel` is `hmi` (HMI or SCADA), `opc-ua` (an OPC UA client),
+  `communication` (another partner such as a second PLC, a fieldbus master or a web server)
+  or `other` (then `source` must say what writes it). `source` says where you took the
+  statement from. An RC-01 finding on such a location shows two more evidence lines,
+  "Written through (declared)" and "Declared in" (German: "Geschrieben über (angegeben)",
+  "Angegeben in"). A reference may be listed only once, in `writable` or in `entries`.
 - `note`: where the list comes from (for the reviewer).
+
+Files with `"schema": "logicproof.model-hints/1"` keep working unchanged; to use `entries`,
+change the schema line to `logicproof.model-hints/2`. A schema file for editors and checks is
+`schemas/hints/logicproof.model-hints-2.schema.json`. LogicProof does not read HMI, OPC UA or
+communication projects and does not guess their formats: the list is your statement.
 
 Pass the file with `--hints`. The list is your statement; LogicProof does not check it against
 the HMI project. It only feeds RC-01 and never changes the analysis or the verdicts. The
