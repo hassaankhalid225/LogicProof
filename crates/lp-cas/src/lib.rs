@@ -140,6 +140,20 @@ pub fn key_of(bytes: &[u8]) -> Sha256Digest {
 /// Writes in flight per process, to name temporary files uniquely.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+/// A random number per process, in every temporary file name (CAS-11): processes on several
+/// hosts sharing one store folder (a network share) can have the same process id.
+fn process_nonce() -> u64 {
+    use std::hash::{BuildHasher as _, Hasher as _};
+    static NONCE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    // `RandomState` is seeded from the operating system's random source once per process
+    // (standard library; no clock, no new dependency).
+    *NONCE.get_or_init(|| {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u32(std::process::id());
+        h.finish()
+    })
+}
+
 /// A content-addressed store rooted at one folder.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -432,15 +446,23 @@ impl Store {
             None => (Encoding::Raw, bytes),
         };
         self.write_durable(&self.object_path(&key, encoding), &key, data)?;
-        // A damaged copy in the other encoding would shadow or duplicate the good one.
+        // A damaged copy in the other encoding would shadow or duplicate the good one. It is
+        // removed only if it is still damaged now: another process writing the same object
+        // in the other encoding at the same time leaves an intact copy, and removing it could
+        // remove the last copy (CAS-11; both intact is a harmless `duplicate`).
         let other = match encoding {
             Encoding::Raw => Encoding::Zstd,
             Encoding::Zstd => Encoding::Raw,
         };
         let other_path = self.object_path(&key, other);
-        if fs::symlink_metadata(&other_path).is_ok() {
-            fs::remove_file(&other_path).map_err(io_err(&other_path))?;
-            sync_dir(&dir);
+        if fs::symlink_metadata(&other_path).is_ok()
+            && !matches!(self.read_form(&key, other), Ok(Some(_)))
+        {
+            match fs::remove_file(&other_path) {
+                Ok(()) => sync_dir(&dir),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(io_err(&other_path)(e)),
+            }
         }
         Ok(key)
     }
@@ -473,9 +495,12 @@ impl Store {
         data: &[u8],
     ) -> Result<(), CasError> {
         let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let tmp = self
-            .tmp
-            .join(format!("{}.{}-{n}.tmp", key.to_hex(), std::process::id()));
+        let tmp = self.tmp.join(format!(
+            "{}.{}-{:016x}-{n}.tmp",
+            key.to_hex(),
+            std::process::id(),
+            process_nonce()
+        ));
         let result = (|| {
             let mut o = fs::OpenOptions::new();
             o.write(true).create_new(true);

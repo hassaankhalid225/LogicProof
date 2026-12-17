@@ -1,6 +1,7 @@
-//! Unit and property tests of the content-addressed store (CAS-01..CAS-08).
+//! Unit and property tests of the content-addressed store (CAS-01..CAS-11).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use proptest::prelude::*;
 
@@ -356,4 +357,119 @@ proptest! {
         prop_assert!(s.get(&k).is_err());
         prop_assert!(!s.fsck().unwrap().is_clean());
     }
+}
+
+/// Bytes every concurrent writer stores: `rounds` objects, each written by every writer.
+fn shared_objects(rounds: usize) -> Vec<Vec<u8>> {
+    (0..rounds)
+        .map(|i| format!("{{\"object\":{i},\"pad\":\"{}\"}}", "ab".repeat(400)).into_bytes())
+        .collect()
+}
+
+/// After concurrent writers: every object reads back intact, `fsck` finds nothing serious and
+/// no write left a temporary file.
+fn assert_store_whole(root: &Path, objects: &[Vec<u8>]) {
+    let s = Store::open(root).unwrap();
+    for b in objects {
+        assert_eq!(&s.get(&key_of(b)).unwrap(), b);
+    }
+    let r = s.fsck().unwrap();
+    assert!(r.is_clean(), "{:?}", r.problems);
+    assert!(
+        r.problems.iter().all(|p| p.kind == ProblemKind::Duplicate),
+        "{:?}",
+        r.problems
+    );
+    assert_eq!(fs::read_dir(root.join("tmp")).unwrap().count(), 0);
+}
+
+/// CAS-11: several writers (own `Store` each, as separate server processes have) store the
+/// same objects at the same time (in lock step, object by object), half of them raw and half
+/// compressed. Every object stays
+/// readable: a writer never removes an intact copy another writer has just put in place.
+#[test]
+fn concurrent_writers_of_the_same_objects_keep_one_intact_copy() {
+    let root = fresh("concurrent-threads");
+    Store::open(&root).unwrap();
+    let objects = Arc::new(shared_objects(64));
+    let start = Arc::new(std::sync::Barrier::new(8));
+    let writers: Vec<_> = (0..8)
+        .map(|w| {
+            let (root, objects, start) = (root.clone(), Arc::clone(&objects), Arc::clone(&start));
+            std::thread::spawn(move || {
+                let s = Store::open(&root).unwrap();
+                let c = if w % 2 == 0 {
+                    Compression::None
+                } else {
+                    Compression::Zstd
+                };
+                let mut failed = Vec::new();
+                for b in objects.iter() {
+                    // All writers pass `put`'s "already stored?" check together.
+                    start.wait();
+                    if let Err(e) = s.put(b, c) {
+                        failed.push(e.to_string());
+                    }
+                }
+                failed
+            })
+        })
+        .collect();
+    for w in writers {
+        let failed = w.join().unwrap();
+        assert!(failed.is_empty(), "{failed:?}");
+    }
+    assert_store_whole(&root, &objects);
+}
+
+/// The writer run by [`concurrent_processes_write_one_store`] in child processes (ignored
+/// when run directly).
+#[test]
+#[ignore = "run as a child process by concurrent_processes_write_one_store"]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test-only: the parent passes the store folder to its child processes"
+)]
+fn child_writer() {
+    let Some(root) = std::env::var_os("LP_CAS_CHILD_ROOT") else {
+        return;
+    };
+    let zstd = std::env::var("LP_CAS_CHILD_ZSTD").as_deref() == Ok("1");
+    let s = Store::open(Path::new(&root)).unwrap();
+    let c = if zstd {
+        Compression::Zstd
+    } else {
+        Compression::None
+    };
+    for b in shared_objects(64) {
+        s.put(&b, c).unwrap();
+    }
+}
+
+/// CAS-11 with real processes: four copies of this test binary write the same objects into
+/// one store folder at the same time (process ids, temporary names and renames really race).
+#[test]
+fn concurrent_processes_write_one_store() {
+    let root = fresh("concurrent-processes");
+    Store::open(&root).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    let children: Vec<_> = (0..4)
+        .map(|i| {
+            std::process::Command::new(&exe)
+                .args(["--exact", "tests::child_writer", "--ignored", "--quiet"])
+                .env("LP_CAS_CHILD_ROOT", &root)
+                .env("LP_CAS_CHILD_ZSTD", if i % 2 == 0 { "0" } else { "1" })
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for mut c in children {
+        assert!(c.wait().unwrap().success());
+    }
+    assert_store_whole(&root, &shared_objects(64));
+}
+
+#[test]
+fn the_temporary_name_nonce_is_fixed_per_process() {
+    assert_eq!(process_nonce(), process_nonce());
 }
