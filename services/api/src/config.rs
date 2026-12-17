@@ -9,6 +9,10 @@ use serde::Deserialize;
 /// The configuration file.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent site options of the configuration file, not a state machine"
+)]
 pub struct Config {
     /// Bind address; default loopback only (`127.0.0.1:8080`).
     #[serde(default = "default_bind")]
