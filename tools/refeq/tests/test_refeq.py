@@ -1,7 +1,8 @@
 """Unit tests of tools/refeq/refeq.py with fake binaries (no Rust build, no network).
 
-The fakes are small Python programs that print their arguments (so equal binaries give equal
-outputs) and write the files `record` and `report` are asked to write.
+The fakes are small Python programs that print their arguments with full paths (so equal
+binaries give equal outputs only if both are given the same paths, as `record` prints the
+paths it writes) and write the files `record` and `report` are asked to write.
 """
 import contextlib
 import io
@@ -24,7 +25,7 @@ if args[0] == "keygen":
 for flag in ("--out", "--report-out"):
     if flag in args:
         open(args[args.index(flag) + 1], "w").write(args[0] + {tag!r})
-out = " ".join(a.rsplit("/", 1)[-1] for a in args)
+out = " ".join(args)  # full paths: the real binary prints the paths it writes
 if {differ!r} and args[0] == "diff":
     out += " changed"
 print(out)

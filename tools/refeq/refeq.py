@@ -103,8 +103,10 @@ class Runner:
 
     def compare_record(self, label, i, reg, hints, old, new, diffs):
         outs = []
-        for binary, tag in ((self.ref, "r"), (self.new, "n")):
-            d = self.work / f"rec-{i}-{tag}"
+        # One folder for both binaries, one after the other: `record` prints the paths it
+        # writes, so different folders would differ in stdout only.
+        for binary in (self.ref, self.new):
+            d = self.work / f"rec-{i}"
             if d.exists():
                 shutil.rmtree(d)
             d.mkdir(parents=True)
