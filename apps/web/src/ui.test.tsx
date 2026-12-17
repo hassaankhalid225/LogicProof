@@ -21,7 +21,7 @@ import {
   parsePrefs,
   savePrefs,
 } from "./prefs";
-import { isShortcutEvent, isTyping, useGlobalShortcuts } from "./shortcuts";
+import { DEFAULT_KEYS, isShortcutEvent, isTyping, useGlobalShortcuts } from "./shortcuts";
 
 afterEach(() => {
   cleanup();
@@ -76,7 +76,7 @@ function Field({ initial = "" }: { initial?: string }) {
 
 function Harness({ enabled }: { enabled: boolean }) {
   const [n, setN] = useState(0);
-  useGlobalShortcuts(enabled, () => setN((x) => x + 1));
+  useGlobalShortcuts({ enabled, keys: DEFAULT_KEYS, onHelp: () => setN((x) => x + 1) });
   return (
     <>
       <p>opened {n}</p>

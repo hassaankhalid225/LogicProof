@@ -1,14 +1,25 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { useT } from "../i18n/useT";
 import { usePrefs } from "../prefs";
-import { SHORTCUTS } from "../shortcuts";
+import { href } from "../router";
+import {
+  ACTIONS,
+  type ActionId,
+  FIXED_KEYS,
+  keyMap,
+  modKeyLabel,
+  SCOPES,
+  shownKeys,
+} from "../shortcuts";
 
-function Keys({ keys }: { keys: string[] }) {
+/** Keys pressed one after the other (`g` `d`) or together (`Ctrl` + `K`). */
+export function Keys({ keys, together = false }: { keys: string[]; together?: boolean }) {
   return (
     <>
       {keys.map((k, i) => (
-        <span key={k}>
-          {i > 0 && " "}
+        // biome-ignore lint/suspicious/noArrayIndexKey: the same key can appear twice
+        <span key={i}>
+          {i > 0 && (together ? " + " : " ")}
           <kbd className="lp-kbd">{k}</kbd>
         </span>
       ))}
@@ -21,10 +32,18 @@ function Keys({ keys }: { keys: string[] }) {
  * Escape or the close button and gives focus back. It also holds the switch for single-key
  * shortcuts (WCAG 2.1.4), which is in Settings too.
  */
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+export function ShortcutsDialog({
+  onClose,
+  onPalette,
+}: {
+  onClose: () => void;
+  /** Opens the command palette instead (signed in only). */
+  onPalette?: (() => void) | undefined;
+}) {
   const t = useT();
   const id = useId();
   const { prefs, update } = usePrefs();
+  const map = useMemo(() => keyMap(prefs.keys), [prefs.keys]);
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
@@ -49,7 +68,20 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     onClose();
   }
 
-  const scopes = ["global", "analysis", "trace"] as const;
+  type Row = { id: string; keys: string[]; together?: boolean };
+  const rows = (s: (typeof SCOPES)[number]): Row[] => [
+    ...(s === "global"
+      ? FIXED_KEYS.map((f) => ({
+          id: f.id,
+          keys: f.id === "palette" ? [modKeyLabel(), "K"] : f.keys,
+          together: f.id === "palette",
+        }))
+      : []),
+    ...ACTIONS.filter((a) => a.scope === s && a.id !== "go").map((a) => ({
+      id: a.id,
+      keys: shownKeys(map, a.id as ActionId),
+    })),
+  ];
   return (
     <dialog
       ref={ref}
@@ -71,7 +103,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
       </h2>
       <p className="lp-note">{t("kbd-intro")}</p>
       {!prefs.shortcuts && <p className="lp-prose">{t("kbd-off-note")}</p>}
-      {scopes.map((s) => (
+      {SCOPES.map((s) => (
         <table key={s} className="lp-table lp-kbd-table">
           <caption>{t(`kbd-scope-${s}`)}</caption>
           <thead>
@@ -81,16 +113,10 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
             </tr>
           </thead>
           <tbody>
-            {SHORTCUTS.filter((x) => x.scope === s).map((x) => (
+            {rows(s).map((x) => (
               <tr key={x.id}>
                 <th scope="row">
-                  <Keys keys={x.keys} />
-                  {x.alt !== undefined && (
-                    <>
-                      {` ${t("kbd-or")} `}
-                      <Keys keys={x.alt} />
-                    </>
-                  )}
+                  <Keys keys={x.keys} together={x.together ?? false} />
                 </th>
                 <td>{t(`kbd-${x.id}`)}</td>
               </tr>
@@ -99,6 +125,12 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         </table>
       ))}
       <p className="lp-note">{t("kbd-never")}</p>
+      <p className="lp-note">
+        {t("kbd-layout-note")}{" "}
+        <a href={href({ name: "settings" })} onClick={() => close()}>
+          {t("kbd-change-keys")}
+        </a>
+      </p>
       <div className="lp-check">
         <input
           id={`${id}-on`}
@@ -109,6 +141,19 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         <label htmlFor={`${id}-on`}>{t("settings-shortcuts-on")}</label>
       </div>
       <p className="lp-dialog__actions">
+        {onPalette !== undefined && (
+          <button
+            type="button"
+            className="lp-button"
+            onClick={() => {
+              const d = ref.current;
+              if (d !== null && typeof d.close === "function" && d.open) d.close();
+              onPalette();
+            }}
+          >
+            {t("palette-open")}
+          </button>
+        )}
         <button ref={closeRef} type="button" className="lp-button" onClick={close}>
           {t("kbd-close")}
         </button>

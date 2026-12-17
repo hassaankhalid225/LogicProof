@@ -2,6 +2,7 @@
 // server API, no telemetry. Every value is validated on load; anything unknown falls back to
 // the default, so a damaged or older entry never breaks the app.
 import { createContext, useContext } from "react";
+import { type KeyOverrides, keyMap, overridesOf } from "./shortcuts";
 
 export type LocalePref = "auto" | "en" | "de";
 export type ThemePref = "system" | "light" | "dark";
@@ -9,6 +10,8 @@ export type Density = "comfortable" | "compact";
 export type MotionPref = "system" | "reduce";
 export type TimeDisplay = "utc" | "local";
 export type StartPage = "dashboard" | "projects";
+/** Rendered changes: old and new side by side on wide screens, or one above the other. */
+export type DiffLayout = "auto" | "side" | "stacked";
 export const ROW_CHOICES = [10, 25, 50, 100] as const;
 export type RowsPerPage = (typeof ROW_CHOICES)[number];
 
@@ -20,8 +23,11 @@ export interface Prefs {
   time: TimeDisplay;
   start: StartPage;
   rows: RowsPerPage;
+  diff: DiffLayout;
   /** Single-character keyboard shortcuts (WCAG 2.1.4: they can be turned off). */
   shortcuts: boolean;
+  /** Remapped single keys (ADR-0052): only the changed ones; conflicts are dropped on load. */
+  keys: KeyOverrides;
 }
 
 export const DEFAULT_PREFS: Readonly<Prefs> = {
@@ -32,7 +38,9 @@ export const DEFAULT_PREFS: Readonly<Prefs> = {
   time: "utc",
   start: "dashboard",
   rows: 25,
+  diff: "auto",
   shortcuts: true,
+  keys: {},
 };
 
 /** The allowed values of every preference (also used to build the settings form). */
@@ -43,6 +51,7 @@ export const CHOICES = {
   motion: ["system", "reduce"],
   time: ["utc", "local"],
   start: ["dashboard", "projects"],
+  diff: ["auto", "side", "stacked"],
 } as const;
 
 export const PREFS_KEY = "logicproof.prefs/1";
@@ -65,7 +74,12 @@ export function parsePrefs(raw: unknown): Prefs {
     time: pick(o.time, CHOICES.time, DEFAULT_PREFS.time),
     start: pick(o.start, CHOICES.start, DEFAULT_PREFS.start),
     rows,
+    diff: pick(o.diff, CHOICES.diff, DEFAULT_PREFS.diff),
     shortcuts: typeof o.shortcuts === "boolean" ? o.shortcuts : DEFAULT_PREFS.shortcuts,
+    keys:
+      typeof o.keys === "object" && o.keys !== null && !Array.isArray(o.keys)
+        ? overridesOf(keyMap(o.keys as KeyOverrides))
+        : {},
   };
 }
 

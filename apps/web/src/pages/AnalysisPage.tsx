@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api, downloads } from "../api/client";
 import type {
   AccountHistory,
@@ -8,6 +8,7 @@ import type {
   Incompleteness,
   Person,
 } from "../api/types";
+import { type Command, usePageCommands } from "../commands";
 import {
   Hash,
   isVerdict,
@@ -27,6 +28,140 @@ import { TableWrap } from "../components/TableWrap";
 import { Time, useFormatTime } from "../components/Time";
 import { useErrorText, useT } from "../i18n/useT";
 import { href } from "../router";
+import { currentItem, focusItem } from "../shortcuts";
+
+const FINDING = '[data-nav-item="finding"]';
+const FUNCTION = '[data-nav-item="function"]';
+
+/** Focuses `selector` inside the card that holds focus (`card`); false when there is none. */
+function focusInCurrent(card: string, selector: string): boolean {
+  const target = currentItem(card)?.querySelector<HTMLElement>(selector) ?? null;
+  if (target === null) return false;
+  target.scrollIntoView?.({ block: "center" });
+  target.focus();
+  return true;
+}
+
+/**
+ * Chooses the n-th disposition of the finding that holds focus (`1`/`2`/`3`, ADR-0052). It
+ * only selects the option and moves focus there; the person still saves it.
+ */
+function chooseOption(n: number): boolean {
+  const radios = currentItem(FINDING)?.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+  const r = radios?.[n - 1];
+  if (r === undefined || r.disabled) return false;
+  r.focus();
+  if (!r.checked) r.click();
+  return true;
+}
+
+/** The analysis page's commands for the shortcuts and the command palette (ADR-0052). */
+function useAnalysisCommands(pid: string, aid: string): void {
+  const t = useT();
+  const commands = useMemo<Command[]>(() => {
+    const go = (id: string, label: string): Command => ({
+      id: `section-${id}`,
+      label,
+      keywords: t("palette-section-words"),
+      run: () => {
+        const h = document.getElementById(id);
+        if (h === null) return false;
+        jumpTo(id);
+        return true;
+      },
+    });
+    return [
+      {
+        id: "next-finding",
+        label: t("kbd-next-finding"),
+        action: "next-finding",
+        run: () => focusItem(1, FINDING),
+      },
+      {
+        id: "previous-finding",
+        label: t("kbd-previous-finding"),
+        action: "previous-finding",
+        run: () => focusItem(-1, FINDING),
+      },
+      {
+        id: "next-function",
+        label: t("kbd-next-function"),
+        action: "next-function",
+        run: () => focusItem(1, FUNCTION),
+      },
+      {
+        id: "previous-function",
+        label: t("kbd-previous-function"),
+        action: "previous-function",
+        run: () => focusItem(-1, FUNCTION),
+      },
+      {
+        id: "next-item",
+        label: t("kbd-next-item"),
+        action: "next-item",
+        run: () => focusItem(1),
+      },
+      {
+        id: "previous-item",
+        label: t("kbd-previous-item"),
+        action: "previous-item",
+        run: () => focusItem(-1),
+      },
+      {
+        id: "evidence",
+        label: t("kbd-evidence"),
+        action: "evidence",
+        run: () => focusInCurrent(FUNCTION, '[data-shortcut="evidence"]'),
+      },
+      {
+        id: "comment",
+        label: t("kbd-comment"),
+        action: "comment",
+        run: () => focusInCurrent(FINDING, '[data-shortcut="comment"]'),
+      },
+      ...([1, 2, 3] as const).map(
+        (n): Command => ({
+          id: `choice-${n}`,
+          label: t(`kbd-choice-${n}`),
+          action: `choice-${n}`,
+          run: () => chooseOption(n),
+        }),
+      ),
+      {
+        id: "review",
+        label: t("kbd-review"),
+        action: "review",
+        run: () => {
+          if (document.getElementById("review-title") === null) return false;
+          jumpTo("review-title");
+          return true;
+        },
+      },
+      go("sf-title", t("sf-heading")),
+      go("findings-title", t("findings-heading")),
+      go("recon-title", t("recon-heading")),
+      go("rt-title", t("rt-heading")),
+      go("history-title", t("history-heading")),
+      {
+        id: "changes",
+        label: t("diff-page-open"),
+        run: () => {
+          window.location.hash = href({ name: "changes", pid, aid });
+          return true;
+        },
+      },
+      {
+        id: "print",
+        label: t("action-print"),
+        run: () => {
+          window.print();
+          return true;
+        },
+      },
+    ];
+  }, [t, pid, aid]);
+  usePageCommands(commands);
+}
 
 const QUALIFIERS = new Set(["restart-only", "timing", "context-merged", "coarse"]);
 const CATEGORIES = new Set([
@@ -203,7 +338,7 @@ function FunctionCard({
       className={`lp-sf lp-sf--${f.verdict.replace(" ", "-")}`}
       aria-labelledby={titleId}
       tabIndex={-1}
-      data-nav-item
+      data-nav-item="function"
     >
       <header className="lp-sf__head">
         <h4 id={titleId}>
@@ -364,6 +499,7 @@ export function AnalysisPage({
 }) {
   const t = useT();
   const errorText = useErrorText();
+  useAnalysisCommands(pid, aid);
   const [detail, setDetail] = useState<AnalysisDetail | null>(null);
   const [projectName, setProjectName] = useState<string>(pid);
   const [error, setError] = useState<string | null>(null);

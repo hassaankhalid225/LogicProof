@@ -1,0 +1,375 @@
+/* followups.css — UI follow-ups of ADR-0052 (after ui.css). Patterns only: colours, spacing
+ * and type come from tokens.css. Meaning is never carried by colour alone. */
+
+/* ---------------------------------------------------------------- sticky table headers (A-24)
+ * A table that fits its wrapper does not clip, so its header row can stick to the top of the
+ * window. The app's top bar is not sticky, so nothing else is in the way. Focused controls
+ * are scrolled below the header row through `scroll-padding-top` (2.4.11); TableWrap
+ * publishes the header height as --lp-sticky-head. Not on narrow or very short windows
+ * (cards layout, 400 % zoom), where a sticky row would take too much of the screen. */
+
+@media (min-width: 40.01rem) and (min-height: 30rem) {
+  .lp-table-wrap[data-scrolls="false"] {
+    overflow: visible;
+  }
+  .lp-table-wrap[data-scrolls="false"] > .lp-table > thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    box-shadow: inset 0 -1px 0 var(--lp-border-strong);
+  }
+  html:has(.lp-table-wrap[data-scrolls="false"] > .lp-table > thead) {
+    scroll-padding-top: var(--lp-sticky-head, 4rem);
+  }
+}
+
+/* ---------------------------------------------------------------- narrow card tables
+ * Tables without sortable columns hide their (empty) header row in the card layout; every
+ * cell repeats its column name. The row stays in the accessibility tree. */
+
+@media (max-width: 40rem) {
+  .lp-table--cards thead:not(:has(th[aria-sort])) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ---------------------------------------------------------------- command palette */
+
+.lp-palette-button {
+  grid-area: palette;
+  justify-self: end;
+  align-self: center;
+  gap: var(--lp-space-3);
+  margin-bottom: var(--lp-space-2);
+  color: var(--lp-text-muted);
+}
+.lp-palette-button .lp-kbd {
+  margin-left: var(--lp-space-2);
+}
+.lp-palette {
+  width: min(40rem, calc(100vw - 2 * var(--lp-space-6)));
+}
+.lp-palette .lp-field {
+  margin-bottom: var(--lp-space-4);
+}
+.lp-palette__list {
+  max-height: min(24rem, 55vh);
+  overflow-y: auto;
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius-md);
+}
+.lp-palette__list:empty {
+  display: none;
+}
+.lp-palette__group {
+  margin: 0;
+  padding: var(--lp-space-3) var(--lp-space-5) var(--lp-space-2);
+  font-size: var(--lp-text-xs);
+  font-weight: 600;
+  color: var(--lp-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.lp-palette__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lp-space-5);
+  min-height: var(--lp-target-min);
+  padding: var(--lp-space-3) var(--lp-space-5);
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+.lp-palette__option[aria-selected="true"] {
+  background: var(--lp-bg-subtle);
+  border-left-color: var(--lp-accent);
+  font-weight: 600;
+}
+.lp-palette__keys {
+  display: inline-flex;
+  gap: var(--lp-space-2);
+  flex: none;
+}
+.lp-palette__empty {
+  margin: 0 0 var(--lp-space-4);
+}
+
+/* ---------------------------------------------------------------- shortcut keys (Settings) */
+
+.lp-keymap {
+  margin-top: var(--lp-space-6);
+}
+.lp-keymap h4 {
+  margin: 0 0 var(--lp-space-3);
+}
+.lp-input--key {
+  width: 4.5rem;
+  font-family: var(--lp-font-mono);
+  text-align: center;
+}
+.lp-keymap__table td .lp-field-error {
+  margin: var(--lp-space-2) 0 0;
+  max-width: 24rem;
+}
+
+/* ---------------------------------------------------------------- sign-in (A-26) */
+
+.lp-main--login {
+  max-width: 60rem;
+}
+.lp-login {
+  display: grid;
+  grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+  gap: var(--lp-space-8);
+  align-items: start;
+  justify-content: center;
+}
+.lp-login__card {
+  margin-top: 0;
+  padding: var(--lp-space-8);
+}
+.lp-login__card h2 {
+  margin-bottom: var(--lp-space-3);
+}
+.lp-login__form {
+  margin-top: var(--lp-space-6);
+}
+.lp-login__pw {
+  display: flex;
+  gap: var(--lp-space-3);
+  align-items: stretch;
+}
+.lp-login__pw .lp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lp-login__pw .lp-button {
+  flex: none;
+}
+.lp-login__or {
+  display: flex;
+  align-items: center;
+  gap: var(--lp-space-4);
+  margin: var(--lp-space-6) 0 0;
+  color: var(--lp-text-muted);
+  font-size: var(--lp-text-sm);
+}
+.lp-login__or::before,
+.lp-login__or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--lp-border);
+}
+.lp-login__aside {
+  padding: var(--lp-space-6) 0 0;
+}
+.lp-login__aside h3 {
+  margin: 0 0 var(--lp-space-4);
+  font-size: var(--lp-text-md);
+}
+.lp-login__help li {
+  margin-bottom: var(--lp-space-3);
+  color: var(--lp-text-muted);
+}
+.lp-button--block {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+@media (max-width: 48rem) {
+  .lp-login {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-login__aside {
+    padding-top: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- rendered changes (A-23) */
+
+.lp-diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--lp-space-5) var(--lp-space-8);
+  margin-bottom: var(--lp-space-6);
+}
+.lp-diff-toolbar__select {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.lp-diff-toolbar__select select {
+  width: 100%;
+  max-width: 40rem;
+}
+.lp-diff-toolbar__select .lp-note {
+  margin: var(--lp-space-2) 0 0;
+}
+.lp-diff-toolbar__step {
+  margin: 0;
+}
+.lp-figure {
+  margin: 0 0 var(--lp-space-8);
+}
+.lp-figure__tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--lp-space-3);
+}
+.lp-figure__drawing {
+  padding: var(--lp-space-4);
+  background: var(--lp-bg-surface);
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius-md);
+}
+.lp-figure__drawing[data-full="false"] img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.lp-figure__drawing .lp-table-wrap {
+  margin-top: 0;
+}
+.lp-figure figcaption {
+  margin-top: var(--lp-space-4);
+}
+.lp-diff-tables__head {
+  margin: var(--lp-space-7) 0 var(--lp-space-4);
+  font-size: var(--lp-text-md);
+}
+.lp-diffsides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lp-space-6);
+}
+.lp-diffsides[data-layout="side"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lp-diffside {
+  min-width: 0;
+  padding: var(--lp-space-4) var(--lp-space-5) var(--lp-space-5);
+  background: var(--lp-bg-surface);
+  border: 1px solid var(--lp-border);
+  border-radius: var(--lp-radius-md);
+}
+/* Old and new differ in frame style and glyph, not only in colour. */
+.lp-diffside--old {
+  border-left: 4px dashed var(--lp-removed-fg);
+}
+.lp-diffside--new {
+  border-left: 4px solid var(--lp-added-fg);
+}
+.lp-diffside__head {
+  display: flex;
+  align-items: center;
+  gap: var(--lp-space-3);
+  margin: 0;
+  font-size: var(--lp-text-md);
+}
+.lp-diffside__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-family: var(--lp-font-mono);
+  font-weight: 700;
+  border: 1px solid currentcolor;
+  border-radius: var(--lp-radius-sm);
+}
+.lp-diffside .lp-table-wrap {
+  margin-top: var(--lp-space-3);
+}
+.lp-table--diff td.lp-code,
+.lp-table--diff th.lp-code {
+  overflow-wrap: anywhere;
+}
+.lp-table--diff tr[data-mark="removed"] > *,
+.lp-table--diff tr[data-mark="changed"] > * {
+  font-weight: 500;
+}
+
+@media (max-width: 40rem) {
+  .lp-diff-layout {
+    display: none;
+  }
+  .lp-diffsides[data-layout="side"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-diffside {
+    padding: var(--lp-space-3) var(--lp-space-4) var(--lp-space-4);
+  }
+  .lp-figure__drawing {
+    padding: var(--lp-space-2);
+  }
+}
+
+/* ---------------------------------------------------------------- traceability page (A-26) */
+
+.lp-trace-summary {
+  margin: 0 0 var(--lp-space-6);
+  align-items: flex-start;
+}
+.lp-trace-summary > div {
+  min-width: 0;
+}
+.lp-trace-summary dt {
+  font-size: var(--lp-text-xs);
+  font-weight: 600;
+  color: var(--lp-text-muted);
+}
+.lp-trace-summary dd {
+  margin: var(--lp-space-1) 0 0;
+}
+.lp-trace-summary__wide {
+  flex: 1 1 20rem;
+}
+.lp-trace-side {
+  display: grid;
+  gap: var(--lp-space-6);
+  min-width: 0;
+}
+.lp-trace-side .lp-trace-legend {
+  margin-top: 0;
+}
+.lp-trace-side .lp-trace-legend ul {
+  columns: 1;
+}
+.lp-trace-section {
+  margin-top: var(--lp-space-8);
+}
+.lp-trace-section h3[tabindex="-1"]:focus {
+  outline: none;
+}
+
+@media (forced-colors: active) {
+  .lp-palette__option[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .lp-diffside--old,
+  .lp-diffside--new {
+    border-left-color: CanvasText;
+  }
+}
+
+@media print {
+  .lp-figure__tools,
+  .lp-diff-toolbar,
+  .lp-palette-button {
+    display: none;
+  }
+}
+
+@media (max-width: 64rem) {
+  .lp-topbar .lp-palette-button {
+    align-self: flex-start;
+    margin: 0;
+  }
+}

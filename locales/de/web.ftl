@@ -750,3 +750,112 @@ help-hash = Nachweis-Hash
 help-hash-text = Ein Fingerabdruck (SHA-256) des Nachweises. Gleiche Eingaben ergeben immer denselben Hash; ein veränderter Nachweis fällt also auf.
 help-stale = Zurückgezogene Freigabe
 help-stale-text = Eine Freigabe wird zurückgezogen, wenn sich danach eine Bewertung ändert oder der Server einen anderen Regelsatz verwendet. Das Audit-Protokoll behält die zurückgezogene Freigabe.
+
+## UI-Folgearbeiten (ADR-0052): Befehlspalette, Tastenbelegung, Anmeldung, gerenderte Änderungen, Rückverfolgung
+## Entwurf für die muttersprachliche Prüfung.
+palette-open = Befehle
+palette-heading = Gehe zu oder tue
+palette-search = Seiten und Aktionen suchen
+palette-help = Tippen Sie zum Filtern. Pfeil hoch und runter wählen, Eingabe führt aus, Escape schließt. Nichts hier sendet, gibt frei oder signiert.
+palette-results = Seiten und Aktionen
+palette-count = { $n ->
+    [one] 1 Treffer
+   *[other] { $n } Treffer
+}
+palette-none = Nichts passt zu „{ $q }“.
+palette-group-page = Auf dieser Seite
+palette-group-go = Gehe zu
+palette-group-prefs = Anzeige und Tastatur
+palette-go-words = gehe öffnen seite
+palette-section-words = abschnitt springen
+palette-go-analysis = Analyse { $aid }
+palette-go-changes = Gerenderte Änderungen von { $aid }
+palette-go-project = Projekt { $pid }
+palette-go-releases = Releases von { $pid }
+palette-shortcuts = Tastenkürzel anzeigen
+palette-shortcuts-words = tasten tastatur kürzel
+palette-keys-off = Einzeltasten-Kürzel ausschalten
+palette-keys-on = Einzeltasten-Kürzel einschalten
+palette-lang = Sprache: { $lang }
+palette-theme-light = Farbschema: hell
+palette-theme-dark = Farbschema: dunkel
+palette-theme-system = Farbschema: wie im Betriebssystem
+kbd-palette = Befehlspalette: Seiten und Aktionen suchen
+kbd-go = „Gehe zu“ beginnen (dann die zweite Taste)
+kbd-next-finding = Nächster Befund
+kbd-previous-finding = Vorheriger Befund
+kbd-next-function = Nächste Sicherheitsfunktion
+kbd-previous-function = Vorherige Sicherheitsfunktion
+kbd-evidence = Nachweispfad der aktuellen Sicherheitsfunktion
+kbd-comment = Den aktuellen Befund kommentieren
+kbd-choice-1 = Erste Bewertung des aktuellen Befunds wählen (Sie speichern sie selbst)
+kbd-choice-2 = Zweite Bewertung des aktuellen Befunds wählen (Sie speichern sie selbst)
+kbd-choice-3 = Dritte Bewertung des aktuellen Befunds wählen (Sie speichern sie selbst)
+kbd-next-change = Nächste Änderung
+kbd-previous-change = Vorherige Änderung
+kbd-diff-layout = Zwischen nebeneinander und untereinander wechseln
+kbd-scope-changes = In gerenderten Änderungen
+kbd-scope-go = Nach der „Gehe zu“-Taste
+kbd-layout-note = Tasten werden am getippten Zeichen erkannt und funktionieren daher auch mit deutscher Tastatur. Tasten, die dort AltGr oder Umschalt brauchen, lassen sich auf Buchstaben ändern.
+kbd-change-keys = Tasten in den Einstellungen ändern
+help-back-to-sign-in = Zurück zur Anmeldung
+login-help-heading = Probleme bei der Anmeldung?
+login-help-password = Passwort vergessen? Bitten Sie eine Administratorin oder einen Administrator dieses Servers, ein neues zu setzen. Ein Zurücksetzen per E-Mail gibt es nicht.
+login-help-locked = Nach { $attempts } Fehlversuchen ist das Konto { $minutes } Minuten gesperrt. Versuchen Sie es danach erneut.
+login-help-session = Eine Sitzung endet nach { $idle } Minuten ohne Aktivität und spätestens nach { $hours } Stunden. Nicht gesendete Texte bleiben in diesem Browser erhalten.
+login-help-sso = Wenn Ihr Standort { $provider } nutzt, verwenden Sie die Schaltfläche oben. Ihr Konto muss vorher von der Administration angelegt oder bestätigt worden sein.
+login-help-cookie = LogicProof braucht sein Sitzungs-Cookie für diese Seite. Erlauben Sie Cookies für diese Adresse.
+login-username-missing = Geben Sie Ihren Benutzernamen ein.
+login-password-missing = Geben Sie Ihr Passwort ein.
+login-show-password = Passwort anzeigen
+login-caps-lock = Die Feststelltaste ist aktiv.
+settings-diff = Gerenderte Änderungen
+settings-diff-auto = Nebeneinander auf breiten Bildschirmen, untereinander auf schmalen
+settings-diff-auto-help = Unter etwa 640 Pixeln stehen alte und neue Version immer untereinander.
+settings-diff-side = Nebeneinander
+settings-diff-stacked = Untereinander (alt über neu)
+settings-keymap-heading = Tastenbelegung
+settings-keymap-help = Tippen Sie ein Zeichen in ein Feld, um es für diese Aktion zu verwenden; es gilt sofort. Eine Taste, die eine andere Aktion auf derselben Seite schon nutzt, wird nicht gespeichert. Tasten werden am getippten Zeichen erkannt (unabhängig vom Tastaturlayout).
+settings-keymap-col-where = Wo
+settings-keymap-col-key = Taste
+settings-keymap-col-default = Vorgabe
+settings-key-label = Taste für: { $action }
+settings-key-saved = { $action }: jetzt „{ $key }“.
+settings-key-empty = Tippen Sie ein Zeichen. Die Taste bleibt „{ $key }“.
+settings-key-invalid = Verwenden Sie ein sichtbares Zeichen, kein Leerzeichen. Die Taste bleibt „{ $key }“.
+settings-key-conflict = „{ $typed }“ ist schon für „{ $other }“ belegt. Nicht gespeichert; die Taste bleibt „{ $key }“. Ändern Sie zuerst die andere Aktion oder wählen Sie eine andere Taste.
+settings-key-is-default = (Vorgabe)
+settings-key-reset = Zurück auf „{ $key }“
+settings-key-reset-label = Zurück auf „{ $key }“: { $action }
+settings-keys-reset = Tastenbelegung zurücksetzen
+settings-keys-reset-done = Tastenbelegung auf die Vorgaben zurückgesetzt.
+settings-keys-changed = { $n ->
+    [0] Alle Tasten entsprechen den Vorgaben.
+    [one] 1 Taste geändert.
+   *[other] { $n } Tasten geändert.
+}
+settings-drafts-policy-on = Die Administration hat diesen Server so eingestellt, dass nicht gesendete Texte auf diesem Gerät beim Abmelden gelöscht werden.
+settings-drafts-policy-off = Beim Abmelden bleiben nicht gesendete Texte erhalten. Löschen Sie sie auf einem gemeinsam genutzten Rechner hier.
+diff-page-layout = Anordnung
+diff-page-layout-side = Nebeneinander
+diff-page-layout-stacked = Untereinander
+diff-page-cmd-side = Alt und neu nebeneinander zeigen
+diff-page-cmd-stacked = Alt über neu zeigen (untereinander)
+diff-page-position = Änderung { $n } von { $total }
+diff-page-previous = Vorherige Änderung
+diff-page-next = Nächste Änderung
+diff-page-full-size = Zeichnung in voller Größe
+diff-page-table-side = Tabellenansicht: { $side }
+diff-page-side-empty = In dieser Version nichts.
+trace-cmd-toggle = Zwischen Graph und Tabelle wechseln
+trace-cmd-path = Zum Änderungspfad
+trace-error-help = Der Graph wird aus der gespeicherten Analyse erstellt. Bleibt er nicht verfügbar, öffnen Sie die Analyse: Ihre Nachweispfade enthalten dieselbe Kette in Worten.
+trace-summary-rule = Entschieden durch
+trace-summary-no-path = keiner gemeldet
+trace-summary-steps = { $n ->
+    [one] 1 Schritt
+   *[other] { $n } Schritte
+}
+trace-summary-shown = Angezeigt
+trace-summary-counts = { $nodes } Elemente, { $edges } Verbindungen
+trace-keys-off = Tasten: Tab springt in den Graphen, Pfeiltasten wechseln zwischen Elementen, Eingabe oder Leertaste zeigt die Details eines Elements.

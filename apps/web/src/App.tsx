@@ -2,12 +2,14 @@ import { LocalizationProvider } from "@fluent/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, lastActivity, setCsrfToken, UNAUTHORIZED_EVENT } from "./api/client";
 import type { AuthMethod, SessionInfo, UserInfo } from "./api/types";
+import { type Command, pageActions, pageCommands } from "./commands";
 import { Banner } from "./components/Banner";
+import { CommandPalette, type PaletteGroup } from "./components/CommandPalette";
 import { ConfirmProvider } from "./components/ConfirmDialog";
 import { Notifications } from "./components/Notifications";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { ToastProvider } from "./components/Toasts";
-import { DraftOwnerContext } from "./drafts";
+import { clearAllDrafts, DraftOwnerContext } from "./drafts";
 import { createLocalization, type Locale, SUPPORTED_LOCALES } from "./i18n";
 import { useErrorText, useT } from "./i18n/useT";
 import { AccountPage } from "./pages/AccountPage";
@@ -30,9 +32,10 @@ import {
   PrefsContext,
   type PrefsContextValue,
   savePrefs,
+  usePrefs,
 } from "./prefs";
-import { href, parseHash, type Route, useRoute } from "./router";
-import { useGlobalShortcuts } from "./shortcuts";
+import { href, navigate, parseHash, type Route, useRoute } from "./router";
+import { keyMap, modKeyLabel, useGlobalShortcuts } from "./shortcuts";
 import { SsoContext, type SsoNotice, type SsoState, takeSsoNotice } from "./sso";
 
 export type Theme = "light" | "dark";
@@ -107,7 +110,6 @@ export function App({ initialLocale, initialTheme }: AppProps) {
               setLocale={(l) => update({ locale: l })}
               theme={theme}
               setTheme={(th) => update({ theme: th })}
-              shortcuts={prefs.shortcuts}
               start={prefs.start}
             />
           </ConfirmProvider>
@@ -126,6 +128,8 @@ type SessionState =
       idleSecs: number;
       twoAdminRule: boolean;
       authMethod: AuthMethod;
+      /** Site policy (server config): unsent texts are deleted on sign-out (ADR-0052). */
+      clearDrafts: boolean;
     };
 
 /** Seconds before the idle timeout at which the page warns (WCAG 2.2.1). */
@@ -136,24 +140,32 @@ function Shell({
   setLocale,
   theme,
   setTheme,
-  shortcuts,
   start,
 }: {
   locale: Locale;
   setLocale: (l: Locale) => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
-  shortcuts: boolean;
   start: Prefs["start"];
 }) {
   const t = useT();
   const route = useRoute();
+  const { prefs, update } = usePrefs();
   const [menuOpen, setMenuOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const openKeys = useCallback(() => setKeysOpen(true), []);
-  useGlobalShortcuts(shortcuts && !keysOpen, openKeys);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const keys = useMemo(() => keyMap(prefs.keys), [prefs.keys]);
   const [session, setSession] = useState<SessionState>({ kind: "loading" });
+  useGlobalShortcuts({
+    enabled: prefs.shortcuts && !keysOpen && !paletteOpen,
+    keys,
+    onHelp: openKeys,
+    onPalette: session.kind === "user" ? openPalette : undefined,
+    pageActions,
+  });
   // Single sign-on (ADR-0041): the provider's name, and the result of a round trip to it.
   const [provider, setProvider] = useState<string | null>(null);
   const [ssoNotice, setSsoNotice] = useState<SsoNotice | null>(() => takeSsoNotice());
@@ -166,6 +178,7 @@ function Shell({
       idleSecs: s.idle_timeout_secs,
       twoAdminRule: s.two_admin_rule ?? false,
       authMethod: s.auth_method ?? "password",
+      clearDrafts: s.clear_drafts_on_sign_out ?? false,
     });
   }, []);
 
@@ -264,6 +277,8 @@ function Shell({
   }, [signedIn, session.kind]);
 
   async function logout() {
+    // Site policy for shared workstations (ADR-0052): unsent texts go with the session.
+    if (session.kind === "user" && session.clearDrafts) clearAllDrafts();
     let idpLogout: string | null = null;
     try {
       const r = await api.logout();
@@ -322,6 +337,17 @@ function Shell({
             }}
           >
             {session.kind === "user" && <MainNav route={route} user={session.user} />}
+            {session.kind === "user" && (
+              <button
+                type="button"
+                className="lp-button lp-button--ghost lp-palette-button"
+                aria-keyshortcuts="Control+K Meta+K"
+                onClick={openPalette}
+              >
+                <span aria-hidden="true">⌕</span> {t("palette-open")}{" "}
+                <kbd className="lp-kbd">{`${modKeyLabel()} K`}</kbd>
+              </button>
+            )}
             <div className="lp-controls">
               <fieldset className="lp-segmented">
                 <legend className="lp-visually-hidden">{t("nav-language")}</legend>
@@ -398,13 +424,19 @@ function Shell({
             onDismiss={() => setSsoNotice(null)}
           />
         )}
-        {session.kind === "anonymous" && <LoginPage onLogin={accept} expired={session.expired} />}
+        {session.kind === "anonymous" &&
+          (route.name === "help" ? (
+            <HelpPage onShortcuts={openKeys} signedOut />
+          ) : (
+            <LoginPage onLogin={accept} expired={session.expired} />
+          ))}
         {session.kind === "user" && (
           <DraftOwnerContext.Provider value={session.user.username}>
             <Page
               route={route}
               user={session.user}
               twoAdminRule={session.twoAdminRule}
+              clearDrafts={session.clearDrafts}
               onShortcuts={openKeys}
             />
           </DraftOwnerContext.Provider>
@@ -428,10 +460,152 @@ function Shell({
           </ul>
         </footer>
         {session.kind === "user" && <IdleWarning idleSecs={session.idleSecs} />}
-        {keysOpen && <ShortcutsDialog onClose={() => setKeysOpen(false)} />}
+        {keysOpen && (
+          <ShortcutsDialog
+            onClose={() => setKeysOpen(false)}
+            onPalette={
+              session.kind === "user"
+                ? () => {
+                    setKeysOpen(false);
+                    openPalette();
+                  }
+                : undefined
+            }
+          />
+        )}
+        {paletteOpen && session.kind === "user" && (
+          <CommandPalette
+            groups={paletteGroups({
+              t,
+              route,
+              admin: session.user.admin,
+              shortcutsOn: prefs.shortcuts,
+              setLocale,
+              setTheme: (th) => update({ theme: th }),
+              setShortcuts: (on) => update({ shortcuts: on }),
+              openKeys,
+            })}
+            onClose={() => setPaletteOpen(false)}
+          />
+        )}
       </div>
     </SsoContext.Provider>
   );
+}
+
+/**
+ * The command palette's lists (ADR-0052): actions of the page on screen, pages to go to (with
+ * the project and analysis of the current address), and display preferences. Nothing here
+ * sends anything to the server.
+ */
+function paletteGroups({
+  t,
+  route,
+  admin,
+  shortcutsOn,
+  setLocale,
+  setTheme,
+  setShortcuts,
+  openKeys,
+}: {
+  t: ReturnType<typeof useT>;
+  route: Route;
+  admin: boolean;
+  shortcutsOn: boolean;
+  setLocale: (l: Locale) => void;
+  setTheme: (th: Prefs["theme"]) => void;
+  setShortcuts: (on: boolean) => void;
+  openKeys: () => void;
+}): PaletteGroup[] {
+  const go = (id: string, label: string, to: Route, keywords?: string): Command => ({
+    id: `go-${id}`,
+    label,
+    keywords: `${t("palette-go-words")} ${keywords ?? ""}`,
+    action:
+      id === "dashboard" || id === "projects" || id === "settings" || id === "help"
+        ? (`go-${id}` as const)
+        : undefined,
+    run: () => {
+      if (window.location.hash !== href(to)) navigate(to);
+      return true;
+    },
+  });
+  const pages: Command[] = [];
+  if ("pid" in route) {
+    const pid = route.pid;
+    if ("aid" in route && route.name !== "analysis") {
+      pages.push(
+        go(
+          "analysis",
+          t("palette-go-analysis", { aid: route.aid }),
+          { name: "analysis", pid, aid: route.aid },
+          route.aid,
+        ),
+      );
+    }
+    if (route.name === "analysis") {
+      pages.push(
+        go(
+          "changes",
+          t("palette-go-changes", { aid: route.aid }),
+          { name: "changes", pid, aid: route.aid },
+          route.aid,
+        ),
+      );
+    }
+    if (route.name !== "project") {
+      pages.push(go("project", t("palette-go-project", { pid }), { name: "project", pid }, pid));
+    }
+    if (route.name !== "releases") {
+      pages.push(go("releases", t("palette-go-releases", { pid }), { name: "releases", pid }, pid));
+    }
+  }
+  pages.push(
+    go("dashboard", t("nav-dashboard"), { name: "dashboard" }),
+    go("projects", t("nav-projects"), { name: "projects" }),
+    ...(admin ? [go("users", t("nav-users"), { name: "users" })] : []),
+    go("settings", t("nav-settings"), { name: "settings" }),
+    go("account", t("nav-account"), { name: "account" }),
+    go("help", t("nav-help"), { name: "help" }),
+  );
+  const set = (id: string, label: string, run: () => void, keywords?: string): Command => ({
+    id,
+    label,
+    keywords,
+    run: () => {
+      run();
+      return true;
+    },
+  });
+  const prefsGroup: Command[] = [
+    set("kbd", t("palette-shortcuts"), openKeys, t("palette-shortcuts-words")),
+    set(
+      "single-keys",
+      shortcutsOn ? t("palette-keys-off") : t("palette-keys-on"),
+      () => setShortcuts(!shortcutsOn),
+      t("palette-shortcuts-words"),
+    ),
+    set(
+      "lang-en",
+      t("palette-lang", { lang: "English" }),
+      () => setLocale("en"),
+      "language sprache",
+    ),
+    set(
+      "lang-de",
+      t("palette-lang", { lang: "Deutsch" }),
+      () => setLocale("de"),
+      "language sprache",
+    ),
+    set("theme-light", t("palette-theme-light"), () => setTheme("light")),
+    set("theme-dark", t("palette-theme-dark"), () => setTheme("dark")),
+    set("theme-system", t("palette-theme-system"), () => setTheme("system")),
+  ];
+  return [
+    { id: "page", label: t("palette-group-page"), items: pageCommands() },
+    { id: "go", label: t("palette-group-go"), items: pages },
+    { id: "prefs", label: t("palette-group-prefs"), items: prefsGroup },
+  ];
 }
 
 /** The outcome of a sign-in, link or re-authentication at the identity provider. */
@@ -560,11 +734,13 @@ function Page({
   route,
   user,
   twoAdminRule,
+  clearDrafts,
   onShortcuts,
 }: {
   route: Route;
   user: UserInfo;
   twoAdminRule: boolean;
+  clearDrafts: boolean;
   onShortcuts: () => void;
 }) {
   switch (route.name) {
@@ -577,7 +753,7 @@ function Page({
     case "account":
       return <AccountPage user={user} />;
     case "settings":
-      return <SettingsPage onShortcuts={onShortcuts} />;
+      return <SettingsPage onShortcuts={onShortcuts} clearDraftsOnSignOut={clearDrafts} />;
     case "help":
       return <HelpPage onShortcuts={onShortcuts} />;
     case "project":

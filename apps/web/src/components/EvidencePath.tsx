@@ -20,7 +20,7 @@ export function EvidencePathView({ path, label }: { path: Path; label: string })
   const t = useT();
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group of hops, not form controls (no fieldset)
-    <div className="lp-path" role="group" aria-label={label}>
+    <div className="lp-path" role="group" aria-label={label} tabIndex={-1} data-shortcut="evidence">
       <p className="lp-path__version">{t("path-version", { version: path.version })}</p>
       <ol>
         {path.hops.map((hop, i) => {

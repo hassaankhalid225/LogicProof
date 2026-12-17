@@ -2,6 +2,8 @@ import { type ReactNode, useId } from "react";
 import { StatusBadge, VerdictBadge } from "../components/Badges";
 import { PageHeader } from "../components/PageHeader";
 import { useT } from "../i18n/useT";
+import { href } from "../router";
+import { SignInHelp } from "./LoginPage";
 
 type Term = { term: ReactNode; text: string; extra?: string };
 
@@ -40,13 +42,36 @@ function Glossary({
  * Help and glossary (ADR-0049): the terms of the review in plain words. LogicProof flags and
  * suggests; the people named in the record decide.
  */
-export function HelpPage({ onShortcuts }: { onShortcuts: () => void }) {
+export function HelpPage({
+  onShortcuts,
+  signedOut = false,
+}: {
+  onShortcuts: () => void;
+  /** Shown from the sign-in page's footer (ADR-0052): same help, plus the way back. */
+  signedOut?: boolean;
+}) {
   const t = useT();
   const id = useId();
   const statuses = ["draft", "in-review", "needs-analysis", "approved", "rejected"] as const;
   return (
     <main className="lp-main" id="main" tabIndex={-1}>
-      <PageHeader title={t("help-heading")} intro={t("help-intro")} />
+      <PageHeader
+        title={t("help-heading")}
+        intro={t("help-intro")}
+        actions={
+          signedOut ? (
+            <a className="lp-button lp-button--primary" href={href({ name: "dashboard" })}>
+              {t("help-back-to-sign-in")}
+            </a>
+          ) : undefined
+        }
+      />
+      {signedOut && (
+        <section className="lp-card" aria-labelledby={`${id}-signin`}>
+          <h3 id={`${id}-signin`}>{t("login-help-heading")}</h3>
+          <SignInHelp />
+        </section>
+      )}
       <Glossary
         id={`${id}-verdicts`}
         title={t("help-verdicts-heading")}

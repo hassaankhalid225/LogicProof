@@ -11,7 +11,7 @@ trace-loading = Loading the traceability graph…
 trace-view = View
 trace-view-graph = Graph
 trace-view-table = Table
-trace-keys = Keys: Tab moves to the graph, arrow keys move between elements, Enter or Space shows an element's details, X switches between graph and table.
+trace-keys = Keys: Tab moves to the graph, arrow keys move between elements, Enter or Space shows an element's details, { $key } switches between graph and table.
 trace-graph-label = Traceability graph of { $sf }: { $nodes ->
     [one] 1 element
    *[other] { $nodes } elements
