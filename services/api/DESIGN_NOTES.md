@@ -687,6 +687,36 @@ unshared object store were closed by ADR-0051 (API-22). User guide:
   `config::tests::cas_dir_is_checked`; `just test-pg` runs the whole suite over
   `sslmode=verify-full`.
 
+## API-23 Server hardening: SSO rate limits, link proof, job lease (ADR-0056)
+
+- **Rate limits** (`src/limit.rs`): integer token buckets (one request = 60 000 units, refill
+  `per_minute × 1000` units per second, so `Retry-After` is exact), one per client address
+  (IPv4; IPv6 by /64) and one per process, for the anonymous start (`purpose=login`) and for
+  callbacks that match no pending flow. At most 4 096 addresses are tracked: room is made by
+  dropping full buckets (they carry no state); beyond that the remaining addresses share one
+  overflow bucket. A refused request takes nothing. `X-Forwarded-For` counts only when the
+  peer is in `rate_limit.trusted_proxies`, and then its right-most address that is not a
+  listed proxy. The peer address comes from `ConnectInfo` (`main.rs` serves with
+  `into_make_service_with_connect_info`); without it (tests through `oneshot`) all requests
+  share the `Unknown` source. `Config::check` refuses a start limit whose
+  `burst + per_minute × 10` reaches the flow table size (10 000 flows of 600 s), so in one
+  process anonymous starts cannot fill the table. Refusals are logged at most once a minute.
+- **Link proof** (`lp-auth` `Session::link_proof_at`, persisted in `lp_sessions`):
+  `POST /session/sso/link` checks the password through `api::prove_password` (the lockout
+  reservation as at login), then sets the proof; `start` with `purpose=link` takes it (single
+  use, at most `lp_oidc::REAUTH_MAX_AGE_SECS` old) or redirects with `sso.link-proof`.
+  `GET /session/sso` lists the link; `DELETE /session/sso` removes it (refused for an account
+  without a password). `change_password` and `reset_password` call `sso::unlink_on_password`
+  in the same critical section as the password write (`sso.unlink` with `by` =
+  `password-change` / `password-reset`).
+- **Job lease** (`JobEntry::heartbeat`, `serde(default)` so older rows read): the job task
+  writes `heartbeat = now` every quarter of `analyzer.job_lease_secs` while the job is open;
+  `expire_jobs` (in `get_job` and `create_analysis`) marks open jobs of *other* owners failed
+  with `job.lease-expired` when `now − max(heartbeat, created) > lease`. `set_job` changes
+  only open jobs, and the import is skipped when the job is no longer open, so a late result
+  is dropped. Not audited (jobs are not). Test: `tests/multiprocess.rs`
+  `a_job_of_a_killed_process_fails_after_its_lease` (SIGKILL, lease 2 s).
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie

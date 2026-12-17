@@ -791,7 +791,13 @@ impl ExportQuery {
             None | Some("") => Ok(Self { action: None }),
             Some(q) => {
                 let v = q.strip_prefix("action=").ok_or_else(bad)?;
-                if v.is_empty() || !v.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+                // Letters, `-` and `.` (the `sso.*` actions of ADR-0041); the value must then
+                // be one of `lp_evidence::audit::ACTIONS`.
+                if v.is_empty()
+                    || !v
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b == b'-' || b == b'.')
+                {
                     return Err(bad());
                 }
                 Ok(Self {

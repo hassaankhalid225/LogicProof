@@ -9,6 +9,9 @@
 //    a fresh sign-in at the provider (new tab, prompt=login) instead of a password; the signed
 //    approval names `oidc`.
 // 4. Signing out continues to the provider's logout page.
+// 5. A password account links the provider from Account (ADR-0056 §2): a link start without
+//    the password is refused; with the password the link is made and listed; the holder
+//    removes it; a password change removes it too.
 // Every LogicProof screen on the way is checked with axe-core (WCAG 2.0/2.1/2.2 A and AA).
 import { type ChildProcess, spawn } from "node:child_process";
 import {
@@ -343,4 +346,74 @@ test("the person signs in with the provider and approves after a fresh sign-in",
   expect(page.url().startsWith(`${st.issuer}/logout?client_id=logicproof&id_token_hint=`)).toBe(
     true,
   );
+});
+
+test("a password account links with its password, sees the link and loses it with a password change", async ({
+  page,
+}) => {
+  await page.goto(st.base);
+  await page.getByLabel("Username").fill("eng");
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Dashboard" })).toBeVisible();
+
+  // Starting a link directly (a crafted or old link) without the password: refused.
+  await page.goto(`${st.base}/api/v1/sso/login?purpose=link`);
+  await expect(page.getByRole("alert").first()).toContainText("Linking needs your password first");
+  await expect(page.getByRole("heading", { level: 2, name: "Your account" })).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+
+  await page.getByRole("button", { name: "Link Mock IdP" }).click();
+  const password = page.getByLabel("Your password (required)");
+  await expect(password).toBeFocused();
+  await password.fill("not the password");
+  await page.getByRole("button", { name: "Confirm and continue to Mock IdP" }).click();
+  await expect(page.getByRole("alert")).toContainText("The password is not correct.");
+  await expectAccessible(page, "link proof refused");
+  await password.fill(PASSWORD);
+  await page.getByRole("button", { name: "Confirm and continue to Mock IdP" }).click();
+  await providerSignIn(page, "erik-idp");
+  await expect(
+    page.getByText("Single sign-on with Mock IdP is now linked to your account."),
+  ).toBeVisible();
+  const list = page.getByRole("list", { name: "Linked identities" });
+  await expect(list).toContainText("erik-idp");
+  await expect(list).toContainText(st.issuer);
+  await expect(list).toContainText("You, with your password as proof");
+  await expect(page.getByText(/Changing your password also removes the link/)).toBeVisible();
+  await expectAccessible(page, "account with a linked identity");
+  await shot(page, "sso-03-account-linked");
+
+  // The holder removes the link.
+  await page.getByRole("button", { name: "Remove link: Mock IdP" }).click();
+  await confirmDialog(page, "Remove link");
+  await expect(
+    page.getByText(/The link to Mock IdP was removed\. Your other sessions/),
+  ).toBeVisible();
+  await expect(list).toHaveCount(0);
+
+  // Linked again, then the password change removes the link.
+  await page.getByRole("button", { name: "Link Mock IdP" }).click();
+  await page.getByLabel("Your password (required)").fill(PASSWORD);
+  await page.getByRole("button", { name: "Confirm and continue to Mock IdP" }).click();
+  await providerSignIn(page, "erik-idp");
+  await expect(list).toContainText("erik-idp");
+  await page.getByLabel("Current password (required)").fill(PASSWORD);
+  await page.getByLabel("New password (required)").fill(`${PASSWORD} changed`);
+  await page.getByLabel("Repeat the password (required)").fill(`${PASSWORD} changed`);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(
+    page.getByText(/The link to Mock IdP was removed with the password change/),
+  ).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Link Mock IdP" })).toBeVisible();
+  await expectAccessible(page, "account after the password change");
+
+  // The audit log has both removals with their reason.
+  const admin = await apiLogin("admin");
+  const audit = await admin.ctx.get("/api/v1/audit/export?action=sso.unlink");
+  const text = await audit.text();
+  expect(audit.status(), text).toBe(200);
+  expect(text).toContain('"self"');
+  expect(text).toContain("password-change");
 });

@@ -170,6 +170,7 @@ fn app(name: &str) -> Router {
         two_admin_rule: false,
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
+        rate_limit: lp_server::limit::RateLimitConfig::default(),
         allowed_hosts: Vec::new(),
         sso: None,
         store: lp_server::config::StoreConfig::file(),
@@ -740,6 +741,24 @@ async fn real_responses_validate_against_the_document() {
         None,
     )
     .await;
+    j.call(
+        a,
+        Method::GET,
+        "/api/v1/session/sso",
+        "/api/v1/session/sso",
+        None,
+    )
+    .await;
+    let (st, _, _) = j
+        .call(
+            a,
+            Method::DELETE,
+            "/api/v1/session/sso",
+            "/api/v1/session/sso",
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
     j.call(
         a,
         Method::GET,

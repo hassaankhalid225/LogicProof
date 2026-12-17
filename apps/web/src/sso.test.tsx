@@ -282,21 +282,150 @@ describe("ReviewPanel with a single sign-on session", () => {
 
 describe("AccountPage", () => {
   const user: UserInfo = { ...ENGINEER.user, has_password: true, sso_linked: false };
+  const ISSUER = "http://127.0.0.1:9100";
+  const linked = (by: "self" | "administrator" | "just-in-time", has_password = true) => ({
+    status: 200,
+    body: {
+      identities: [
+        {
+          issuer: ISSUER,
+          subject: "erik-idp",
+          provider: "Mock IdP",
+          linked_at: "2026-12-17T09:30:00Z",
+          linked_by: by,
+        },
+      ],
+      has_password,
+    },
+  });
+  const none = { status: 200, body: { identities: [], has_password: true } };
 
-  it("offers to link the provider", () => {
+  it("asks for the password before it sends the browser to the provider", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/session/sso": none,
+      "POST /api/v1/session/sso/link": { status: 204 },
+    });
+    vi.stubGlobal("fetch", stub.impl);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
     wrap(<AccountPage user={user} />);
-    const link = screen.getByRole("link", { name: "Link Mock IdP" });
-    expect(link.getAttribute("href")).toBe("/api/v1/sso/login?purpose=link");
-    expect(screen.getByRole("heading", { name: "Change your password" })).toBeDefined();
+    // No direct link to the provider any more: a button opens the proof form.
+    const open = await screen.findByRole("button", { name: "Link Mock IdP" });
+    expect(screen.queryByRole("link", { name: /Link/ })).toBeNull();
+    fireEvent.click(open);
+    const field = screen.getByLabelText("Your password (required)");
+    expect(document.activeElement).toBe(field);
+    const go = screen.getByRole("button", { name: "Confirm and continue to Mock IdP" });
+    fireEvent.click(go);
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter your password.");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(stub.calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.change(field, { target: { value: "engineer-pass-1" } });
+    fireEvent.click(go);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/api/v1/sso/login?purpose=link"));
+    const post = stub.calls.find((c) => c.method === "POST");
+    expect(post?.url).toBe("/api/v1/session/sso/link");
+    expect(post?.body).toEqual({ password: "engineer-pass-1" });
+    expect((field as HTMLInputElement).value).toBe("");
   });
 
-  it("shows the link and no password form for an account without a password", () => {
-    wrap(<AccountPage user={{ ...user, has_password: false, sso_linked: true }} />);
+  it("does not leave for the provider when the password is wrong", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/session/sso": none,
+      "POST /api/v1/session/sso/link": {
+        status: 403,
+        body: { type: "about:blank", title: "", status: 403, code: "reauth.failed", detail: "" },
+      },
+    });
+    vi.stubGlobal("fetch", stub.impl);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    wrap(<AccountPage user={user} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Link Mock IdP" }));
+    fireEvent.change(screen.getByLabelText("Your password (required)"), {
+      target: { value: "wrong" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and continue to Mock IdP" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The password is not correct.",
+    );
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("lists the linked identity and removes it after confirmation", async () => {
+    let links: { status: number; body: unknown } = linked("self");
+    const routes: Record<string, { status: number; body?: unknown }> = {
+      get "GET /api/v1/session/sso"() {
+        return links;
+      },
+      "DELETE /api/v1/session/sso": { status: 204 },
+    };
+    const stub = fetchStub(routes);
+    vi.stubGlobal("fetch", stub.impl);
+    wrap(<AccountPage user={{ ...user, sso_linked: true }} />);
+    const list = await screen.findByRole("list", { name: "Linked identities" });
+    expect(list.textContent).toContain(ISSUER);
+    expect(list.textContent).toContain("erik-idp");
+    expect(list.textContent).toContain("You, with your password as proof");
+    expect(screen.getByText(/Changing your password also removes the link/)).toBeDefined();
+    links = none;
+    fireEvent.click(screen.getByRole("button", { name: "Remove link: Mock IdP" }));
+    expect(await screen.findByText(/The link to Mock IdP was removed/)).toBeDefined();
+    expect(stub.calls.some((c) => c.method === "DELETE" && c.url === "/api/v1/session/sso")).toBe(
+      true,
+    );
+    expect(await screen.findByRole("button", { name: "Link Mock IdP" })).toBeDefined();
+  });
+
+  it("says that a password change removed the link", async () => {
+    let links: { status: number; body: unknown } = linked("administrator");
+    const stub = fetchStub({
+      get "GET /api/v1/session/sso"() {
+        return links;
+      },
+      "PUT /api/v1/session/password": { status: 204 },
+    });
+    vi.stubGlobal("fetch", stub.impl);
+    wrap(<AccountPage user={{ ...user, sso_linked: true }} />);
+    expect((await screen.findByRole("list")).textContent).toContain("An administrator");
+    links = none;
+    fireEvent.change(screen.getByLabelText("Current password (required)"), {
+      target: { value: "old-pass-1" },
+    });
+    fireEvent.change(screen.getByLabelText("New password (required)"), {
+      target: { value: "new-pass-12345" },
+    });
+    fireEvent.change(screen.getByLabelText("Repeat the password (required)"), {
+      target: { value: "new-pass-12345" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(
+      await screen.findByText(/The link to Mock IdP was removed with the password change/),
+    ).toBeDefined();
+    expect(await screen.findByRole("button", { name: "Link Mock IdP" })).toBeDefined();
+  });
+
+  it("keeps the only link of an account without a password", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fetchStub({ "GET /api/v1/session/sso": linked("just-in-time", false) }).impl,
+    );
+    wrap(<AccountPage user={{ ...user, has_password: false, sso_linked: true }} />, SSO_SESSION);
+    const list = await screen.findByRole("list", { name: "Linked identities" });
+    expect(list.textContent).toContain("Automatically at the first sign-in");
     expect(
       screen.getByText("Single sign-on with Mock IdP is linked to this account."),
     ).toBeDefined();
-    expect(screen.queryByRole("link", { name: /Link/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Remove link/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Change your password" })).toBeNull();
+  });
+
+  it("is translated", async () => {
+    vi.stubGlobal("fetch", fetchStub({ "GET /api/v1/session/sso": linked("self") }).impl);
+    wrap(<AccountPage user={{ ...user, sso_linked: true }} />, MOCK, "de");
+    const list = await screen.findByRole("list", { name: "Verknüpfte Identitäten" });
+    expect(list.textContent).toContain("Ihnen, mit Ihrem Passwort als Nachweis");
+    expect(screen.getByRole("button", { name: "Verknüpfung entfernen: Mock IdP" })).toBeDefined();
   });
 });
 

@@ -275,6 +275,13 @@ requests); nothing else changes about the network.
 | `post_logout_redirect_uri` | (none) | Sent with RP-initiated logout; register it at the provider |
 | `timeout_secs` | `10` | Per request to the provider (1–60) |
 
+The anonymous single sign-on routes are rate limited in each process (top-level `rate_limit`
+section; defaults per client address 10 at once then 10 per minute, all addresses 300 at once
+then 600 per minute; `429 sso.rate-limited` with `Retry-After`). Behind the TLS proxy, list
+the proxy's address in `rate_limit.trusted_proxies` so that the client address from
+`X-Forwarded-For` is counted, not the proxy's. Details: `docs/user-guide/single-sign-on.md`
+(ADR-0056).
+
 The audit log records `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`, `sso.refused`
 (with a short reason such as `aud` or `signature`; a sign-in refused before the provider
 confirmed an identity, such as a cancelled sign-in, is written to the server log only),
@@ -325,6 +332,7 @@ here (accessed 2026-12-16); console steps are not reproduced.
 | `analyzer.timeout_secs` | `1800` | Per analysis; the process is killed after it |
 | `analyzer.memory_mib` | `8192` | Resident memory per analysis |
 | `analyzer.max_parallel` | `2` | Further jobs are queued |
+| `analyzer.job_lease_secs` | `120` | PostgreSQL store, several processes: a job of a process silent for this long is marked failed (`job.lease-expired`); keep at least twice `store.lock_timeout_secs` (ADR-0056) |
 | `analyzer.max_output_mib` | `512` | Per output file, including the LAD/FBD drawings of a release pack (too large: `500 release.drawings`, analyzer code `render.too-large`, ADR-0053) |
 | `analyzer.cache_mib` | `2048` | Result cache per project in `data_dir/cache/<project id>/`; `0` = off. Clear one with `logicproof cache clear --cache <that folder>` (ADR-0042, `docs/user-guide/result-cache.md`) |
 | `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |

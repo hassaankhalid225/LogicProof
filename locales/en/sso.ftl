@@ -19,9 +19,27 @@ sso-provider-fallback = your identity provider
 
 account-sso-heading = Single sign-on
 account-sso-linked = Single sign-on with { $provider } is linked to this account.
-account-sso-not-linked = You can sign in with { $provider } instead of your password after you link it to this account. You sign in at { $provider } once to link it.
+account-sso-not-linked = You can sign in with { $provider } instead of your password after you link it to this account. To link it, you confirm with your password and then sign in at { $provider } once.
 account-sso-link = Link { $provider }
 account-sso-no-password = This account has no local password: you sign in only with { $provider }. An administrator can set a password if you need one.
+account-sso-list = Linked identities
+account-sso-issuer = Issuer
+account-sso-subject = Subject (identity at the provider)
+account-sso-linked-at = Linked
+account-sso-linked-by = Linked by
+account-sso-by-self = You, with your password as proof
+account-sso-by-administrator = An administrator
+account-sso-by-just-in-time = Automatically at the first sign-in (account created from single sign-on)
+account-sso-unlink = Remove link
+account-sso-unlink-question = Remove the link to { $provider }?
+account-sso-unlink-body = You can no longer sign in with { $provider } until you link it again. You keep signing in with your password. Your other sessions end; the removal is recorded in the audit log.
+account-sso-unlink-ends-session = This session signed in with { $provider }, so it ends too and you are asked to sign in again.
+account-sso-unlinked = The link to { $provider } was removed. Your other sessions ended.
+account-sso-proof-intro = Enter your password to confirm that it is you. Then you are sent to { $provider } to sign in; the confirmation counts for one link within 5 minutes.
+account-sso-proof-password = Your password
+account-sso-proof-submit = Confirm and continue to { $provider }
+account-sso-password-ends-link = Changing your password also removes the link to { $provider }. You can link it again afterwards.
+account-sso-ended-by-password = The link to { $provider } was removed with the password change. Link it again if you still want to sign in with { $provider }.
 
 ## Approval with single sign-on (re-authentication at the provider)
 
@@ -51,6 +69,7 @@ users-sso-dismissed = Request dismissed.
 users-sso-linked = linked to single sign-on
 users-sso-unlink = Remove single sign-on link
 users-sso-unlinked = The single sign-on link of { $username } was removed; its single sign-on sessions ended.
+users-sso-reset = Setting a new password also removes the account's single sign-on link (recorded in the audit log). The person can link it again with the new password.
 
 ## Error codes (lp-server single sign-on routes)
 
@@ -69,5 +88,9 @@ error-sso-reauth-other-user = You signed in at the identity provider as someone 
 error-sso-reauth-not-sso = This session signed in with a password; confirm the approval with your password.
 error-sso-request-not-found = This sign-in request no longer exists.
 error-sso-not-linked = This account has no single sign-on link.
+error-sso-link-proof = Linking needs your password first, and the confirmation counts for 5 minutes. Open Account, choose the link again and enter your password.
+error-sso-link-needs-password = Linking needs the account's password as proof, and this account has none. Ask your administrator.
+error-sso-unlink-last-credential = This link is the only way this account can sign in, so it stays. Ask your administrator to set a password first.
+error-sso-rate-limited = Too many single sign-on requests. Wait a minute and try again.
 error-reauth-sso-missing = Sign in again at the identity provider before you approve.
 error-reauth-sso-failed = The confirmation at the identity provider is missing, older than 5 minutes or already used. Sign in again there.

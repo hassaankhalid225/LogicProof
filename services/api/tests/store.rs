@@ -170,6 +170,7 @@ fn fixture_config(name: &str) -> (lp_server::Config, PathBuf) {
         two_admin_rule: false,
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
+        rate_limit: lp_server::limit::RateLimitConfig::default(),
         allowed_hosts: Vec::new(),
         sso: None,
         store: lp_server::config::StoreConfig::file(),

@@ -194,6 +194,7 @@ fn harness(name: &str) -> H {
         two_admin_rule: false,
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
+        rate_limit: lp_server::limit::RateLimitConfig::default(),
         sso: None,
         store: lp_server::testing::store_for_test(&dir),
         allowed_hosts: Vec::new(),
