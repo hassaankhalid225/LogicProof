@@ -367,6 +367,18 @@ impl SessionStore {
         self.sessions.retain(|_, s| live(s, now));
     }
 
+    /// Every session, keyed by the SHA-256 of its token ([`session_key`]): what a store
+    /// shared by several server processes saves (ADR-0051). Holds no cookie token.
+    pub fn entries(&self) -> &BTreeMap<String, Session> {
+        &self.sessions
+    }
+
+    /// A store holding `sessions` as [`SessionStore::entries`] gave them (loaded from a store
+    /// shared by several server processes).
+    pub fn from_entries(sessions: BTreeMap<String, Session>) -> Self {
+        Self { sessions }
+    }
+
     /// Number of live and not yet collected sessions.
     pub fn len(&self) -> usize {
         self.sessions.len()
@@ -393,14 +405,31 @@ pub const MAX_USERNAME_BYTES: usize = 64;
 /// expired entries go first, then the oldest idle entry.
 pub const MAX_LOCKOUT_ENTRIES: usize = 10_000;
 
-#[derive(Debug, Clone, Copy, Default)]
-struct Attempts {
+/// The lockout bookkeeping of one user name (exposed so that a store shared by several server
+/// processes can save it, ADR-0051).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Attempts {
     /// Failed attempts in the current window.
-    failures: u32,
+    pub failures: u32,
     /// Time of the last failure (Unix seconds).
-    last: u64,
+    pub last: u64,
     /// Attempts reserved and not yet settled (password check running).
-    in_flight: u32,
+    pub in_flight: u32,
+    /// Time of the last reservation (Unix seconds). Reservations older than [`LOCKOUT_SECS`]
+    /// no longer count: a server process that stopped during a password check (its
+    /// reservation saved in a shared store) cannot lock a name for longer than a lockout.
+    pub flight_at: u64,
+}
+
+impl Attempts {
+    /// Reservations that still count at `now`.
+    pub const fn live_in_flight(&self, now: u64) -> u32 {
+        if now.saturating_sub(self.flight_at) < LOCKOUT_SECS {
+            self.in_flight
+        } else {
+            0
+        }
+    }
 }
 
 /// A reserved login or re-authentication attempt ([`Lockout::begin`]); settle it with
@@ -441,8 +470,18 @@ impl Lockout {
     /// the threshold).
     pub fn locked(&self, username: &str, now: u64) -> bool {
         self.entries.get(&username.to_lowercase()).is_some_and(|a| {
-            Self::live_failures(a, now).saturating_add(a.in_flight) >= LOCKOUT_THRESHOLD
+            Self::live_failures(a, now).saturating_add(a.live_in_flight(now)) >= LOCKOUT_THRESHOLD
         })
+    }
+
+    /// Every tracked name (lower case) with its bookkeeping (ADR-0051).
+    pub fn entries(&self) -> &BTreeMap<String, Attempts> {
+        &self.entries
+    }
+
+    /// A counter holding `entries` as [`Lockout::entries`] gave them.
+    pub fn from_entries(entries: BTreeMap<String, Attempts>) -> Self {
+        Self { entries }
     }
 
     /// Makes room for one more entry: drops expired idle entries, then the oldest idle one.
@@ -452,14 +491,14 @@ impl Lockout {
             return true;
         }
         self.entries
-            .retain(|_, a| a.in_flight > 0 || now.saturating_sub(a.last) < LOCKOUT_SECS);
+            .retain(|_, a| a.live_in_flight(now) > 0 || now.saturating_sub(a.last) < LOCKOUT_SECS);
         if self.entries.len() < MAX_LOCKOUT_ENTRIES {
             return true;
         }
         let oldest = self
             .entries
             .iter()
-            .filter(|(_, a)| a.in_flight == 0)
+            .filter(|(_, a)| a.live_in_flight(now) == 0)
             .min_by_key(|(_, a)| a.last)
             .map(|(k, _)| k.clone());
         match oldest {
@@ -486,10 +525,12 @@ impl Lockout {
         if Self::live_failures(a, now) == 0 {
             a.failures = 0;
         }
+        a.in_flight = a.live_in_flight(now);
         if a.failures.saturating_add(a.in_flight) >= LOCKOUT_THRESHOLD {
             return None;
         }
         a.in_flight = a.in_flight.saturating_add(1);
+        a.flight_at = now;
         Some(AttemptTicket { key })
     }
 
@@ -542,7 +583,8 @@ impl Lockout {
             return None;
         }
         let a = self.entries.entry(key.clone()).or_default();
-        a.in_flight = a.in_flight.saturating_add(1);
+        a.in_flight = a.live_in_flight(now).saturating_add(1);
+        a.flight_at = now;
         Some(AttemptTicket { key })
     }
 
@@ -741,6 +783,55 @@ mod tests {
         let t = l.begin("carol", 1).unwrap();
         l.cancel(t);
         assert!(l.is_empty());
+    }
+
+    /// ADR-0051: reservations of a process that stopped during the password check (saved in
+    /// a store shared by several processes) stop counting after one lockout period, so they
+    /// cannot lock a name for longer than a lockout would.
+    #[test]
+    fn a_reservation_that_is_never_settled_expires() {
+        let mut l = Lockout::new();
+        for _ in 0..LOCKOUT_THRESHOLD {
+            let t = l.begin("bob", 100).unwrap();
+            std::mem::forget(t);
+        }
+        assert!(l.locked("bob", 100 + LOCKOUT_SECS - 1));
+        assert!(l.begin("bob", 100 + LOCKOUT_SECS - 1).is_none());
+        assert!(!l.locked("bob", 100 + LOCKOUT_SECS));
+        let t = l.begin("bob", 100 + LOCKOUT_SECS).unwrap();
+        assert_eq!(l.entries()["bob"].in_flight, 1);
+        l.settle(t, false, 100 + LOCKOUT_SECS);
+        assert_eq!(l.entries()["bob"].failures, 1);
+    }
+
+    /// ADR-0051: what `entries` gives, `from_entries` restores (a store shared by several
+    /// server processes saves and loads it); counting goes on from there.
+    #[test]
+    fn sessions_and_lockout_round_trip_through_their_entries() {
+        let mut l = Lockout::new();
+        for _ in 0..LOCKOUT_THRESHOLD - 1 {
+            l.failed("bob", 10);
+        }
+        let t = l.begin("carol", 10).unwrap();
+        let mut back = Lockout::from_entries(l.entries().clone());
+        assert_eq!(back.entries(), l.entries());
+        assert!(!back.locked("bob", 11));
+        back.failed("Bob", 11);
+        assert!(back.locked("bob", 11));
+        back.settle(t, true, 12);
+        assert!(!back.entries().contains_key("carol"));
+
+        let mut s = SessionStore::new();
+        let (token, session) = s.create("person-1", 50).unwrap();
+        let mut back = SessionStore::from_entries(s.entries().clone());
+        assert_eq!(back.entries(), s.entries());
+        assert!(
+            !back.entries().contains_key(&token),
+            "keyed by hash, never by token"
+        );
+        assert!(back.entries().contains_key(&session_key(&token)));
+        assert_eq!(back.get(&token, 60).unwrap().actor_id, "person-1");
+        assert!(back.check_csrf(&token, &session.csrf_token));
     }
 
     /// M8 review F-04: names are capped, the table is bounded.
