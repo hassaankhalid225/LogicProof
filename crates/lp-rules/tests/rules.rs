@@ -179,6 +179,51 @@ fn rc01_a_person_can_state_writability_the_export_does_not() {
 }
 
 #[test]
+fn rc01_declared_channels_are_shown_as_evidence() {
+    // Hints schema 2 (ADR-0054): the channel and the source of a declaration are evidence.
+    let r = cell(&hints(
+        r#"{"schema":"logicproof.model-hints/2",
+            "external_access":{"entries":[{"ref":"\"Guard_Closed\"","channel":"opc-ua",
+                                           "source":"OPC UA server config 2026-12-01"}]}}"#,
+    ));
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.rule == "RC-01" && f.location == "\"Guard_Closed\"")
+        .unwrap_or_else(|| panic!("{}", r.render_text()));
+    assert!(f.evidence["writable"].contains("hints"), "{f:?}");
+    assert_eq!(f.evidence["channel"], "opc-ua");
+    assert_eq!(f.evidence["declared-in"], "OPC UA server config 2026-12-01");
+    assert_eq!(status(&r, "RC-01"), Status::Checked);
+    // The plain list of schema 1 gives the same finding without channel evidence.
+    let r1 = cell(&hints(
+        r#"{"schema":"logicproof.model-hints/1","external_access":{"writable":["\"Guard_Closed\""]}}"#,
+    ));
+    let f1 = r1
+        .findings
+        .iter()
+        .find(|f| f.rule == "RC-01" && f.location == "\"Guard_Closed\"")
+        .unwrap();
+    assert!(!f1.evidence.contains_key("channel"));
+    assert_eq!(f1.message, f.message);
+}
+
+#[test]
+fn rc01_an_unresolved_entry_is_listed_as_not_checked() {
+    let r = cell(&hints(
+        r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"\"Nope\"","channel":"hmi"}]}}"#,
+    ));
+    let rc01 = &r.rules[0];
+    assert_eq!(rc01.status, Status::Partial);
+    assert!(
+        rc01.not_checked
+            .iter()
+            .any(|n| n.contains("entries[0]") && n.contains("Nope")),
+        "{rc01:?}"
+    );
+}
+
+#[test]
 fn rc01_an_unresolved_hint_is_listed_as_not_checked() {
     let r = cell(&hints(
         r#"{"schema":"logicproof.model-hints/1","external_access":{"writable":["\"Nope\""]}}"#,

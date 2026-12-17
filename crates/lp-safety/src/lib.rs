@@ -32,7 +32,7 @@ mod text;
 pub use boundary::Boundary;
 pub use check::{CheckReport, check};
 pub use criteria::{Criterion, CriterionKind};
-pub use hints::Hints;
+pub use hints::{AccessChannel, ExternalWriter, Hints};
 pub use refs::Resolver;
 pub use register::Register;
 pub use suggest::suggest;

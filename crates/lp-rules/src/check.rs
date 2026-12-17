@@ -286,24 +286,46 @@ impl<'a> Ctx<'a> {
         raw
     }
 
+    /// The writers declared in the hints file: the plain `writable` list, then the `entries`
+    /// of hints schema 2 with their channel and source (ADR-0054). References that do not
+    /// resolve are listed in `not_checked`.
+    fn declared_writers(
+        &self,
+        not_checked: &mut Vec<String>,
+    ) -> Vec<(Location, Option<&'a lp_safety::ExternalWriter>)> {
+        let mut user = Vec::new();
+        let Some(x) = self.input.external else {
+            return user;
+        };
+        let plain = x
+            .writable
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (format!("writable[{i}]"), r.as_str(), None));
+        let entries = x
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (format!("entries[{i}]"), e.reference.as_str(), Some(e)));
+        for (at, r, entry) in plain.chain(entries) {
+            match self.resolver.resolve_text(r) {
+                Ok(res) => user.push((res.location, entry)),
+                Err(e) => not_checked.push(format!(
+                    "hints external_access.{at} {r}: does not resolve ({})",
+                    e.message()
+                )),
+            }
+        }
+        user
+    }
+
     // ---------------------------------------------------------------- RC-01
 
     fn rc01(&self, out: &mut Vec<Pending>) -> RuleResult {
         let id = "RC-01";
         let g = self.input.graph;
         let mut not_checked = self.unresolved.clone();
-        let mut user: Vec<Location> = Vec::new();
-        if let Some(x) = self.input.external {
-            for (i, r) in x.writable.iter().enumerate() {
-                match self.resolver.resolve_text(r) {
-                    Ok(res) => user.push(res.location),
-                    Err(e) => not_checked.push(format!(
-                        "hints external_access.writable[{i}] {r}: does not resolve ({})",
-                        e.message()
-                    )),
-                }
-            }
-        }
+        let user = self.declared_writers(&mut not_checked);
         let complete = self.input.external.is_some_and(|x| x.complete);
         let mut unknown = Vec::new();
         let mut export_facts = false;
@@ -314,7 +336,8 @@ impl<'a> Ctx<'a> {
             let loc = &key.loc;
             let ext = g.locs().info(l).map_or(ExtClass::Unknown, |i| i.ext);
             export_facts |= ext == ExtClass::Writable;
-            let source = if user.iter().any(|u| overlaps(u, loc)) {
+            let declared = user.iter().find(|(u, _)| overlaps(u, loc));
+            let source = if declared.is_some() {
                 "hints external_access (stated by a person)"
             } else if ext == ExtClass::Writable {
                 "export attribute (e.g. L5X ExternalAccess=\"Read/Write\"; its meaning is \
@@ -341,6 +364,13 @@ impl<'a> Ctx<'a> {
                 }
                 let mut f = self.finding(id, Some(&s.id), name);
                 f.evidence.insert("writable".to_owned(), source.to_owned());
+                if let Some((_, Some(e))) = declared {
+                    f.evidence
+                        .insert("channel".to_owned(), e.channel.as_str().to_owned());
+                    if let Some(src) = &e.source {
+                        f.evidence.insert("declared-in".to_owned(), src.clone());
+                    }
+                }
                 f.message = format!(
                     "{} can be written from outside the PLC (HMI, SCADA or a communication \
                      partner) and reaches an output of {} (ANALYSIS_SPEC A-07: an external \

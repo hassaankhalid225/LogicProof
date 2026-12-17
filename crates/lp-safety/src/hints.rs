@@ -19,8 +19,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::text::{check_name, check_text, ensure_size};
 
-/// The `schema` value of a hints file.
-pub const HINTS_SCHEMA: &str = "logicproof.model-hints/1";
+/// The `schema` value of a hints file written by this version (ADR-0054: `/2` adds
+/// `external_access.entries`). Every schema in [`HINTS_SCHEMAS`] is accepted.
+pub const HINTS_SCHEMA: &str = "logicproof.model-hints/2";
+
+/// The first hints schema; still accepted (everything but `external_access.entries`).
+pub const HINTS_SCHEMA_V1: &str = "logicproof.model-hints/1";
+
+/// Every accepted `schema` value, oldest first.
+pub const HINTS_SCHEMAS: [&str; 2] = [HINTS_SCHEMA_V1, HINTS_SCHEMA];
 
 /// Maximum size of a hints file.
 pub const MAX_HINTS_BYTES: usize = 4 * 1024 * 1024;
@@ -141,6 +148,47 @@ pub struct FIoHint {
     pub channel: Option<String>,
 }
 
+/// How an external partner writes a location (as declared; LogicProof does not read HMI or
+/// communication projects).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccessChannel {
+    /// An HMI or SCADA system.
+    Hmi,
+    /// An OPC UA client.
+    OpcUa,
+    /// Another communication partner (PLC-to-PLC, fieldbus master, web server, ...).
+    Communication,
+    /// Anything else, described in `source`.
+    Other,
+}
+
+impl AccessChannel {
+    /// The spelling in the hints file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Hmi => "hmi",
+            Self::OpcUa => "opc-ua",
+            Self::Communication => "communication",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// One declared externally writable location (`logicproof.model-hints/2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalWriter {
+    /// Reference in register syntax (`"Tag"`, `"Db".member`).
+    #[serde(rename = "ref")]
+    pub reference: String,
+    /// How it is written.
+    pub channel: AccessChannel,
+    /// Where this statement comes from (e.g. the HMI tag list and its date), as entered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
 /// HMI / communication writability stated by a person (`REGISTER_FORMAT.md`, SB-17). Input of
 /// the safety rule `RC-01` (`lp-rules`) only: it never changes the model, slices or verdicts
 /// (the analysis keeps an external-writer source for every location of unknown writability,
@@ -152,6 +200,9 @@ pub struct ExternalAccessHint {
     /// communication partner can write.
     #[serde(default)]
     pub writable: Vec<String>,
+    /// Declared writable locations with their channel (`logicproof.model-hints/2` only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<ExternalWriter>,
     /// `true`: the list names **every** externally writable location, so every other location
     /// counts as not externally writable for `RC-01`. `false` (default): locations not listed
     /// keep the export's writability, or are "not checked" when the export states none.
@@ -205,8 +256,11 @@ impl Hints {
         ensure_size(text, MAX_HINTS_BYTES)?;
         let h: Self = serde_json::from_str(text).map_err(|e| vec![e.to_string()])?;
         let mut errors = Vec::new();
-        if h.schema != HINTS_SCHEMA {
-            errors.push(format!("schema: {:?}, expected {HINTS_SCHEMA:?}", h.schema));
+        if !HINTS_SCHEMAS.contains(&h.schema.as_str()) {
+            errors.push(format!(
+                "schema: {:?}, expected one of {HINTS_SCHEMAS:?}",
+                h.schema
+            ));
         }
         let mut obs = BTreeSet::new();
         for (i, t) in h.tasks.iter().enumerate() {
@@ -265,16 +319,7 @@ impl Hints {
             }
         }
         if let Some(x) = &h.external_access {
-            let mut seen = BTreeSet::new();
-            for (i, r) in x.writable.iter().enumerate() {
-                check_name(&mut errors, &format!("external_access.writable[{i}]"), r);
-                if !seen.insert(r.as_str()) {
-                    errors.push(format!("external_access.writable[{i}]: {r} listed twice"));
-                }
-            }
-            if let Some(n) = &x.note {
-                check_text(&mut errors, "external_access.note", n);
-            }
+            check_external_access(&mut errors, &h.schema, x);
         }
         if errors.is_empty() {
             Ok(h)
@@ -314,9 +359,61 @@ impl Hints {
         }
     }
 
+    /// Every declared externally writable reference with its channel and source (`None` for
+    /// the plain `writable` list), in file order: `writable` first, then `entries`.
+    pub fn external_writers(&self) -> Vec<(&str, Option<AccessChannel>, Option<&str>)> {
+        let Some(x) = &self.external_access else {
+            return Vec::new();
+        };
+        x.writable
+            .iter()
+            .map(|r| (r.as_str(), None, None))
+            .chain(
+                x.entries
+                    .iter()
+                    .map(|e| (e.reference.as_str(), Some(e.channel), e.source.as_deref())),
+            )
+            .collect()
+    }
+
     /// F-I/O hints by tag name.
     pub fn f_io_by_tag(&self) -> BTreeMap<&str, &FIoHint> {
         self.f_io.iter().map(|f| (f.tag.as_str(), f)).collect()
+    }
+}
+
+/// Checks `external_access`: unique, well-formed references across `writable` and `entries`,
+/// `entries` only with schema 2, `other` channels with a source.
+fn check_external_access(errors: &mut Vec<String>, schema: &str, x: &ExternalAccessHint) {
+    let mut seen = BTreeSet::new();
+    for (i, r) in x.writable.iter().enumerate() {
+        check_name(errors, &format!("external_access.writable[{i}]"), r);
+        if !seen.insert(r.as_str()) {
+            errors.push(format!("external_access.writable[{i}]: {r} listed twice"));
+        }
+    }
+    if !x.entries.is_empty() && schema == HINTS_SCHEMA_V1 {
+        errors.push(format!(
+            "external_access.entries: needs schema {HINTS_SCHEMA:?} (the file says {schema:?})"
+        ));
+    }
+    for (i, e) in x.entries.iter().enumerate() {
+        let at = format!("external_access.entries[{i}]");
+        check_name(errors, &format!("{at}.ref"), &e.reference);
+        if let Some(src) = &e.source {
+            check_text(errors, &format!("{at}.source"), src);
+        }
+        if e.channel == AccessChannel::Other && e.source.is_none() {
+            errors.push(format!(
+                "{at}: channel \"other\" needs a source that says what writes it"
+            ));
+        }
+        if !seen.insert(e.reference.as_str()) {
+            errors.push(format!("{at}.ref: {} listed twice", e.reference));
+        }
+    }
+    if let Some(n) = &x.note {
+        check_text(errors, "external_access.note", n);
     }
 }
 
@@ -344,9 +441,12 @@ mod tests {
         assert_eq!(m.runtime_groups[0].calling_task.as_deref(), Some("Cyclic"));
         assert_eq!(h.f_io_by_tag()["estop_ch"].channel.as_deref(), Some("0"));
         assert_eq!(
-            Hints::parse(r#"{"schema":"logicproof.model-hints/1"}"#).unwrap(),
+            Hints::parse(r#"{"schema":"logicproof.model-hints/2"}"#).unwrap(),
             Hints::none()
         );
+        let mut v1 = Hints::parse(r#"{"schema":"logicproof.model-hints/1"}"#).unwrap();
+        v1.schema = HINTS_SCHEMA.to_owned();
+        assert_eq!(v1, Hints::none());
     }
 
     #[test]
@@ -364,10 +464,44 @@ mod tests {
     }
 
     #[test]
+    fn schema_2_declares_channels_and_keeps_schema_1() {
+        let h = Hints::parse(
+            r#"{"schema":"logicproof.model-hints/2",
+                "external_access":{"writable":["speed_sp"],
+                  "entries":[{"ref":"\"HMI\".bypass","channel":"hmi","source":"WinCC tag list 2026-12-01"},
+                             {"ref":"\"Line\".mode","channel":"opc-ua"},
+                             {"ref":"\"Gw\".cmd","channel":"other","source":"Modbus TCP gateway"}],
+                  "complete":true}}"#,
+        )
+        .unwrap();
+        let w = h.external_writers();
+        assert_eq!(w.len(), 4);
+        assert_eq!(w[0], ("speed_sp", None, None));
+        assert_eq!(
+            w[1],
+            (
+                "\"HMI\".bypass",
+                Some(AccessChannel::Hmi),
+                Some("WinCC tag list 2026-12-01")
+            )
+        );
+        assert_eq!(w[2].1.map(AccessChannel::as_str), Some("opc-ua"));
+        assert_eq!(h.model_hints(), Hints::none().model_hints());
+        // Every schema-1 file still parses, with the same meaning.
+        let v1 = Hints::parse(OK).unwrap();
+        assert_eq!(v1.schema, HINTS_SCHEMA_V1);
+        assert!(v1.external_writers().is_empty());
+        // Round trip: serialisation keeps `entries` and omits it when empty.
+        let back = Hints::parse(&serde_json::to_string(&h).unwrap()).unwrap();
+        assert_eq!(back, h);
+        assert!(!serde_json::to_string(&v1).unwrap().contains("entries"));
+    }
+
+    #[test]
     fn strict_schema() {
         let cases = [
             r#"{"schema":"logicproof.model-hints/1","extra":1}"#,
-            r#"{"schema":"logicproof.model-hints/2"}"#,
+            r#"{"schema":"logicproof.model-hints/3"}"#,
             r#"{"schema":"logicproof.model-hints/1","schema":"logicproof.model-hints/1"}"#,
             r#"{"schema":"logicproof.model-hints/1","tasks":[{"ob":"A","priority":1.5}]}"#,
             r#"{"schema":"logicproof.model-hints/1","tasks":[{"ob":"A","kind":"often"}]}"#,
@@ -385,6 +519,17 @@ mod tests {
             r#"{"schema":"logicproof.model-hints/1","external_access":{"writable":[""]}}"#,
             r#"{"schema":"logicproof.model-hints/1","external_access":{"readable":["a"]}}"#,
             r#"{"schema":"logicproof.model-hints/1","external_access":{"complete":"yes"}}"#,
+            // `entries` needs schema /2; channels are a closed list; refs unique across both
+            // lists; `other` needs a source.
+            r#"{"schema":"logicproof.model-hints/1","external_access":{"entries":[{"ref":"a","channel":"hmi"}]}}"#,
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"a","channel":"modbus"}]}}"#,
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"a"}]}}"#,
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"writable":["a"],"entries":[{"ref":"a","channel":"hmi"}]}}"#,
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"a","channel":"hmi"},{"ref":"a","channel":"opc-ua"}]}}"#,
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"a","channel":"other"}]}}"#,
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"","channel":"hmi"}]}}"#,
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"a","channel":"hmi","source":"x\u0001"}]}}"#,
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"a","channel":"hmi","port":502}]}}"#,
             "[]",
         ];
         for c in cases {
