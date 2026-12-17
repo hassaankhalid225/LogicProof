@@ -149,6 +149,7 @@ def main():
             "lockfile_sha256": hashlib.sha256(lock.read_bytes()).hexdigest(),
             "runs": runs,
         }
+        pathlib.Path(a.record).parent.mkdir(parents=True, exist_ok=True)
         pathlib.Path(a.record).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n",
                                           encoding="utf-8")
 

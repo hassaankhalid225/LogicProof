@@ -82,8 +82,9 @@ seed() {
 }
 
 cd "$here"
+HOST="$(rustc +nightly -vV | sed -n 's/^host: //p')"
 echo "building fuzz targets (nightly, nice 19)..."
-nice -n 19 cargo +nightly fuzz build
+nice -n 19 cargo +nightly fuzz build --target "$HOST"
 
 [ -f "$log" ] || printf 'date_utc\ttarget\tseconds_requested\tseconds_run\texecs\tcorpus_files\tcorpus_bytes\tresult\n' > "$log"
 status=0
@@ -93,7 +94,7 @@ for t in "${targets[@]}"; do
     mkdir -p "$here/target"
     start=$(date +%s)
     set +e
-    nice -n 19 cargo +nightly fuzz run "$t" "corpus/$t" -- \
+    nice -n 19 cargo +nightly fuzz run --target "$HOST" "$t" "corpus/$t" -- \
         -max_total_time="$secs" -print_final_stats=1 -rss_limit_mb=2048 > "$out" 2>&1
     rc=$?
     set -e

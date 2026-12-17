@@ -3043,8 +3043,15 @@ async fn slow_analyzer_is_killed_at_the_timeout() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn memory_hungry_analyzer_is_killed() {
-    // `tail` keeps buffering a line that never ends.
-    let e = failing_job("memory", "exec tail /dev/zero", |a| a.memory_mib = 32).await;
+    // awk grows an array by about 1 KB per step, so the resident size passes the limit
+    // steadily (no dependence on how a given coreutils `tail` treats /dev/zero, which hung
+    // without growing on a GitHub ubuntu-latest runner on 2026-12-17).
+    let e = failing_job(
+        "memory",
+        r#"exec awk 'BEGIN { while (1) a[n++] = sprintf("%1000d", n) }'"#,
+        |a| a.memory_mib = 32,
+    )
+    .await;
     assert_eq!(e["code"], "analysis.memory", "{e}");
 }
 

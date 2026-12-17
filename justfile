@@ -96,12 +96,14 @@ sbom:
 # Fuzz one target for fuzz-secs seconds (Unix only; nightly + cargo-fuzz).
 [unix]
 fuzz target="xml_reader":
-    cd fuzz && cargo +nightly fuzz run {{target}} -- -max_total_time={{fuzz-secs}}
+    cd fuzz && cargo +nightly fuzz run --target "$(rustc +nightly -vV | sed -n 's/^host: //p')" {{target}} -- -max_total_time={{fuzz-secs}}
 
 # Build all fuzz targets without running them (nightly + cargo-fuzz).
+# `--target` is the toolchain's host: a prebuilt cargo-fuzz built for musl would otherwise default
+# to the musl target, where the address sanitizer cannot link (seen on GitHub runners 2026-12-17).
 [unix]
 fuzz-build:
-    cd fuzz && cargo +nightly fuzz build
+    cd fuzz && cargo +nightly fuzz build --target "$(rustc +nightly -vV | sed -n 's/^host: //p')"
 
 # Hours per target go to docs/security/FUZZING.md (from fuzz/campaign-log.tsv).
 # Long fuzzing: each target `secs` seconds, one after another, nice 19, corpus seeded from fixtures.
@@ -127,6 +129,21 @@ secrets:
 [unix]
 secrets-staged:
     tools/secret-scan/gitleaks.sh git . --pre-commit --staged --redact --no-banner
+
+# Windows: gitleaks.sh is a POSIX script. These stand-ins keep the justfile loadable on Windows
+# (`ci`, `setup` and `precommit` name the recipes) and say plainly that no scan ran here; the
+# full-history scan runs in the Linux "Secret scan" CI job, or run it in WSL.
+[windows]
+secrets-install:
+    Write-Output "secrets-install: not available on Windows (POSIX script); use WSL or the CI secret-scan job"
+
+[windows]
+secrets:
+    Write-Output "WARNING: secret scan NOT run on Windows (POSIX script); the Linux CI job scans the full history"
+
+[windows]
+secrets-staged:
+    Write-Output "WARNING: staged secret scan NOT run on Windows (POSIX script); use WSL or rely on the CI job"
 
 # Development/CI only: sends public package names and versions to the npm registry, never customer data.
 # npm advisory gate (ADR-0037): `pnpm audit --prod` fails at moderate, full `pnpm audit` at high, unless waived.
