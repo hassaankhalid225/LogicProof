@@ -286,12 +286,7 @@ impl Ingested {
             .iter()
             .chain(&self.diagnostics)
             .chain(&self.link.diagnostics)
-            .chain(
-                self.link
-                    .files
-                    .iter()
-                    .flat_map(|f| &f.lowered.diagnostics),
-            )
+            .chain(self.link.files.iter().flat_map(|f| &f.lowered.diagnostics))
             .chain(self.units().values().flat_map(|u| &u.diagnostics))
             .chain(&self.model.diagnostics)
     }

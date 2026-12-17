@@ -5,7 +5,10 @@
 //! assertions catch a swap where the verdict reads them (ADR-0046 lead decision 4, ADR-0050).
 //!
 //! Inputs are SYNTHETIC SCL (self-authored, not vendor exports).
-#![allow(clippy::expect_used, reason = "tests: helpers fail the test on bad input")]
+#![allow(
+    clippy::expect_used,
+    reason = "tests: helpers fail the test on bad input"
+)]
 
 use lp_slice::SliceMode;
 

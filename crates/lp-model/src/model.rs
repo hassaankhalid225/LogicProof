@@ -6,12 +6,12 @@ use std::fmt::Write as _;
 
 use lp_canon::{Int, Object, Value};
 use lp_ir::{
-    Body, Diagnostic, Fact, Form, Location, Project, PseudoKind, Root, SafetyClass,
-    Sel, Severity, Sik, Task, ToCanonical, Unit, Vendor,
+    Body, Diagnostic, Fact, Form, Location, Project, PseudoKind, Root, SafetyClass, Sel, Severity,
+    Sik, Task, ToCanonical, Unit, Vendor,
 };
 
 use crate::access::op_access;
-use crate::alias::{Actual, AliasModel};
+use crate::alias::{Actual, AliasCx, AliasModel};
 use crate::calls::{CallGraph, CallSite, Target, is_code};
 use crate::instances::InstanceTree;
 use crate::link::{LinkInfo, Linked, LinkedFile, definitions_value};
@@ -207,8 +207,15 @@ impl ProjectModel {
         let mut instances = InstanceTree::build(units, linked.scope, &types);
         let tasks = TaskModel::build_with_declared(&device, units, linked.tasks, &calls, hints);
         instances.assign_contexts(&tasks.pou_contexts, &tasks.unknown_contexts);
-        let aliases = AliasModel::build(units, linked.scope, &types);
-        let globals = global_access(units, &aliases);
+        let aliases = AliasModel::build(units, linked.scope);
+        let globals = global_access(
+            units,
+            AliasCx {
+                model: &aliases,
+                units,
+                types: &types,
+            },
+        );
         diagnostics.extend(safety_storage_writers(units, &globals));
 
         let mut dev = lp_ir::Device::new(DEFAULT_DEVICE);
@@ -695,7 +702,7 @@ fn safety_storage_writers(
 
 fn global_access(
     units: &BTreeMap<Sik, Unit>,
-    aliases: &AliasModel,
+    aliases: AliasCx<'_>,
 ) -> BTreeMap<String, GlobalAccess> {
     let mut out: BTreeMap<String, GlobalAccess> = BTreeMap::new();
     for (sik, u) in units.iter().filter(|(_, u)| is_code(u.kind)) {

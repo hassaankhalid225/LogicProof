@@ -128,7 +128,8 @@ fn entry(
         let n = u32::try_from(n).unwrap_or(u32::MAX);
         let Some(info) = g.node(n) else { continue };
         if info.widened {
-            e.opaque.push((g.node_label(n), info.widen_reasons.clone()));
+            e.opaque
+                .push((g.node_label(n), info.widen_reasons().to_vec()));
         }
         match &info.kind {
             NodeKind::Op { .. } | NodeKind::Param { .. }

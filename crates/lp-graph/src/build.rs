@@ -29,14 +29,7 @@ impl NodeTable {
             return *i;
         }
         let i = u32::try_from(self.info.len()).unwrap_or(u32::MAX);
-        self.info.push(NodeInfo {
-            kind: kind.clone(),
-            widened: false,
-            widen_reasons: Vec::new(),
-            source: Vec::new(),
-            defines: false,
-            reads_top: false,
-        });
+        self.info.push(NodeInfo::new(kind.clone()));
         self.index.insert(kind, i);
         i
     }
@@ -494,10 +487,7 @@ impl<'a> Builder<'a> {
     fn mark_node_widened(&mut self, node: u32, reason: &str) {
         if let Some(info) = self.nodes.info.get_mut(node as usize) {
             info.widened = true;
-            if !info.widen_reasons.iter().any(|r| r == reason) {
-                info.widen_reasons.push(reason.to_owned());
-                info.widen_reasons.sort();
-            }
+            info.add_widen_reason(reason);
         }
     }
 
@@ -1815,7 +1805,7 @@ impl<'a> Builder<'a> {
         // Invariant 1: op nodes have a source reference.
         for info in &self.nodes.info {
             if matches!(info.kind, NodeKind::Op { .. } | NodeKind::Br { .. })
-                && info.source.is_empty()
+                && info.source().is_empty()
             {
                 self.violations.push(format!(
                     "b.11-1: op node {:?} has no source reference",
@@ -1861,8 +1851,7 @@ impl<'a> Builder<'a> {
             .collect();
         drop(slots);
         for nd in &mut nodes {
-            nd.source.sort();
-            nd.source.dedup();
+            nd.normalise_source();
         }
         let mut edges: Vec<Edge> = std::mem::take(&mut self.edges)
             .into_iter()

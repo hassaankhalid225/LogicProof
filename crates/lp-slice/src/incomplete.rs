@@ -194,8 +194,8 @@ impl<'g> Collector<'g> {
         let Some(info) = g.node(n) else {
             return Vec::new();
         };
-        if !info.source.is_empty() {
-            return info.source.clone();
+        if !info.source().is_empty() {
+            return info.source().to_vec();
         }
         let (frame, net, op) = match &info.kind {
             NodeKind::Param { frame, net, op, .. } | NodeKind::Link { frame, net, op, .. } => {
@@ -210,7 +210,7 @@ impl<'g> Collector<'g> {
         .iter()
         .find_map(|k| g.find(k))
         .and_then(|p| g.node(p))
-        .map(|x| x.source.clone())
+        .map(|x| x.source().to_vec())
         .unwrap_or_default()
     }
 
@@ -249,7 +249,7 @@ impl<'g> Collector<'g> {
         if !info.widened || g.op_slot(n).is_none() {
             return;
         }
-        for r in &info.widen_reasons {
+        for r in info.widen_reasons() {
             if let Some(kind) = ContributorKind::of_widen_reason(r) {
                 self.add(n, kind, r.clone(), String::new());
             }

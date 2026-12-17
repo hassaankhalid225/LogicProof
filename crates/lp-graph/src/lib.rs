@@ -176,7 +176,7 @@ impl Coverage {
         }
         for (i, n) in (0_u32..).zip(nodes) {
             if n.widened {
-                c.widened_nodes.push((i, n.widen_reasons.clone()));
+                c.widened_nodes.push((i, n.widen_reasons().to_vec()));
             }
             if n.reads_top {
                 c.top_reads.push(i);
@@ -553,10 +553,10 @@ impl ScanDg {
         for (i, n) in (0_u32..).zip(&self.nodes) {
             let _ = write!(s, "n{i} {}", self.node_label(i));
             if n.widened {
-                let _ = write!(s, " widened({})", n.widen_reasons.join(","));
+                let _ = write!(s, " widened({})", n.widen_reasons().join(","));
             }
-            if !n.source.is_empty() {
-                let _ = write!(s, " @{}", n.source.join(";"));
+            if !n.source().is_empty() {
+                let _ = write!(s, " @{}", n.source().join(";"));
             }
             s.push('\n');
         }
