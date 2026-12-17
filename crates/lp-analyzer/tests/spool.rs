@@ -244,6 +244,8 @@ fn a_walk_over_the_capture_equals_a_walk_over_the_folder() {
     let a = lp_intake::walk(&fs, IntakeLimits::DEFAULT);
     let b = lp_intake::walk(&sp, IntakeLimits::DEFAULT);
     assert_eq!(a, b);
+    // Only Unix builds the symbolic links above.
+    #[cfg(unix)]
     assert!(a.entries.iter().any(|e| e.reason.starts_with("symlink")));
     assert!(
         a.entries
@@ -884,6 +886,8 @@ fn the_result_cache_gives_the_uncached_bytes_inside_the_sandbox() {
         source.push(s["cache"].as_str().unwrap().to_owned());
         s.as_object_mut().unwrap().remove("cache");
         // The sandbox report names the cache folder and this run's limits; the rest is equal.
+        // The file-system layer (Landlock) exists only on Linux.
+        #[cfg(target_os = "linux")]
         assert!(
             s["sandbox"]["layers"][2]["detail"]
                 .as_str()

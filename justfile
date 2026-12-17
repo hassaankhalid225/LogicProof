@@ -32,9 +32,10 @@ clippy:
 # All linters: Rust and web.
 lint: fmt-check clippy web-lint web-typecheck
 
-# Rust tests (unit, property, malicious-input, doc tests).
+# Rust tests (unit, property, malicious-input, doc tests). --no-fail-fast: one run lists every
+# failing test binary (CI on Windows cannot be reproduced locally).
 test-rust:
-    cargo test --workspace --locked
+    cargo test --workspace --locked --no-fail-fast
 
 # All tests: Rust and web.
 test: test-rust web-test
