@@ -1327,5 +1327,7 @@ pub(super) fn machine() -> Machine {
             "Startup (startup, restart only): clears PalData.mute_en",
             "not called: F_MainOld (F-FB), OldMute (FC)",
         ],
+        seed: super::SEED2,
+        rules: None,
     }
 }
