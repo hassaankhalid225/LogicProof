@@ -1700,6 +1700,20 @@ async fn linking_needs_the_password_and_ends_with_a_password_change() {
         .unwrap();
     assert_eq!(reset.input.actor_id, admin_id);
     assert_no_secrets(&text, &["bob-idp"]);
+    // The audit export selects the dotted `sso.*` actions too.
+    let export = h
+        .get("/api/v1/audit/export?action=sso.unlink", &admin)
+        .await;
+    let lines = String::from_utf8_lossy(&export.body).into_owned();
+    assert_eq!(export.status, StatusCode::OK, "{lines}");
+    let reasons: Vec<String> = lines
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap()["details"]["by"].to_string())
+        .collect();
+    assert_eq!(
+        reasons,
+        ["\"self\"", "\"password-change\"", "\"password-reset\""]
+    );
 }
 
 /// ADR-0056 §2: an account created from single sign-on has no password, so its link is its
