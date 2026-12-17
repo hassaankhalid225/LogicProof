@@ -159,8 +159,8 @@ pub struct PgConfig {
     pub lock_timeout_secs: u64,
     /// Folder of the content-addressed object store shared by every server process that uses
     /// this database (ADR-0051, follow-up F-2 of ADR-0044): each process has its own
-    /// `data_dir` (job folder, cache, checkpoint) and all of them read and write objects
-    /// here. None: the data folder (one process only).
+    /// `data_dir` (job folder, result cache) and all of them read and write objects and the
+    /// signed audit checkpoint here. None: the data folder (one process only).
     #[serde(default)]
     pub cas_dir: Option<PathBuf>,
 }

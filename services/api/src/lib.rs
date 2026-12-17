@@ -673,7 +673,11 @@ fn write_checkpoint(
     )
     .into_iter();
     if let Some(main) = paths.next() {
-        store::write_atomic(&main, &cp)?;
+        if matches!(audit, Audit::Db(_)) {
+            write_shared_checkpoint(&main, &cp, audit, &signer.public_key())?;
+        } else {
+            store::write_atomic(&main, &cp)?;
+        }
     }
     // The head also goes to the server log (stderr; under systemd the journal, which the
     // service user cannot rewrite): an operator can later check that the log still holds
@@ -691,6 +695,43 @@ fn write_checkpoint(
         }
     }
     Ok(())
+}
+
+/// Lock file next to the shared checkpoint of a PostgreSQL store (ADR-0051).
+const CHECKPOINT_LOCK: &str = "audit.checkpoint.lock";
+
+/// PostgreSQL (ADR-0051): every server process and offline command of the database writes
+/// the one checkpoint in `store.cas_dir`. Under a file lock, the checkpoint there is replaced
+/// only when this log still holds its entry (it is not newer than `cp`): a process that signs
+/// a little later never puts an older head over a newer one. A checkpoint this log does not
+/// verify against is kept, for the next start-up check to report.
+fn write_shared_checkpoint(
+    main: &Path,
+    cp: &[u8],
+    audit: &Audit,
+    key: &PublicKey,
+) -> Result<(), String> {
+    let lock_path = main.with_file_name(CHECKPOINT_LOCK);
+    let err = |e: std::io::Error| format!("{}: {e}", lock_path.display());
+    let lock = store::private_file()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .map_err(err)?;
+    lock.lock().map_err(err)?;
+    if let Ok(old) = std::fs::read(main) {
+        let log = audit.log_bytes()?;
+        if !lp_evidence::audit::verify_log(&log, Some((&old, key))).passed() {
+            log_line(&format!(
+                "audit checkpoint in {} kept: it is newer than this process's log head (another server process) or does not match the log (checked at the next start)",
+                main.parent().unwrap_or(main).display()
+            ));
+            return Ok(());
+        }
+    }
+    store::write_atomic(main, cp)
 }
 
 /// Seals the current `state.json` after an operator has checked it (`lp-server reseal`, run
@@ -1099,6 +1140,13 @@ pub struct StoreReport {
 /// # Errors
 /// A check the server start would refuse (named), I/O or database errors.
 pub fn verify_store(config: &Config, clock: &dyn Clock) -> Result<StoreReport, String> {
+    // The file store: not while a server (or another command) uses the data folder (ADR-0051).
+    let _dir_lock = match &config.store {
+        config::StoreConfig::File(_) if config.data_dir.is_dir() => {
+            Some(lock_data_dir(&config.data_dir)?)
+        }
+        _ => None,
+    };
     let signer = read_signing_key(&config.signing_key)?;
     let now = clock::rfc3339(clock.now());
     let b = backend::open_backend(config, &signer.public_key())?;
