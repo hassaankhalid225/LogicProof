@@ -222,11 +222,16 @@ async fn start(
     Query(q): Query<StartQuery>,
 ) -> ApiResult<Response> {
     let oidc = client(&s)?;
-    if let Some(refused) = rate_limit(&s, Limited::Start, &headers, &ext) {
-        return Ok(refused);
-    }
     let purpose = match q.purpose.as_deref().unwrap_or("login") {
-        "login" => Purpose::Login,
+        // Only the anonymous start is limited (ADR-0056 §1): link and re-authentication need a
+        // signed-in session, and lp-oidc keeps sign-in flows from pushing their flows out, so
+        // a flood of anonymous starts cannot block an approver's re-authentication.
+        "login" => {
+            if let Some(refused) = rate_limit(&s, Limited::Start, &headers, &ext) {
+                return Ok(refused);
+            }
+            Purpose::Login
+        }
         p @ ("link" | "reauth") => {
             let mut inner = s.lock();
             let c = caller(&s, &mut inner, &headers, false)?;
@@ -397,14 +402,16 @@ async fn callback(
     Query(q): Query<CallbackQuery>,
 ) -> ApiResult<Response> {
     let oidc = client(&s)?;
-    if let Some(refused) = rate_limit(&s, Limited::Callback, &headers, &ext) {
-        return Ok(refused);
-    }
     let now = s.now();
     let binding = flow_binding(&s, &headers);
     let flow = match oidc.take_flow(q.state.as_deref().unwrap_or(""), binding.as_deref(), now) {
         Ok(f) => f,
         Err(e) => {
+            // Only callbacks that match no pending flow count against the limit (ADR-0056
+            // §1): forged callbacks cannot block a real one, whose flow the start limit bounds.
+            if let Some(refused) = rate_limit(&s, Limited::Callback, &headers, &ext) {
+                return Ok(refused);
+            }
             // Not audited (anyone can call this URL); logged without the state value.
             crate::log_line(&format!("single sign-on callback refused: {e}"));
             let mut res = see_other(&format!("/?sso_error={}", e.code));

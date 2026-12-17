@@ -1340,7 +1340,21 @@ async fn anonymous_sso_routes_are_limited_per_client_address() {
         6,
         "from your address",
     );
-    // A real sign-in from another address completes meanwhile.
+    // Link and re-authentication starts need a session and are not counted: the limited
+    // address gets the session check, not 429.
+    for purpose in ["link", "reauth"] {
+        let r = h
+            .from(
+                "198.51.100.7",
+                &format!("/api/v1/sso/login?purpose={purpose}"),
+                &[],
+                &[],
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{purpose}");
+    }
+    // A real sign-in completes meanwhile, even from the address whose forged callbacks are
+    // refused: only callbacks that match no pending flow count.
     let (url, flow) = {
         let r = h.from("192.0.2.1", login, &[], &[]).await;
         assert_eq!(r.status, StatusCode::SEE_OTHER);
@@ -1353,7 +1367,7 @@ async fn anonymous_sso_routes_are_limited_per_client_address() {
     };
     let redirect = h.idp.authorize(&url, "erin-idp").unwrap();
     let path = redirect.strip_prefix("http://127.0.0.1:8080").unwrap();
-    let r = h.from("192.0.2.1", path, &[&flow], &[]).await;
+    let r = h.from("203.0.113.9", path, &[&flow], &[]).await;
     assert_eq!(r.location(), "/?sso_error=sso.pending");
 }
 
