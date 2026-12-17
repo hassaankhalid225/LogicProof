@@ -284,6 +284,14 @@ pub struct AnalyzerConfig {
     /// before each job; 0 switches the cache off. The re-run at approval never uses it.
     #[serde(default = "default_cache")]
     pub cache_mib: u64,
+    /// Lease of an analysis job in seconds (ADR-0056 §3; default 120, 2 to 3600). The process
+    /// that runs a job renews it about four times per lease; with the PostgreSQL store another
+    /// server process marks a job failed (`job.lease-expired`) when it was not renewed for
+    /// longer than this, so the job of a process that died does not stay "queued" or
+    /// "running". Keep it well above `store.lock_timeout_secs` and the clock difference
+    /// between hosts.
+    #[serde(default = "default_job_lease")]
+    pub job_lease_secs: u64,
 }
 
 /// `analyzer.sandbox`.
@@ -322,6 +330,9 @@ const fn default_output() -> u64 {
 const fn default_cache() -> u64 {
     2048
 }
+const fn default_job_lease() -> u64 {
+    120
+}
 
 impl Default for AnalyzerConfig {
     fn default() -> Self {
@@ -334,6 +345,7 @@ impl Default for AnalyzerConfig {
             max_output_mib: default_output(),
             sandbox: SandboxMode::Required,
             cache_mib: default_cache(),
+            job_lease_secs: default_job_lease(),
         }
     }
 }
@@ -358,6 +370,9 @@ impl AnalyzerConfig {
         }
         if self.cache_mib > 1024 * 1024 {
             return Err("analyzer.cache_mib: at most 1048576 (0 = off)".to_owned());
+        }
+        if !(2..=3600).contains(&self.job_lease_secs) {
+            return Err("analyzer.job_lease_secs: 2 to 3600".to_owned());
         }
         if self
             .launcher

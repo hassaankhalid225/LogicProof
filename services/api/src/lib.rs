@@ -84,7 +84,9 @@ pub fn health_router() -> Router {
 /// `lp_jobs`, so every server process of the database answers for them (ADR-0051). A job
 /// does not survive a restart of the process that runs it: the spool is cleared at start-up,
 /// the process drops its own open jobs, and a client polling such a job gets
-/// `404 job.not-found`.
+/// `404 job.not-found`. While a job is open its process renews `heartbeat`; another process
+/// that finds it older than the lease (`analyzer.job_lease_secs`) marks the job failed
+/// ([`expire_jobs`], ADR-0056 §3), so a job of a process that died does not stay open.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct JobEntry {
     /// The server process that runs the job ([`AppState`]'s instance id).
@@ -96,10 +98,54 @@ pub(crate) struct JobEntry {
     pub(crate) state: lp_api_types::JobState,
     pub(crate) analysis_id: Option<String>,
     pub(crate) error: Option<lp_api_types::JobError>,
+    /// Last sign of life of the owning process (seconds; ADR-0056 §3). Rows written before
+    /// the lease existed read as 0 and count from `created`.
+    #[serde(default)]
+    pub(crate) heartbeat: u64,
+}
+
+impl JobEntry {
+    /// Queued or running.
+    pub(crate) const fn is_open(&self) -> bool {
+        matches!(
+            self.state,
+            lp_api_types::JobState::Queued | lp_api_types::JobState::Running
+        )
+    }
 }
 
 /// Finished jobs kept for polling.
 pub(crate) const MAX_FINISHED_JOBS: usize = 500;
+
+/// The code of a job whose process stopped renewing its lease (ADR-0056 §3).
+pub(crate) const JOB_LEASE_EXPIRED: &str = "job.lease-expired";
+
+/// Marks every open job of **another** process whose heartbeat is more than `lease` seconds
+/// old as failed with [`JOB_LEASE_EXPIRED`] (ADR-0056 §3); returns how many. A process never
+/// expires its own jobs: it is alive, and it renews them while they run. Pure (no clock, no
+/// store): callers pass `now` and persist through the critical section.
+pub(crate) fn expire_jobs(
+    jobs: &mut BTreeMap<String, JobEntry>,
+    me: &str,
+    now: u64,
+    lease: u64,
+) -> usize {
+    let mut n = 0;
+    for j in jobs.values_mut() {
+        let seen = j.heartbeat.max(j.created);
+        if j.owner != me && j.is_open() && now.saturating_sub(seen) > lease {
+            j.state = lp_api_types::JobState::Failed;
+            j.error = Some(lp_api_types::JobError {
+                code: JOB_LEASE_EXPIRED.to_owned(),
+                detail: format!(
+                    "the server process that ran this analysis stopped answering (no sign of life for more than {lease} s); start the analysis again"
+                ),
+            });
+            n += 1;
+        }
+    }
+    n
+}
 
 /// The lock file in the data folder: one process per data folder (ADR-0051).
 pub const LOCK_FILE: &str = "lp-server.lock";
@@ -400,6 +446,16 @@ impl AppState {
         let objects = Objects::open(config.cas_root())?;
         check_objects_present(&data.state, &objects, config.cas_root())?;
         let analyzer = analyzer_of(&config)?;
+        if let config::StoreConfig::Postgres(pg) = &config.store
+            && config.analyzer.job_lease_secs < pg.lock_timeout_secs.saturating_mul(2)
+        {
+            // A heartbeat that waits for the store's lock cannot renew the lease meanwhile
+            // (ADR-0056 §3): another process could give up a job that is still running.
+            log_line(&format!(
+                "analyzer.job_lease_secs ({}) is less than twice store.lock_timeout_secs ({}): a slow store can make another server process mark running jobs failed",
+                config.analyzer.job_lease_secs, pg.lock_timeout_secs
+            ));
+        }
         analyzer.check_program()?;
         let sandbox = analyzer.check_sandbox()?;
         log_sandbox(&sandbox);
@@ -1271,7 +1327,71 @@ pub fn app(state: Arc<AppState>) -> Router {
 
 #[cfg(test)]
 mod tests {
-    use super::checkpoint_line;
+    use super::{JOB_LEASE_EXPIRED, JobEntry, checkpoint_line, expire_jobs};
+    use lp_api_types::JobState;
+
+    fn job(owner: &str, state: JobState, created: u64, heartbeat: u64) -> JobEntry {
+        JobEntry {
+            owner: owner.to_owned(),
+            project_id: "P-0001".to_owned(),
+            author_id: "person-a".to_owned(),
+            created_at: "2026-12-17T00:00:00Z".to_owned(),
+            created,
+            state,
+            analysis_id: None,
+            error: None,
+            heartbeat,
+        }
+    }
+
+    /// ADR-0056 §3: only open jobs of other processes expire, strictly after the lease, and
+    /// counting from the later of creation and the last heartbeat.
+    #[test]
+    fn jobs_of_another_process_expire_after_the_lease() {
+        let mut jobs = std::collections::BTreeMap::from([
+            ("mine".to_owned(), job("me", JobState::Running, 100, 100)),
+            ("queued".to_owned(), job("other", JobState::Queued, 100, 0)),
+            (
+                "running".to_owned(),
+                job("other", JobState::Running, 50, 100),
+            ),
+            (
+                "fresh".to_owned(),
+                job("other", JobState::Running, 100, 105),
+            ),
+            ("done".to_owned(), job("other", JobState::Done, 1, 1)),
+            ("failed".to_owned(), job("other", JobState::Failed, 1, 1)),
+        ]);
+        // At exactly the lease nothing expires.
+        assert_eq!(expire_jobs(&mut jobs, "me", 130, 30), 0);
+        assert_eq!(expire_jobs(&mut jobs, "me", 131, 30), 2);
+        for id in ["queued", "running"] {
+            let j = &jobs[id];
+            assert_eq!(j.state, JobState::Failed, "{id}");
+            let e = j.error.as_ref().unwrap();
+            assert_eq!(e.code, JOB_LEASE_EXPIRED);
+            assert!(e.detail.contains("more than 30 s"), "{}", e.detail);
+        }
+        assert_eq!(jobs["mine"].state, JobState::Running);
+        assert_eq!(jobs["fresh"].state, JobState::Running);
+        assert_eq!(jobs["done"].state, JobState::Done);
+        assert!(jobs["failed"].error.is_none());
+        // Idempotent; the fresh one goes later.
+        assert_eq!(expire_jobs(&mut jobs, "me", 131, 30), 0);
+        assert_eq!(expire_jobs(&mut jobs, "me", 136, 30), 1);
+        // A process never expires its own jobs, however old.
+        assert_eq!(expire_jobs(&mut jobs, "me", 10_000, 30), 0);
+        assert_eq!(jobs["mine"].state, JobState::Running);
+    }
+
+    /// Rows written before the lease existed (no `heartbeat`) still read.
+    #[test]
+    fn job_rows_without_a_heartbeat_read() {
+        let row = r#"{"owner":"srv-a","project_id":"P-0001","author_id":"x","created_at":"t","created":5,"state":"running","analysis_id":null,"error":null}"#;
+        let j: JobEntry = serde_json::from_str(row).unwrap();
+        assert_eq!(j.heartbeat, 0);
+        assert!(j.is_open());
+    }
 
     /// The journal line names the command that checks the head later: the file store's
     /// `audit.log`, or on PostgreSQL the export first (there is no `audit.log` file; ADR-0044
