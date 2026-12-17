@@ -137,6 +137,15 @@ npm-audit:
 tools-test:
     {{python}} -I -m unittest discover -s tools/supply-chain/tests
     {{python}} -I -m unittest discover -s deploy/backup/tests
+    {{python}} -I -m unittest discover -s tools/i18n-review/tests
+
+# German review workbook (docs/founder/german-review/): regenerate the CSV from locales/de.
+german-review-export:
+    {{python}} -I tools/i18n-review/export.py --out docs/founder/german-review/german-review.csv
+
+# Report of a reviewed workbook against the current locales (applies nothing).
+german-review-report workbook:
+    {{python}} -I tools/i18n-review/import_review.py {{workbook}} --out target/german-review-report.md
 
 # ---------------------------------------------------------------- Web (apps/web)
 

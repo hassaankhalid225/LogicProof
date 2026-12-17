@@ -3,3 +3,5 @@
 *.woff2 binary
 *.png binary
 *.ico binary
+# Excel workbook: CRLF rows and a UTF-8 BOM, byte-exact (tools/i18n-review/export.py --check).
+docs/founder/german-review/*.csv -text
