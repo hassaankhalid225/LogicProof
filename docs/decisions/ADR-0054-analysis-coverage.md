@@ -1,6 +1,6 @@
 # ADR-0054: Analysis coverage — vendor-documented instructions, index range facts, declared writability
 
-- **Status:** Proposed (wave-3 analysis-coverage agent, 2026-12-17; lead to accept)
+- **Status:** Accepted by the lead 2026-12-17 (delegated per ADR-0021); proposed by the wave-3 analysis-coverage agent
 - **Date:** 2026-12-17
 - **Deciders:** lead; proposed by the analysis-coverage agent
 - **Related:** `docs/STATUS.md` Next steps item 2; `docs/architecture/INSTRUCTION_SEMANTICS.md`
@@ -127,6 +127,34 @@ ADR does not touch. The gain is shown by the fixtures and tests instead (lp-lowe
 `crates/lp-lower/tests/index_range.rs`, `catalogue_ids.scl`), not by the corpora; a corpus
 that exercises these constructs is a follow-up for the evaluator (not done here, to keep the
 evaluation independent).
+
+## Lead decisions (2026-12-17)
+
+Lead checks before accepting:
+- 16 adversarial cases of its own (`crates/lp-lower/tests/index_range_lead.rs`: facts after
+  `END_IF`/`END_CASE`/`END_FOR`, stepping `WHILE`/`REPEAT`/`FOR` loops, `ELSE`/`ELSIF`, `EXIT`,
+  `RETURN` guards, unknown writes, a guard on another variable): every access stays widened or
+  covers every index it can take. All pass.
+- Re-ran all three evaluation sets: open 403/403, Q-07 0/238, unexpected unknown 0/1379;
+  holdout 102/102, 0/60, 0/344; holdout2 547/547 (strict 98.9 %), 0/144, noise 1/59, unexpected
+  unknown 65/1885 (3.4 %) — the same as before the change.
+
+Decisions:
+1. `lp-analysis/5` accepted.
+2. The local `SW.PlcBlocks.Graph_v4.xsd` is **not read** until counsel answers L-48; S7-GRAPH
+   stays opaque.
+3. SF-2 "affected" when only an uncalled `F_Old` uses a known `TON_TIME` (pre-existing) is an
+   over-approximation: it can cost review time but never hides a change. Recorded as analysis
+   follow-up for a precision fix with its own evaluation.
+4. **Upgrade note:** an analysis made before `lp-analysis/5` that is still waiting for its
+   approval cannot be approved after the upgrade: the approval re-runs the analysis, the
+   record hash binds the analysis version, and the server answers `409 inputs.changed`
+   ("create a new change analysis"). Approved records stay valid and verifiable. Found by the
+   lead in `just test-pg` (store equivalence test, fixture made with `/4`); the test now
+   accepts exactly this answer on both stores and approves an analysis made in the run.
+5. Follow-ups: show range facts in slice/impact explanations; feed declared writability into the
+   feeder trace; an independent evaluator writes corpus cases for counters, SR/RS, TONR,
+   variable indices and declared writability (the existing corpora contain none).
 
 ## Alternatives considered
 

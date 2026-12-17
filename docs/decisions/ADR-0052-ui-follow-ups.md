@@ -1,6 +1,6 @@
 # ADR-0052: UI follow-ups (stacked diff, page-sticky table headers, command palette, key remapping, sign-in and trace review, drafts policy)
 
-- **Status:** Proposed (UI agent, wave 3, 2026-12-17; lead to accept)
+- **Status:** Accepted by the lead 2026-12-17 (delegated per ADR-0021); proposed by the UI agent, wave 3
 - **Date:** 2026-12-17
 - **Deciders:** lead; proposed by the UI agent
 - **Related:** ADR-0049 (audit items A-23 … A-26, lead decision on Q-3),
@@ -215,3 +215,14 @@ Trace (`TracePage.tsx`):
   would need a model decision; proposed: no until a pilot asks.
 - **Q-2** Should the drafts policy also clear drafts when the session expires? Proposed: no
   (it would lose typed justifications on a timeout).
+
+## Lead decisions (2026-12-17)
+
+- **Q-1** No `v` ("reviewed") shortcut: there is no per-function reviewed state in the model,
+  and adding one is a workflow change that needs its own decision.
+- **Q-2** The drafts policy clears texts on an explicit sign-out only. A draft is keyed to its
+  owner and is never shown to another signed-in user; keeping it after a time-out is the reason
+  drafts exist. The Settings text and the operator guide say so.
+- The `]`/`[` behaviour change (safety functions instead of aliases of `j`/`k`) is accepted; it
+  follows DESIGN_SYSTEM §8 and is in the shortcuts dialog.
+- Lead re-ran after merging: `just ci`, `just e2e` (43 passed, 5 opt-in skipped).

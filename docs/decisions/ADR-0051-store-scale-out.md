@@ -1,6 +1,6 @@
 # ADR-0051: Store scale-out: shared object store, several server processes, TLS to PostgreSQL
 
-- **Status:** Proposed (store scale-out agent, 2026-12-17; lead to accept)
+- **Status:** Accepted by the lead 2026-12-17 (delegated per ADR-0021) for F-2, F-3 and F-4; F-1 deferred (L-47); proposed by the store scale-out agent
 - **Date:** 2026-12-17
 - **Deciders:** lead; proposed by the store scale-out agent
 - **Related:** ADR-0044 (PostgreSQL store; follow-ups F-1 to F-4), ADR-0047 (audit entries
@@ -97,6 +97,23 @@ existing `store-migration`.
   an inherited descriptor between `fork` and `exec`.
 - The data-folder refusal and the new start-up messages are English only, like the other
   start-up errors of lp-server; `verify-store`'s object-store line is in EN and DE.
+
+## Lead decisions (2026-12-17)
+
+1. **F-2, F-3, F-4 accepted.** Lead re-ran after merging with the UI and analysis-coverage
+   work: `just ci`, `just test-pg` (TLS `verify-full`), `just e2e`, `just e2e-pg`, `just bundle`
+   and `just backup-restore-test` (results in `docs/STATUS.md`).
+2. **F-1 (S3) deferred.** The allow-list stays as it is (no HTTP client crates, NFR-030).
+   Option to evaluate when a pilot asks for S3: a minimal S3 client on the rustls + ring stack
+   that `lp-oidc` already uses (SigV4, PUT/GET/HEAD only), with its own fuzz targets and review.
+   Until then `store.cas_dir` on a local disk is the supported layout.
+3. **Network file systems for `cas_dir` or the data-folder lock stay unsupported** until tested;
+   the user guide says "tested on one local disk and one host".
+4. **Follow-up:** a job owned by a process that died stays "queued/running" for the others until
+   that process restarts. Add a lease with expiry (job heartbeat in `lp_jobs`) before a
+   several-process pilot.
+5. **Follow-up:** run `just test-pg` over TLS on PostgreSQL 17, 18 and 19 as well (16.15 only so
+   far); client certificates stay UNVERIFIED.
 
 ## Sources (accessed 2026-12-17)
 

@@ -484,9 +484,9 @@ fn in_review() -> (String, String) {
     (a["project_id"].as_str().unwrap().to_owned(), aid.clone())
 }
 
-/// The same review work on a server: approve the waiting analysis, run a new one through the
-/// analyzer, disposition its findings, comment, submit, create a project, export the audit
-/// log. Returns every document downloaded on the way.
+/// The same review work on a server: try to approve the fixture's waiting analysis, run a new
+/// one through the analyzer, disposition its findings, comment, submit, approve it, create a
+/// project, export the audit log. Returns every document downloaded on the way.
 async fn same_work(app: &Router) -> Vec<(String, Vec<u8>)> {
     let (admin, alice, bob) = (
         login(app, "admin").await,
@@ -495,14 +495,25 @@ async fn same_work(app: &Router) -> Vec<(String, Vec<u8>)> {
     );
     let (pid, aid) = in_review();
     let base = format!("/api/v1/projects/{pid}/analyses");
-    json_ok(
+    // The fixture's waiting analysis was made by an earlier analysis version: its approval
+    // re-run must answer the same on both stores. That is a success while the version is the
+    // same, and `409 inputs.changed` once `ANALYSIS_VERSION` moved on (the record hash binds
+    // the version; ADR-0054 upgrade note). Anything else is a failure.
+    let (st, fixture_approval, _) = call(
         app,
         Method::POST,
         &format!("{base}/{aid}/decisions"),
-        &bob,
+        Some(&bob),
         Some(json!({"action": "approve", "reason": REASON, "password": PW, "statement_confirmed": true})),
     )
     .await;
+    let refused_as_changed = st == StatusCode::CONFLICT
+        && serde_json::from_slice::<Value>(&fixture_approval).unwrap()["code"] == "inputs.changed";
+    assert!(
+        st.is_success() || refused_as_changed,
+        "fixture approval: {st} {}",
+        String::from_utf8_lossy(&fixture_approval)
+    );
     let job = json_ok(
         app,
         Method::POST,
@@ -577,6 +588,15 @@ async fn same_work(app: &Router) -> Vec<(String, Vec<u8>)> {
         Some(json!({"action": "submit"})),
     )
     .await;
+    // The analysis made in this run is approved by the second person (four-eyes).
+    json_ok(
+        app,
+        Method::POST,
+        &format!("{base}/{new}/decisions"),
+        &bob,
+        Some(json!({"action": "approve", "reason": REASON, "password": PW, "statement_confirmed": true})),
+    )
+    .await;
     json_ok(
         app,
         Method::POST,
@@ -587,10 +607,10 @@ async fn same_work(app: &Router) -> Vec<(String, Vec<u8>)> {
     .await;
     let mut out = Vec::new();
     for (what, path) in [
-        ("record", format!("{base}/{aid}/record")),
-        ("approval", format!("{base}/{aid}/approval")),
+        ("record", format!("{base}/{new}/record")),
+        ("approval", format!("{base}/{new}/approval")),
         ("result", format!("{base}/{new}/result")),
-        ("detail-approved", format!("{base}/{aid}")),
+        ("detail-fixture", format!("{base}/{aid}")),
         ("detail-new", format!("{base}/{new}")),
         ("dashboard", "/api/v1/dashboard".to_owned()),
         ("export", "/api/v1/audit/export".to_owned()),
@@ -605,6 +625,7 @@ async fn same_work(app: &Router) -> Vec<(String, Vec<u8>)> {
         );
         out.push((what.to_owned(), body));
     }
+    out.push(("approve-fixture".to_owned(), fixture_approval));
     out
 }
 
