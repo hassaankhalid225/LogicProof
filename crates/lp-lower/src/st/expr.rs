@@ -681,6 +681,13 @@ impl Lowerer<'_, '_, '_, '_> {
         let block = found(self.u.scopes.block(&name))
             .filter(|b| matches!(b.kind, GlobalKind::Block { .. }))
             .cloned();
+        // 0. `"Db".CTU(...)`: an instruction called on a data block of an IEC instance type
+        //    (`IEC_COUNTER`, `IEC_TIMER`, catalogue 2026.12.4, ADR-0054). The op names the
+        //    called instruction's entry, so `.TON` -> `.TOF` stays a change; the instance is
+        //    the data block itself.
+        if let Some(t) = self.iec_method_call(callee) {
+            return t;
+        }
         if var_first {
             let p = self.place(callee);
             let callable = matches!(
@@ -927,7 +934,18 @@ impl Lowerer<'_, '_, '_, '_> {
         let Some(callee) = c.callee() else {
             return CallResult::Missing;
         };
-        match self.classify(&callee) {
+        let mut target = self.classify(&callee);
+        if matches!(target, Target::Pure { .. })
+            && c.args().any(|a| matches!(a, ast::Arg::Output(_)))
+        {
+            // An output argument (`ENO => x`) on a standard function: the function is not
+            // modelled as a pure value then, so the write is not lost (ADR-0054).
+            target = Target::Unresolved {
+                name: compact_text(callee.syntax()),
+                instance: None,
+            };
+        }
+        match target {
             Target::Pure { id } => {
                 let mut named: BTreeMap<String, ExprId> = BTreeMap::new();
                 let mut positional = Vec::new();
@@ -1025,6 +1043,42 @@ impl Lowerer<'_, '_, '_, '_> {
                 CallResult::Op(op)
             }
         }
+    }
+
+    /// `<base>.<METHOD>` where `<base>` is a plain name of an IEC instance type and `METHOD`
+    /// an instruction documented for that type ([`builtins::iec_instance_method`]).
+    fn iec_method_call(&mut self, callee: &ast::Expr) -> Option<Target> {
+        let ast::Expr::Member(m) = callee else {
+            return None;
+        };
+        let base = m.base()?;
+        if !matches!(base, ast::Expr::NameRef(_) | ast::Expr::LocalRef(_)) {
+            return None;
+        }
+        let Some(ast::Expr::NameRef(n)) = m.member() else {
+            return None;
+        };
+        let method = n.text()?;
+        // A plain name creates no expressions; only diagnostics, dropped when this is not
+        // the form (the caller resolves the callee again).
+        let mark = self.u.diags.len();
+        let p = self.place(&base);
+        if let Some(Type::SysInstance {
+            catalogue_id,
+            version,
+            ..
+        }) = &p.ty
+            && p.resolved
+            && let Some(id) = builtins::iec_instance_method(catalogue_id, &method)
+        {
+            return Some(Target::Sys {
+                id: id.to_owned(),
+                version: version.clone(),
+                instance: p,
+            });
+        }
+        self.u.diags.truncate(mark);
+        None
     }
 
     /// A call of a system instance (`DESIGN_NOTES.md` L-09): the catalogue entry of the

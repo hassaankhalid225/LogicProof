@@ -1,11 +1,12 @@
 {
   "schema": "lp-catalogue/1",
-  "version": "2026.12.3",
-  "spec": "docs/architecture/INSTRUCTION_SEMANTICS.md, catalogue 2026.12.3 (2026-12-16)",
+  "version": "2026.12.4",
+  "spec": "docs/architecture/INSTRUCTION_SEMANTICS.md, catalogue 2026.12.4 (2026-12-17)",
   "temps_initialized": false,
   "files": ["fallback.json", "siemens.json", "siemens-fsystem.json", "st-operators.json", "rockwell.json"],
   "notes": [
-    "No entry is verified against a vendor instruction manual (INSTRUCTION_SEMANTICS §1). Status levels are transcribed from the spec, never upgraded.",
+    "No entry is verified against a vendor instruction manual or on a controller (INSTRUCTION_SEMANTICS §1). Status levels are transcribed from the spec, never upgraded without a source.",
+    "Since 2026.12.4 (ADR-0054) the levels E-VEN / S-VEN and the name/pin status `documented` mark facts read in a public vendor help page, cited by URL and access date in the entry's sources. Documented is not tested.",
     "temps_initialized: whether Siemens initialises temps is UNVERIFIED (ANALYSIS_SPEC §b.9, VB-8).",
     "Sources were read on 2026-12-15 via the research files (INSTRUCTION_SEMANTICS §5)."
   ]

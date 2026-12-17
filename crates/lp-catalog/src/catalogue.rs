@@ -10,7 +10,8 @@ use serde::Deserialize;
 use crate::error::CatalogueError;
 use crate::model::{
     CLOCK, Dependence, Dialect, EncodingStatus, Entry, EntryClass, Expr, Formula, LowersTo,
-    NamePattern, Pin, RefKind, Semantics, SemanticsStatus, StateKind, Treatment, Vendor,
+    NamePattern, NameStatus, Pin, PinStatus, RefKind, Semantics, SemanticsStatus, StateKind,
+    Treatment, Vendor,
 };
 
 /// Value of the manifest `schema` field.
@@ -731,8 +732,11 @@ fn validate_entry(e: &Entry) -> Result<(), CatalogueError> {
     // Semantics.
     match &e.semantics {
         Semantics::Formulas(formulas) => {
-            if e.semantics_status != Some(SemanticsStatus::SRes) {
-                return err("formulas are allowed only for S-RES entries");
+            if !matches!(
+                e.semantics_status,
+                Some(SemanticsStatus::SRes | SemanticsStatus::SVen)
+            ) {
+                return err("formulas are allowed only for S-RES and S-VEN entries");
             }
             if formulas.is_empty() {
                 return err("empty formula list");
@@ -769,7 +773,11 @@ fn validate_entry(e: &Entry) -> Result<(), CatalogueError> {
         };
         let encoding_ok =
             e.encoding_status == Some(EncodingStatus::EObs) || e.class == EntryClass::Operator;
-        if e.semantics_status != Some(SemanticsStatus::SRes) || !boolean || !encoding_ok {
+        let semantics_ok = matches!(
+            e.semantics_status,
+            Some(SemanticsStatus::SRes | SemanticsStatus::SVen)
+        );
+        if !semantics_ok || !boolean || !encoding_ok {
             return err("CR-4: equiv requires S-RES Boolean semantics and E-OBS encoding");
         }
     }
@@ -819,6 +827,17 @@ fn validate_entry(e: &Entry) -> Result<(), CatalogueError> {
         if !doc_ok || !url_ok || (s.doc.is_none() && s.url.is_none()) {
             return err("a source needs `doc` + `section`, or `url` + `accessed` (YYYY-MM-DD)");
         }
+    }
+    // ADR-0054: a vendor-documented level needs a vendor page that was read, cited by URL and
+    // access date.
+    let documented = e.encoding_status == Some(EncodingStatus::EVen)
+        || e.semantics_status == Some(SemanticsStatus::SVen)
+        || e.names.iter().any(|n| n.status == NameStatus::Documented)
+        || e.pins.iter().any(|p| p.status == PinStatus::Documented);
+    if documented && !e.sources.iter().any(|s| s.url.is_some()) {
+        return err(
+            "E-VEN, S-VEN and `documented` names or pins need a `url` + `accessed` source (ADR-0054)",
+        );
     }
     Ok(())
 }

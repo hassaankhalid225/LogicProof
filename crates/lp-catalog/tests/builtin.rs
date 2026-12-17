@@ -27,8 +27,8 @@ const FILES: [(&str, &str); 5] = [
 /// and a new rule-set version) and update both values here. Cross-checked independently:
 /// `sha256(b"LPIR/1\x00catalogue\x00" + canonical_json({schema, version, spec,
 /// temps_initialized, entries sorted by id}))` in Python.
-const PINNED_VERSION: &str = "2026.12.3";
-const PINNED_HASH: &str = "afb0b39d80d7ad652cef7505a9e3dbd7e851734d11f61331937d216294b9da60";
+const PINNED_VERSION: &str = "2026.12.4";
+const PINNED_HASH: &str = "f6cd22242eafc73e4756fc971c16b24984aa8be458d6e9088fa8b2d40b662d68";
 
 fn catalogue() -> &'static Catalogue {
     Catalogue::builtin().expect("builtin catalogue loads")
@@ -88,8 +88,8 @@ fn every_file_entry_loads() {
         total += entries.len();
     }
     assert_eq!(total, c.entries().len());
-    assert_eq!(c.entries().len(), 141);
-    assert_eq!(c.entries_by_vendor(Vendor::Siemens).count(), 64);
+    assert_eq!(c.entries().len(), 150);
+    assert_eq!(c.entries_by_vendor(Vendor::Siemens).count(), 73);
     assert_eq!(c.entries_by_vendor(Vendor::Rockwell).count(), 56);
     assert_eq!(c.entries_by_vendor(Vendor::Generic).count(), 21);
 }
@@ -168,12 +168,14 @@ fn unknown_names_resolve_to_the_unknown_entry() {
         (Dialect::SimaticmlPart, "contact"), // Part names match exactly
         (Dialect::SimaticmlPart, "XOR"),
         (Dialect::SimaticmlPart, "TONR"),
-        (Dialect::SystemType, "TONR_TIME"), // not in the catalogue (siemens.tonr has no pins)
+        (Dialect::SystemType, "CTU_BOOL"), // not a documented counter type
+        (Dialect::SystemType, "TONR_DINT"),
         (Dialect::L5x, "xic"),
         (Dialect::L5x, "Contact"),
         (Dialect::Sd, "XIC"),
         (Dialect::St, ""),
-        (Dialect::SclInstruction, "ABS"),
+        (Dialect::SclInstruction, "MUX"), // no vendor page read (ADR-0054)
+        (Dialect::SclInstruction, "SQR"),
         (Dialect::SclInstruction, "_TO_"),
     ] {
         let hit = look(c, dialect, name);
@@ -252,8 +254,8 @@ fn stateful_and_edge_entries_are_all_to_all() {
         c.system_type("R_TRIG").map(|e| e.id.as_str()),
         Some("siemens.r_trig")
     );
-    // Catalogue 2026.12.3 (holdout2 F-6): the IEC timer instance family, name status
-    // `unverified`, resolves to an entry with the base instruction's pins and dependence.
+    // Catalogue 2026.12.3 (holdout2 F-6) added the IEC timer instance family; since 2026.12.4
+    // (ADR-0054) the names are documented in the vendor help and the entries are precise.
     for (name, id) in [
         ("TOF_TIME", "siemens.tof.iec-instance"),
         ("TOF_LTIME", "siemens.tof.iec-instance"),
@@ -267,7 +269,10 @@ fn stateful_and_edge_entries_are_all_to_all() {
             "{name}"
         );
     }
-    assert_eq!(c.system_type("TONR_TIME"), None);
+    assert_eq!(
+        c.system_type("TONR_TIME").map(|e| e.id.as_str()),
+        Some("siemens.tonr")
+    );
 
     let pc = look(c, Dialect::SimaticmlPart, "PContact").entry;
     assert_eq!(pc.treatment, Treatment::Coarse);
@@ -363,8 +368,111 @@ fn pure_functions_and_patterns() {
         let e = c.pure_function(name).expect(name);
         assert_eq!(e.id, "siemens.convert");
     }
-    assert!(c.pure_function("ABS").is_none(), "not in the spec: unknown");
+    // ADR-0054: documented standard functions.
+    for (name, id) in [
+        ("ABS", "siemens.abs"),
+        ("sqrt", "siemens.sqrt"),
+        ("MIN", "siemens.min"),
+        ("MAX", "siemens.max"),
+        ("LIMIT", "siemens.limit"),
+        ("SEL", "siemens.sel"),
+    ] {
+        assert_eq!(
+            c.pure_function(name).map(|e| e.id.as_str()),
+            Some(id),
+            "{name}"
+        );
+    }
+    assert!(c.pure_function("MUX").is_none(), "no source read: unknown");
     assert!(c.pure_function("TON").is_none());
+}
+
+/// ADR-0054: entries upgraded or added from vendor help pages carry the documented levels,
+/// a URL source, and the conservative all-to-all dependence of stateful entries.
+#[test]
+fn vendor_documented_entries() {
+    let c = catalogue();
+    let cases = [
+        ("CTU_INT", "siemens.ctu"),
+        ("CTU_ULINT", "siemens.ctu"),
+        ("CTD_DINT", "siemens.ctd"),
+        ("CTUD_INT", "siemens.ctud"),
+        ("IEC_COUNTER", "siemens.iec-counter"),
+        ("IEC_ULCOUNTER", "siemens.iec-counter"),
+        ("IEC_TIMER", "siemens.iec-timer"),
+        ("IEC_LTIMER", "siemens.iec-timer"),
+        ("TONR_TIME", "siemens.tonr"),
+        ("TONR_LTIME", "siemens.tonr"),
+        ("TOF_TIME", "siemens.tof.iec-instance"),
+    ];
+    for (name, id) in cases {
+        let e = c.system_type(name).unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(e.id, id, "{name}");
+        assert_eq!(e.treatment, Treatment::Precise, "{name}");
+        assert_eq!(
+            e.dependence,
+            lp_catalog::Dependence::AllToAll,
+            "{name}: CR-1"
+        );
+        assert!(
+            e.sources.iter().any(|s| s.url.is_some()),
+            "{name}: URL source"
+        );
+        assert!(e.pins_observed(), "{name}: pins documented");
+    }
+    let ctud = c.entry("siemens.ctud").expect("ctud");
+    for (pin, dir) in [
+        ("CU", PinDir::In),
+        ("CD", PinDir::In),
+        ("R", PinDir::In),
+        ("LD", PinDir::In),
+        ("PV", PinDir::In),
+        ("QU", PinDir::Out),
+        ("QD", PinDir::Out),
+        ("CV", PinDir::Out),
+    ] {
+        assert_eq!(ctud.catalogue_dir(pin), Some(dir), "CTUD {pin}");
+    }
+    assert!(
+        c.entry("siemens.ctd-ctud").is_none(),
+        "replaced by ctd and ctud"
+    );
+    assert!(c.entry("siemens.tonr").is_some_and(|e| e.timed));
+    assert!(c.entry("siemens.ctud").is_some_and(|e| !e.timed));
+    // SR / RS: dominance documented (VB-2, FBD page).
+    let sr = c.entry("siemens.sr").expect("sr");
+    assert_eq!(sr.dominance, Some(lp_catalog::Dominance::Reset));
+    let rs = c.entry("siemens.rs").expect("rs");
+    assert_eq!(rs.dominance, Some(lp_catalog::Dominance::Set));
+}
+
+/// ADR-0054: a documented level without a URL source is rejected (fail closed).
+#[test]
+fn documented_level_needs_a_url_source() {
+    let content = FILES
+        .iter()
+        .find(|(n, _)| *n == "siemens.json")
+        .expect("siemens file")
+        .1;
+    let mut v: serde_json::Value = serde_json::from_str(content).expect("json");
+    let abs = v["entries"]
+        .as_array_mut()
+        .expect("entries")
+        .iter_mut()
+        .find(|e| e["id"] == "siemens.abs")
+        .expect("siemens.abs");
+    abs["sources"] = serde_json::json!([
+        {"doc": "docs/research/08-format-samples.md", "section": "§1.3"}
+    ]);
+    let broken = serde_json::to_string(&v).expect("json");
+    let mut files = FILES;
+    for f in &mut files {
+        if f.0 == "siemens.json" {
+            f.1 = &broken;
+        }
+    }
+    let e = Catalogue::from_json(MANIFEST, &files).expect_err("must fail");
+    assert!(e.to_string().contains("ADR-0054"), "{e}");
 }
 
 #[test]

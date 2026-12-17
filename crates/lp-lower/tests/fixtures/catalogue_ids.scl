@@ -14,6 +14,8 @@ VERSION : 0.1
       fall : Bool;
       ok : Bool;
       r : Real;
+      cq : Bool;
+      cv : Int;
    END_VAR
    VAR
       t1 : TON_TIME;
@@ -22,11 +24,14 @@ VERSION : 0.1
       fe : F_TRIG;
       es : ESTOP1;
       door : SFDOOR;
+      c : CTU_INT;
+      d : CTUD_INT;
+      acc : TONR_TIME;
    END_VAR
 BEGIN
 	// catalogue id siemens.ton, the same as the LAD/FBD part TON
 	#t1(IN := #a, PT := T#1s, Q => #done);
-	// TOF_TIME is not in the catalogue: unknown, unresolved call (Top)
+	// TOF_TIME: documented instance type (catalogue 2026.12.4, ADR-0054), precise
 	#t2(IN := #a, PT := T#1s);
 	// R_TRIG: edge op on the instance memory, Q copied out under EN
 	#re(EN := #b, CLK := #a, Q => #pulse);
@@ -37,6 +42,22 @@ BEGIN
 	#es(E_STOP := #a, ACK := #b, Q => #ok);
 	// known-name-unverified: stateful on the entry id, widened, warning
 	#door(OPEN_S := #a);
-	// pure function from the catalogue, and one the catalogue does not know
+	// pure functions from the catalogue (ABS documented since 2026.12.4, ADR-0054)
 	#r := INT_TO_REAL(#n) + ABS(INT_TO_REAL(#n));
+	// counters and TONR (documented instance types, ADR-0054): precise stateful ops
+	#c(CU := #a, R := #b, PV := 3, Q => #cq, CV => #cv);
+	#d(CU := #a, CD := #b, R := FALSE, LD := FALSE, PV := 5, QU => #cq);
+	#acc(IN := #a, R := #b, PT := T#2s);
+	// IEC_COUNTER data block called as "Db".CTD: the op names siemens.ctd, instance = the DB
+	"CntDb".CTD(CD := #a, LD := #b, PV := 4);
+	#cv := LIMIT(MN := 0, IN := #cv, MX := 10) + MIN(IN1 := #cv, IN2 := 2);
+	// an output argument on a standard function: not a pure value, kept as a call
+	#cv := MAX(IN1 := #cv, IN2 := 1, ENO => #ok);
+	// MUX: no vendor page read, stays unknown
+	#cv := MUX(K := 0, IN0 := 1, IN1 := 2);
 END_FUNCTION_BLOCK
+
+DATA_BLOCK "CntDb"
+IEC_COUNTER
+BEGIN
+END_DATA_BLOCK
