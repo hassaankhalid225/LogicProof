@@ -36,6 +36,13 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* Field labels of a card are text, not code: a code cell's monospace label wrapped and ran
+     into the next field (seen at 390 px on rendered changes). */
+  .lp-table--cards tbody th::before,
+  .lp-table--cards tbody td::before {
+    font-family: var(--lp-font-sans);
+    letter-spacing: normal;
+  }
 }
 
 /* ---------------------------------------------------------------- command palette */
@@ -150,6 +157,10 @@
 }
 .lp-login__pw .lp-button {
   flex: none;
+}
+/* The Caps Lock note is a live region that must exist before it speaks; empty, it takes no room. */
+.lp-login__caps:empty {
+  margin: 0;
 }
 .lp-login__or {
   display: flex;

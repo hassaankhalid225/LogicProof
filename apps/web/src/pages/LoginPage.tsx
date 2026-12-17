@@ -209,7 +209,7 @@ export function LoginPage({
                   {t("login-show-password")}
                 </button>
               </div>
-              <p className="lp-note" aria-live="polite">
+              <p className="lp-note lp-login__caps" aria-live="polite">
                 {caps && (
                   <span id={`${pwId}-caps`}>
                     <span aria-hidden="true">⇪ </span>
