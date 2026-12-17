@@ -253,3 +253,14 @@ so the effect on a realistic SD project is visible.
   projects use F-runtime group communication); SD SCL networks accept multi-instance and IEC
   timer calls; `TOF_TIME` exists for SD F-FBs; an SCL source OB and `VAR RETAIN` in a source DB
   are accepted; F_LAD/F_FBD accept the parts used.
+
+## Later re-run: `lp-analysis/5` (2026-12-17, ADR-0054)
+
+Re-run with the reproduce command above after the analysis-coverage change (catalogue
+2026.12.4, index range facts). Labels and the frozen files in `results-holdout2/` were not
+touched. Before (`lp-analysis/4`) and after are equal: recall 547 / 547, strict 541 / 547,
+Q-07 0 / 144, noise failures 1 / 59 (E-1), unexpected unknown 65 / 1,885 (3.4 %);
+`pairs.tsv` is identical row by row. Output fingerprint after:
+`7c9739373c7334ee26120d08e78cb6179b01a817f91b50be4f58095486de8019` (changes because every output
+carries the analysis version). The corpus uses no variable array index and none of the newly
+documented instructions, so no unknown went away here; see ADR-0054.

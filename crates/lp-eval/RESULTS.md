@@ -278,3 +278,13 @@ vendor documentation or a TIA Portal installation:
 6. Global DB start values apply after a restart; `Retain` members keep their value; a member
    that no code writes keeps its start value in every scan (used for `ToSafetyP.lockDelay`).
 7. An OB without networks is exported as a block without compile units (F-6).
+
+## 7. Later re-run: `lp-analysis/5` (2026-12-17, ADR-0054)
+
+Open and hold-out re-run with the commands above after the analysis-coverage change
+(catalogue 2026.12.4, index range facts). Numbers before (`lp-analysis/4`) and after are equal:
+open recall 403 / 403, Q-07 0 / 238, unexpected unknown 0 / 1,379; hold-out recall 102 / 102,
+Q-07 0 / 60, unexpected unknown 0 / 344. Only the output fingerprints changed (every output
+carries the analysis version): open `5a767cea82d9dbefcec00631463b75d6048a25c8c317e893d282c32bceda8641`,
+hold-out `8e8bce3db7a732a3d19d73cb72391bef766ebc56a29f0041136cf70fe8a96b48`. The tables in §2
+above are the original M5 run and stay as recorded; see ADR-0054 for the before/after table.
