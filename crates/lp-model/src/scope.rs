@@ -18,6 +18,8 @@
 //! (`ANALYSIS_SPEC.md` D-07); non-ASCII letters must match exactly.
 
 use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
 
 use lp_ir::{Attributes, Declaration, Scope, Sik, Type, Unit, UnitKind};
 
@@ -62,16 +64,42 @@ pub trait Named {
 
 /// A name table with the exact-then-folded rule. Insertion order is kept; the first of two
 /// entries with the same exact spelling wins (the second is reported by [`NameTable::insert`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// # Shared base layer (`DESIGN_NOTES.md` LM-24)
+///
+/// The table is one logical sequence of entries, stored in two layers: a shared, read-only
+/// `base` (behind an [`Arc`]) followed by a private `top`. Cloning a table shares the base and
+/// copies only the top, so a per-file copy of a project-wide scope costs the size of its top
+/// layer, not of the whole scope (`lp-simaticml` SM-17). Every observable answer (`insert`'s
+/// outcome, [`NameTable::lookup`], [`NameTable::by_sik`], [`NameTable::iter`],
+/// [`NameTable::len`], equality and `Debug`) is that of the flat sequence `base ++ top`; the
+/// split itself is never observable. Invariants:
+///
+/// - indices in both layers are positions in the whole sequence (the top's first entry has
+///   index `base.entries.len()`);
+/// - an exact spelling is a key of at most one layer's `exact` map, and a SIK of at most one
+///   layer's `siks` map (the top records only what the base does not have);
+/// - the folded candidates of a key are `base.folded[key] ++ top.folded[key]`;
+/// - a new entry goes into the base whenever this table owns the base alone (the top is moved
+///   into it first, keeping the order); otherwise it goes into the top.
 pub struct NameTable<T> {
+    base: Arc<Layer<T>>,
+    top: Layer<T>,
+}
+
+/// One layer of a [`NameTable`] (see its invariants).
+#[derive(Clone)]
+struct Layer<T> {
     entries: Vec<T>,
+    /// Index of the first entry with each exact spelling.
     exact: BTreeMap<String, usize>,
+    /// Indices of the entries in `exact`, by folded key, in insertion order.
     folded: BTreeMap<String, Vec<usize>>,
-    /// First entry with each SIK (a function of `entries`, so equality is unaffected).
+    /// First entry with each SIK (a function of the entries, so equality is unaffected).
     siks: BTreeMap<Sik, usize>,
 }
 
-impl<T> Default for NameTable<T> {
+impl<T> Default for Layer<T> {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
@@ -79,6 +107,112 @@ impl<T> Default for NameTable<T> {
             folded: BTreeMap::new(),
             siks: BTreeMap::new(),
         }
+    }
+}
+
+impl<T: Named> Layer<T> {
+    /// Adds an entry on top of `below` (`None` for a base layer): the flat rule of the whole
+    /// sequence `below ++ self`.
+    fn insert(&mut self, entry: T, below: Option<&Self>) -> InsertOutcome {
+        let index = below.map_or(0, |b| b.entries.len()) + self.entries.len();
+        let name = entry.name().to_owned();
+        if let Some(sik) = entry.sik()
+            && !below.is_some_and(|b| b.siks.contains_key(sik))
+        {
+            self.siks.entry(sik.clone()).or_insert(index);
+        }
+        if self.exact.contains_key(&name) || below.is_some_and(|b| b.exact.contains_key(&name)) {
+            self.entries.push(entry);
+            return InsertOutcome::Duplicate;
+        }
+        self.entries.push(entry);
+        let key = fold_key(&name);
+        self.exact.insert(name, index);
+        let below_folded = below.and_then(|b| b.folded.get(&key)).map_or(0, Vec::len);
+        let slot = self.folded.entry(key).or_default();
+        slot.push(index);
+        if below_folded + slot.len() > 1 {
+            InsertOutcome::FoldedClash
+        } else {
+            InsertOutcome::New
+        }
+    }
+}
+
+impl<T> Layer<T> {
+    /// Appends `top`, a layer that was built on top of this one: afterwards this layer alone
+    /// is the sequence `self ++ top` with the same indices.
+    fn absorb(&mut self, top: Self) {
+        self.entries.extend(top.entries);
+        for (name, i) in top.exact {
+            self.exact.entry(name).or_insert(i);
+        }
+        for (key, indices) in top.folded {
+            self.folded.entry(key).or_default().extend(indices);
+        }
+        for (sik, i) in top.siks {
+            self.siks.entry(sik).or_insert(i);
+        }
+    }
+
+    fn folded(&self, key: &str) -> &[usize] {
+        self.folded.get(key).map_or(&[], Vec::as_slice)
+    }
+}
+
+impl<T> Default for NameTable<T> {
+    fn default() -> Self {
+        Self {
+            base: Arc::new(Layer::default()),
+            top: Layer::default(),
+        }
+    }
+}
+
+impl<T: Clone> Clone for NameTable<T> {
+    /// Shares the base layer and copies the top layer.
+    fn clone(&self) -> Self {
+        Self {
+            base: Arc::clone(&self.base),
+            top: self.top.clone(),
+        }
+    }
+}
+
+impl<T: PartialEq> PartialEq for NameTable<T> {
+    /// Equal entry sequences (the index maps are functions of the entries).
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.iter().eq(other.iter())
+    }
+}
+
+impl<T: Eq> Eq for NameTable<T> {}
+
+impl<T: fmt::Debug> fmt::Debug for NameTable<T> {
+    /// The flat table, as the derived `Debug` of the single-layer table printed it.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let layers = [&*self.base, &self.top];
+        let entries: Vec<&T> = self.iter().collect();
+        let exact: BTreeMap<&str, usize> = layers
+            .iter()
+            .flat_map(|l| l.exact.iter().map(|(k, &i)| (k.as_str(), i)))
+            .collect();
+        let mut folded: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for l in layers {
+            for (k, v) in &l.folded {
+                folded.entry(k.as_str()).or_default().extend(v);
+            }
+        }
+        let siks: BTreeMap<&Sik, usize> = layers
+            .iter()
+            .flat_map(|l| l.siks.iter().map(|(k, &i)| (k, i)))
+            .collect();
+        f.debug_struct("NameTable")
+            .field("entries", &entries)
+            .field("exact", &exact)
+            .field("folded", &folded)
+            .field("siks", &siks)
+            .finish()
     }
 }
 
@@ -93,6 +227,61 @@ pub enum InsertOutcome {
     Duplicate,
 }
 
+impl<T> NameTable<T> {
+    /// The entry at `index` of the whole sequence.
+    fn get(&self, index: usize) -> Option<&T> {
+        let n = self.base.entries.len();
+        if index < n {
+            self.base.entries.get(index)
+        } else {
+            self.top.entries.get(index - n)
+        }
+    }
+
+    /// Entries in insertion order (duplicates included).
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        self.base.entries.iter().chain(self.top.entries.iter())
+    }
+
+    /// Number of entries (duplicates included).
+    pub fn len(&self) -> usize {
+        self.base.entries.len() + self.top.entries.len()
+    }
+
+    /// `true` if empty.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Looks up a name (exact, then ASCII case-folded).
+    pub fn lookup(&self, name: &str) -> Lookup<'_, T> {
+        if let Some(&i) = self
+            .base
+            .exact
+            .get(name)
+            .or_else(|| self.top.exact.get(name))
+        {
+            return self.get(i).map_or(Lookup::Missing, Lookup::Exact);
+        }
+        let key = fold_key(name);
+        match (self.base.folded(&key), self.top.folded(&key)) {
+            ([i], []) | ([], [i]) => self.get(*i).map_or(Lookup::Missing, Lookup::Folded),
+            (b, t) if b.len() + t.len() > 1 => Lookup::Ambiguous,
+            _ => Lookup::Missing,
+        }
+    }
+
+    /// The first entry (in insertion order, duplicates included) with this SIK: the same
+    /// entry as `iter().find(|e| e.sik() == Some(sik))`, without the linear scan.
+    pub fn by_sik(&self, sik: &Sik) -> Option<&T> {
+        self.base
+            .siks
+            .get(sik)
+            .or_else(|| self.top.siks.get(sik))
+            .and_then(|&i| self.get(i))
+    }
+}
+
 impl<T: Named> NameTable<T> {
     /// An empty table.
     pub fn new() -> Self {
@@ -101,57 +290,14 @@ impl<T: Named> NameTable<T> {
 
     /// Adds an entry.
     pub fn insert(&mut self, entry: T) -> InsertOutcome {
-        let name = entry.name().to_owned();
-        let index = self.entries.len();
-        if let Some(sik) = entry.sik() {
-            self.siks.entry(sik.clone()).or_insert(index);
+        if let Some(base) = Arc::get_mut(&mut self.base) {
+            // Sole owner of the base: keep everything in one layer.
+            if !self.top.entries.is_empty() {
+                base.absorb(std::mem::take(&mut self.top));
+            }
+            return base.insert(entry, None);
         }
-        if self.exact.contains_key(&name) {
-            self.entries.push(entry);
-            return InsertOutcome::Duplicate;
-        }
-        self.entries.push(entry);
-        self.exact.insert(name.clone(), index);
-        let slot = self.folded.entry(fold_key(&name)).or_default();
-        slot.push(index);
-        if slot.len() > 1 {
-            InsertOutcome::FoldedClash
-        } else {
-            InsertOutcome::New
-        }
-    }
-
-    /// Looks up a name (exact, then ASCII case-folded).
-    pub fn lookup(&self, name: &str) -> Lookup<'_, T> {
-        if let Some(&i) = self.exact.get(name) {
-            return self.entries.get(i).map_or(Lookup::Missing, Lookup::Exact);
-        }
-        match self.folded.get(&fold_key(name)).map(Vec::as_slice) {
-            Some([i]) => self.entries.get(*i).map_or(Lookup::Missing, Lookup::Folded),
-            Some([_, _, ..]) => Lookup::Ambiguous,
-            _ => Lookup::Missing,
-        }
-    }
-
-    /// The first entry (in insertion order, duplicates included) with this SIK: the same
-    /// entry as `iter().find(|e| e.sik() == Some(sik))`, without the linear scan.
-    pub fn by_sik(&self, sik: &Sik) -> Option<&T> {
-        self.siks.get(sik).and_then(|&i| self.entries.get(i))
-    }
-
-    /// Entries in insertion order (duplicates included).
-    pub fn iter(&self) -> impl Iterator<Item = &T> {
-        self.entries.iter()
-    }
-
-    /// Number of entries (duplicates included).
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// `true` if empty.
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.top.insert(entry, Some(&self.base))
     }
 }
 
