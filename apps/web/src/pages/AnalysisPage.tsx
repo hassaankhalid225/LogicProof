@@ -55,10 +55,22 @@ function chooseOption(n: number): boolean {
   return true;
 }
 
-/** The analysis page's commands for the shortcuts and the command palette (ADR-0052). */
-function useAnalysisCommands(pid: string, aid: string): void {
+/** A safety function as the command palette names it. */
+type FunctionRef = { id: string; name: string };
+
+/**
+ * The analysis page's commands for the shortcuts and the command palette (ADR-0052). Each
+ * safety function of the result also gets a "Traceability graph of …" command (ADR-0056 §4),
+ * and one opens the graph of the function that holds focus.
+ */
+function useAnalysisCommands(pid: string, aid: string, functions: readonly FunctionRef[]): void {
   const t = useT();
   const commands = useMemo<Command[]>(() => {
+    const traceWords = t("palette-trace-words");
+    const openTrace = (sf: string) => {
+      window.location.hash = href({ name: "trace", pid, aid, sf });
+      return true;
+    };
     const go = (id: string, label: string): Command => ({
       id: `section-${id}`,
       label,
@@ -114,6 +126,23 @@ function useAnalysisCommands(pid: string, aid: string): void {
         run: () => focusInCurrent(FUNCTION, '[data-shortcut="evidence"]'),
       },
       {
+        id: "trace-current",
+        label: t("palette-trace-current"),
+        keywords: traceWords,
+        run: () => {
+          const sf = currentItem(FUNCTION)?.dataset.sf;
+          return sf === undefined ? false : openTrace(sf);
+        },
+      },
+      ...functions.map(
+        (f): Command => ({
+          id: `trace-${f.id}`,
+          label: t("palette-trace-of", { sf: f.id, name: f.name }),
+          keywords: traceWords,
+          run: () => openTrace(f.id),
+        }),
+      ),
+      {
         id: "comment",
         label: t("kbd-comment"),
         action: "comment",
@@ -159,7 +188,7 @@ function useAnalysisCommands(pid: string, aid: string): void {
         },
       },
     ];
-  }, [t, pid, aid]);
+  }, [t, pid, aid, functions]);
   usePageCommands(commands);
 }
 
@@ -339,6 +368,7 @@ function FunctionCard({
       aria-labelledby={titleId}
       tabIndex={-1}
       data-nav-item="function"
+      data-sf={f.id}
     >
       <header className="lp-sf__head">
         <h4 id={titleId}>
@@ -499,8 +529,15 @@ export function AnalysisPage({
 }) {
   const t = useT();
   const errorText = useErrorText();
-  useAnalysisCommands(pid, aid);
   const [detail, setDetail] = useState<AnalysisDetail | null>(null);
+  const functionRefs = useMemo<FunctionRef[]>(
+    () =>
+      detail === null
+        ? []
+        : sortFunctions(detail.result.impact.functions).map((f) => ({ id: f.id, name: f.name })),
+    [detail],
+  );
+  useAnalysisCommands(pid, aid, functionRefs);
   const [projectName, setProjectName] = useState<string>(pid);
   const [error, setError] = useState<string | null>(null);
 
