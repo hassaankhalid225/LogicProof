@@ -317,4 +317,4 @@ Audit, findings table and decisions: `docs/decisions/ADR-0049-professional-ui-an
   and the signed-out Help page.
 - **Session:** `SessionInfo.clear_drafts_on_sign_out` (optional in the client type for old
   servers); the shell clears `logicproof.draft/1:*` on explicit sign-out when true.
-- **Tests:** `src/followups.test.tsx`; e2e `tests/e2e/followups.spec.ts`.
+- **Tests:** `src/followups.test.tsx`; e2e `tests/e2e/ui-followups.spec.ts`.

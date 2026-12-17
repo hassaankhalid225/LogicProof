@@ -24,17 +24,13 @@
 }
 
 /* ---------------------------------------------------------------- narrow card tables
- * Tables without sortable columns hide their (empty) header row in the card layout; every
- * cell repeats its column name. The row stays in the accessibility tree. */
+ * Tables without sortable columns hide their header row in the card layout: ui.css already
+ * removes the unsortable header cells (`display: none`), which left an empty bar; every cell
+ * repeats its column name as a visible label. */
 
 @media (max-width: 40rem) {
   .lp-table--cards thead:not(:has(th[aria-sort])) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
   /* Field labels of a card are text, not code: a code cell's monospace label wrapped and ran
      into the next field (seen at 390 px on rendered changes). */

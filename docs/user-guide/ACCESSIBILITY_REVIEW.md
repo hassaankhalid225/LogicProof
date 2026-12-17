@@ -269,7 +269,7 @@ table headers, sign-in and trace structure, drafts policy (ADR-0052, WEB-17):
   first invalid field. "Show password" is a toggle button; the Caps Lock note is polite.
 - **2.4.3 Focus order (trace).** "Back to the analysis" comes before the graph; the change
   path length is a button that moves focus to the "Change path" heading.
-- `tests/e2e/followups.spec.ts` runs axe on the palette (light and dark), the analysis after
+- `tests/e2e/ui-followups.spec.ts` runs axe on the palette (light and dark), the analysis after
   shortcuts, the key table with a conflict (light and dark), Settings with the sticky header,
   rendered changes at 1440 and 390 (light and dark), sign-in (empty, errors, 390), Help while
   signed out, the trace graph (light and dark) and table, and Settings with the drafts policy

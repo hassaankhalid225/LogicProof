@@ -69,7 +69,7 @@ visibility. Decision:
   is scrolled below the header row, not under it (2.4.11 focus not obscured, minimum).
 - Only at ≥ 40.01 rem wide **and** ≥ 30 rem high. Narrow windows use cards (no header row);
   very short windows (e.g. 400 % zoom) would lose too much height.
-- Verified in `tests/e2e/followups.spec.ts`: at 1440 × 600 Tab through the 22 key fields on
+- Verified in `tests/e2e/ui-followups.spec.ts`: at 1440 × 600 Tab through the 22 key fields on
   Settings; each focused field is below the header row and inside the viewport; the header
   row was stuck at the top while doing so.
 
@@ -176,7 +176,7 @@ Trace (`TracePage.tsx`):
   drafts policy on sign-out true/false/absent, Settings key table in EN and DE); updated
   `ChangesPage.test.tsx` (per-side tables, layout toggle, stepping, full size, `rowsOf`),
   `trace.test.tsx`, `ui.test.tsx`. Whole web suite: 146 tests.
-- Playwright + axe (`tests/e2e/followups.spec.ts`, 8 journeys): palette; analysis keys
+- Playwright + axe (`tests/e2e/ui-followups.spec.ts`, 8 journeys): palette; analysis keys
   including a synthetic DE AltGr `]`; remap + conflict + reset; sticky header 2.4.11 walk;
   rendered changes at 1440 and 390 (no page or table sideways scroll, stacked, axe light and
   dark); sign-in errors/show password/wrong password/help while signed out/390; trace
