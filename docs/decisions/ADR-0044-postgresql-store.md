@@ -240,13 +240,13 @@ Requirements for this step:
 
 ## Follow-ups
 
-- F-1: `object_store` with a customer S3-compatible endpoint (ADR-0007).
+- F-1: `object_store` with a customer S3-compatible endpoint (ADR-0007). **Not done (ADR-0051):** the dependency fails `just deny`; question L-47.
 - F-2: a configurable shared object store (`cas_dir`) separate from `data_dir` and the
-  per-process spool, so several processes can share objects safely.
+  per-process spool, so several processes can share objects safely. **Done 2026-12-17 (ADR-0051):** `store.cas_dir`.
 - F-3: sessions, lockout and job status in the database, for several processes without
-  sticky sessions.
+  sticky sessions. **Done 2026-12-17 (ADR-0051):** migration 0002 `runtime`.
 - F-4: run `just test-pg` with TLS to the database (`sslmode=verify-full`) and record the
-  result here (17, 18, 19 done by the lead on 2026-12-16).
+  result here (17, 18, 19 done by the lead on 2026-12-16). **Done for 16.15 on 2026-12-17 (ADR-0051):** `just test-pg` runs over verify-full.
 - F-6: audit entries for `store-import` and migrations (lead decision 1), before any
   PostgreSQL pilot.
 - F-5: `just test-pg` and `just e2e-pg` in CI, once a runner with PostgreSQL is

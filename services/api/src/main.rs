@@ -257,6 +257,16 @@ fn verify_store(config: &lp_server::Config) -> Result<(), String> {
             ("problems", Arg::from(r.problems.len())),
         ],
     ));
+    out(&t(
+        "server-object-store",
+        &[
+            ("path", Arg::from(r.cas_root.display().to_string())),
+            ("objects", Arg::from(r.objects_stored)),
+        ],
+    ));
+    for n in &r.notes {
+        out(&format!("NOTE {n}"));
+    }
     for p in &r.problems {
         out(&format!("FAILED {p}"));
     }

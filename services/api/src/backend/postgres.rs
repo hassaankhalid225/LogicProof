@@ -38,17 +38,19 @@ use lp_evidence::audit::{AuditEntry, EntryInput};
 use lp_evidence::{FileSigner, PublicKey, Signer as _};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use sqlx::postgres::{PgConnectOptions, PgConnection};
+use sqlx::postgres::{PgConnectOptions, PgConnection, PgSslMode};
 use sqlx::{AssertSqlSafe, Connection as _, Row as _};
 
-use super::{Audit, Check, Loaded, StoreBackend, TxState};
+use super::{Audit, Check, Loaded, Runtime, StoreBackend, TxState};
 use crate::config::{Config, PgConfig};
 use crate::store::State;
 use crate::{Inner, SERVER_ACTOR, integrity, log_line};
 
 /// Embedded, forward-only migrations: (version, name, SQL).
-pub(crate) const MIGRATIONS: &[(i32, &str, &str)] =
-    &[(1, "init", include_str!("migrations/0001_init.sql"))];
+pub(crate) const MIGRATIONS: &[(i32, &str, &str)] = &[
+    (1, "init", include_str!("migrations/0001_init.sql")),
+    (2, "runtime", include_str!("migrations/0002_runtime.sql")),
+];
 
 /// The schema version this server needs.
 pub(crate) fn schema_version() -> i32 {
@@ -104,13 +106,37 @@ fn connect_options(
             "{source}: the {what} must start with postgres:// (postgres://user@host:port/database)"
         ));
     }
-    url.parse::<PgConnectOptions>()
-        .map(|o| Some(o.application_name("lp-server")))
+    let opts = url
+        .parse::<PgConnectOptions>()
+        .map(|o| o.application_name("lp-server"))
         .map_err(|_| {
             format!(
                 "{source}: the {what} is not a valid PostgreSQL connection string (postgres://user@host:port/database?sslmode=verify-full)"
             )
-        })
+        })?;
+    // ADR-0051: a database on another host only over TLS that checks the server's certificate
+    // and name; the connection carries the audit log and password hashes.
+    if !on_this_host(&opts) && !matches!(opts.get_ssl_mode(), PgSslMode::VerifyFull) {
+        return Err(format!(
+            "{source}: the {what} names a database server on another host without sslmode=verify-full; add sslmode=verify-full (and sslrootcert=<CA file> unless the server's certificate chains to a CA this system trusts) so that the connection is encrypted and goes to the server named (docs/user-guide/postgresql-store.md)"
+        ));
+    }
+    Ok(Some(opts))
+}
+
+/// The connection stays on this host: a Unix socket, `localhost` or a loopback address.
+/// Any other name counts as another host, also one that resolves to a loopback address.
+fn on_this_host(opts: &PgConnectOptions) -> bool {
+    if opts.get_socket().is_some() {
+        return true;
+    }
+    let h = opts
+        .get_host()
+        .trim_start_matches('[')
+        .trim_end_matches(']');
+    h.eq_ignore_ascii_case("localhost")
+        || h.parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// An error of the database, without anything of the connection string.
@@ -123,8 +149,25 @@ fn describe(e: &sqlx::Error) -> String {
                 .map(|c| format!(" (SQLSTATE {c})"))
                 .unwrap_or_default()
         ),
-        sqlx::Error::Io(io) => format!("cannot reach the PostgreSQL server: {io}"),
-        sqlx::Error::Tls(t) => format!("TLS with the PostgreSQL server failed: {t}"),
+        // rustls reports a refused certificate as an I/O error.
+        sqlx::Error::Io(io) => {
+            let t = io.to_string();
+            match tls_hint(&t) {
+                Some(h) => format!("TLS with the PostgreSQL server failed: {h}"),
+                // Neither a TCP connect nor a TLS handshake says "not found": a file is missing.
+                None if io.kind() == std::io::ErrorKind::NotFound => format!(
+                    "cannot reach the PostgreSQL server: a file the connection needs is not there (the CA file named by sslrootcert, or the Unix socket folder) ({t})"
+                ),
+                None => format!("cannot reach the PostgreSQL server: {t}"),
+            }
+        }
+        sqlx::Error::Tls(t) => {
+            let t = t.to_string();
+            format!(
+                "TLS with the PostgreSQL server failed: {}",
+                tls_hint(&t).unwrap_or(t)
+            )
+        }
         sqlx::Error::Protocol(p) => format!("PostgreSQL protocol error: {p}"),
         sqlx::Error::Configuration(_) => {
             "the PostgreSQL connection settings are not valid".to_owned()
@@ -134,6 +177,23 @@ fn describe(e: &sqlx::Error) -> String {
         }
         other => format!("PostgreSQL: {other}"),
     }
+}
+
+/// A TLS failure in words an operator can act on (the library's text follows); `None` when
+/// the text is not a TLS failure this function knows.
+fn tls_hint(t: &str) -> Option<String> {
+    let hint = if t.contains("does not support TLS") {
+        "the server does not offer TLS (PostgreSQL ssl = off?); sslmode=verify-full refuses a plain-text connection"
+    } else if t.contains("UnknownIssuer") || t.contains("unknown issuer") {
+        "the server's certificate is not signed by a trusted CA (sslrootcert names the CA file)"
+    } else if t.contains("NotValidForName") || t.contains("not valid for name") {
+        "the server's certificate is not valid for the host name in the connection string"
+    } else if t.contains("Expired") || t.contains("expired") {
+        "the server's certificate has expired or is not valid yet"
+    } else {
+        return None;
+    };
+    Some(format!("{hint} ({t})"))
 }
 
 /// The connection cannot be used any more (it is dropped and opened again next time).
@@ -457,6 +517,7 @@ fn grant(pg: &Pg, role: &str) -> Result<(), String> {
     let sql = format!(
         "GRANT SELECT, INSERT, UPDATE, DELETE ON lp_meta, lp_users, lp_projects, lp_analyses, \
          lp_notifications, lp_releases, lp_serials, lp_tests, lp_sso_requests TO {r};
+         GRANT SELECT, INSERT, UPDATE, DELETE ON lp_runtime, lp_sessions, lp_lockout, lp_jobs TO {r};
          GRANT SELECT, INSERT ON lp_audit_log TO {r};
          REVOKE UPDATE, DELETE, TRUNCATE ON lp_audit_log FROM {r};
          GRANT SELECT ON lp_schema_migrations TO {r};"
@@ -859,6 +920,227 @@ fn meta_of(state: &State, digest: Sha256Digest, seal: Vec<u8>) -> Result<Meta, S
     })
 }
 
+// ---------------------------------------------------------------- sessions, lockout, jobs
+
+/// A session as a row document (`lp_sessions.doc`; ADR-0051). The row key is the SHA-256 of
+/// the cookie token, never the token.
+#[derive(Debug, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SessionDoc {
+    actor_id: String,
+    csrf_token: String,
+    created_at: u64,
+    last_seen: u64,
+    method: String,
+    reauth_at: Option<u64>,
+    /// The ID token of a single sign-on session, kept only as the logout hint.
+    id_token: Option<String>,
+}
+
+impl SessionDoc {
+    fn of(s: &lp_auth::Session) -> Self {
+        Self {
+            actor_id: s.actor_id.clone(),
+            csrf_token: s.csrf_token.clone(),
+            created_at: s.created_at,
+            last_seen: s.last_seen,
+            method: s.method.as_str().to_owned(),
+            reauth_at: s.reauth_at,
+            id_token: s.id_token.as_ref().map(|h| h.0.to_string()),
+        }
+    }
+
+    fn session(self) -> Result<lp_auth::Session, String> {
+        let method = match self.method.as_str() {
+            "password" => lp_auth::AuthMethod::Password,
+            "sso" => lp_auth::AuthMethod::Sso,
+            other => return Err(format!("lp_sessions: unknown method {other:?}")),
+        };
+        Ok(lp_auth::Session {
+            actor_id: self.actor_id,
+            csrf_token: self.csrf_token,
+            created_at: self.created_at,
+            last_seen: self.last_seen,
+            method,
+            reauth_at: self.reauth_at,
+            id_token: self
+                .id_token
+                .map(|t| lp_auth::Hidden(zeroize::Zeroizing::new(t))),
+        })
+    }
+}
+
+/// The lockout bookkeeping of one name as a row document (`lp_lockout.doc`).
+#[derive(Debug, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AttemptsDoc {
+    failures: u32,
+    last: u64,
+    in_flight: u32,
+    flight_at: u64,
+}
+
+/// One change to the runtime tables.
+enum RtWrite {
+    Session {
+        key: String,
+        actor: String,
+        doc: String,
+    },
+    SessionGone(String),
+    Lockout {
+        name: String,
+        doc: String,
+    },
+    LockoutGone(String),
+    Job {
+        id: String,
+        owner: String,
+        doc: String,
+    },
+    JobGone(String),
+}
+
+/// The rows that differ between what was last read or written and what `inner` holds now.
+fn runtime_writes(old: &Runtime, inner: &Inner) -> Result<Vec<RtWrite>, String> {
+    let mut w = Vec::new();
+    let sessions = inner.sessions.entries();
+    for k in old.sessions.keys().filter(|k| !sessions.contains_key(*k)) {
+        w.push(RtWrite::SessionGone(k.clone()));
+    }
+    for (k, s) in sessions {
+        if old.sessions.get(k) != Some(s) {
+            w.push(RtWrite::Session {
+                key: k.clone(),
+                actor: s.actor_id.clone(),
+                doc: json(&SessionDoc::of(s))?,
+            });
+        }
+    }
+    let lockout = inner.lockout.entries();
+    for k in old.lockout.keys().filter(|k| !lockout.contains_key(*k)) {
+        w.push(RtWrite::LockoutGone(k.clone()));
+    }
+    for (k, a) in lockout {
+        if old.lockout.get(k) != Some(a) {
+            w.push(RtWrite::Lockout {
+                name: k.clone(),
+                doc: json(&AttemptsDoc {
+                    failures: a.failures,
+                    last: a.last,
+                    in_flight: a.in_flight,
+                    flight_at: a.flight_at,
+                })?,
+            });
+        }
+    }
+    for k in old.jobs.keys().filter(|k| !inner.jobs.contains_key(*k)) {
+        w.push(RtWrite::JobGone(k.clone()));
+    }
+    for (k, j) in &inner.jobs {
+        if old.jobs.get(k) != Some(j) {
+            w.push(RtWrite::Job {
+                id: k.clone(),
+                owner: j.owner.clone(),
+                doc: json(j)?,
+            });
+        }
+    }
+    Ok(w)
+}
+
+fn json<T: Serialize>(v: &T) -> Result<String, String> {
+    serde_json::to_string(v).map_err(|e| e.to_string())
+}
+
+async fn apply_runtime(c: &mut PgConnection, writes: Vec<RtWrite>) -> Result<i64, sqlx::Error> {
+    for w in writes {
+        let q = match w {
+            RtWrite::Session { key, actor, doc } => sqlx::query(
+                "INSERT INTO lp_sessions (key, actor_id, doc) VALUES ($1, $2, $3) \
+                 ON CONFLICT (key) DO UPDATE SET actor_id = EXCLUDED.actor_id, doc = EXCLUDED.doc",
+            )
+            .bind(key)
+            .bind(actor)
+            .bind(doc),
+            RtWrite::SessionGone(key) => {
+                sqlx::query("DELETE FROM lp_sessions WHERE key = $1").bind(key)
+            }
+            RtWrite::Lockout { name, doc } => sqlx::query(
+                "INSERT INTO lp_lockout (name, doc) VALUES ($1, $2) \
+                 ON CONFLICT (name) DO UPDATE SET doc = EXCLUDED.doc",
+            )
+            .bind(name)
+            .bind(doc),
+            RtWrite::LockoutGone(name) => {
+                sqlx::query("DELETE FROM lp_lockout WHERE name = $1").bind(name)
+            }
+            RtWrite::Job { id, owner, doc } => sqlx::query(
+                "INSERT INTO lp_jobs (id, owner, doc) VALUES ($1, $2, $3) \
+                 ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc",
+            )
+            .bind(id)
+            .bind(owner)
+            .bind(doc),
+            RtWrite::JobGone(id) => sqlx::query("DELETE FROM lp_jobs WHERE id = $1").bind(id),
+        };
+        q.execute(&mut *c).await?;
+    }
+    sqlx::query_scalar(
+        "UPDATE lp_runtime SET generation = generation + 1 WHERE id = 1 RETURNING generation",
+    )
+    .fetch_one(&mut *c)
+    .await
+}
+
+type RuntimeRows = (
+    Vec<(String, String)>,
+    Vec<(String, String)>,
+    Vec<(String, String)>,
+);
+
+async fn read_runtime(c: &mut PgConnection) -> Result<RuntimeRows, sqlx::Error> {
+    let s = sqlx::query_as("SELECT key, doc FROM lp_sessions ORDER BY key")
+        .fetch_all(&mut *c)
+        .await?;
+    let l = sqlx::query_as("SELECT name, doc FROM lp_lockout ORDER BY name")
+        .fetch_all(&mut *c)
+        .await?;
+    let j = sqlx::query_as("SELECT id, doc FROM lp_jobs ORDER BY id")
+        .fetch_all(&mut *c)
+        .await?;
+    Ok((s, l, j))
+}
+
+fn runtime_of(rows: RuntimeRows) -> Result<Runtime, String> {
+    let (s, l, j) = rows;
+    let mut rt = Runtime::default();
+    for (k, doc) in s {
+        let d: SessionDoc =
+            serde_json::from_str(&doc).map_err(|e| format!("lp_sessions row: {e}"))?;
+        rt.sessions.insert(k, d.session()?);
+    }
+    for (k, doc) in l {
+        let d: AttemptsDoc =
+            serde_json::from_str(&doc).map_err(|e| format!("lp_lockout row {k:?}: {e}"))?;
+        rt.lockout.insert(
+            k,
+            lp_auth::Attempts {
+                failures: d.failures,
+                last: d.last,
+                in_flight: d.in_flight,
+                flight_at: d.flight_at,
+            },
+        );
+    }
+    for (k, doc) in j {
+        let job: crate::JobEntry =
+            serde_json::from_str(&doc).map_err(|e| format!("lp_jobs row {k:?}: {e}"))?;
+        rt.jobs.insert(k, job);
+    }
+    Ok(rt)
+}
+
 // ---------------------------------------------------------------- the audit log
 
 /// The audit log in `lp_audit_log`.
@@ -1064,7 +1346,7 @@ impl StoreBackend for PgBackend {
             Ok((snap, log))
         })
         .map_err(|e| format!("PostgreSQL store: {e}"))?;
-        let cp_path = config.data_dir.join(integrity::CHECKPOINT_FILE);
+        let cp_path = config.checkpoint_dir().join(integrity::CHECKPOINT_FILE);
         let cp_exists = std::fs::symlink_metadata(&cp_path).is_ok();
         if log.is_empty() {
             if snap.meta.is_some() || cp_exists {
@@ -1091,9 +1373,10 @@ impl StoreBackend for PgBackend {
         })?;
         let head = entries.last().cloned().ok_or("empty audit log")?;
         let beyond_genesis = head.seq > 0;
-        for cp in
-            integrity::checkpoint_paths(&config.data_dir, config.audit_checkpoint_copy.as_deref())
-        {
+        for cp in integrity::checkpoint_paths(
+            config.checkpoint_dir(),
+            config.audit_checkpoint_copy.as_deref(),
+        ) {
             match std::fs::read(&cp) {
                 Ok(b) => {
                     let v = lp_evidence::audit::verify_log(&log, Some((&b, &key)));
@@ -1187,16 +1470,19 @@ impl StoreBackend for PgBackend {
         if inner.tx.open {
             return Ok(());
         }
-        let generation: Option<i64> = pg_run!(self.pg, |c| {
+        let (generation, runtime): (Option<i64>, Option<i64>) = pg_run!(self.pg, |c| {
             sqlx::query("SELECT pg_advisory_lock($1)")
                 .bind(STATE_LOCK)
                 .execute(&mut *c)
                 .await?;
             let r = async {
                 sqlx::raw_sql("BEGIN").execute(&mut *c).await?;
-                sqlx::query_scalar("SELECT generation FROM lp_meta WHERE id = 1")
-                    .fetch_optional(&mut *c)
-                    .await
+                sqlx::query_as(
+                    "SELECT (SELECT generation FROM lp_meta WHERE id = 1), \
+                     (SELECT generation FROM lp_runtime WHERE id = 1)",
+                )
+                .fetch_one(&mut *c)
+                .await
             }
             .await;
             if r.is_err() {
@@ -1213,6 +1499,21 @@ impl StoreBackend for PgBackend {
             inner.tx.open = false;
             let _ = self.rollback_unlock();
             return Err(e);
+        }
+        // Sessions, lockout and jobs another process changed (ADR-0051).
+        if runtime != inner.tx.runtime_generation || inner.tx.runtime.is_none() {
+            match pg_run!(self.pg, |c| { read_runtime(c).await }).and_then(runtime_of) {
+                Ok(rt) => {
+                    inner.tx.runtime = Some(Box::new(rt.clone()));
+                    inner.tx.runtime_generation = runtime;
+                    rt.install(inner);
+                }
+                Err(e) => {
+                    inner.tx.open = false;
+                    let _ = self.rollback_unlock();
+                    return Err(e);
+                }
+            }
         }
         Ok(())
     }
@@ -1262,8 +1563,40 @@ impl StoreBackend for PgBackend {
                 .committed
                 .as_deref()
                 .is_some_and(|c| *c != inner.state);
-        if let Err(e) = self.rollback_unlock() {
-            log_line(&format!("PostgreSQL store: ending a transaction: {e}"));
+        // Sessions, lockout and jobs changed in this critical section are written after the
+        // state transaction ends (also when it is rolled back: a failed sign-in still counts),
+        // still under the advisory lock (ADR-0051).
+        let writes = match &inner.tx.runtime {
+            Some(old) if !old.same_as(inner) => runtime_writes(old, inner),
+            _ => Ok(Vec::new()),
+        };
+        let ended = match writes {
+            Err(e) => Err(e),
+            Ok(w) if w.is_empty() => self.rollback_unlock().map(|()| None),
+            Ok(w) => pg_run!(self.pg, |c| {
+                sqlx::raw_sql("ROLLBACK; BEGIN").execute(&mut *c).await?;
+                let r = apply_runtime(c, w).await;
+                let end = match &r {
+                    Ok(_) => "COMMIT; SELECT pg_advisory_unlock_all()",
+                    Err(_) => "ROLLBACK; SELECT pg_advisory_unlock_all()",
+                };
+                sqlx::raw_sql(end).execute(&mut *c).await?;
+                r.map(Some)
+            }),
+        };
+        match ended {
+            Ok(None) => {}
+            Ok(Some(g)) => {
+                inner.tx.runtime = Some(Box::new(Runtime::of(inner)));
+                inner.tx.runtime_generation = Some(g);
+            }
+            Err(e) => {
+                // Read everything again at the next critical section.
+                inner.tx.runtime = None;
+                inner.tx.runtime_generation = None;
+                let _ = self.rollback_unlock();
+                log_line(&format!("PostgreSQL store: ending a transaction: {e}"));
+            }
         }
         if dirty {
             if let Some(c) = &inner.tx.committed {
@@ -1312,9 +1645,11 @@ pub(crate) fn import_file_store(
     let crate::config::StoreConfig::Postgres(pg) = &config.store else {
         return Err("store-import: the configuration's store is not postgres".to_owned());
     };
+    // No server may use the source data folder meanwhile (ADR-0051).
+    let _source_lock = crate::lock_data_dir(from)?;
     let mut src_cfg = config.clone();
     src_cfg.data_dir = from.to_path_buf();
-    src_cfg.store = crate::config::StoreConfig::File;
+    src_cfg.store = crate::config::StoreConfig::file();
     let src = super::file::FileBackend {
         dir: from.to_path_buf(),
     }
@@ -1367,21 +1702,27 @@ pub(crate) fn import_file_store(
         write_meta(&mut t, meta).await?;
         t.commit().await
     })?;
-    // Objects and checkpoints into the configured data folder.
+    // Objects into the configured object store and the checkpoint into its folder
+    // (`store.cas_dir`, else the data folder; ADR-0051).
     let mut copied = 0;
-    let same = std::fs::canonicalize(from).ok() == std::fs::canonicalize(&config.data_dir).ok();
-    if !same {
-        crate::prepare_data_dir(&config.data_dir)?;
+    let same = |to: &Path| std::fs::canonicalize(from).ok() == std::fs::canonicalize(to).ok();
+    if !same(config.cas_root()) {
         let from_cas = lp_cas::Store::open(from).map_err(|e| e.to_string())?;
-        let to = crate::store::Objects::open(&config.data_dir)?;
+        let to = crate::store::Objects::open(config.cas_root())?;
         for k in from_cas.list().map_err(|e| e.to_string())? {
             let b = from_cas.get(&k).map_err(|e| e.to_string())?;
             to.put(&b)?;
             copied += 1;
         }
+    }
+    crate::prepare_data_dir(&config.data_dir)?;
+    if !same(config.checkpoint_dir()) {
         let cp = from.join(integrity::CHECKPOINT_FILE);
         if let Ok(b) = std::fs::read(&cp) {
-            crate::store::write_atomic(&config.data_dir.join(integrity::CHECKPOINT_FILE), &b)?;
+            crate::store::write_atomic(
+                &config.checkpoint_dir().join(integrity::CHECKPOINT_FILE),
+                &b,
+            )?;
         }
     }
     Ok(ImportReport {
@@ -1528,6 +1869,35 @@ pub fn tamper_state(cfg: &PgConfig, f: impl FnOnce(&mut serde_json::Value)) -> R
     pg_run!(pg, |c| { apply(c, writes).await })
 }
 
+/// Test support: connects with the server's connection settings of `cfg` (the same checks and
+/// errors as the server) and reports whether the session runs over TLS and which version
+/// (`pg_stat_ssl`).
+///
+/// # Errors
+/// The connection string is refused, or the connection fails (no connection string in the
+/// message).
+#[doc(hidden)]
+pub fn session_tls(cfg: &PgConfig) -> Result<(bool, Option<String>), String> {
+    let opts = connect_options(
+        cfg.url_file.as_deref(),
+        cfg.url_env.as_deref(),
+        "connection string",
+    )?
+    .ok_or("no connection string")?;
+    let pg = Pg::start(
+        opts,
+        Session {
+            connect_timeout: Duration::from_secs(cfg.connect_timeout_secs),
+            lock_timeout_secs: cfg.lock_timeout_secs,
+        },
+    )?;
+    pg_run!(pg, |c| {
+        sqlx::query_as("SELECT ssl, version FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+            .fetch_one(&mut *c)
+            .await
+    })
+}
+
 /// `postgres://user@host/db?q` with another user and database.
 fn with_user_db(url: &str, user: Option<&str>, db: &str) -> Result<String, String> {
     let bad = || "LP_TEST_PG_URL: expected postgres://user@host:port/database".to_owned();
@@ -1586,6 +1956,49 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// ADR-0051: a database on another host needs `sslmode=verify-full`; loopback and Unix
+    /// sockets do not. The refusal names the source, never the string or its password.
+    #[test]
+    fn another_host_needs_verify_full() {
+        let dir = std::env::temp_dir().join(format!("lp-pg-tls-rule-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("pg.url");
+        let check = |url: &str| {
+            let mut o = crate::store::private_file();
+            o.write(true).create(true).truncate(true);
+            std::io::Write::write_all(&mut o.open(&p).unwrap(), url.as_bytes()).unwrap();
+            connect_options(Some(&p), None, "connection string").map(|_| ())
+        };
+        for bad in [
+            "postgres://lp:S3cretPw@db.example.internal:5432/logicproof",
+            "postgres://lp:S3cretPw@db.example.internal/logicproof?sslmode=prefer",
+            "postgres://lp:S3cretPw@db.example.internal/logicproof?sslmode=require",
+            "postgres://lp:S3cretPw@db.example.internal/logicproof?sslmode=verify-ca",
+            "postgres://lp:S3cretPw@192.0.2.20/logicproof?sslmode=disable",
+            "postgres://lp:S3cretPw@db.example.internal/logicproof?sslmode=verify-full&host=other.example.internal&sslmode=require",
+        ] {
+            let e = check(bad).unwrap_err();
+            assert!(e.contains("sslmode=verify-full"), "{e}");
+            assert!(!e.contains("S3cret") && !e.contains("postgres://lp"), "{e}");
+        }
+        for good in [
+            "postgres://lp:S3cretPw@db.example.internal:5432/logicproof?sslmode=verify-full",
+            "postgres://lp@db.example.internal/logicproof?sslmode=verify-full&sslrootcert=/etc/logicproof/db-ca.crt",
+            "postgres://lp@127.0.0.1:5432/logicproof",
+            "postgres://lp@localhost/logicproof",
+            "postgres://lp@[::1]:5432/logicproof",
+            "postgres://lp@%2Fvar%2Frun%2Fpostgresql/logicproof",
+        ] {
+            assert!(check(good).is_ok(), "{good}");
+        }
+        let hint = |t: &str| tls_hint(t).unwrap_or_default();
+        assert!(hint("server does not support TLS").contains("does not offer TLS"));
+        assert!(hint("invalid peer certificate: UnknownIssuer").contains("trusted CA"));
+        assert!(hint("invalid peer certificate: NotValidForName").contains("host name"));
+        assert!(tls_hint("Connection refused (os error 111)").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_connection_file_others_can_read_is_refused() {
@@ -1628,7 +2041,7 @@ mod tests {
         for (i, m) in MIGRATIONS.iter().enumerate() {
             assert_eq!(usize::try_from(m.0).unwrap(), i + 1);
         }
-        assert_eq!(schema_version(), 1);
+        assert_eq!(schema_version(), 2);
     }
 
     #[test]

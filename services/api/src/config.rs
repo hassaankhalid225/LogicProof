@@ -80,21 +80,59 @@ pub struct Config {
     pub sso: Option<lp_oidc::SsoConfig>,
     /// Where the workflow state and the audit log are kept (ADR-0044): the data folder (the
     /// default) or a PostgreSQL database. Results, records and packs are always in the
-    /// content-addressed store `data_dir/objects` (`lp-cas`).
+    /// content-addressed store (`lp-cas`): `<cas_dir>/objects`, by default `data_dir/objects`
+    /// (ADR-0051).
     #[serde(default)]
     pub store: StoreConfig,
 }
 
 /// The `store` section.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum StoreConfig {
     /// `state.json`, `state.seal` and `audit.log` in the data folder (the default).
-    #[default]
-    File,
+    File(FileStoreConfig),
     /// A PostgreSQL database (`DESIGN_NOTES.md` API-21; operator guide
     /// `docs/user-guide/postgresql-store.md`).
     Postgres(PgConfig),
+}
+
+impl Default for StoreConfig {
+    fn default() -> Self {
+        Self::file()
+    }
+}
+
+impl StoreConfig {
+    /// The file store with every default (objects in `data_dir/objects`).
+    pub const fn file() -> Self {
+        Self::File(FileStoreConfig { cas_dir: None })
+    }
+
+    /// The configured object-store folder (`cas_dir`), if any.
+    pub fn cas_dir(&self) -> Option<&Path> {
+        match self {
+            Self::File(f) => f.cas_dir.as_deref(),
+            Self::Postgres(p) => p.cas_dir.as_deref(),
+        }
+    }
+
+    fn cas_dir_mut(&mut self) -> Option<&mut PathBuf> {
+        match self {
+            Self::File(f) => f.cas_dir.as_mut(),
+            Self::Postgres(p) => p.cas_dir.as_mut(),
+        }
+    }
+}
+
+/// `store` with `"kind": "file"` (the default).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileStoreConfig {
+    /// Folder of the content-addressed object store (`<cas_dir>/objects`, `<cas_dir>/tmp`),
+    /// for example on another disk (ADR-0051). None: the data folder.
+    #[serde(default)]
+    pub cas_dir: Option<PathBuf>,
 }
 
 /// `store` with `"kind": "postgres"`. Connection strings are read from a file or a named
@@ -129,6 +167,12 @@ pub struct PgConfig {
     /// answered `503 store.unavailable` (default 30).
     #[serde(default = "default_pg_lock")]
     pub lock_timeout_secs: u64,
+    /// Folder of the content-addressed object store shared by every server process that uses
+    /// this database (ADR-0051, follow-up F-2 of ADR-0044): each process has its own
+    /// `data_dir` (job folder, result cache) and all of them read and write objects and the
+    /// signed audit checkpoint here. None: the data folder (one process only).
+    #[serde(default)]
+    pub cas_dir: Option<PathBuf>,
 }
 
 const fn default_pg_connect() -> u64 {
@@ -149,6 +193,7 @@ impl PgConfig {
             app_role: None,
             connect_timeout_secs: default_pg_connect(),
             lock_timeout_secs: default_pg_lock(),
+            cas_dir: None,
         }
     }
 
@@ -380,8 +425,30 @@ impl Config {
                 }
             }
         }
+        if let Some(p) = c.store.cas_dir_mut()
+            && p.is_relative()
+        {
+            *p = base.join(&*p);
+        }
         c.check()?;
         Ok(c)
+    }
+
+    /// The root of the content-addressed object store: `store.cas_dir`, else the data folder
+    /// (objects in `<root>/objects`, ADR-0051).
+    pub fn cas_root(&self) -> &Path {
+        self.store.cas_dir().unwrap_or(&self.data_dir)
+    }
+
+    /// The folder of the signed audit checkpoint (`audit.checkpoint`): the data folder; with
+    /// the PostgreSQL store and a `store.cas_dir`, that shared folder, so that every server
+    /// process of the database writes and checks the same checkpoint (ADR-0051). Writes are
+    /// serialised by the store's advisory lock.
+    pub fn checkpoint_dir(&self) -> &Path {
+        match &self.store {
+            StoreConfig::Postgres(p) => p.cas_dir.as_deref().unwrap_or(&self.data_dir),
+            StoreConfig::File(_) => &self.data_dir,
+        }
     }
 
     /// The bind address.
@@ -442,8 +509,50 @@ impl Config {
         if let StoreConfig::Postgres(pg) = &self.store {
             pg.check()?;
         }
+        if let Some(cas) = self.store.cas_dir() {
+            check_cas_dir(cas, &self.data_dir)?;
+        }
         self.analyzer.check()
     }
+}
+
+/// `store.cas_dir` must be a plain absolute path that does not overlap the folders the server
+/// clears or owns per process (ADR-0051): not the job folder or the cache of the data folder
+/// (both are emptied), and the data folder must not lie inside the store's `objects/` or
+/// `tmp/` (it would show up as stray files there).
+fn check_cas_dir(cas: &Path, data_dir: &Path) -> Result<(), String> {
+    use std::path::Component;
+    let shown = cas.display();
+    if !cas.is_absolute() {
+        return Err(format!("store.cas_dir {shown}: must be an absolute path"));
+    }
+    if cas
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+    {
+        return Err(format!(
+            "store.cas_dir {shown}: must not contain . or .. components"
+        ));
+    }
+    for owned in [
+        crate::analyzer::SPOOL_DIR,
+        crate::analyzer::CACHE_DIR,
+        "archive",
+    ] {
+        if cas.starts_with(data_dir.join(owned)) {
+            return Err(format!(
+                "store.cas_dir {shown}: must not be inside the data folder's {owned}/ (the server clears or owns it)"
+            ));
+        }
+    }
+    for inner in ["objects", "tmp"] {
+        if data_dir.starts_with(cas.join(inner)) {
+            return Err(format!(
+                "store.cas_dir {shown}: data_dir must not be inside the object store's {inner}/ folder"
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -466,7 +575,7 @@ mod tests {
             clear_drafts_on_sign_out: false,
             allowed_hosts: Vec::new(),
             sso: None,
-            store: StoreConfig::File,
+            store: StoreConfig::file(),
         }
     }
 
@@ -474,12 +583,13 @@ mod tests {
     fn store_section() {
         let c: Config =
             serde_json::from_str(r#"{"data_dir":"d","input_root":"i","signing_key":"k"}"#).unwrap();
-        assert_eq!(c.store, StoreConfig::File);
+        assert_eq!(c.store, StoreConfig::file());
         let c: Config = serde_json::from_str(
             r#"{"data_dir":"d","input_root":"i","signing_key":"k","store":{"kind":"file"}}"#,
         )
         .unwrap();
-        assert_eq!(c.store, StoreConfig::File);
+        assert_eq!(c.store, StoreConfig::file());
+        assert_eq!(c.cas_root(), Path::new("d"));
         let c: Config = serde_json::from_str(
             r#"{"data_dir":"d","input_root":"i","signing_key":"k","store":{"kind":"postgres","url_file":"pg.url","migration_url_env":"LP_PG_OWNER","app_role":"logicproof_app"}}"#,
         )
@@ -526,6 +636,54 @@ mod tests {
         pg.app_role = None;
         pg.lock_timeout_secs = 0;
         assert!(pg.check().is_err());
+    }
+
+    /// ADR-0051: `store.cas_dir` for both kinds; checked at start-up.
+    #[test]
+    fn cas_dir_is_checked() {
+        let c: Config = serde_json::from_str(
+            r#"{"data_dir":"/srv/lp/a","input_root":"i","signing_key":"k","store":{"kind":"file","cas_dir":"/srv/lp/cas"}}"#,
+        )
+        .unwrap();
+        assert_eq!(c.cas_root(), Path::new("/srv/lp/cas"));
+        assert_eq!(c.checkpoint_dir(), Path::new("/srv/lp/a"), "file store");
+        assert!(c.check().is_ok());
+        let c: Config = serde_json::from_str(
+            r#"{"data_dir":"/srv/lp/a","input_root":"i","signing_key":"k","store":{"kind":"postgres","url_file":"f","cas_dir":"/srv/lp/cas"}}"#,
+        )
+        .unwrap();
+        assert_eq!(c.cas_root(), Path::new("/srv/lp/cas"));
+        assert_eq!(c.checkpoint_dir(), Path::new("/srv/lp/cas"), "shared");
+        assert!(c.check().is_ok());
+        let r: Result<Config, _> = serde_json::from_str(
+            r#"{"data_dir":"d","input_root":"i","signing_key":"k","store":{"kind":"file","cas":"/x"}}"#,
+        );
+        assert!(r.is_err(), "unknown field");
+        let with = |data: &str, cas: &str| {
+            let mut c = cfg("127.0.0.1:8080", false);
+            c.data_dir = data.into();
+            c.store = StoreConfig::File(FileStoreConfig {
+                cas_dir: Some(cas.into()),
+            });
+            c.check()
+        };
+        assert!(with("/srv/lp/a", "/srv/lp/a").is_ok(), "same folder");
+        assert!(with("/srv/lp/a", "/srv/lp/a/shared").is_ok());
+        for (data, cas, want) in [
+            ("/srv/lp/a", "cas", "absolute"),
+            ("/srv/lp/a", "/srv/lp/../cas", ".."),
+            ("/srv/lp/a", "/srv/lp/a/spool/x", "spool/"),
+            ("/srv/lp/a", "/srv/lp/a/cache", "cache/"),
+            ("/srv/lp/a", "/srv/lp/a/archive/c", "archive/"),
+            ("/srv/lp/cas/objects/a", "/srv/lp/cas", "objects/"),
+            ("/srv/lp/cas/tmp", "/srv/lp/cas", "tmp/"),
+        ] {
+            let e = with(data, cas).unwrap_err();
+            assert!(
+                e.starts_with("store.cas_dir") && e.contains(want),
+                "{cas}: {e}"
+            );
+        }
     }
 
     #[test]

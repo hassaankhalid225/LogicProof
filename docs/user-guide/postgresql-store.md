@@ -13,15 +13,18 @@ What changes with the PostgreSQL store:
   in `audit.log`. The server's database role may only read and append to it, and a trigger
   refuses UPDATE, DELETE and TRUNCATE for every role, the table owner included;
 - several lp-server processes can share one database. Each change runs in one transaction,
-  and an advisory lock serialises the changes (see [Several server processes](#several-server-processes)).
+  and an advisory lock serialises the changes. Sign-in sessions, the failed-login lockout and
+  the status of analysis jobs are in the database too, so every process sees them (see
+  [Several server processes](#several-server-processes), ADR-0051).
 
 What stays the same:
 
 - results, signed records, approval statements, release packs and the other documents stay
-  in `data_dir/objects/`. This is a content-addressed store keyed by SHA-256; new objects
-  are compressed with zstd. Back it up together with the database;
-- the signed audit checkpoint `audit.checkpoint` stays in `data_dir`, with the optional
-  copy in `audit_checkpoint_copy`;
+  in a folder: `objects/` in the object store folder `store.cas_dir`, or in `data_dir` when
+  that is not set. This is a content-addressed store keyed by SHA-256; new objects are
+  compressed with zstd. Back it up together with the database;
+- the signed audit checkpoint `audit.checkpoint` is a file in that same folder
+  (`store.cas_dir`, else `data_dir`), with the optional copy in `audit_checkpoint_copy`;
 - the server's responses, signed records, audit entries and hashes are identical whichever
   store is used. The test suite checks this byte for byte.
 
@@ -57,10 +60,34 @@ Tested with PostgreSQL 16.15 only. PostgreSQL 17, 18 and 19 are **UNVERIFIED** (
    `EnvironmentFile=` readable only by root. lp-server never writes a connection string or a
    password to its log, the audit log or an error message.
 
-   For a database on another host, use `sslmode=verify-full`. lp-server (sqlx with rustls)
-   checks the server certificate against the system's trusted certificates, or against the
-   file named by `sslrootcert=`. The tests of this version ran over loopback TCP without
-   TLS; TLS to the database is **UNVERIFIED** in LogicProof's own tests.
+   For a database on another host, `sslmode=verify-full` is required: lp-server refuses to
+   start with a connection string that names another host without it (ADR-0051; loopback
+   addresses, `localhost` and Unix sockets are exempt). lp-server (sqlx with rustls) checks
+   the server certificate against the system's trusted certificates, or against the CA file
+   named by `sslrootcert=`, and checks that the certificate is valid for the host name in the
+   connection string. `hostaddr=` connects to that address and still checks the certificate
+   against the host name. On the PostgreSQL side, use `hostssl` lines in `pg_hba.conf` so that
+   the server refuses connections without TLS.
+
+   ```
+   postgres://logicproof_app:...@db.example.internal:5432/logicproof?sslmode=verify-full&sslrootcert=/etc/logicproof/db-ca.crt
+   ```
+
+   Tested (`just test-pg`, PostgreSQL 16.15, TLSv1.3): the whole lp-server test suite runs
+   over `sslmode=verify-full` against a throwaway cluster with its own test CA and only
+   `hostssl` lines, and `services/api/tests/pg_tls.rs` checks the refusals. The messages
+   from that test run:
+
+   | Case | Message |
+   |---|---|
+   | CA file of another CA | `TLS with the PostgreSQL server failed: the server's certificate is not signed by a trusted CA (sslrootcert names the CA file) (invalid peer certificate: UnknownIssuer)` |
+   | Host name not in the certificate | `TLS with the PostgreSQL server failed: the server's certificate is not valid for the host name in the connection string (invalid peer certificate: certificate not valid for name "other.lp-test.internal"; …)` |
+   | Server without TLS | `TLS with the PostgreSQL server failed: the server does not offer TLS (PostgreSQL ssl = off?); sslmode=verify-full refuses a plain-text connection (server does not support TLS)` |
+   | CA file missing | `cannot reach the PostgreSQL server: a file the connection needs is not there (the CA file named by sslrootcert, or the Unix socket folder) (No such file or directory (os error 2))` |
+   | Other host, `sslmode=require` | `<file>: the connection string names a database server on another host without sslmode=verify-full; add sslmode=verify-full (and sslrootcert=<CA file> …)` |
+
+   None of the messages contains the connection string or its password. Client certificates
+   (`sslcert`, `sslkey`) are not tested (**UNVERIFIED**).
 
 3. Add a `store` section to `server.json`:
 
@@ -81,6 +108,7 @@ Tested with PostgreSQL 16.15 only. PostgreSQL 17, 18 and 19 are **UNVERIFIED** (
    | `app_role` | With a migration connection: the role that gets the server's privileges after each migration (`GRANT`). |
    | `connect_timeout_secs` | Time to connect, default 10. |
    | `lock_timeout_secs` | How long a request waits for another server process's change, default 30; then `503 store.unavailable`. |
+   | `cas_dir` | Optional absolute path of the object store folder (`objects/`, `tmp/`, `audit.checkpoint`, release `archive/`). Default: `data_dir`. Required for several server processes: all of them name the same folder. Also accepted for `"kind": "file"`. |
 
    Without a migration connection, the server's own role creates the tables and owns them.
    The trigger still refuses UPDATE and DELETE on the audit table, but the owner could switch
@@ -140,8 +168,8 @@ folder until a backup of the new store exists.
 Back up these three together. They belong together:
 
 1. the database: `pg_dump --format=custom`, run as the owner role;
-2. `data_dir/objects/` and `data_dir/audit.checkpoint` (and the `audit_checkpoint_copy`
-   folder if set);
+2. `objects/` and `audit.checkpoint` from the object store folder (`store.cas_dir`, else
+   `data_dir`; and the `audit_checkpoint_copy` folder if set);
 3. `/etc/logicproof/` with the signing key (see `deploy/README.md` § Keys), and the
    connection-string files.
 
@@ -150,7 +178,7 @@ sudo systemctl stop logicproof          # every server process that uses the dat
 pg_dump --format=custom --file=/backup/logicproof-$(date -u +%Y%m%dT%H%M%SZ).dump \
   "$(sudo cat /etc/logicproof/pg-owner.url)"
 sudo tar -C /var/lib/logicproof/data -czf /backup/logicproof-objects-$(date -u +%Y%m%dT%H%M%SZ).tar.gz \
-  objects audit.checkpoint
+  objects audit.checkpoint      # -C <store.cas_dir> when it is set
 sudo systemctl start logicproof
 ```
 
@@ -161,8 +189,11 @@ to. The signed checkpoint, however, can be newer than the dump. Then the restore
 until you move that checkpoint aside (see below). With the servers stopped, dump and
 checkpoint match.
 
-The dump contains the audit log, user names, display names and password hashes. Encrypt
-it like the file-store backup and keep copies off the host.
+The dump contains the audit log, user names, display names and password hashes, and since
+ADR-0051 also the sign-in sessions (`lp_sessions`: session tokens, CSRF tokens and, for single
+sign-on, the identity provider's ID token used as logout hint). Encrypt it like the file-store
+backup and keep copies off the host. `deploy/backup/lp-backup.sh` and `lp-restore.sh` are for
+the file store only and stop with a message on a PostgreSQL configuration.
 
 ## Restore
 
@@ -176,7 +207,8 @@ it like the file-store backup and keep copies off the host.
    pg_restore --exit-on-error --no-owner --dbname="$(sudo cat /etc/logicproof/pg-owner.url)" /backup/logicproof-….dump
    ```
 
-3. Restore `objects/` and `audit.checkpoint` into `data_dir`.
+3. Restore `objects/` and `audit.checkpoint` into the object store folder (`store.cas_dir`,
+   else `data_dir`).
 4. With every server stopped, check the store:
 
    ```sh
@@ -247,20 +279,55 @@ Test a restore at least once before relying on the backup.
 
 ## Several server processes
 
-Several lp-server processes can use one database. Each change (a request, or an offline
-command such as `user-add`) holds a PostgreSQL advisory lock, re-reads the state if another
-process changed it, and commits rows, seal and audit entries in one transaction. A process
-that waits longer than `lock_timeout_secs` answers `503 store.unavailable`.
+Several lp-server processes can use one database (ADR-0051). Each change (a request, or an
+offline command such as `user-add`) holds a PostgreSQL advisory lock, re-reads the state if
+another process changed it, and commits rows, seal and audit entries in one transaction. A
+process that waits longer than `lock_timeout_secs` answers `503 store.unavailable`.
 
-Limits of this version:
+Set up each process like this:
 
-- sign-in sessions, the failed-login lockout and running analysis jobs are kept in each
-  process's memory. A load balancer in front of several processes must send each browser to
-  the same process (sticky sessions). The lockout counts per process;
-- each process needs its own `data_dir`: at start-up a process clears its own job folder
-  (`spool/`). The object store is not shared between data folders yet. So run one process
-  per object store for now, or put the objects on shared storage only after the follow-up
-  in ADR-0044 is done.
+- **its own `data_dir`** (job folder `spool/`, result cache, `instance-id`). A data folder
+  is locked by the process that uses it (`lp-server.lock`); a second process on it is refused:
+
+  ```
+  lp-server: /var/lib/logicproof/a: another lp-server process (a server or an offline command such as user-add) is using this data folder. One process per data folder: stop the other process first. Several server processes need the PostgreSQL store, each with its own data_dir and one shared store.cas_dir (docs/user-guide/postgresql-store.md)
+  ```
+
+- **one shared `store.cas_dir`**, the same path in every process's `server.json`, on storage
+  that every process can read and write (a local folder for processes on one host; a network
+  file system for several hosts is **UNVERIFIED**, see `crates/lp-cas/DESIGN_NOTES.md` CAS-11).
+  The signed audit checkpoint is written there too, so every process checks the newest one;
+- the same signing key, the same database and the same LogicProof version.
+
+What is shared through the database: sign-in sessions (a load balancer does not need sticky
+sessions; a sign-out on one process ends the session on all), the failed-login lockout (failed
+attempts on all processes count together) and the status of analysis jobs (a job started on
+one process can be followed on another; its result is read from the shared object store). The
+analysis itself runs on the process that accepted it. If that process stops, its unfinished
+jobs are dropped when it starts again (its job folder is cleared); start the analysis again.
+
+Tested with two `lp-server serve` processes on one host (`services/api/tests/multiprocess.rs`,
+part of `just test-pg`): sign-in on one and use on the other, sign-out across, interleaved
+writes from both (one linear audit chain, unique ids), lockout counted across both, a job
+followed and its result read on the other process, four-eyes across processes, a third process
+on a data folder in use refused; after both stop, `lp-server verify-store` passes for each and
+the audit log verifies against the shared checkpoint. Output of `verify-store` after such a run:
+
+```
+store postgres: audit log 4 entries, head seq 3 entry_hash 40527dc1…07202; chain, checkpoints and state seal verified
+state sha256 c40fa9a3…0b7af
+objects referenced by the state: 0, 0 problems
+object store /srv/logicproof/cas: 0 stored objects read and checked against their SHA-256
+verify-store: ok
+```
+
+**Moving an existing single process to `store.cas_dir`.** Stop the server, move `objects/` and
+`audit.checkpoint` (and `archive/` if present) from `data_dir` into the new folder, add
+`cas_dir` to the `store` section, then run `lp-server verify-store`. A server whose object store
+holds none of the objects its state refers to refuses to start (wrong `cas_dir`).
+
+The file store stays one process per data folder: a second server, an offline command or
+`verify-store` on a data folder in use is refused with the message above.
 
 ## Messages
 
@@ -272,3 +339,8 @@ Limits of this version:
 | `the database schema is at version N, newer than this lp-server knows` | The database was migrated by a newer version. Run that version, or restore the backup. |
 | `lp_audit_log is append-only: UPDATE refused` (from `psql`) | Expected: the audit table cannot be changed. |
 | `lp_audit_log … checkpoint` or `first broken entry` at start | The audit table was changed outside the server. Restore from the backup. |
+| `another lp-server process … is using this data folder` | Each process needs its own `data_dir`; stop the other process or give this one its own folder. |
+| `… names a database server on another host without sslmode=verify-full` | Add `sslmode=verify-full` (and `sslrootcert=` for a private CA) to the connection string. |
+| `TLS with the PostgreSQL server failed: …` | Certificate not from the CA in `sslrootcert`, not valid for the host name, or the server has no TLS; the message names which. |
+| `store.cas_dir …: must be an absolute path` (and similar) | Fix `cas_dir` in `server.json`; the message names the rule. |
+| `NOTE object store: leftover …` from `verify-store` | A temporary file of a write in progress or interrupted (another process may be writing); not a failure. |

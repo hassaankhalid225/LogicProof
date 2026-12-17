@@ -13,6 +13,9 @@
 #           the record downloaded from B is byte-identical to A's and passes `logicproof
 #           verify`; `logicproof audit verify` with checkpoint and A's public key passes; B's
 #           log holds A's head at backup time; every object of the backup is on B.
+#   layout: LP_BACKUP_TEST_LAYOUT=cas (default) gives both hosts an object store outside the
+#           data folder (`store.cas_dir`, ADR-0051): the backup reads the objects there and the
+#           restore puts them into B's; =plain keeps the objects in the data folders.
 #   negative: a damaged archive (one byte), a backup whose state.json was edited (manifest
 #           and checksum recomputed, so only the seal check can notice), and one whose seal
 #           signature was altered (structurally fine, only the start check can notice) are
@@ -30,6 +33,8 @@ PUB="${2:-$ROOT/dist/TEST-KEY.pub}"
 PY=$(command -v python3)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/lp-backup-test.XXXXXX")
 KEEP="${LP_BACKUP_TEST_KEEP:-0}"
+LAYOUT="${LP_BACKUP_TEST_LAYOUT:-cas}"
+case "$LAYOUT" in cas|plain) ;; *) echo "backup-restore-test: LP_BACKUP_TEST_LAYOUT is cas or plain" >&2; exit 2 ;; esac
 cleanup() { [ "$KEEP" = 1 ] || rm -rf "$WORK"; }
 trap cleanup EXIT
 
@@ -40,7 +45,7 @@ cp "$TAR" "$PUB" "$ROOT/deploy/bundle/smoke.py" "$WORK/"
 INNER="$WORK/inner.sh"
 cat > "$INNER" <<'INNER_EOF'
 set -euo pipefail
-W="$1"; TARNAME="$2"; PUBNAME="$3"; PY="$4"
+W="$1"; TARNAME="$2"; PUBNAME="$3"; PY="$4"; LAYOUT="$5"
 cd "$W"
 say() { echo "backup-test: $*"; }
 "$PY" -I -c '
@@ -57,15 +62,23 @@ PW="backup restore test passphrase 42"
 
 install_host() { # <prefix> <port>
     "$B/install.sh" --prefix "$1" --no-systemd --user "$(id -un)" > "$1.install.txt"
+    local cas=""
+    if [ "$LAYOUT" = cas ]; then cas="$1/var/lib/logicproof/cas"; mkdir -p "$cas"; chmod 0700 "$cas"; fi
     "$PY" -I -c '
 import json, sys
-p, port = sys.argv[1], sys.argv[2]
+p, port, cas = sys.argv[1], sys.argv[2], sys.argv[3]
 c = json.load(open(p))
 c["bind"] = "127.0.0.1:" + port
+if cas:
+    c.setdefault("store", {"kind": "file"})["cas_dir"] = cas
 json.dump(c, open(p, "w"), indent=2)
-' "$1/etc/logicproof/server.json" "$2"
+' "$1/etc/logicproof/server.json" "$2" "$cas"
+}
+objects_of() { # <prefix>: the folder holding objects/
+    if [ "$LAYOUT" = cas ]; then echo "$1/var/lib/logicproof/cas"; else echo "$1/var/lib/logicproof/data"; fi
 }
 start_server() { # <prefix> <log>
+    : > "$2"   # exists before the first poll
     "$1/opt/logicproof/current/bin/lp-server" serve --config "$1/etc/logicproof/server.json" 2> "$2" &
     SPID=$!
     for _ in $(seq 1 300); do
@@ -127,6 +140,7 @@ H="$W/hostB"; PB=$(( 30000 + RANDOM % 10000 ))
 install_host "$H" "$PB"
 CB="$H/etc/logicproof/server.json"; BB="$H/opt/logicproof/current/bin"; RB="$H/opt/logicproof/current/backup"
 DB="$H/var/lib/logicproof/data"
+OA=$(objects_of "$A"); OB=$(objects_of "$H")
 cmp -s "$A/etc/logicproof/keys/server.pub" "$H/etc/logicproof/keys/server.pub" \
     && { echo "backup-test: host B has host A's key before the restore" >&2; exit 1; }
 
@@ -227,18 +241,19 @@ stop_server
     --pubkey "$W/outA/server.pub" --expect-head "$HEAD" > "$W/auditB.txt"
 grep -E "^Result" "$W/auditB.txt" | sed 's/^/backup-test: B: audit verify: /'
 missing=0
-for f in $(cd "$A/var/lib/logicproof/data" && find objects -type f ! -name '.*'); do
-    if [ ! -f "$DB/$f" ]; then
+[ "$(find "$OA/objects" -type f ! -name '.*' | wc -l)" -gt 0 ] || { echo "backup-test: host A stored no objects in $OA" >&2; exit 1; }
+for f in $(cd "$OA" && find objects -type f ! -name '.*'); do
+    if [ ! -f "$OB/$f" ]; then
         if tar -tzf "$ARCH" | grep -q "/data/$f\$"; then missing=$((missing + 1)); fi
     fi
 done
 [ "$missing" -eq 0 ] || { echo "backup-test: $missing backed-up objects missing on B" >&2; exit 1; }
-say "every backed-up object is on B ($(find "$DB/objects" -type f ! -name '.*' | wc -l) objects)"
+say "every backed-up object is on B in $OB/objects ($(find "$OB/objects" -type f ! -name '.*' | wc -l) objects; layout $LAYOUT)"
 say "PASSED"
 INNER_EOF
 
 if [ "$(id -u)" -eq 0 ]; then NS=(unshare --net); else NS=(unshare --user --map-root-user --net); fi
 START=$(date +%s)
 env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$WORK/home" LANG=C.UTF-8 \
-    "${NS[@]}" bash "$INNER" "$WORK" "$(basename "$TAR")" "$(basename "$PUB")" "$PY"
+    "${NS[@]}" bash "$INNER" "$WORK" "$(basename "$TAR")" "$(basename "$PUB")" "$PY" "$LAYOUT"
 echo "backup-test: wall time $(( $(date +%s) - START )) s"

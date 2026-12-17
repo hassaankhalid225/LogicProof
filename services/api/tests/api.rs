@@ -1923,6 +1923,9 @@ async fn vendor_compare_list_is_bound_into_the_record() {
 #[tokio::test]
 async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
     let h = harness("user-add", false);
+    // This test restarts or runs offline commands on the data folder while it keeps this
+    // server value; the data-folder lock (ADR-0051) would rightly refuse that in production.
+    h.state.release_dir_lock();
     let config = lp_server::Config {
         bind: lp_server::DEFAULT_BIND.to_owned(),
         data_dir: h.state.data_dir().to_owned(),
@@ -2010,6 +2013,9 @@ async fn a_cut_or_missing_audit_log_or_an_edited_state_refuses_start_up() {
         return;
     }
     let h = harness("integrity", false);
+    // This test restarts or runs offline commands on the data folder while it keeps this
+    // server value; the data-folder lock (ADR-0051) would rightly refuse that in production.
+    h.state.release_dir_lock();
     h.login("alice").await;
     h.state.checkpoint_now().unwrap();
     let dir = h.state.data_dir().to_owned();
@@ -2099,6 +2105,9 @@ async fn rollbacks_and_deletions_of_the_data_folder_refuse_start_up() {
         return;
     }
     let h = harness("rollback", false);
+    // This test restarts or runs offline commands on the data folder while it keeps this
+    // server value; the data-folder lock (ADR-0051) would rightly refuse that in production.
+    h.state.release_dir_lock();
     let pid = h.setup_project().await;
     let admin = h.login("admin").await;
     let dir = h.state.data_dir().to_owned();
@@ -2188,6 +2197,9 @@ async fn a_torn_audit_line_is_repaired_and_recorded() {
         return;
     }
     let h = harness("torn", false);
+    // This test restarts or runs offline commands on the data folder while it keeps this
+    // server value; the data-folder lock (ADR-0051) would rightly refuse that in production.
+    h.state.release_dir_lock();
     h.login("alice").await;
     let dir = h.state.data_dir().to_owned();
     let config = offline_config(&h);
@@ -3130,6 +3142,9 @@ fn degraded_analyzer(dir: &Path) -> PathBuf {
 #[tokio::test]
 async fn the_server_does_not_start_without_the_required_sandbox() {
     let h = harness("sandbox-start", false);
+    // This test restarts or runs offline commands on the data folder while it keeps this
+    // server value; the data-folder lock (ADR-0051) would rightly refuse that in production.
+    h.state.release_dir_lock();
     let fake = degraded_analyzer(&h.dir.join("fake"));
     let config = |mode| lp_server::Config {
         bind: lp_server::DEFAULT_BIND.to_owned(),
@@ -4568,6 +4583,9 @@ async fn the_site_switch_allows_it_and_product_defects_are_exported_by_hand() {
 #[tokio::test]
 async fn a_rule_set_change_withdraws_approvals_at_start_up() {
     let h = harness("rule-set-change", false);
+    // This test restarts or runs offline commands on the data folder while it keeps this
+    // server value; the data-folder lock (ADR-0051) would rightly refuse that in production.
+    h.state.release_dir_lock();
     let pid = h.setup_project().await;
     let (alice, bob) = (h.login("alice").await, h.login("bob").await);
     let mut approved = Vec::new();

@@ -23,7 +23,10 @@ One archive `logicproof-backup-<UTC time>-seq<n>.tar.gz` (mode 0600) and its `.s
 - `data/`: `state.json` and `state.seal` (users, projects, analyses, decisions),
   `audit.log` and `audit.checkpoint`, `objects/` (content-addressed analysis results, signed
   change records, approval statements, release registers, logic files and packs). Not
-  `spool/`: it only holds running jobs.
+  `spool/`: it only holds running jobs. With `store.cas_dir` set (an object store outside
+  the data folder, ADR-0051) `lp-backup.sh` reads `objects/` from there; the archive holds
+  them under `data/objects/` either way, and `lp-restore.sh` puts them back into the
+  `store.cas_dir` of the host it restores on (the objects there are moved aside first).
 - `etc/`: `server.json` and `keys/server.key` + `server.pub`. **The archive contains the
   private signing key.** Treat it like the key: encrypt it (for example with your backup
   system or `gpg --encrypt`) and keep copies off the host.
@@ -127,4 +130,9 @@ Test a restore at least once before relying on the backups (the repository's
   the head lines and archives where the host cannot rewrite them.
 - Restoring an older backup over a newer data folder removes later audit entries from the
   live log. They stay in the folder moved aside and in later archives.
-- PostgreSQL and object-storage deployments (later versions) need their own procedure.
+- These scripts back up and restore the **file store** only. With `store.kind: postgres` they
+  stop with a message; back up the database, the object store folder and the signing key as
+  described in `docs/user-guide/postgresql-store.md` (Backup). An S3 object store is not
+  supported in this version (`docs/legal/OPEN_QUESTIONS.md` L-47).
+- `deploy/backup/backup-restore-test.sh` runs with the objects in `store.cas_dir`
+  (default) and, with `LP_BACKUP_TEST_LAYOUT=plain`, in the data folder.

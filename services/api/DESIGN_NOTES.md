@@ -639,9 +639,47 @@ Decisions taken here:
 - offline commands (`user-add`, `reseal`, `verify-store`, `store-import`) use `Offline`,
   the same backend code with the same checks.
 
-Residual risks: sessions, lockout and jobs per process (sticky sessions needed); each process
-needs its own `data_dir` because the spool is cleared at start; only PostgreSQL 16.15 tested.
-User guide: `docs/user-guide/postgresql-store.md`.
+Residual risks (ADR-0044): each process needs its own `data_dir` because the spool is
+cleared at start; only PostgreSQL 16.15 tested. Sessions, lockout and jobs per process and the
+unshared object store were closed by ADR-0051 (API-22). User guide:
+`docs/user-guide/postgresql-store.md`.
+
+## API-22 Several processes, shared object store, TLS to the database (ADR-0051)
+
+- **One process per data folder.** `lock_data_dir` takes an exclusive `flock`
+  (`std::fs::File::try_lock`) on `<data_dir>/lp-server.lock` for the server, for offline
+  commands on the file store and for `verify-store` on the file store. It waits up to 3 s
+  before refusing, because an analyzer child forked by another thread of the same process can
+  briefly hold an inherited copy of the descriptor between `fork` and `exec`.
+- **`store.cas_dir`** (both kinds): the object store's folder; `Config::cas_root()` is it or
+  `data_dir`. Checked at start-up (absolute, no `..`, not inside the data folder's `spool/`,
+  `cache/` or `archive/`, data folder not inside its `objects/` or `tmp/`). On PostgreSQL the
+  signed audit checkpoint lives there (`Config::checkpoint_dir()`), so every process sees
+  the newest; it is written under a file lock (`audit.checkpoint.lock`) and replaced only when
+  the writer's log still holds the existing checkpoint's entry (never an older head over a
+  newer one). Release archives go to `<cas root>/archive/`. At start-up the server refuses an
+  object store that holds none of the objects the state refers to (wrong `cas_dir`).
+- **Runtime tables** (migration 0002): `lp_sessions`, `lp_lockout`, `lp_jobs` and the counter
+  `lp_runtime.generation`. They are not part of the sealed state or the audit log (they were
+  in memory before, so the state and audit bytes stay identical to the file store's). `begin`
+  re-reads them when the generation changed; `end` writes the difference to what was read
+  (upsert/delete), bumps the generation and commits, still under the advisory lock. Sessions
+  store the same fields as in memory (the SSO `id_token` hint included). Jobs carry the
+  `owner` (the process's `instance-id` in its data folder); at start-up a process drops its
+  own unfinished jobs (its spool was cleared), and jobs of other processes stay.
+- **Lockout across processes**: failures and in-flight reservations are rows; a reservation
+  never settled (the process stopped during the password check) stops counting after
+  `LOCKOUT_SECS`.
+- **TLS**: a connection string that names another host without `sslmode=verify-full` is
+  refused at start-up (loopback and Unix sockets are exempt). TLS failures are named for the
+  operator (unknown CA, wrong host name, server without TLS, missing CA file); rustls reports
+  certificate errors as I/O errors, so `describe` maps those too. No message contains the
+  connection string.
+- **Tests**: `tests/multiprocess.rs` (two real `lp-server serve` processes; file-store
+  refusals), `tests/pg_tls.rs` (verify-full, wrong CA, wrong host name, plain-text server,
+  missing CA file), `backend::postgres::tests::another_host_needs_verify_full`,
+  `config::tests::cas_dir_is_checked`; `just test-pg` runs the whole suite over
+  `sslmode=verify-full`.
 
 ## API-12 Tests
 

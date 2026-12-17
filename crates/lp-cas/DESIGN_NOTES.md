@@ -16,6 +16,7 @@ evidence pack (`lp-pack`) and by `lp-server` for its object folder.
 | CAS-07 | Objects are immutable; the API has no delete. Objects leave the store only through the retention procedure (ARCHITECTURE §12.4, FR-066). A damaged copy is replaced by `put` of the right bytes (repair). | `second_put_is_a_no_op_and_keeps_the_first_encoding`, `corrupt_objects_are_never_returned_and_fsck_names_them` |
 | CAS-08 | `fsck` reads every object and reports: `corrupt`, `unreadable`, `link`, `stray` (not part of the layout), `leftover` (temporary file of an interrupted write), `duplicate` (both encodings), `too-large`. Leftovers and duplicates are not serious; everything else is. | `stray_files_and_duplicates_are_reported`, `leftovers_…` |
 | CAS-09 | Size limit (default 1 GiB) on `put` and on the decoded size of `get`; a Zstandard frame that decodes to more is refused (decompression bomb); the decoder window is limited to 64 MiB. | `size_limit_applies_to_put_and_get` |
+| CAS-11 | Several processes may write one store at the same time (`lp-server` processes sharing `store.cas_dir`, ADR-0051). Temporary names carry the process id, a per-process random nonce and a counter, so two writers never share one. A `put` that finds the object in the other encoding removes that copy only when it does not read intact, so a writer never deletes the intact copy another writer has just renamed into place; if both encodings stay, `fsck` reports a `duplicate` (not serious, CAS-08). | `concurrent_writers_of_the_same_objects_keep_one_intact_copy` (8 threads, one barrier per object; fails on the previous removal code), `concurrent_processes_write_one_store` (4 processes), `the_temporary_name_nonce_is_fixed_per_process` |
 | CAS-10 | `Compression::Auto` (default) compresses objects of at least 512 bytes when the frame saves at least 10 %; a frame is stored only if it decodes back to exactly the input (the encoder is not trusted; a panic in it falls back to raw). | `auto_compresses_only_when_it_helps` |
 
 ## Decisions
@@ -25,10 +26,16 @@ evidence pack (`lp-pack`) and by `lp-server` for its object folder.
   is enough for JSON evidence. Passes `just deny` without allow-list changes.
 - **No `object_store` crate yet.** ARCHITECTURE §12.1 plans the Apache Arrow `object_store`
   crate for an optional S3 backend. v1 ships the local filesystem only; the API (`put`,
-  `get`, `list`, `fsck`) is small enough to put behind that crate later.
+  `get`, `list`, `fsck`) is small enough to put behind that crate later. Checked on
+  2026-12-17 (ADR-0051): `object_store` 0.14.3 with the `aws` feature does not pass `just
+  deny` (banned HTTP client crates, an unmaintained-crate advisory); recorded as L-47 in
+  `docs/legal/OPEN_QUESTIONS.md`, not implemented. Shared storage is a mounted folder named
+  by `store.cas_dir`.
 - **Leftover clean-up is explicit** (`remove_leftovers`), to be called only while no other
   process writes (start-up), so a write in flight is never removed.
-- **No clock, no environment.** Temporary file names use the process id and a counter.
+- **No clock, no environment.** Temporary file names use the process id, a per-process
+  nonce from the standard library's randomly seeded hasher (`RandomState`; not used for any
+  output, so determinism is unaffected) and a counter (CAS-11).
 
 ## Residual risks
 
@@ -36,3 +43,6 @@ evidence pack (`lp-pack`) and by `lp-server` for its object folder.
   compressed frame with another frame of the same content; deletion is detected by the
   references that name the key (packs, records, the state file), not by the store.
 - On Windows the link check is `lstat` only (no inode comparison).
+- Shared folders: CAS-11 relies on `rename` replacing atomically and on `O_EXCL` creation.
+  Local file systems do this; for a network file system (NFS, SMB) it is **UNVERIFIED** in
+  LogicProof's tests, which ran on one local file system only.

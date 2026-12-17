@@ -19,12 +19,15 @@ Subcommands (all offline, standard library only, never print key material or sta
                           state refers to (result, signed record, approval statement) exists.
                           Exit 0 or 1.
   config <server.json> <key>
-                          Prints one configuration value (data_dir, signing_key, ...).
+                          Prints one configuration value (data_dir, signing_key, ...; a dotted
+                          key reads a nested value: store.kind, store.cas_dir). store.kind is
+                          printed as "file" when the configuration has no store section.
   scratch-config <server.json> <out.json> <data-dir> <signing-key> <input-root> <web-dist>
                           Writes a configuration for a verification start on a scratch copy:
                           loopback port 0 (any free port), no checkpoint copy folder (a check
                           must never write into the real one), analyzer sandbox best-effort (no
-                          analysis runs), everything else as configured.
+                          analysis runs), the objects in the scratch data folder (no
+                          store.cas_dir), everything else as configured.
   manifest <stage-dir> <summary-json-text> <tool-version> <created-utc>
                           Writes <stage-dir>/MANIFEST.json (schema logicproof.backup/1).
   check-manifest <stage-dir>
@@ -212,6 +215,16 @@ def cfg(path):
     return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
 
 
+def cfg_value(c, key):
+    """A value of the configuration; `a.b` reads a nested value."""
+    v = c
+    for part in key.split("."):
+        v = v.get(part) if isinstance(v, dict) else None
+    if v is None and key == "store.kind":
+        return "file"  # no store section: the file store (services/api/src/config.rs)
+    return v
+
+
 def scratch_config(src, out, data_dir, key, input_root, web_dist):
     c = cfg(src)
     c["bind"] = "127.0.0.1:0"
@@ -225,6 +238,10 @@ def scratch_config(src, out, data_dir, key, input_root, web_dist):
     # secret (ADR-0041): SSO-provisioned users stay in the state and load without it.
     c.pop("sso", None)
     c.setdefault("analyzer", {})["sandbox"] = "best-effort"
+    # The copy holds its objects in its own data folder (ADR-0051: store.cas_dir may name a
+    # folder outside the data folder; the check must never read or write the real one).
+    if isinstance(c.get("store"), dict):
+        c["store"].pop("cas_dir", None)
     fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(c, f, indent=2)
@@ -274,7 +291,7 @@ def main(argv):
             print(json.dumps({k: v for k, v in r.items() if k != "problems"}, sort_keys=True))
             return 1 if r["problems"] else 0
         if cmd == "config" and len(args) == 2:
-            v = cfg(args[0]).get(args[1])
+            v = cfg_value(cfg(args[0]), args[1])
             print("" if v is None else v)
             return 0
         if cmd == "scratch-config" and len(args) == 6:

@@ -1,5 +1,5 @@
 # lp-server operator commands — English (services/api, ADR-0048). The `serve` log lines stay
-# English (journald, scripts and runbooks search them); so do the `verify-store: ok` and
+# English (journald, scripts and runbooks search them); so do the `verify-store: ok`, `NOTE` and
 # `FAILED` result lines. Every key exists in every language (NFR-070; lp-i18n test).
 
 server-help =
@@ -55,6 +55,7 @@ server-objects =
         [one] 1 problem
        *[other] { $problems } problems
     }
+server-object-store = object store { $path }: { $objects } stored objects read and checked against their SHA-256
 server-store-imported =
     imported { $entries } audit entries and the state (sha256 { $sha256 }); { $objects ->
         [one] 1 object

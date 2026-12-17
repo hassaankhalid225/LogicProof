@@ -645,6 +645,13 @@ impl Objects {
         self.cas.get_hex(key).map_err(|e| e.to_string())
     }
 
+    /// `true` if a file for the key is present (not read or checked; cheap).
+    pub fn has(&self, key: &str) -> bool {
+        lp_cas::parse_key(key)
+            .ok()
+            .is_some_and(|k| matches!(self.cas.encoding(&k), Ok(Some(_))))
+    }
+
     /// Reads every object and reports corrupt, unreadable, linked or stray files
     /// (`lp-server verify-store`).
     ///
