@@ -744,6 +744,24 @@ async fn real_responses_validate_against_the_document() {
     j.call(
         a,
         Method::GET,
+        "/api/v1/session/sso",
+        "/api/v1/session/sso",
+        None,
+    )
+    .await;
+    let (st, _, _) = j
+        .call(
+            a,
+            Method::DELETE,
+            "/api/v1/session/sso",
+            "/api/v1/session/sso",
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    j.call(
+        a,
+        Method::GET,
         "/api/v1/projects/{pid}/releases",
         "/api/v1/projects/P-0001/releases",
         None,

@@ -225,6 +225,43 @@ pub struct ReauthStatus {
     pub fresh: bool,
 }
 
+/// `GET /api/v1/session/sso`: the single sign-on identities linked to the signed-in account
+/// (ADR-0056 §2). The account holds at most one link today; a list keeps the shape stable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkedIdentities {
+    /// The linked identities (none or one).
+    pub identities: Vec<LinkedIdentity>,
+    /// The account has a local password: it can unlink, and link with the password as proof.
+    pub has_password: bool,
+}
+
+/// One linked identity, as its holder sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkedIdentity {
+    /// The provider's issuer URL.
+    pub issuer: String,
+    /// The provider's subject identifier of the person (the holder's own).
+    pub subject: String,
+    /// The configured provider name when the issuer is the configured one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// When it was linked (RFC 3339).
+    pub linked_at: String,
+    /// Who linked it: `self` (the holder, with password proof), `administrator` (an
+    /// administrator created the account from a sign-in request) or `just-in-time` (created
+    /// at the first sign-in).
+    pub linked_by: String,
+}
+
+/// `POST /api/v1/session/sso/link`: the account holder's password, as proof before a link
+/// starts (ADR-0056 §2; internal review OIDC-R-08).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkProof {
+    /// The account's current password.
+    pub password: String,
+}
+
 /// `DELETE /api/v1/session` of an `sso` session when the provider offers RP-initiated logout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogoutInfo {

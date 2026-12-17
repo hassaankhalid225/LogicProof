@@ -235,6 +235,9 @@ pub struct Session {
     /// Time of the last fresh sign-in at the identity provider for an approval (`auth_time`),
     /// consumed by the approval ([`SessionStore::take_reauth`]).
     pub reauth_at: Option<u64>,
+    /// When the account holder last proved their password to link a single sign-on identity
+    /// (ADR-0056 §2), consumed by the start of the link ([`SessionStore::take_link_proof`]).
+    pub link_proof_at: Option<u64>,
     /// The ID token of a single sign-on session, for the logout hint only.
     pub id_token: Option<Hidden>,
 }
@@ -280,6 +283,7 @@ impl SessionStore {
             last_seen: now,
             method,
             reauth_at: None,
+            link_proof_at: None,
             id_token,
         };
         self.sessions.insert(token_key(&token), s.clone());
@@ -348,6 +352,30 @@ impl SessionStore {
             s.reauth_at = None;
         }
         fresh
+    }
+
+    /// Records that the holder of the live session `token` just proved their password to link
+    /// a single sign-on identity (ADR-0056 §2). `false` if there is no such session.
+    pub fn set_link_proof(&mut self, token: &str, now: u64) -> bool {
+        match self.sessions.get_mut(&token_key(token)) {
+            Some(s) if live(s, now) => {
+                s.link_proof_at = Some(now);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Consumes the session's link proof: `true` if it was at most `max_age` seconds old. A
+    /// proof serves one link attempt only.
+    pub fn take_link_proof(&mut self, token: &str, now: u64, max_age: u64) -> bool {
+        match self.sessions.get_mut(&token_key(token)) {
+            Some(s) => s
+                .link_proof_at
+                .take()
+                .is_some_and(|t| now >= t && now - t <= max_age),
+            None => false,
+        }
     }
 
     /// Ends every session of a user (e.g. after a role or password change).
@@ -874,6 +902,28 @@ mod tests {
         let m = matrix();
         assert_eq!(m.len(), Role::ALL.len());
         assert!(m.iter().all(|(_, ps)| ps.contains(&Read)));
+    }
+
+    #[test]
+    fn link_proofs_are_single_use_and_short_lived() {
+        let mut s = SessionStore::new();
+        let (a, _) = s.create("person-1", 100).unwrap();
+        let (b, _) = s.create("person-2", 100).unwrap();
+        assert!(!s.take_link_proof(&a, 100, 300));
+        assert!(s.set_link_proof(&a, 110));
+        // Bound to the session that proved it.
+        assert!(!s.take_link_proof(&b, 110, 300));
+        assert!(s.take_link_proof(&a, 410, 300));
+        assert!(!s.take_link_proof(&a, 410, 300));
+        assert!(s.set_link_proof(&a, 500));
+        assert!(!s.take_link_proof(&a, 801, 300));
+        // Consumed even when too old.
+        assert!(!s.take_link_proof(&a, 600, 300));
+        assert!(!s.set_link_proof("no-such-token", 1));
+        // An ended session holds no proof.
+        assert!(s.set_link_proof(&a, 900));
+        s.remove(&a);
+        assert!(!s.take_link_proof(&a, 900, 300));
     }
 
     #[test]

@@ -477,6 +477,50 @@ impl Drop for Reserved {
     }
 }
 
+/// Checks the signed-in person's own password like a login (lockout reservation, M8 review
+/// F-02) and answers the caller. `403 reauth.failed` for a wrong password, `429 auth.locked`
+/// while the name is locked. Used before an identity link starts (ADR-0056 §2).
+pub(crate) async fn prove_password(
+    s: &Shared,
+    headers: &HeaderMap,
+    password: String,
+) -> ApiResult<Caller> {
+    let password = zeroize::Zeroizing::new(password);
+    let (c, stored, ticket) = {
+        let mut inner = s.lock();
+        let c = caller(s, &mut inner, headers, true)?;
+        let Some(t) = inner.lockout.begin(&c.username, s.now()) else {
+            return Err(locked_error("password checks"));
+        };
+        let stored = inner
+            .state
+            .users
+            .get(&c.actor_id)
+            .map(|u| u.password_hash.clone())
+            .unwrap_or_default();
+        (c, stored, t)
+    };
+    let attempt = Reserved {
+        s: Arc::clone(s),
+        ticket: Some(ticket),
+    };
+    let stored = if stored.is_empty() {
+        s.dummy_hash.clone()
+    } else {
+        stored
+    };
+    let ok = verify_password(s, password.to_string(), stored).await?;
+    attempt.settle(ok);
+    if !ok {
+        return Err(problem(
+            StatusCode::FORBIDDEN,
+            "reauth.failed",
+            "the current password is wrong",
+        ));
+    }
+    Ok(c)
+}
+
 fn locked_error(what: &str) -> ApiError {
     problem(
         StatusCode::TOO_MANY_REQUESTS,
@@ -1196,6 +1240,7 @@ async fn reset_password(
         u.password_hash = password_hash;
         u.password_set_by = Some(c.actor_id.clone());
     }
+    crate::sso::unlink_on_password(&s, &mut inner, &c.actor_id, &target, "password-reset")?;
     inner.sessions.remove_user(&target);
     save(&s, &mut inner)?;
     Ok(StatusCode::NO_CONTENT)
@@ -1268,6 +1313,8 @@ async fn change_password(
         u.password_hash = password_hash;
         u.password_set_by = Some(c.actor_id.clone());
     }
+    // A link made with a stolen session must not outlive the password change (ADR-0056 §2).
+    crate::sso::unlink_on_password(&s, &mut inner, &c.actor_id, &c.actor_id, "password-change")?;
     inner.sessions.remove_user_except(&c.actor_id, &c.token);
     save(&s, &mut inner)?;
     Ok(StatusCode::NO_CONTENT)

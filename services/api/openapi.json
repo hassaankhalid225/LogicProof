@@ -2489,7 +2489,7 @@
     "/api/v1/session/password": {
       "put": {
         "operationId": "changePassword",
-        "summary": "Change the caller's own password (ends the other sessions).",
+        "summary": "Change the caller's own password (ends the other sessions and the account's single sign-on link, ADR-0056).",
         "tags": [
           "session"
         ],
@@ -2597,6 +2597,179 @@
           },
           {
             "sessionTls": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session/sso": {
+      "get": {
+        "operationId": "getOwnSsoLinks",
+        "summary": "The single sign-on identities linked to the caller's own account (ADR-0056).",
+        "tags": [
+          "sso"
+        ],
+        "responses": {
+          "200": {
+            "description": "Linked identities (none or one).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedIdentities"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "unlinkOwnSso",
+        "summary": "Remove the caller's own single sign-on link (audited `sso.unlink`). Refused when it is the account's only way to sign in. The account's other sessions end; a single sign-on session ends too and its cookie is cleared (ADR-0056).",
+        "tags": [
+          "sso"
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "server.internal",
+          "sso.not-linked",
+          "sso.unlink-last-credential",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session/sso/link": {
+      "post": {
+        "operationId": "proveForSsoLink",
+        "summary": "The caller's password as proof before linking a single sign-on identity (ADR-0056). Checked like a login (lockout). Held with the session for 5 minutes; serves one `GET /api/v1/sso/login?purpose=link`, which without it redirects with `sso_error=sso.link-proof`.",
+        "tags": [
+          "sso"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkProof"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Proof recorded for this session."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.locked",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "reauth.failed",
+          "server.busy",
+          "server.internal",
+          "sso.already-linked",
+          "sso.link-needs-password",
+          "sso.not-configured",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
           }
         ]
       }
@@ -3204,7 +3377,7 @@
     "/api/v1/users/{username}/password": {
       "put": {
         "operationId": "resetPassword",
-        "summary": "Set another account's password (administrator).",
+        "summary": "Set another account's password (administrator); ends the account's sessions and its single sign-on link (ADR-0056).",
         "tags": [
           "users"
         ],
@@ -4910,6 +5083,74 @@
         "required": [
           "key_id",
           "public_key_pem"
+        ],
+        "additionalProperties": false
+      },
+      "LinkProof": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "additionalProperties": false
+      },
+      "LinkedIdentities": {
+        "type": "object",
+        "description": "`GET /api/v1/session/sso` (ADR-0056).",
+        "properties": {
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedIdentity"
+            }
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "The account has a local password: it can unlink, and link with the password as proof."
+          }
+        },
+        "required": [
+          "identities",
+          "has_password"
+        ],
+        "additionalProperties": false
+      },
+      "LinkedIdentity": {
+        "type": "object",
+        "description": "One linked identity, as its holder sees it.",
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string",
+            "description": "The provider's subject identifier (the holder's own)."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The configured provider name, when the issuer is the configured one."
+          },
+          "linked_at": {
+            "type": "string"
+          },
+          "linked_by": {
+            "type": "string",
+            "enum": [
+              "self",
+              "administrator",
+              "just-in-time"
+            ]
+          }
+        },
+        "required": [
+          "issuer",
+          "subject",
+          "linked_at",
+          "linked_by"
         ],
         "additionalProperties": false
       },
@@ -6816,6 +7057,18 @@
       ],
       "description": "Internal error (details in the server log only)."
     },
+    "sso.already-linked": {
+      "status": [
+        409
+      ],
+      "description": "The account is already linked to a single sign-on identity; unlink it first."
+    },
+    "sso.link-needs-password": {
+      "status": [
+        409
+      ],
+      "description": "Linking needs the account's password as proof; the account has none."
+    },
     "sso.link-taken": {
       "status": [
         409
@@ -6851,6 +7104,12 @@
         404
       ],
       "description": "No such sign-in request."
+    },
+    "sso.unlink-last-credential": {
+      "status": [
+        409
+      ],
+      "description": "The link is the account's only way to sign in; an administrator can set a password first."
     },
     "statement.unconfirmed": {
       "status": [

@@ -22,7 +22,10 @@ use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
-use lp_api_types::{API_BASE, CreateSsoAccount, ReauthStatus, SsoInfo, SsoRequestInfo};
+use lp_api_types::{
+    API_BASE, CreateSsoAccount, LinkProof, LinkedIdentities, LinkedIdentity, ReauthStatus, SsoInfo,
+    SsoRequestInfo,
+};
 use lp_auth::{AuthMethod, Hidden};
 use lp_canon::{Object, Value};
 use lp_oidc::{Identity, OidcClient, OidcError, Provisioning, Purpose};
@@ -36,6 +39,10 @@ use crate::{Inner, SSO_ACTOR};
 /// The callback route; `sso.redirect_uri` must end in it.
 pub(crate) const CALLBACK_PATH: &str = "/api/v1/sso/callback";
 
+/// How long a password proof for a link stays valid (ADR-0056 §2): the same 5 minutes as a
+/// re-authentication for an approval.
+const LINK_PROOF_MAX_AGE_SECS: u64 = lp_oidc::REAUTH_MAX_AGE_SECS;
+
 const FLOW_COOKIE: &str = "lp_sso";
 const FLOW_COOKIE_TLS: &str = "__Host-lp_sso";
 
@@ -46,6 +53,16 @@ pub(crate) fn routes() -> crate::api::Routes {
         .route(&format!("{b}/sso/login"), get(start))
         .route(CALLBACK_PATH, get(callback))
         .route(&format!("{b}/session/reauth"), get(reauth_status))
+        .route(
+            &format!("{b}/session/sso"),
+            get(linked_identities).delete(unlink_own),
+        )
+        .route(
+            &format!("{b}/session/sso/link"),
+            post(link_proof).layer(axum::extract::DefaultBodyLimit::max(
+                crate::api::MAX_LOGIN_BODY,
+            )),
+        )
         .route(&format!("{b}/sso/requests"), get(list_requests))
         .route(&format!("{b}/sso/requests/{{id}}"), delete(dismiss_request))
         .route(
@@ -222,6 +239,14 @@ async fn start(
                     .is_some_and(|u| u.sso.is_some())
                 {
                     return Ok(see_other("/?sso_error=sso.already-linked#/account"));
+                }
+                // The account holder proved their password just before (ADR-0056 §2,
+                // internal review OIDC-R-08): a borrowed session alone cannot link.
+                if !inner
+                    .sessions
+                    .take_link_proof(&c.token, s.now(), LINK_PROOF_MAX_AGE_SECS)
+                {
+                    return Ok(see_other("/?sso_error=sso.link-proof#/account"));
                 }
                 Purpose::Link {
                     actor_id: c.actor_id,
@@ -660,6 +685,7 @@ fn link(
     let mut d = Object::new();
     d.insert("person", actor_id);
     d.insert("by", "self");
+    d.insert("proof", "password");
     audit_sso(s, &mut inner, actor_id, "sso.link", Some(ident), d)?;
     save(s, &mut inner)?;
     drop(inner);
@@ -943,4 +969,183 @@ async fn unlink(
     }
     save(&s, &mut inner)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------- own links (ADR-0056 §2)
+
+/// `GET /api/v1/session/sso`: the identities linked to the signed-in account, for Account
+/// settings. Works also when single sign-on is no longer configured (links stay in the state).
+async fn linked_identities(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+) -> ApiResult<Json<LinkedIdentities>> {
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, false)?;
+    let u = inner
+        .state
+        .users
+        .get(&c.actor_id)
+        .ok_or_else(|| internal("user vanished"))?;
+    let configured = s.sso.as_ref().map(OidcClient::config);
+    let identities = u
+        .sso
+        .iter()
+        .map(|l| LinkedIdentity {
+            issuer: l.issuer.clone(),
+            subject: l.subject.clone(),
+            provider: configured
+                .filter(|c| c.issuer == l.issuer)
+                .map(|c| c.display_name.trim().to_owned()),
+            linked_at: l.linked_at.clone(),
+            linked_by: match &l.linked_by {
+                None => "just-in-time",
+                Some(by) if *by == u.actor_id => "self",
+                Some(_) => "administrator",
+            }
+            .to_owned(),
+        })
+        .collect();
+    Ok(Json(LinkedIdentities {
+        identities,
+        has_password: !u.password_hash.is_empty(),
+    }))
+}
+
+/// `POST /api/v1/session/sso/link`: the account holder's password, checked like a login
+/// (lockout), before a link starts (ADR-0056 §2, internal review OIDC-R-08). The proof is held
+/// with the session for 5 minutes and serves one `GET /api/v1/sso/login?purpose=link`.
+async fn link_proof(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<LinkProof>,
+) -> ApiResult<StatusCode> {
+    client(&s)?;
+    {
+        let mut inner = s.lock();
+        let c = caller(&s, &mut inner, &headers, true)?;
+        let u = inner
+            .state
+            .users
+            .get(&c.actor_id)
+            .ok_or_else(|| internal("user vanished"))?;
+        if u.sso.is_some() {
+            return Err(problem(
+                StatusCode::CONFLICT,
+                "sso.already-linked",
+                "this account is already linked to a single sign-on identity; unlink it first",
+            ));
+        }
+        // Only a password account can be without a link: an account created from single
+        // sign-on always holds its identity, and removing its only credential is refused.
+        if u.password_hash.is_empty() {
+            return Err(problem(
+                StatusCode::CONFLICT,
+                "sso.link-needs-password",
+                "linking needs the account's password as proof; ask an administrator",
+            ));
+        }
+    }
+    let c = crate::api::prove_password(&s, &headers, req.password).await?;
+    let mut inner = s.lock();
+    if !inner.sessions.set_link_proof(&c.token, s.now()) {
+        return Err(problem(
+            StatusCode::UNAUTHORIZED,
+            "auth.expired",
+            "the session has ended; log in again",
+        ));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/session/sso`: the account holder removes their own link (audited
+/// `sso.unlink`, by `self`). Refused for an account without a password (it could not sign in
+/// any more). The account's other sessions end; a single sign-on session ends too (it was
+/// opened through the identity that is now gone), and its cookie is cleared.
+async fn unlink_own(State(s): State<Shared>, headers: HeaderMap) -> ApiResult<Response> {
+    let mut inner = s.lock();
+    let c = caller(&s, &mut inner, &headers, true)?;
+    let has_password = inner
+        .state
+        .users
+        .get(&c.actor_id)
+        .is_some_and(|u| !u.password_hash.is_empty());
+    let linked = inner
+        .state
+        .users
+        .get(&c.actor_id)
+        .is_some_and(|u| u.sso.is_some());
+    if !linked {
+        return Err(problem(
+            StatusCode::NOT_FOUND,
+            "sso.not-linked",
+            "the account has no single sign-on link",
+        ));
+    }
+    if !has_password {
+        return Err(problem(
+            StatusCode::CONFLICT,
+            "sso.unlink-last-credential",
+            "the link is this account's only way to sign in; an administrator can set a password first",
+        ));
+    }
+    let link = inner
+        .state
+        .users
+        .get_mut(&c.actor_id)
+        .and_then(|u| u.sso.take())
+        .ok_or_else(|| internal("link vanished"))?;
+    let mut d = Object::new();
+    d.insert("person", c.actor_id.as_str());
+    d.insert("by", "self");
+    audit_sso(
+        &s,
+        &mut inner,
+        &c.actor_id,
+        "sso.unlink",
+        Some((&link.issuer, &link.subject)),
+        d,
+    )?;
+    let ends_this = c.method == AuthMethod::Sso;
+    if ends_this {
+        inner.sessions.remove_user(&c.actor_id);
+    } else {
+        inner.sessions.remove_user_except(&c.actor_id, &c.token);
+    }
+    save(&s, &mut inner)?;
+    let mut res = StatusCode::NO_CONTENT.into_response();
+    if ends_this {
+        res.headers_mut()
+            .insert(header::SET_COOKIE, cookie(&s, "", true));
+    }
+    Ok(res)
+}
+
+/// A password change (`password-change`, by the holder) or an administrator's reset
+/// (`password-reset`) ends the account's single sign-on link (ADR-0056 §2, internal review
+/// OIDC-R-08): a link made by someone who briefly held the session must not survive the step
+/// the holder takes to lock them out. Audited as `sso.unlink` with the reason; the holder
+/// links again (password + provider sign-in) if they want. Called inside the critical section
+/// before it is saved; `false` when there was no link.
+pub(crate) fn unlink_on_password(
+    s: &Shared,
+    inner: &mut Inner,
+    actor: &str,
+    person: &str,
+    reason: &str,
+) -> ApiResult<bool> {
+    let Some(link) = inner.state.users.get_mut(person).and_then(|u| u.sso.take()) else {
+        return Ok(false);
+    };
+    let mut d = Object::new();
+    d.insert("person", person);
+    d.insert("by", reason);
+    audit_sso(
+        s,
+        inner,
+        actor,
+        "sso.unlink",
+        Some((&link.issuer, &link.subject)),
+        d,
+    )?;
+    Ok(true)
 }

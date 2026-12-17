@@ -377,8 +377,40 @@ impl H {
         }
     }
 
-    /// Starts a sign-on; returns the provider's authorization URL and the flow cookie.
+    /// The account holder's password proof before a link (ADR-0056 §2).
+    async fn link_proof(&self, who: &Who, password: &str) -> Res {
+        self.post(
+            "/api/v1/session/sso/link",
+            who,
+            json!({ "password": password }),
+        )
+        .await
+    }
+
+    /// `GET /api/v1/sso/login?purpose=link` from `who`'s session, without a proof of its own.
+    async fn link_start(&self, who: &Who) -> Res {
+        self.raw(
+            Method::GET,
+            "/api/v1/sso/login?purpose=link",
+            &[&who.cookie],
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// Starts a sign-on; returns the provider's authorization URL and the flow cookie. A link
+    /// is preceded by the password proof.
     async fn start(&self, purpose: &str, session: Option<&Who>) -> (String, String) {
+        if let (Some(w), "link") = (session, purpose) {
+            let r = self.link_proof(w, PW).await;
+            assert_eq!(
+                r.status,
+                StatusCode::NO_CONTENT,
+                "{}",
+                String::from_utf8_lossy(&r.body)
+            );
+        }
         let cookies: Vec<&str> = session.map(|w| w.cookie.as_str()).into_iter().collect();
         let r = self
             .raw(
@@ -1423,4 +1455,314 @@ async fn forwarded_for_counts_only_from_listed_proxies() {
         )
         .await;
     assert_limited(&r, 6, "from your address");
+}
+
+/// The `details` of an audit entry as JSON.
+fn details(e: &lp_evidence::audit::AuditEntry) -> Value {
+    let d = lp_canon::Value::Object(e.input.details.clone());
+    serde_json::from_str(&lp_canon::to_canonical_string(&d)).unwrap()
+}
+
+/// ADR-0056 §2 (internal review OIDC-R-08): a link needs the account holder's password just
+/// before it starts (single use, 5 minutes, bound to the session), is listed for the holder,
+/// can be removed by the holder, and ends when the password is changed or reset. Every link
+/// and unlink is audited with who and why.
+#[tokio::test]
+async fn linking_needs_the_password_and_ends_with_a_password_change() {
+    let h = harness_with("link-proof", "admin-approval", |c| {
+        // Many sign-ons from one (test) address in this test.
+        c.rate_limit.sso_start_per_source = lp_server::limit::Rate {
+            burst: 1000,
+            per_minute: 6000,
+        };
+    })
+    .await;
+    let admin = h.login("admin").await;
+    let bob = h.login("bob").await;
+    let mine = h.get("/api/v1/session/sso", &bob).await;
+    assert_eq!(mine.status, StatusCode::OK);
+    assert_eq!(mine.json(), json!({"identities": [], "has_password": true}));
+
+    // A session alone cannot start a link.
+    let r = h.link_start(&bob).await;
+    assert_eq!(r.location(), "/?sso_error=sso.link-proof#/account");
+    // A wrong password is refused like a login attempt.
+    let r = h.link_proof(&bob, "not the password at all").await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::FORBIDDEN, "reauth.failed")
+    );
+    assert_eq!(
+        h.link_start(&bob).await.location(),
+        "/?sso_error=sso.link-proof#/account"
+    );
+    // The proof belongs to the session that gave it.
+    let bob2 = h.login("bob").await;
+    assert_eq!(h.link_proof(&bob2, PW).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        h.link_start(&bob).await.location(),
+        "/?sso_error=sso.link-proof#/account"
+    );
+    // It lasts 5 minutes.
+    h.advance(lp_oidc::REAUTH_MAX_AGE_SECS + 1);
+    assert_eq!(
+        h.link_start(&bob2).await.location(),
+        "/?sso_error=sso.link-proof#/account"
+    );
+    // And serves one start.
+    assert_eq!(h.link_proof(&bob, PW).await.status, StatusCode::NO_CONTENT);
+    let first = h.link_start(&bob).await;
+    assert!(
+        first.location().starts_with(&h.idp.issuer),
+        "{}",
+        first.location()
+    );
+    assert_eq!(
+        h.link_start(&bob).await.location(),
+        "/?sso_error=sso.link-proof#/account"
+    );
+    // The proof needs CSRF and a session.
+    let r = h
+        .raw(
+            Method::POST,
+            "/api/v1/session/sso/link",
+            &[&bob.cookie],
+            None,
+            Some(json!({"password": PW})),
+        )
+        .await;
+    assert_eq!(r.code(), "csrf.invalid");
+
+    // With the proof the link completes and is listed.
+    assert_eq!(
+        h.sso("link", Some(&bob), "bob-idp").await.location(),
+        "/?sso=linked#/account"
+    );
+    let mine = h.get("/api/v1/session/sso", &bob).await.json();
+    assert_eq!(mine["has_password"], true);
+    let ids = mine["identities"].as_array().unwrap();
+    assert_eq!(ids.len(), 1);
+    assert_eq!(ids[0]["issuer"], json!(h.idp.issuer));
+    assert_eq!(ids[0]["subject"], "bob-idp");
+    assert_eq!(ids[0]["provider"], "Mock IdP");
+    assert_eq!(ids[0]["linked_by"], "self");
+    // A second proof is refused while linked.
+    let r = h.link_proof(&bob, PW).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "sso.already-linked")
+    );
+
+    // The holder unlinks; the identity no longer signs in as bob (it becomes a request).
+    let r = h
+        .call(Method::DELETE, "/api/v1/session/sso", &bob, None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert!(r.cookies().is_empty(), "a password session stays");
+    assert_eq!(h.get("/api/v1/session", &bob).await.status, StatusCode::OK);
+    // The other session of bob ended.
+    assert_eq!(
+        h.get("/api/v1/session", &bob2).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        h.get("/api/v1/session/sso", &bob).await.json()["identities"],
+        json!([])
+    );
+    let r = h
+        .call(Method::DELETE, "/api/v1/session/sso", &bob, None)
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::NOT_FOUND, "sso.not-linked")
+    );
+    assert_eq!(
+        h.sso("login", None, "bob-idp").await.location(),
+        "/?sso_error=sso.pending"
+    );
+
+    // Linked again, then the holder changes the password: the link ends.
+    assert_eq!(
+        h.sso("link", Some(&bob), "bob-idp").await.location(),
+        "/?sso=linked#/account"
+    );
+    let new_pw = "another long passphrase 42";
+    let r = h
+        .call(
+            Method::PUT,
+            "/api/v1/session/password",
+            &bob,
+            Some(json!({"current_password": PW, "new_password": new_pw})),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(
+        h.get("/api/v1/session/sso", &bob).await.json()["identities"],
+        json!([])
+    );
+    assert_eq!(
+        h.get("/api/v1/session", &bob).await.json()["user"]["sso_linked"],
+        false
+    );
+    assert_eq!(
+        h.sso("login", None, "bob-idp").await.location(),
+        "/?sso_error=sso.pending"
+    );
+
+    // Linked again (with the new password), then an administrator resets the password: the
+    // link ends as well.
+    assert_eq!(
+        h.link_proof(&bob, new_pw).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let (url, flow) = {
+        let r = h.link_start(&bob).await;
+        let flow = r
+            .cookies()
+            .into_iter()
+            .find(|c| c.starts_with("lp_sso="))
+            .unwrap();
+        (r.location(), flow)
+    };
+    let redirect = h.idp.authorize(&url, "bob-idp").unwrap();
+    assert_eq!(
+        h.back(&redirect, &[&flow, &bob.cookie]).await.location(),
+        "/?sso=linked#/account"
+    );
+    let r = h
+        .call(
+            Method::PUT,
+            "/api/v1/users/bob/password",
+            &admin,
+            Some(json!({"password": "an administrator's reset 77"})),
+        )
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let users = h.get("/api/v1/users", &admin).await.json();
+    let row = users
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "bob")
+        .unwrap();
+    assert_eq!(row["sso_linked"], false);
+
+    // The audit trail: every link with its proof, every unlink with who and why.
+    let (entries, text) = h.audit();
+    let bob_id = row["actor_id"].as_str().unwrap();
+    let admin_id = h.get("/api/v1/session", &admin).await.json()["user"]["actor_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let links: Vec<(String, Value)> = entries
+        .iter()
+        .filter(|e| e.input.action == "sso.link" || e.input.action == "sso.unlink")
+        .map(|e| (e.input.action.clone(), details(e)))
+        .collect();
+    let summary: Vec<(String, String, String)> = links
+        .iter()
+        .map(|(a, d)| {
+            (
+                a.clone(),
+                d["by"].as_str().unwrap_or("").to_owned(),
+                d["proof"].as_str().unwrap_or("-").to_owned(),
+            )
+        })
+        .collect();
+    let s = |a: &str, b: &str, c: &str| (a.to_owned(), b.to_owned(), c.to_owned());
+    assert_eq!(
+        summary,
+        [
+            s("sso.link", "self", "password"),
+            s("sso.unlink", "self", "-"),
+            s("sso.link", "self", "password"),
+            s("sso.unlink", "password-change", "-"),
+            s("sso.link", "self", "password"),
+            s("sso.unlink", "password-reset", "-"),
+        ]
+    );
+    for (_, d) in &links {
+        assert_eq!(d["person"], bob_id);
+    }
+    let reset = entries
+        .iter()
+        .rfind(|e| e.input.action == "sso.unlink")
+        .unwrap();
+    assert_eq!(reset.input.actor_id, admin_id);
+    assert_no_secrets(&text, &["bob-idp"]);
+}
+
+/// ADR-0056 §2: an account created from single sign-on has no password, so its link is its
+/// only credential: the holder cannot remove it, and linking another identity is refused. A
+/// password account signed in through its identity ends that session when it unlinks.
+#[tokio::test]
+async fn the_last_credential_stays_and_an_sso_session_ends_with_its_link() {
+    let h = harness("link-last", "just-in-time").await;
+    let carol = h.sso_login("carol-idp").await;
+    let mine = h.get("/api/v1/session/sso", &carol).await.json();
+    assert_eq!(mine["has_password"], false);
+    assert_eq!(mine["identities"][0]["linked_by"], "just-in-time");
+    let r = h
+        .call(Method::DELETE, "/api/v1/session/sso", &carol, None)
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "sso.unlink-last-credential")
+    );
+    let r = h.link_proof(&carol, PW).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "sso.already-linked")
+    );
+
+    // bob (password) links, signs in through the identity, and unlinks from that session.
+    let bob_pw = h.login("bob").await;
+    assert_eq!(
+        h.sso("link", Some(&bob_pw), "bob-idp").await.location(),
+        "/?sso=linked#/account"
+    );
+    let bob = h.sso_login("bob-idp").await;
+    let r = h
+        .call(Method::DELETE, "/api/v1/session/sso", &bob, None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert!(
+        r.cookies().iter().any(|c| c == "lp_session="),
+        "{:?}",
+        r.cookies()
+    );
+    for who in [&bob, &bob_pw] {
+        assert_eq!(
+            h.get("/api/v1/session", who).await.status,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    // bob still signs in with the password.
+    let again = h.login("bob").await;
+    assert_eq!(
+        h.get("/api/v1/session/sso", &again).await.json()["identities"],
+        json!([])
+    );
+    // Wrong proofs count towards the sign-in lockout.
+    for _ in 0..lp_auth::LOCKOUT_THRESHOLD {
+        assert_eq!(
+            h.link_proof(&again, "wrong password, wrong").await.code(),
+            "reauth.failed"
+        );
+    }
+    let r = h.link_proof(&again, PW).await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, "auth.locked")
+    );
 }
