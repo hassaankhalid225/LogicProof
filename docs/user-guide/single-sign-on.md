@@ -29,12 +29,29 @@ provider's groups.
 If you already have a LogicProof account with a password:
 
 1. Sign in with your username and password.
-2. Open your account page (**Password** in the top bar). Under **Single sign-on**, select **Link <provider>** and sign in at the
-   provider.
-3. The page confirms that single sign-on is linked. From then on you can use either way to
-   sign in.
+2. Open your account page (**Account** in the top bar). Under **Single sign-on**, select
+   **Link <provider>**, enter your password and select **Confirm and continue to
+   <provider>**. Then sign in at the provider.
+3. The page confirms that single sign-on is linked and lists the linked identity: issuer,
+   subject, when it was linked and by whom. From then on you can use either way to sign in.
 
-An identity can be linked to one account only.
+The password is asked for so that someone who only has your signed-in browser (an unlocked
+PC, a copied session cookie) cannot link their own provider identity to your account (ADR-0056;
+internal review OIDC-R-08). The confirmation counts for one link within 5 minutes; wrong
+passwords count towards the sign-in lockout. A link started without it (for example an old
+bookmark of the provider page) is refused with "Linking needs your password first".
+
+An identity can be linked to one account only, and an account has at most one link.
+
+**Removing a link.** **Remove link** on the account page removes it after a confirmation; your
+other sessions end, and a session you signed in to with that link ends too. An account
+without a password keeps its only link (ask your administrator to set a password first).
+
+**A password change removes the link.** Changing your password, or an administrator setting a
+new one, removes the account's link, because a link made by someone with your old password
+should not outlive it. Link the provider again afterwards if you still want it. Each removal
+is in the audit log (`sso.unlink`, with `self`, `administrator`, `password-change` or
+`password-reset`).
 
 ## Approving with single sign-on
 
@@ -76,6 +93,37 @@ then continues to the provider's sign-out page.
 - **Remove single sign-on link** on the Users page unlinks an account and ends its single
   sign-on sessions. An account without a password cannot sign in until it is linked again
   or you set a password.
+- **Reset a password** on the Users page also removes the account's link (audited as
+  `sso.unlink`, `password-reset`); the person links it again with the new password.
+- **Rate limits** (ADR-0056). The anonymous single sign-on routes are limited in each server
+  process: sign-in starts (`GET /api/v1/sso/login`, `purpose=login`) and callbacks that match
+  no pending sign-in. Default: per client address 10 at once, then 10 per minute; all
+  addresses together 300 at once, then 600 per minute. An IPv6 address counts by its /64
+  prefix. Over the limit, the server answers `429 sso.rate-limited` with `Retry-After`; the
+  browser shows that JSON answer (the request is a page navigation). Link and
+  re-authentication starts (they need a session) and the callback of a pending sign-in are
+  not limited, so a flood cannot block an approver. Together the limits keep the table of
+  pending sign-ins (10 000, 10 minutes each) from filling, so a flood cannot push out a
+  sign-in already under way. Settings in `server.json`:
+
+  ```json
+  "rate_limit": {
+    "sso_start_per_source": { "burst": 10, "per_minute": 10 },
+    "sso_start_global": { "burst": 300, "per_minute": 600 },
+    "sso_callback_per_source": { "burst": 10, "per_minute": 10 },
+    "sso_callback_global": { "burst": 300, "per_minute": 600 },
+    "trusted_proxies": ["127.0.0.1"]
+  }
+  ```
+
+  `sso_start_global` must keep `burst + 10 × per_minute` below 10 000 (checked at start).
+  Behind a reverse proxy, list its address in `trusted_proxies`: the server then counts the
+  right-most `X-Forwarded-For` address that is not a listed proxy. Without it, every request
+  comes from the proxy's address and shares one per-address allowance. With several server
+  processes (PostgreSQL store), each process counts on its own: the allowance a client gets
+  is the per-process allowance times the number of processes it reaches. The password sign-in
+  is not rate limited by the server (the failed-login lockout applies); a limit in the
+  reverse proxy is still recommended for both.
 
 ## Messages
 
@@ -87,3 +135,7 @@ then continues to the provider's sign-out page.
 | The identity provider did not ask you to sign in again | The provider ignored the request for a new sign-in. Your administrator may need to change the provider's settings. |
 | You signed in at the identity provider as someone else | Sign in at the provider with your own account. |
 | The identity provider could not be reached | Try again later; tell your administrator if it persists. |
+| Linking needs your password first | Open **Account**, select **Link <provider>** again and enter your password. |
+| Linking needs the account's password as proof, and this account has none | Ask your administrator to set a password, or to link the account. |
+| This link is the only way this account can sign in | Ask your administrator to set a password before you remove the link. |
+| `429 sso.rate-limited` (JSON in the browser) | Wait the number of seconds the message names and start again. If it happens to many people, the server-wide limit was reached; your administrator finds `single sign-on rate limit` in the server log. |

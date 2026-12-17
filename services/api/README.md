@@ -57,6 +57,7 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `audit_checkpoint_copy` | A second folder (another disk or share) for the signed audit checkpoint; the server refuses to start when the log does not match a checkpoint there or in `data_dir`. |
 | `two_admin_rule` | `true`: an approval is also refused when one admin created or granted the roles of both the author's and the approver's account, followed through admin accounts they set up, and the admin flag needs a second admin's confirmation (default `false`: only the password chain counts; ADR-0032). |
 | `clear_drafts_on_sign_out` | `true`: the web app deletes the unsent texts it keeps in the browser when a person signs out (shared workstations; default `false`). Passed on in `SessionInfo`; the server stores no drafts (ADR-0052). |
+| `rate_limit` | Optional limits on the anonymous single sign-on routes, per client address and per process (`sso_start_per_source`, `sso_start_global`, `sso_callback_per_source`, `sso_callback_global`, each `{burst, per_minute}`; `trusted_proxies`). Defaults and rules: [`docs/user-guide/single-sign-on.md`](../../docs/user-guide/single-sign-on.md) (ADR-0056). |
 | `sso` | Optional single sign-on with an OpenID Connect provider (issuer, client id, client secret file, redirect URI, …); the keys and the set-up are in `deploy/README.md` § Single sign-on (ADR-0041). Off when absent. |
 | `store` | Optional: `{"kind": "postgres", "url_file": …}` keeps state and audit log in PostgreSQL (append-only audit table, several processes); default `file`. See [`docs/user-guide/postgresql-store.md`](../../docs/user-guide/postgresql-store.md) (ADR-0044). |
 | `analyzer.program` | The `lp-analyzer` binary; default: next to `lp-server`. Must be the same version. |
@@ -64,6 +65,7 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `analyzer.timeout_secs` | Wall-clock limit per analysis, default 1800; the process is killed after it. |
 | `analyzer.memory_mib` | Resident-memory limit, default 8192 (Linux; 0 = off); killed above it. |
 | `analyzer.max_parallel` | Analyses at the same time, default 2; further jobs are queued. |
+| `analyzer.job_lease_secs` | PostgreSQL store with several processes: a job whose process wrote no heartbeat for this long is marked failed (`job.lease-expired`) by the others; default 120, 2 to 3600 (ADR-0056). |
 | `analyzer.max_output_mib` | Size cap per analyzer output file, default 512. |
 | `analyzer.sandbox` | `required` (default) or `best-effort`: the analyzer's in-process OS sandbox (Linux: Landlock, seccomp, rlimits). `required` refuses to start without it. |
 | `analyzer.cache_mib` | Size limit of each project's analysis result cache in `data_dir/cache/<project id>/`, default 2048; 0 = off. An exact repeat of an analysis is answered from it; the re-run at approval never is (ADR-0042, `docs/user-guide/result-cache.md`). |

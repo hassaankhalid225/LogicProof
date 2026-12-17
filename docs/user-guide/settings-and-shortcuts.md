@@ -97,6 +97,9 @@ page or action name; accents do not matter. Up and down arrows choose, Enter run
 closes and returns you to where you were. The palette lists the actions of the current page
 (for example "Next finding" or "Go to the change path"), the main pages, and display
 settings (language, colour scheme, shortcuts on or off). It never sends, approves or signs.
+On an analysis, typing "trace" (German "Rückverfolgung") lists **Traceability graph of
+<safety function>** for each affected safety function, in the order of the page, and
+**Traceability graph of the current function** for the function card you are on (ADR-0056).
 
 ### Changing keys
 
