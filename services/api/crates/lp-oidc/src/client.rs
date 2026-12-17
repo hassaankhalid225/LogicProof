@@ -418,10 +418,14 @@ impl OidcClient {
         c.flows
             .retain(|_, f| now.saturating_sub(f.started) < FLOW_TTL_SECS);
         while c.flows.len() >= MAX_FLOWS {
+            // Anyone can start a sign-in flow, but only a signed-in person a link or a
+            // re-authentication. So a flood of sign-in starts evicts sign-in flows first and
+            // can never push out an approver's pending re-authentication (internal review
+            // OIDC-R-02). Among flows of the same kind the oldest goes.
             let oldest = c
                 .flows
                 .iter()
-                .min_by_key(|(_, f)| f.started)
+                .min_by_key(|(k, f)| (!matches!(f.purpose, Purpose::Login), f.started, *k))
                 .map(|(k, _)| k.clone());
             match oldest {
                 Some(k) => {
