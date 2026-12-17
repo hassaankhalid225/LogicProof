@@ -28,6 +28,8 @@ mod analyse;
 #[cfg(test)]
 mod analyse_oracle;
 mod map;
+#[cfg(test)]
+mod qualifier_tests;
 pub mod reconcile;
 pub mod scope;
 pub mod trace;
