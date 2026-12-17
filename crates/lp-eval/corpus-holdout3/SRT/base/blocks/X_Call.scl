@@ -1,0 +1,13 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lane 2 shifted by a call (lane 5 written)
+FUNCTION "X_Call" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+   END_VAR
+BEGIN
+	#i := 2;
+	"X_Bump"(io := #i);
+	"Lane".clear[#i] := "pe_11"; // LP:XU-CALL
+END_FUNCTION

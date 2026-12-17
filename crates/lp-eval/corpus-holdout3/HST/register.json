@@ -1,0 +1,90 @@
+{
+  "project": "SYNTHETIC hoist with safely limited speed (standard functions, TONR, declared writability) (HST)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-01",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"estop_b\""
+        },
+        {
+          "ref": "\"spd_act\""
+        }
+      ],
+      "name": "Safely limited speed: speed at or below the configured limit (0..250) with both E-stop channels",
+      "outputs": [
+        {
+          "ref": "\"sls_ok\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-01",
+          "text": "Validate: Safely limited speed: speed at or below the configured limit (0..250) with both E-stop channels"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-02",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"estop_b\""
+        }
+      ],
+      "name": "Hoist enable only with plausible load below the limit, no sway and a warm brake",
+      "outputs": [
+        {
+          "ref": "\"ena_hoist\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-02",
+          "text": "Validate: Hoist enable only with plausible load below the limit, no sway and a warm brake"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-03",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"spd_act\""
+        }
+      ],
+      "name": "Travel enable only below the travel speed limit (setup: 100)",
+      "outputs": [
+        {
+          "ref": "\"ena_trav\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-03",
+          "text": "Validate: Travel enable only below the travel speed limit (setup: 100)"
+        }
+      ]
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

@@ -1,0 +1,46 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine CNT. Hand-written; not a TIA Portal export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_Cnt"
+    VAR
+        ovr : CTU_INT;
+        parts : CTU_INT;
+        door_t : TON_TIME;
+        run_dly : TOF_TIME;
+        stand : TON_TIME;
+        pulse : TP_TIME;
+        zone : CTUD_INT;
+    END_VAR
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // lift: stop when the stack is too high (layers since reset) or no stack space
+        #ovr(CU := "layer_pe", R := "Std2F".stack_reset, PV := 12); // LP:CT-OVR
+        "ena_lift" := "estop_a" AND "estop_b" AND NOT #ovr.Q AND "Std2F".space_ok; // LP:F-LIFT
+        #parts(CU := "layer_pe", R := "Std2F".stack_reset, PV := 100); // LP:CT-PARTS
+        "F_Diag".full := #parts.Q; // LP:F-FULL
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // turntable: door closed for 1 s, run permit, not blocked
+        #door_t(IN := "door_a" AND "door_b", PT := T#1S); // LP:TM-DOOR
+        "ena_turn" := "estop_a" AND #door_t.Q AND "Std2F".turn_run AND NOT "Std2F".turn_block; // LP:F-TURN
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // gate unlock: request pulse, standstill confirmed, not held
+        #run_dly(IN := "turn_moving", PT := T#2S); // LP:TM-RUN
+        #stand(IN := NOT #run_dly.Q, PT := T#3S); // LP:TM-STAND
+        #pulse(IN := "unlock_req", PT := T#5S); // LP:TM-PULSE
+        "unlock" := #pulse.Q AND #stand.Q AND NOT "LatchMem".hold; // LP:F-UNL
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // robot: nobody in the zone (entries minus exits)
+        #zone(CU := "pe_enter", CD := "pe_leave", R := "Std2F".zone_rst, LD := FALSE, PV := 1); // LP:CT-ZONE
+        "ena_robot" := "estop_a" AND "estop_b" AND NOT #zone.QU; // LP:F-ROB
+        "F_Diag".zone_cv := #zone.CV; // LP:F-ZCV
+    END_NETWORK
+END_FUNCTION_BLOCK

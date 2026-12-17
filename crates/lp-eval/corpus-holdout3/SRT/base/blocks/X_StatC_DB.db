@@ -1,0 +1,6 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+DATA_BLOCK "X_StatC_DB"
+VERSION : 0.1
+"X_StatC"
+BEGIN
+END_DATA_BLOCK

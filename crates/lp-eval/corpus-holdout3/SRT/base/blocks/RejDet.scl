@@ -1,0 +1,9 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// reject flags
+FUNCTION "RejDet" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"Lane".rej[2] := "pe_32"; // LP:R-2
+	"Lane".rej[6] := "pe_33" AND NOT "jam_b"; // LP:R-6
+END_FUNCTION

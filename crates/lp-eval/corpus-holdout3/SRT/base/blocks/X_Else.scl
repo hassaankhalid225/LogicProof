@@ -1,0 +1,16 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// upper lanes in the ELSE branch
+FUNCTION "X_Else" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      k : Int;
+   END_VAR
+BEGIN
+	#k := "Hmi".sel;
+	IF #k <= 3 THEN
+		"lamp_x" := TRUE;
+	ELSE
+		"Lane".clear[#k] := "pe_19"; // LP:XU-ELSE
+	END_IF;
+END_FUNCTION

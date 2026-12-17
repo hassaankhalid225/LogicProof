@@ -1,0 +1,16 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lane 1 or lane 5 (jump)
+FUNCTION "X_Goto" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+   END_VAR
+BEGIN
+	#i := 1;
+	IF "pe_12" THEN
+		GOTO L1;
+	END_IF;
+	#i := 5;
+L1:	"Lane".clear[#i] := "pe_13"; // LP:XU-GOTO
+END_FUNCTION
