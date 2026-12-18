@@ -30,10 +30,10 @@ mod analyse_oracle;
 mod map;
 #[cfg(test)]
 mod qualifier_tests;
-#[cfg(test)]
-mod size_limit_tests;
 pub mod reconcile;
 pub mod scope;
+#[cfg(test)]
+mod size_limit_tests;
 pub mod trace;
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -63,7 +63,14 @@ fn run(mode: SliceMode, max_counted_nodes: u64) -> Result<ImpactReport, ImpactEr
         ..ImpactOptions::default()
     };
     let reg = register(&[("SF-1", &["\"Q_SF1\""])]);
-    impact(&old.model, &new.model, &changes(&old, &new), &reg, cat, &opts)
+    impact(
+        &old.model,
+        &new.model,
+        &changes(&old, &new),
+        &reg,
+        cat,
+        &opts,
+    )
 }
 
 /// The smallest limit under which the `ci` graph of the old version is built.

@@ -438,8 +438,11 @@ mod tests {
         };
         assert_eq!(text(pipeline_error("impact", &p)), en);
         assert!(
-            text(pipeline_error("impact", &lp_pipeline::PipelineError::new("x")))
-                .contains("internal error: x")
+            text(pipeline_error(
+                "impact",
+                &lp_pipeline::PipelineError::new("x")
+            ))
+            .contains("internal error: x")
         );
         set_lang_for_test(Lang::De);
         let de = text(graph_error("impact", &e));

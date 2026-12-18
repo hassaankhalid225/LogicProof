@@ -39,7 +39,6 @@ impl NodeTable {
     }
 }
 
-
 /// Construction state.
 pub(crate) struct Builder<'a> {
     pub model: &'a ProjectModel,

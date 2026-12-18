@@ -271,7 +271,8 @@ fn each_slice(
     let mut findings = false;
     for (i, c) in criteria.iter().enumerate() {
         let r = slicer.slice(c).map_err(Failure::Graph)?;
-        findings |= !r.unmatched.is_empty() || r.refine.is_some_and(|x| !x.projection_ok || x.is_refused);
+        findings |=
+            !r.unmatched.is_empty() || r.refine.is_some_and(|x| !x.projection_ok || x.is_refused);
         emit(i, &r)?;
     }
     Ok(findings)

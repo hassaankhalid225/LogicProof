@@ -374,8 +374,7 @@ impl<'a> Slicer<'a> {
                     Ok(_) => {}
                     Err(GraphError::TooLarge { .. }) => {
                         let ci = self.ci.as_ref().ok_or(GraphError::NoDevice)?;
-                        let mut r =
-                            SliceReport::from_tiers(ci, c, "ci+refine", ci_seeds, &ci_best);
+                        let mut r = SliceReport::from_tiers(ci, c, "ci+refine", ci_seeds, &ci_best);
                         r.refine = Some(Refine {
                             is_refused: true,
                             ..refine(true, 0, true)

@@ -72,8 +72,8 @@ fn err(e: impl std::fmt::Display) -> PipelineError {
 }
 
 /// An impact error, with a refused graph kept apart from internal errors (ADR-0059).
-fn impact_err(e: lp_impact::ImpactError) -> PipelineError {
-    let too_large = match &e {
+fn impact_err(e: &lp_impact::ImpactError) -> PipelineError {
+    let too_large = match e {
         lp_impact::ImpactError::Graph {
             error: g @ lp_graph::GraphError::TooLarge { .. },
             ..
@@ -288,7 +288,7 @@ pub fn analyse_with_rules(
         catalog,
         &opts,
     )
-    .map_err(impact_err)?;
+    .map_err(|e| impact_err(&e))?;
     Ok(Analysis {
         pair,
         register,

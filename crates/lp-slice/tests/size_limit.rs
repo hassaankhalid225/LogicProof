@@ -84,7 +84,13 @@ fn ci_refine_keeps_the_ci_slice_and_is_mode_is_refused() {
     // Without a refusal the key is absent (outputs below the limit are unchanged).
     assert!(!lp_canon::to_canonical_string(&refined.to_value()).contains("is_refused"));
 
-    let mut s = Slicer::new(&ing.model, cat, SliceMode::Is, &opts, std::slice::from_ref(&c));
+    let mut s = Slicer::new(
+        &ing.model,
+        cat,
+        SliceMode::Is,
+        &opts,
+        std::slice::from_ref(&c),
+    );
     match s.slice(&c) {
         Err(GraphError::TooLarge { mode, limit: l, .. }) => {
             assert_eq!((mode, l), (Mode::Is, limit));
