@@ -7,15 +7,34 @@ use proptest::prelude::*;
 
 use super::*;
 
-/// A fresh, empty folder below the cargo target temp directory.
+/// A fresh, empty folder below `<temp>/lp-cas-tests/<pid>/`. The tests cannot remove their
+/// folders themselves (a store outlives the statement that names its folder), so the first call
+/// of each test process removes the folders of test processes that have ended (Linux: no
+/// `/proc/<pid>`); elsewhere they stay, in one place.
 fn fresh(name: &str) -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
-    let d = std::env::temp_dir().join(format!(
-        "lp-cas-{}-{name}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    ));
+    static SWEEP: std::sync::Once = std::sync::Once::new();
+    let root = std::env::temp_dir().join("lp-cas-tests");
+    SWEEP.call_once(|| {
+        if cfg!(target_os = "linux") {
+            for e in fs::read_dir(&root).into_iter().flatten().flatten() {
+                let pid = e.file_name().to_string_lossy().into_owned();
+                let ended = pid.parse::<u32>().is_ok_and(|p| {
+                    p != std::process::id() && !Path::new(&format!("/proc/{p}")).exists()
+                });
+                if ended {
+                    let _ = fs::remove_dir_all(e.path());
+                }
+            }
+        }
+    });
+    let d = root
+        .join(std::process::id().to_string())
+        .join(format!("{name}-{}", N.fetch_add(1, Ordering::Relaxed)));
     let _ = fs::remove_dir_all(&d);
+    if let Some(parent) = d.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
     d
 }
 
