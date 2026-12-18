@@ -36,10 +36,12 @@ change stay byte-identical.
 
 `ScanDg::pieces()` keeps the `W → pieces` map lp-graph already computes (derived, not in the
 dump or digest). In `Incompleteness` (lp-slice S-15), a `W(variable-index)` edge whose location
-is a piece `C`, attributed to node `at`, is listed under `W` when `at` itself accesses `W`:
+is a piece `C`, attributed to node `at`, is listed under `W` when `at` itself accesses `W` on
+the edge's side:
 
-- an op, branch or parameter node: `at` is in `defs_of(W)` or `uses_of(W)` (the piece access
-  was added to the same step node by the expansion);
+- an op, branch or parameter node: `at` is in `defs_of(W)` when it is the edge's source, or in
+  `uses_of(W)` when it is the edge's target (the expansion added the piece access to that
+  same step node);
 - a linkage node `Ai/Ao(C)` of a call: the linkage node of `W` exists at the same call and in
   the same direction.
 
@@ -47,8 +49,10 @@ The contributor then has `location = W` and a new member `elements`: every such 
 flagged edge is in the node set, in location order (frame-free `Location` order, so `a[2]`
 comes before `a[10]`; ties by display form). A piece owned by several `W` (nested selectors:
 `a[*]` and `a[*].x` both own `a[3].x`) goes to the first owner the node accesses in display
-order. A piece the op accesses by itself (`"ARR".a[2] := …`: its edge into a piece use is
-flagged at its source) keeps its own location and no elements.
+order. A piece the op accesses by itself on that side keeps its own location and no elements:
+`"ARR".a[2] := …` (its edge into another op's piece use is flagged and attributed to its
+source), and the write of `"ARR".a[5] := "ARR".a[#k]` (that step uses `W` but does not define
+it, so it gets a group for its read and a contributor `"ARR".a[5]` for its write).
 
 - **What stays.** Contributors are still keyed by kind, reason, op, location, unit, source and
   `writes_top`; `counts` (distinct ops per kind), `top`, the headline, every verdict, rule,
@@ -113,8 +117,10 @@ version (lp-pipeline), so cached `/7` results are not reused.
   an element, every element comes from a per-element contributor of the same op and reason,
   `top`/counts/headline equal, output sorted and unique, at least two locations grouped.
 - lp-slice `tests/incomplete.rs` `elements_of_a_variable_index_access_are_one_contributor`:
-  exact contributors for a block write, a callee write, the call's linkage and a plain element
-  write; element order `a[2], a[3], a[10]`; `elements` only on the three groups in JSON; the
+  exact contributors for a block write, a callee write, the call's linkage, a plain element
+  write, a step with a variable-index read and a plain element write (two contributors), and
+  a reader with plain and variable-index reads of one array (one group); element order
+  `a[2], a[3], a[5], a[10]`; `elements` only on the five groups in JSON; the
   same text in `ci`, `is` and `ci+refine`.
 - Mutations (reverted): grouping off fails the property; the owner check removed (every piece
   grouped) fails the integration test (the plain write is grouped).
@@ -220,10 +226,12 @@ classification above covers every one of them.
    witness per writer *unit* (or per boundary), witnesses only with `--witness` in JSON too,
    or a cap with a count of the omitted paths. Each changes results (and should be versioned);
    not done here.
-2. **Several owners.** A piece owned by two expanded locations accessed by the same step (for
-   example `a[i].x := a[j].y` with a plain `a[3]` elsewhere) is listed under the first in
-   display order only. Nothing is lost (the element is listed), but the attribution is a
-   choice; keep it, or list the element under every owner the step accesses?
+2. **Attribution in two corner cases.** (a) A piece owned by two expanded locations that the
+   same step accesses (for example `a[i].x := a[j].y` with a plain `a[3]` elsewhere) is listed
+   under the first owner in display order only. (b) A flagged edge into a step that reads `arr[3]`
+   both plainly and through `arr[#j]` (piece `arr[3]`) is grouped under `W`, because that step
+   uses `W`, even where the same value also reaches the plain read. In both cases nothing is lost (the element is listed at the same op), but the
+   attribution is a choice.
 3. **German strings.** `sf-incomplete-elements` (DE "… Element erreicht" / "… Elemente
    erreicht") is a draft for the native-speaker review (ADR-0048); the review workbook CSV is
    not regenerated here (another agent works on it).

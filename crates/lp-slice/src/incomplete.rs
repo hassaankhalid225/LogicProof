@@ -266,11 +266,15 @@ impl<'g> Collector<'g> {
     }
 
     /// The variable-index location whose expansion at node `at` gave the access of piece `c`
-    /// (lp-graph G-23): an owner of `c` that `at` itself accesses (the same step node for an
-    /// op, branch or parameter node; the linkage node of the owner at the same call for a
-    /// linkage node). `None` if `c` is no piece or `at` accesses no owner of it: then `c` is
-    /// an element the op accesses by itself.
-    fn owner_at(&self, at: u32, c: u32) -> Option<u32> {
+    /// (lp-graph G-23) at the edge's end `at` (`def`: `at` is the edge's source, so the access
+    /// there is a definition; else a use): an owner of `c` that `at` itself accesses on that
+    /// side (the same step node defines, or uses, the owner, for an op, branch or parameter
+    /// node: the expansion added the piece access to that step; the linkage node of the owner
+    /// at the same call, for a linkage node). `None` if `c` is no piece or `at` accesses no
+    /// owner of it on that side: then the edge's end at `at` is a plain access of the element
+    /// (for example `arr[2] := arr[#j]`, whose write of `arr[2]` reaches another op's
+    /// variable-index read), listed with its own location.
+    fn owner_at(&self, at: u32, c: u32, def: bool) -> Option<u32> {
         let g = self.g;
         let ws = self.owners.get(&c)?;
         let kind = &g.node(at)?.kind;
@@ -290,7 +294,9 @@ impl<'g> Collector<'g> {
                     input: *input,
                 })
                 .is_some(),
-            _ => g.defs_of(w).binary_search(&at).is_ok() || g.uses_of(w).binary_search(&at).is_ok(),
+            _ => if def { g.defs_of(w) } else { g.uses_of(w) }
+                .binary_search(&at)
+                .is_ok(),
         })
     }
 
@@ -412,7 +418,7 @@ impl<'g> Collector<'g> {
                 // S-15: an element reached through the op's own access of `W` is listed
                 // under `W`.
                 let owner = if r == WReason::VariableIndex {
-                    self.owner_at(at, edge.loc)
+                    self.owner_at(at, edge.loc, at == edge.src)
                 } else {
                     None
                 };

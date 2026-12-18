@@ -160,21 +160,23 @@ fn project_summary_is_deterministic_and_mode_independent() {
 }
 
 // SYNTHETIC: a variable-index write in a block and in a called function, a plain element
-// write, and readers of elements 2, 3 and 10 (S-15).
+// write, a plain element write from a variable-index read, and a reader of elements 2, 3 and
+// 10 that also reads with a variable index (S-15).
 const ELEMENTS: &str = r#"
 ORGANIZATION_BLOCK "Main"
 BEGIN
   "ARR".a["D".idx] := "i0"; // VARW
   "ARR".a[2] := "i1"; // PLAIN
   "Fill"(); // CALL
-  "Q_SF1" := "ARR".a[2] AND "ARR".a[3] AND "ARR".a[10];
+  "ARR".a[5] := "ARR".a["D".k] AND "i0"; // BOTH
+  "Q_SF1" := "ARR".a[2] AND "ARR".a[3] AND "ARR".a[10] AND "ARR".a["D".j];
 END_ORGANIZATION_BLOCK
 FUNCTION "Fill" : Void
 BEGIN
   "ARR".a["D".k] := "i1"; // FILL
 END_FUNCTION
 DATA_BLOCK "D"
-VAR idx : Int; k : Int; END_VAR
+VAR idx : Int; j : Int; k : Int; END_VAR
 BEGIN
 END_DATA_BLOCK
 DATA_BLOCK "ARR"
@@ -211,13 +213,22 @@ fn elements_of_a_variable_index_access_are_one_contributor() {
         let w = at("// VARW");
         assert_eq!(w.len(), 1, "{text}");
         assert_eq!(w[0].location, "\"ARR\".a[*]", "{text}");
-        assert_eq!(w[0].elements, ["\"ARR\".a[3]", "\"ARR\".a[10]"], "{text}");
+        assert_eq!(
+            w[0].elements,
+            ["\"ARR\".a[3]", "\"ARR\".a[5]", "\"ARR\".a[10]"],
+            "{text}"
+        );
         let fill = at("// FILL");
         assert_eq!(fill.len(), 1, "{text}");
         assert_eq!(fill[0].location, "\"ARR\".a[*]", "{text}");
         assert_eq!(
             fill[0].elements,
-            ["\"ARR\".a[2]", "\"ARR\".a[3]", "\"ARR\".a[10]"],
+            [
+                "\"ARR\".a[2]",
+                "\"ARR\".a[3]",
+                "\"ARR\".a[5]",
+                "\"ARR\".a[10]"
+            ],
             "{text}"
         );
         // The call links the callee's pieces: one contributor at the call too.
@@ -225,13 +236,30 @@ fn elements_of_a_variable_index_access_are_one_contributor() {
         assert_eq!(call.len(), 1, "{text}");
         assert_eq!(call[0].location, "\"ARR\".a[*]", "{text}");
         assert!(!call[0].elements.is_empty(), "{text}");
+        // Its own variable-index read is one group; its plain write of `a[5]`, which reaches
+        // the variable-index read of `Q_SF1`, keeps its own location.
+        let both = at("// BOTH");
+        assert_eq!(both.len(), 2, "{text}");
+        assert_eq!(both[0].location, "\"ARR\".a[*]", "{text}");
+        assert!(!both[0].elements.is_empty(), "{text}");
+        assert_eq!(both[1].location, "\"ARR\".a[5]", "{text}");
+        assert!(both[1].elements.is_empty(), "{text}");
         // A plain element write is not part of a group.
         let plain = at("// PLAIN");
         assert_eq!(plain.len(), 1, "{text}");
         assert_eq!(plain[0].location, "\"ARR\".a[2]", "{text}");
         assert!(plain[0].elements.is_empty(), "{text}");
-        // One contributor per op: the count per kind is the number of contributors.
-        let vi = inc.of_kind(ContributorKind::VariableIndex).count();
+        // Counts are distinct ops (six), not contributors (seven: `// BOTH` has two).
+        let vi = inc
+            .of_kind(ContributorKind::VariableIndex)
+            .map(|c| &c.op)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        assert_eq!(
+            (vi, inc.of_kind(ContributorKind::VariableIndex).count()),
+            (6, 7),
+            "{text}"
+        );
         assert!(
             inc.headline().contains(&format!("variable-index {vi}")),
             "{text}"
@@ -241,7 +269,7 @@ fn elements_of_a_variable_index_access_are_one_contributor() {
             "{text}"
         );
         let json = lp_canon::to_canonical_string(&inc.to_value());
-        assert_eq!(json.matches("\"elements\"").count(), 3, "{json}");
+        assert_eq!(json.matches("\"elements\"").count(), 5, "{json}");
         texts.push(text);
     }
     assert!(texts.windows(2).all(|w| w[0] == w[1]), "{texts:?}");
