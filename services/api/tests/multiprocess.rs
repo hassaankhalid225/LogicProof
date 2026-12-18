@@ -461,7 +461,10 @@ fn the_file_store_refuses_a_second_process() {
         Some(json!({"name": "Press line"})),
         201,
     );
-    assert!(a.stop().success());
+    // A graceful exit needs SIGTERM; on Windows the test can only kill the process (the
+    // operating system still releases the data-folder lock).
+    let st = a.stop();
+    assert!(cfg!(windows) || st.success(), "{st}");
     let (ok, out) = run("verify-store", &second);
     assert!(ok, "{out}");
 }
