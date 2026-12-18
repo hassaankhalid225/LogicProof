@@ -139,8 +139,14 @@ schema that changes is versioned and old verifiers keep working.
 
 ## Equivalence evidence
 
-See the agent's report and `docs/STATUS.md` (refeq of the default CLI against the base
-commit's binary over the lp-eval pairs).
+Reference binary: `just refeq-ref ebe91e8` (the base commit of this work). Candidate: this
+branch, release build (`just refeq-corpora`; the lp-eval harnesses passed and wrote the pairs).
+`just refeq target/refeq/logicproof-ebe91e8 target/release/logicproof 2` under
+`ulimit -v 8000000`: ci 111 pairs (598 comparisons), open 706 (3,798), holdout 176 (946),
+holdout2 652 (3,503), holdout3 381 (2,048): **2,026 pairs, 10,893 comparisons,
+0 differences** (exit code, stdout, stderr and written files, including `record` on a share
+of the pairs). The refeq commands use no graph size option, so this shows the default path
+only; the non-default path is covered by the tests above.
 
 ## Consequences
 
