@@ -1206,7 +1206,7 @@ impl<'a> Builder<'a> {
             }
         }
         self.mark_not_scheduled();
-        self.finish(overlaps_full, defs_by_loc, uses_by_loc)
+        self.finish(overlaps_full, defs_by_loc, uses_by_loc, pieces)
     }
 
     /// G-19 (holdout2 F-4): every node of a frame whose unit no declared task reaches
@@ -1989,6 +1989,7 @@ impl<'a> Builder<'a> {
         overlaps: Overlaps,
         defs_by_loc: BTreeMap<u32, BTreeSet<u32>>,
         uses_by_loc: BTreeMap<u32, BTreeSet<u32>>,
+        pieces: BTreeMap<u32, Vec<u32>>,
     ) -> Result<ScanDg, GraphError> {
         // Invariant 1: op nodes have a source reference.
         for info in &self.nodes.info {
@@ -2158,6 +2159,7 @@ impl<'a> Builder<'a> {
             hubs,
             units,
             frame_unit,
+            pieces,
             nodes,
             edges,
             fwd,

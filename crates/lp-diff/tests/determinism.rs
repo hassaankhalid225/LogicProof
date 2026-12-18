@@ -73,7 +73,8 @@ fn change_set_json_and_hash_are_stable() {
 /// Re-pinned for `lp-analysis/2` (holdout2 fixes), `lp-analysis/3` (SD documented subset
 /// folded, SD-19), `lp-analysis/4` (L5X aliases), `lp-analysis/5` (analysis coverage,
 /// ADR-0054), `lp-analysis/6` (holdout3 fixes, ADR-0057) and `lp-analysis/7` (analysis
-/// coverage part 2, ADR-0058); each time only the `analysis_version` field differs (checked for
-/// `/6` by recomputing the `/5` pin from the new JSON with the version string replaced; for `/7`
-/// the `/6` pin still held with the version constant set back to `/6`).
-const PINNED: &str = "ffececde540ef3420a8b4998503ecefd3fc165edd4a6a09cf7b9c36e13b3c4fa";
+/// coverage part 2, ADR-0058) and `lp-analysis/8` (grouped contributors, ADR-0061); each time
+/// only the `analysis_version` field differs (checked for `/6` by recomputing the `/5` pin from
+/// the new JSON with the version string replaced; for `/7` and `/8` the previous pin still held
+/// with the version constant set back).
+const PINNED: &str = "4051a05ff2568321504099a8db90c99e55c44452dbe3c94a06cde81feb93868a";

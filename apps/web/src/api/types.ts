@@ -498,6 +498,9 @@ export interface Contributor {
   location: string;
   source?: string[];
   writes_top: boolean;
+  /** Element locations reached through the op's own variable-index access of `location`
+   * (`lp-analysis/8`, ADR-0061); absent on every other contributor. */
+  elements?: string[];
 }
 
 export interface Incompleteness {

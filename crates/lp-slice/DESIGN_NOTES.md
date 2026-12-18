@@ -18,7 +18,11 @@ impl Slicer<'_> {
 }
 pub fn seeds(&ScanDg, &Criterion) -> Seeds;  pub fn direction(CriterionKind) -> Direction;
 pub fn op_tiers(&ScanDg, &Criterion) -> BTreeMap<OpRef, Tier>;
-pub mod feeder { pub fn trace(&ScanDg) -> FeederTrace; }
+pub mod feeder { pub fn trace(&ScanDg) -> FeederTrace;
+    impl Feeders { pub fn new(&ScanDg) -> Self; pub fn incomplete(&self) -> &[String];  // S-14
+        pub fn len(&self) -> usize; pub fn entries(&self, &ScanDg) -> impl Iterator<Item = FeederEntry>; }
+    pub fn render_text_head(usize, &[String]) -> String;  // FeederEntry::{to_value, render_text}
+}
 impl WitnessTree { pub fn new(..) -> Self; pub fn new_for(.., targets: &BTreeSet<u32>) -> Self; }
 // S-10, for M5 reports (lp-diff / lp-impact):
 pub struct Incompleteness { pub top: bool, pub contributors: Vec<Contributor> /* sorted */ }
@@ -32,7 +36,9 @@ impl Incompleteness {
     pub fn to_value(&self) -> Value;  pub fn render_text(&self, indent: &str) -> String;
 }
 pub struct Contributor { pub kind: ContributorKind, pub reason: String, pub op: OpRef,
-    pub location: String, pub unit_name: String, pub source: Vec<String>, pub writes_top: bool }
+    pub location: String, pub unit_name: String, pub source: Vec<String>, pub writes_top: bool,
+    pub elements: Vec<String> /* S-15 */ }
+impl Contributor { pub fn render_line(&self) -> String; }   // one text line (slice, impact)
 pub enum ContributorKind { UnresolvedCall, VariableIndex, Opaque, UnknownTarget,
     UndefinedTemp, UnknownCaller, Other }   // as_str(): "unresolved-call", "variable-index", …
 ```
@@ -125,7 +131,8 @@ file order (`o35_*`), random programs (`deterministic`), CLI text and JSON twice
 
 **S-10 Incompleteness summary (ADR-0024 condition 3a, slice side).** A flooded slice must say
 *why* once, not mark every element "unknown" without a reason. `Incompleteness::of_nodes`
-lists, for a node set, one `Contributor` per op and reason, from:
+lists, for a node set, one `Contributor` per op, reason and location (elements of one
+variable-index access grouped, S-15), from:
 - widened code nodes (their widen reasons): calls of missing blocks / non-code units →
   `unresolved-call`; `opaque:pointer-target` → `unknown-target`; other opaque ops, bodies and
   unverified instructions → `opaque` (`top` and `undefined-temp` widenings are the hubs
@@ -178,6 +185,56 @@ Since ADR-0060 the limit (and the AN-04 clone budget) is set by the caller; `log
 slice` names values other than the defaults in its output (lp-cli CLI-09). The slicer itself
 is unchanged.
 
+**S-14 Feeder trace written entry by entry (2026-12-18; ADR-0061).** `slice --feeders`
+built the whole `FeederTrace` (every upstream writer of every boundary location with its
+witness path), then its `Value` tree, then one output string: about six times the output in
+memory. The trace grows with the project (SYNTHETIC S-03 `LP_BENCH_REPS=4`: 105 entries,
+5.5 GB of JSON), so the command aborted at 7.7 GB under an 8 GB limit (ADR-0059 lead decision
+7). `Feeders::new(g)` now computes only the AN-02 reasons and the boundary list;
+`Feeders::entries(g)` yields the entries in trace order, each computed when asked, and
+`lp-cli` writes each one (canonical JSON of `FeederEntry::to_value`, or its text) and drops it
+before the next. `trace(g)` is `Feeders::new(g)` collected, so the trace, its JSON and its text
+are unchanged; the streamed CLI output is byte-equal to the collected document
+(`streamed_json_equals_the_collected_document`, `streamed_feeder_text_equals_the_collected_trace`
+in lp-cli) and to the binary before the change on the inputs where that one completes
+(ADR-0061 table). Peak memory is the graph plus the largest entry. The size of the output
+itself is not changed (open question 4).
+
+**S-15 Elements of a variable-index access, one contributor (2026-12-18; ADR-0061,
+`lp-analysis/8`).** Since lp-graph G-23 an access of a variable-index location `W` also
+accesses each element location (*piece*) of `W` the program uses, and every edge of a piece
+carries `W(variable-index)` with the piece as its location. S-10 then listed one contributor
+per piece and op: on SYNTHETIC S-03 (`LP_BENCH_REPS=4`) 43,904 variable-index contributors in
+the impact JSON, which grew 18.9 → 24.7 MB with unchanged verdicts and counts (ADR-0058 lead
+decision 4). Now a contributor whose location is a piece `C` is listed under `W` when the
+edge's end at the op accesses `W` on the same side: for an op, branch or parameter node, the
+node defines `W` (`ScanDg::defs_of(W)`) when it is the edge's source, or uses `W`
+(`uses_of(W)`) when it is the edge's target (the expansion added the piece access to that
+step); for a linkage node `Ai/Ao(C)` of a call, a linkage node of `W` at the same call and
+direction. The contributor
+then has `location = W` and `elements` = every such piece whose flagged edge is in the set,
+in location order (`Location` order, frame-free, so `a[2]` before `a[10]`; then display form).
+A piece belongs to several `W` only for nested selectors (`a[*]` and `a[*].x` both own
+`a[3].x`); the owner is the first `W` the node accesses in display order. A piece the op
+accesses by itself on that side keeps its own location and no elements: `"ARR".a[2] := …`,
+whose edge into another op's piece use is flagged and attributed to its source, and likewise
+the write of `"ARR".a[5] := "ARR".a[#k]` (the step uses `W` but does not define it). Contributors stay keyed by `(kind, reason, op,
+location, unit, source, writes_top)`, so `counts` (distinct ops per kind), `headline`, `top`
+and the verdicts are unchanged; JSON `elements` is written only when non-empty, so every other
+contributor keeps its bytes. Text: `[kind] unit nN/opM reason W (n elements: C1, C2) …`
+(`Contributor::render_line`, also used by lp-impact's `why widened` block). Measured on S-03:
+47,824 → 11,956 contributors, impact JSON 24.7 → 18.1 MB (ADR-0061). Tests: unit property
+`grouping_elements_loses_nothing` (64 node sets per mode on a SYNTHETIC program with block,
+callee, linkage and struct-array accesses: every per-element contributor is in the grouped
+list as itself, as a group's `W` or as one of its elements, and every element comes from a
+per-element contributor; counts, `top` and headline equal; at least two locations grouped),
+`tests/incomplete.rs` `elements_of_a_variable_index_access_are_one_contributor` (block write,
+callee write, the call's linkage, a plain element write, a reader with plain and
+variable-index reads of the same array; ci, is and ci+refine give the same
+text; a step with a variable-index read and a plain element write has two contributors).
+Mutations caught: grouping off (property: nothing grouped), owner check removed (the plain
+write is grouped).
+
 ## Deviations (summary)
 
 | Spec | Here | Why |
@@ -204,3 +261,8 @@ scope (§h), vendor reconciliation (§i). The S-03 evaluation therefore uses the
    neutral element "unknown" in the generated projects. Mitigation needs facts (user- or
    agent-confirmed interface-only behaviour of a missing/opaque block, S-04); not decided here.
    Reports now name the cause once (S-10); the flood itself is unchanged (sound by design).
+4. The feeder trace gives a full witness path per upstream writer, so its size is about
+   entries × writers × path length (S-03 `LP_BENCH_REPS=4`: 5.5 GB of JSON, 105 entries of
+   about 50 MB). S-14 bounds the memory, not the output. A bounded form (for example one
+   witness per writer unit, or witnesses only on request) changes results and needs its own
+   decision (ADR-0061 open question).

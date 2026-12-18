@@ -212,7 +212,9 @@ callee reaches only through pieces (`refs_strict`/`mods_strict`: REF/MOD through
 with several call sites (linked by the actual's path prefix), absolute and `Top` locations,
 `W` with no piece or more than 64. Pieces get no `Ext`/`In`/`Out`/`Undef` edges of their own at
 the access (the access of `W` keeps them). Soundness argument: ADR-0058 §2; tests:
-`loc.rs` unit tests, `lp-impact/tests/variable_index_pieces.rs`.
+`loc.rs` unit tests, `lp-impact/tests/variable_index_pieces.rs`. `ScanDg::pieces()` keeps the
+map `W → pieces` (derived, not in the dump or digest), so lp-slice can name `W` once with its
+elements instead of one incompleteness contributor per piece (lp-slice S-15, ADR-0061).
 
 **G-24 Size limit: counted nodes (2026-12-18; ADR-0059).** Graph size is not linear in the
 input: in `is` there is one frame per call path from each context root (every

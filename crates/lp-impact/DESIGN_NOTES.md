@@ -492,6 +492,16 @@ the member is optional and absent in every report made with the defaults, and lp
 only reads); `is_clone_budget` can (AN-04 fallback), so both are named. Test:
 `size_limit_tests::only_settings_other_than_the_defaults_are_named_in_the_report`.
 
+**IM-30 One contributor per variable-index access (2026-12-18; ADR-0061, `lp-analysis/8`).**
+The IM-17 `incompleteness` member comes from lp-slice `Incompleteness::of_nodes_in`, which now
+lists the element locations an op reaches through its own variable-index access as one
+contributor for that location with an `elements` list (lp-slice S-15) instead of one
+contributor per element. Verdicts, rules, paths, `top` and `counts` are unchanged; the text
+`why widened` block prints each contributor with `Contributor::render_line` (the same line as
+before, plus `(n elements: …)` on grouped ones), so the 20-line cap (IM-22) now covers more
+ops. SYNTHETIC S-03 (`LP_BENCH_REPS=4`, `--rules --revalidation`): 47,824 → 11,956
+contributors, JSON 24.7 → 18.1 MB, verdicts equal (49 unknown, 1 affected).
+
 ## Deviations from the specification
 
 | Spec | Deviation | Reason |

@@ -105,7 +105,7 @@ pub struct AliasModel {
 
 /// What [`AliasModel::resolve`] reads besides the bindings: the units (their kind and
 /// interface) and the type table the model was built from. Borrowed, not copied into the
-/// alias model (memory, LM-23, ADR-0050).
+/// alias model (memory, LM-21, ADR-0050).
 #[derive(Debug, Clone, Copy)]
 pub struct AliasCx<'a> {
     /// The bindings.

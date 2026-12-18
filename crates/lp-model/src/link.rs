@@ -91,7 +91,7 @@ impl LoweredArtefact {
 }
 
 /// The final lowering of one artefact after linking, without the units themselves: they are
-/// moved into [`Linked::units`] (one copy per unit, `DESIGN_NOTES.md` LM-23, ADR-0050).
+/// moved into [`Linked::units`] (one copy per unit, `DESIGN_NOTES.md` LM-21, ADR-0050).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LinkedArtefact {
     /// The SIKs of the units the artefact defines, in source order (duplicates kept).
@@ -194,7 +194,7 @@ impl Linked {
     }
 
     /// Splits off the merged units and tags (moved, not copied) from the rest of the link
-    /// result (LM-23): [`crate::ProjectModel::build_owned`] moves them into the model's device.
+    /// result (LM-21): [`crate::ProjectModel::build_owned`] moves them into the model's device.
     pub fn split(self) -> (BTreeMap<Sik, Unit>, BTreeMap<Sik, Declaration>, LinkInfo) {
         let Self {
             files,
@@ -224,7 +224,7 @@ impl Linked {
 }
 
 /// The link result without the merged units and tags, which live in the model's device
-/// after [`crate::ProjectModel::build_owned`] (LM-23): one copy of every unit per version.
+/// after [`crate::ProjectModel::build_owned`] (LM-21): one copy of every unit per version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkInfo {
     /// Artefacts in input order with their final lowering (units by SIK only).
@@ -299,7 +299,7 @@ where
             source: None,
         });
     }
-    // The units move out of the per-file lowerings into the merge: one copy per unit (LM-23).
+    // The units move out of the per-file lowerings into the merge: one copy per unit (LM-21).
     let mut unit_defs: BTreeMap<Sik, Vec<(usize, Unit)>> = BTreeMap::new();
     let mut linked_files: Vec<LinkedFile> = Vec::with_capacity(files.len());
     for (i, (source, l)) in files.iter().cloned().zip(lowered).enumerate() {
@@ -478,7 +478,7 @@ fn unit_hash(u: &Unit) -> String {
 }
 
 /// Merges the definitions of one unit; takes them by value, so a single definition is moved,
-/// not copied (LM-23).
+/// not copied (LM-21).
 fn merge_unit(
     sik: &Sik,
     defs: Vec<(&SourceFile, Unit)>,

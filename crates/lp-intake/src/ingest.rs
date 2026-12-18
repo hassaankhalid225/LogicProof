@@ -41,7 +41,7 @@ pub struct IngestOptions {
 /// A linked project with everything it was built from.
 ///
 /// Every lowered unit is held once: in the model's device ([`Ingested::units`]); the link
-/// result keeps the per-file unit SIKs only (`lp-model` LM-23, ADR-0050).
+/// result keeps the per-file unit SIKs only (`lp-model` LM-21, ADR-0050).
 #[derive(Debug, Clone)]
 pub struct Ingested {
     /// The folder inventory.

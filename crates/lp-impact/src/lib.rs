@@ -2080,26 +2080,7 @@ fn render_incompleteness(s: &mut String, inc: &BTreeMap<Side, Incompleteness>) {
             .filter(|c| c.kind != ContributorKind::UnresolvedCall)
             .collect();
         for c in listed.iter().take(MAX_WHY_LINES) {
-            let _ = writeln!(
-                s,
-                "    [{}] {} n{}/op{} {}{}{}{}",
-                c.kind.as_str(),
-                c.unit_name,
-                c.op.net,
-                c.op.op,
-                c.reason,
-                if c.location.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {}", c.location)
-                },
-                if c.writes_top { " (writes Top)" } else { "" },
-                if c.source.is_empty() {
-                    String::new()
-                } else {
-                    format!(" @{}", c.source.join(";"))
-                },
-            );
+            let _ = writeln!(s, "    {}", c.render_line());
         }
         if listed.len() > MAX_WHY_LINES {
             let _ = writeln!(

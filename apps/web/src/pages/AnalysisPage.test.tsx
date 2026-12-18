@@ -54,6 +54,57 @@ describe("AnalysisPage", () => {
     expect(within(cards[1] as HTMLElement).getByText("Unknown")).toBeDefined();
   });
 
+  it("lists a variable-index contributor once, with the elements it reaches (ADR-0061)", async () => {
+    for (const [lang, summary, one] of [
+      ["en", "2 elements reached", "1 element reached"],
+      ["de", "2 Elemente erreicht", "1 Element erreicht"],
+    ] as const) {
+      const detail = analysisDetail();
+      const sf05 = detail.result.impact.functions.find((f) => f.id === "SF-05");
+      if (sf05 === undefined) throw new Error("no SF-05");
+      const c = {
+        kind: "variable-index",
+        reason: "variable-index",
+        unit: "dev:cpu0/unit:::Main",
+        unit_name: "Main",
+        network: 1,
+        op: 0,
+      };
+      sf05.incompleteness = {
+        new: {
+          top: false,
+          counts: { "variable-index": 3 },
+          contributors: [
+            {
+              ...c,
+              location: '"ARR".a[*]',
+              elements: ['"ARR".a[3]', '"ARR".a[10]'],
+              writes_top: false,
+            },
+            { ...c, op: 1, location: '"ARR".a[*]', elements: ['"ARR".a[2]'], writes_top: false },
+            { ...c, op: 2, location: '"ARR".a[2]', writes_top: false },
+          ],
+        },
+      };
+      setup(detail, lang);
+      const card = (await screen.findByRole("heading", { name: "SF-05 Function SF-05" })).closest(
+        "article",
+      ) as HTMLElement;
+      const items = within(card).getAllByRole("listitem");
+      // Three contributors and three element rows: one line per contributor, not per element.
+      expect(items.filter((li) => li.textContent?.startsWith("Main n1/op")).length).toBe(3);
+      const group = within(card).getByText(summary).closest("details") as HTMLElement;
+      expect(within(group).getByText('"ARR".a[3]')).toBeDefined();
+      expect(within(group).getByText('"ARR".a[10]')).toBeDefined();
+      expect(within(card).getByText(one)).toBeDefined();
+      // The plain element write has no element list.
+      const plain = within(card).getByText("Main n1/op2").closest("li") as HTMLElement;
+      expect(plain.querySelector("details")).toBeNull();
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows qualifiers, the evidence path and the suggested re-test", async () => {
     setup();
     const card = (await screen.findByRole("heading", { name: "SF-03 Function SF-03" })).closest(

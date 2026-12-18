@@ -90,6 +90,13 @@ from several call sites, accesses with a variable index at two levels (for examp
 and arrays with more than 64 element accesses in the program; these stay as before (unknown
 where a path goes through them).
 
+The "why unknown" list of such a function (JSON `incompleteness`, the web app's "Incomplete
+evidence" box, the text `why widened` block) names the write once: the location with the
+variable index (for example `"D".arr[*]`) and the elements of it that the paths reach, for
+example `"D".arr[*] (2 elements: "D".arr[1], "D".arr[4])` (JSON member `elements`; since
+`lp-analysis/8`, ADR-0061). Before, every element was a line of its own. A plain access of one
+element (`"D".arr[4] := …`) on such a path is still listed with its own location.
+
 Each narrowing is explained by an `info` diagnostic with code `lower.index-range` in the
 unit's diagnostics (`logicproof ir <file>`), with the source line of the index, for example:
 

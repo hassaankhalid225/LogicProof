@@ -9,7 +9,7 @@ use lp_canon::{Value, to_canonical_string};
 use lp_graph::Mode;
 use lp_intake::IngestOptions;
 use lp_safety::{Boundary, Hints, Register, Resolver};
-use lp_slice::feeder::FeederTrace;
+use lp_slice::feeder::Feeders;
 use lp_slice::{Criterion, CriterionKind, Incompleteness, SliceMode, SliceReport, Slicer};
 
 use crate::{Io, Outcome, i18n};
@@ -205,11 +205,13 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
         Ok(g) => (g.coverage().clone(), Incompleteness::of_graph(g)),
         Err(e) => return i18n::graph_error("slice", &e),
     };
+    // The feeder entries are computed while they are written, one at a time (lp-slice
+    // S-14): the whole trace of a large project does not fit in memory.
     let feeders = if a.feeders {
         match slicer.graph(Mode::Ci) {
             Ok(g) => {
-                let t = lp_slice::feeder::trace(g);
-                findings |= !t.incomplete.is_empty();
+                let t = Feeders::new(g);
+                findings |= !t.incomplete().is_empty();
                 Some(t)
             }
             Err(e) => return internal(&e),
@@ -268,7 +270,8 @@ struct Head<'a> {
     /// The graph size settings when they are not the defaults (ADR-0060).
     limits: Option<lp_graph::GraphLimits>,
     notes: &'a [String],
-    feeders: Option<&'a FeederTrace>,
+    /// The feeder trace, computed entry by entry while it is written (`ci` graph).
+    feeders: Option<&'a Feeders>,
     project: &'a Incompleteness,
     coverage: &'a lp_graph::Coverage,
 }
@@ -313,7 +316,25 @@ fn stream_json(
         &Value::from(lp_ir::ANALYSIS_VERSION),
     )?;
     if let Some(t) = h.feeders {
-        member(out, "feeders", &t.to_value())?;
+        // `{"entries":[…],"incomplete":[…]}`, members in canonical order, each entry written
+        // and dropped before the next is computed.
+        out.write_all(to_canonical_string(&Value::from("feeders")).as_bytes())?;
+        out.write_all(b":{")?;
+        out.write_all(to_canonical_string(&Value::from("entries")).as_bytes())?;
+        out.write_all(b":[")?;
+        let g = slicer.graph(Mode::Ci).map_err(Failure::Graph)?;
+        for (i, e) in t.entries(g).enumerate() {
+            if i > 0 {
+                out.write_all(b",")?;
+            }
+            out.write_all(to_canonical_string(&e.to_value()).as_bytes())?;
+        }
+        out.write_all(b"],")?;
+        out.write_all(to_canonical_string(&Value::from("incomplete")).as_bytes())?;
+        out.write_all(b":")?;
+        let incomplete = t.incomplete().iter().map(|x| Value::from(x.as_str()));
+        out.write_all(to_canonical_string(&Value::Array(incomplete.collect())).as_bytes())?;
+        out.write_all(b"},")?;
     }
     member(out, "incompleteness", &h.project.to_value())?;
     if let Some(l) = &h.limits {
@@ -368,7 +389,11 @@ fn stream_text(
         out.write_all(r.render_text(witness).as_bytes())
     })?;
     if let Some(t) = h.feeders {
-        out.write_all(t.render_text(witness).as_bytes())?;
+        out.write_all(lp_slice::feeder::render_text_head(t.len(), t.incomplete()).as_bytes())?;
+        let g = slicer.graph(Mode::Ci).map_err(Failure::Graph)?;
+        for e in t.entries(g) {
+            out.write_all(e.render_text(witness).as_bytes())?;
+        }
     }
     out.write_all(b"\n")?;
     Ok(findings)
@@ -477,6 +502,41 @@ mod tests {
         doc.insert("incompleteness", Incompleteness::of_graph(graph).to_value());
         let expected = to_canonical_string(&Value::Object(doc));
         assert_eq!(String::from_utf8(buf).unwrap(), expected);
+    }
+
+    /// The streamed text of the feeder trace (entry by entry, lp-slice S-14) equals the text
+    /// of the trace collected in memory, with and without witnesses.
+    #[test]
+    fn streamed_feeder_text_equals_the_collected_trace() {
+        let dir = fixture();
+        let project = lp_intake::ingest(
+            &lp_intake::FsSource::new(&dir).unwrap(),
+            &IngestOptions::default(),
+        );
+        let catalog = lp_catalog::Catalogue::builtin().unwrap();
+        let mut slicer = Slicer::new(
+            &project.model,
+            catalog,
+            SliceMode::CiRefine,
+            &lp_graph::GraphOptions::default(),
+            &[],
+        );
+        let graph = slicer.graph(Mode::Ci).unwrap();
+        let trace = lp_slice::feeder::trace(graph);
+        assert!(!trace.entries.is_empty(), "the fixture has feeder entries");
+        for witness in [false, true] {
+            let mut args = vec!["--feeders"];
+            if witness {
+                args.push("--witness");
+            }
+            args.push(&dir);
+            let mut buf = Vec::new();
+            let o = run_to(&args, &mut buf);
+            assert!(matches!(o, Outcome::Written { .. }), "{o:?}");
+            let text = String::from_utf8(buf).unwrap();
+            let expected = format!("{}\n", trace.render_text(witness));
+            assert!(text.ends_with(&expected), "{text}");
+        }
     }
 
     /// A writer that accepts `left` bytes, then fails.

@@ -1,5 +1,5 @@
 {
-  "analysis_version": "lp-analysis/7",
+  "analysis_version": "lp-analysis/8",
   "edges": [
     {
       "call": false,
@@ -651,7 +651,7 @@
     "unit:dev:cpu0/unit:::Main",
     "unit:dev:cpu0/unit:::SafetyMain"
   ],
-  "impact_hash": "716def50d1991f9e468964dae10a8140b1f0895a6884170ff73cafd4a477c68b",
+  "impact_hash": "47886e0fe89bd3b98287fc33c1fa0fbe9dda4c2332a20fc7910ecb3631c9a649",
   "nodes": [
     {
       "changes": [],
