@@ -409,7 +409,7 @@ fn link_registration_matches_lp_lower_namespace_rule() {
     );
     let mut ours = lp_model::scope::GlobalScope::new();
     let mut theirs = lp_model::scope::GlobalScope::new();
-    // The merged units (each held once after linking, LM-23) registered with both rules.
+    // The merged units (each held once after linking, LM-21) registered with both rules.
     let lowered = lp_model::LoweredArtefact {
         units: p.units().values().cloned().collect(),
         tags: p.tags().clone(),

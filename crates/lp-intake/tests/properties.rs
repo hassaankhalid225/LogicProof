@@ -125,7 +125,7 @@ proptest! {
         let a = ProjectModel::build(&sorted, &options.hints).project.sem_hash().unwrap();
         let b = ProjectModel::build(&other, &options.hints).project.sem_hash().unwrap();
         prop_assert_eq!(a, b);
-        // Moving the units into the model (LM-23) builds the same model as copying them,
+        // Moving the units into the model (LM-21) builds the same model as copying them,
         // and keeps the rest of the link result.
         let (owned, info) = ProjectModel::build_owned(other.clone(), &options.hints);
         prop_assert_eq!(&owned, &ProjectModel::build(&other, &options.hints));

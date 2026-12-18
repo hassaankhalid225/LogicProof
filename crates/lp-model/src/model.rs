@@ -166,7 +166,7 @@ impl ProjectModel {
     }
 
     /// Builds the model of a linked device and moves the merged units and tags into it (no
-    /// second copy of the units, LM-23, ADR-0050). Returns the rest of the link result. The
+    /// second copy of the units, LM-21, ADR-0050). Returns the rest of the link result. The
     /// model equals [`ProjectModel::build`] of the same `linked`.
     pub fn build_owned(linked: Linked, hints: &ModelHints) -> (Self, LinkInfo) {
         let mut m = Self::build_from(
