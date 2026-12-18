@@ -424,12 +424,17 @@ fn the_file_store_refuses_a_second_process() {
     let dir = fresh("file");
     let (root, key) = inputs(&dir);
     let config = |port: u16| {
-        json!({
+        let mut c = json!({
             "bind": format!("127.0.0.1:{port}"),
             "data_dir": dir.join("data"),
             "input_root": root,
             "signing_key": key,
-        })
+        });
+        // lp-server refuses the default `required` sandbox on Windows at start-up.
+        if cfg!(windows) {
+            c["analyzer"] = json!({"sandbox": "best-effort"});
+        }
+        c
     };
     let first = dir.join("first.json");
     write_config(&first, &config(free_port()));

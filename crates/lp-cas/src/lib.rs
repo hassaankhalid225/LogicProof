@@ -199,7 +199,23 @@ fn ensure_dir(path: &Path) -> Result<(), CasError> {
 
 /// Opens a regular file without following a link: `lstat`, open, then (on Unix) the device and
 /// inode of the open file must equal those of the `lstat`. `None` when the path does not exist.
+///
+/// Another process may atomically replace an object with an identical copy between the
+/// `lstat` and the open (two writers of the same new object, ADR-0051); the inodes then
+/// differ although no link is involved. The check is therefore repeated a few times; only a
+/// path whose opened file never matches its `lstat` is reported as a link.
 fn open_regular(path: &Path) -> Result<Option<(File, u64)>, CasError> {
+    const ATTEMPTS: usize = 4;
+    for _ in 1..ATTEMPTS {
+        match open_regular_once(path) {
+            Err(CasError::Link(_)) => {}
+            other => return other,
+        }
+    }
+    open_regular_once(path)
+}
+
+fn open_regular_once(path: &Path) -> Result<Option<(File, u64)>, CasError> {
     let before = match fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
