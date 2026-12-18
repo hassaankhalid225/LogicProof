@@ -1094,9 +1094,11 @@ fn verify_md_openssl_commands_check_the_signature() {
             &format!("KEY='{}'", key.display()),
             1,
         );
+        // The block's `mktemp -d` work folder goes under `root`, which is removed below.
         let out = Command::new("sh")
             .args(["-c", &format!("set -e\n{script}")])
             .current_dir(dir)
+            .env("TMPDIR", &root)
             .output()
             .unwrap();
         (

@@ -13,6 +13,7 @@
 # 2026-12-16 and the linux_x64 archive was verified against it. A changed archive fails here.
 # Update deliberately: new version + new checksums in one reviewed commit.
 set -euo pipefail
+tmp=""
 
 VERSION=8.30.1
 declare -A SHA256=(
@@ -34,12 +35,14 @@ platform() {
 }
 
 do_install() {
-    local p sum tmp
+    local p sum  # `tmp` is not local: the EXIT trap reads it after this function returns
     p="$(platform)"
     sum="${SHA256[$p]:-}"
     [ -n "$sum" ] || { echo "gitleaks.sh: no pinned checksum for $p" >&2; exit 2; }
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' RETURN
+    # The download stays under target/tools/ (not /tmp) and is removed on any exit.
+    mkdir -p "$repo/target/tools"
+    tmp="$(mktemp -d "$repo/target/tools/.gitleaks-download.XXXXXX")"
+    trap '[ -z "$tmp" ] || rm -rf "$tmp"' EXIT
     curl -sSfL --proto '=https' --tlsv1.2 -o "$tmp/g.tar.gz" \
         "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_$p.tar.gz"
     echo "$sum  $tmp/g.tar.gz" | sha256sum -c --quiet - \
