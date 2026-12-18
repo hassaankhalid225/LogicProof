@@ -362,6 +362,46 @@ blessed; only folded networks and the provisional messages changed) → `ANALYSI
 coil) no longer changes `unit.sem`, as in SimaticML; the property test now mutates a contact on
 a path to a coil.
 
+## SD-20 Per-file scope over the shared project scope (2026-12-18; ADR-0059; performance)
+`global_scope()` built each `.s7dcl` file's scope as a new table with the file's own symbols
+(namespaced units under their qualified names, SD-18) followed by a copy of every entry of the
+project scope (`externals`). A project read calls it once per file, so the cost was
+O(files × project symbols): quadratic in the project size. It now builds
+`NameTable::layered(own, &externals)` per table (lp-model LM-25): the file's own symbols in a
+private front layer, the project's shared base shared and not copied. The lookup semantics
+are those of the old flat table, in the same shadowing order: a file's own block shadows a
+project symbol of the same spelling; a case-variant lookup sees the same candidates as in the
+flat table (each exact spelling once, at its earliest entry); `by_sik` and `block_in` give the earliest entry of the
+sequence `own ++ externals`.
+
+Tests: `assemble.rs` `scope_tests::the_per_file_scope_is_the_flat_table` (11 fixtures with
+exact, case-variant, same-SIK and other-SIK clashes between the file and the project, over
+three layer shapes of `externals`; `Debug`, `==`, lookups, `block_in` and `by_sik` compared
+with a verbatim copy of the old function; the caller's scope unchanged); a swapped layer order
+was caught. The lp-model property test covers the layered table in general.
+
+SYNTHETIC measurement (`bench/ingest/gen_sd.py <dir> <blocks> [1]`, release build, `logicproof
+ir <dir> --hashes`, two runs each; the old binary is built from `8e8c056`):
+
+| Input (SYNTHETIC) | Old: CPU, peak RSS (run 1 / run 2) | New: CPU, peak RSS (run 1 / run 2) |
+|---|---|---|
+| 500 blocks | 0.9 / 0.9 s, 31 MiB | 0.2 / 0.2 s, 30 MiB |
+| 1,500 blocks | 7.9 / 7.8 s, 77 MiB | 0.5 / 0.5 s, 75 MiB |
+| 3,000 blocks | 33.7 / 34.0 s, 146 MiB | 1.0 / 1.0 s, 142 MiB |
+| 6,000 blocks | 148.8 / 149.9 s, 285 MiB | 2.1 / 2.1 s, 277 MiB |
+| 1,500 blocks, all namespaced | 5.1 / 5.2 s, 81 MiB | 0.4 / 0.4 s, 79 / 78 MiB |
+| 3,000 blocks, all namespaced | 22.2 / 22.3 s, 153 / 154 MiB | 0.9 / 0.9 s, 149 MiB |
+| 6,000 blocks, all namespaced | 98.4 / 100.0 s, 300 MiB | 1.8 / 1.8 s, 291 / 290 MiB |
+
+Old time grows about 4.3× per doubling (quadratic), new time 2.0–2.1× (near-linear). With a
+whole analysis (`impact --json --no-cache`, one operator changed in one block, register on one
+global DB member): 500 blocks 2.3 s → 0.8 s, 1,500 blocks 20.2–20.3 s → 5.4–5.5 s, peak RSS
+equal (107 MiB; 624 / 625 MiB), output byte-identical.
+
+`ir --dump` and `ir --hashes` outputs (stdout, stderr, exit code) are byte-identical between
+the old and the new binary on these inputs (ADR-0059, equivalence evidence). The namespaced
+rows also include lp-lower L-21.
+
 ## UNVERIFIED format facts (summary)
 Header/network/member pragma names and meanings (the V21.1 pragma page now documents
 `S7_Language`, `S7_Safety`, `S7_Templates` and case-insensitive names, SD-19); the rung grammar

@@ -40,6 +40,7 @@ cli-cannot-write-output = cannot write the output: { $reason }
 cli-exists-already = { $path }: already exists; give a new path (existing files are never overwritten)
 cli-internal-error = internal error: { $error }
 cli-graph-too-large = the { $mode } graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed copies of blocks; analysis.max_counted_nodes); nothing was analysed. Use the default mode ci+refine, which keeps the ci results when the is graph is too large, or analyse a smaller folder
+cli-graph-too-large-ci = the ci graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed blocks; analysis.max_counted_nodes); nothing was analysed. Analyse a smaller folder, for example only the PLC programs that belong together
 
 ## Input and output errors (the reason after "<path>: ")
 

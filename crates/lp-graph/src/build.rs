@@ -642,8 +642,6 @@ impl<'a> Builder<'a> {
             }
             self.check_size(nodes, nf)?;
         }
-        // Size bound (ADR-0059): the op nodes exist; the linkage nodes are counted before any
-        // is made (alias-only globals bound at a site come on top, so this is a lower bound).
         // Step 5a: linkage steps (Ai(c, g) for REF ∪ MOD, Ao(c, g) for MOD).
         //
         // Alias-only globals of a callee, grouped by storage root, so that a call site finds

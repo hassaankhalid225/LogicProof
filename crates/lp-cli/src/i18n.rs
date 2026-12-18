@@ -222,16 +222,28 @@ pub(crate) fn graph_error(cmd: &str, e: &lp_graph::GraphError) -> Outcome {
             counted,
             frames,
             limit,
-        } => error(
-            cmd,
-            &tr!(
-                "cli-graph-too-large",
-                mode = mode.as_str(),
-                counted = counted.to_string(),
-                frames = frames.to_string(),
-                limit = limit.to_string()
-            ),
-        ),
+        } => {
+            let (counted, frames, limit) =
+                (counted.to_string(), frames.to_string(), limit.to_string());
+            // A refused `is` graph: ci+refine would keep the ci results. A refused `ci` graph
+            // stops every mode, so only a smaller folder helps.
+            let text = match mode {
+                lp_graph::Mode::Is => tr!(
+                    "cli-graph-too-large",
+                    mode = mode.as_str(),
+                    counted = counted,
+                    frames = frames,
+                    limit = limit
+                ),
+                lp_graph::Mode::Ci => tr!(
+                    "cli-graph-too-large-ci",
+                    counted = counted,
+                    frames = frames,
+                    limit = limit
+                ),
+            };
+            error(cmd, &text)
+        }
         _ => internal(cmd, e),
     }
 }
@@ -453,7 +465,26 @@ mod tests {
             ),
             "{de}"
         );
+        let ci = lp_graph::GraphError::TooLarge {
+            mode: lp_graph::Mode::Ci,
+            counted: 5_001_779,
+            frames: 1_501,
+            limit: 5_000_000,
+        };
+        let de = text(graph_error("impact", &ci));
+        assert!(de.contains("der ci-Graph"), "{de}");
+        assert!(!de.contains("ci+refine"), "{de}");
         set_lang_for_test(Lang::En);
+        let en = text(graph_error("impact", &ci));
+        assert!(
+            en.starts_with(
+                "logicproof impact: the ci graph of this project would have more than 5000000 \
+                 op and call-linkage nodes (at least 5001779; 1501 analysed blocks; \
+                 analysis.max_counted_nodes); nothing was analysed. Analyse a smaller folder"
+            ),
+            "{en}"
+        );
+        assert!(!en.contains("ci+refine"), "{en}");
     }
 
     #[test]

@@ -47,6 +47,9 @@ Use the default mode ci+refine, which keeps the ci results when the is graph is 
 or analyse a smaller folder
 ```
 
+If the `ci` graph itself is over the limit, every mode stops; the message then ends with
+"Analyse a smaller folder, for example only the PLC programs that belong together".
+
 The message is in German when the command line runs in German (see `cli-language.md`).
 
 On the server, an analysis over the limit fails with the same message text; the error code
@@ -64,7 +67,9 @@ shown is still the general `analysis.internal`. The server analyses in `ci+refin
 
 ## Memory
 
-The limit bounds a count, not memory. On LogicProof's own synthetic test projects, 4 million
-counted nodes used about 4.5 GB in `--mode is`; how much memory a real project needs per node
-has not been measured (UNVERIFIED). The limit cannot be changed from the command line or the
+The limit bounds a count, not memory. On LogicProof's own synthetic test projects a whole
+analysis needed between about 1 KB and about 5 KB per counted node (4 million counted nodes:
+about 4.5 GB on one shape; 1 million: about 5.3 GB on another). A project can therefore need
+more memory than the computer has and still be below the limit. How much memory a real
+project needs per node has not been measured (UNVERIFIED). The limit cannot be changed from the command line or the
 server settings at present.

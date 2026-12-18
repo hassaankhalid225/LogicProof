@@ -74,9 +74,13 @@ limit, below):
   real projects have unscheduled call chains hundreds of calls deep is UNVERIFIED; it is the
   general risk: a deep library of FBs that no OB calls in the exported folder (a partial
   export) is the plausible case.
-- **Memory per node is shape-dependent.** p400 `is`: 4,538 MiB peak at 4.04 M counted nodes
-  (both versions' `is` and `ci` graphs); S-03 `LP_BENCH_REPS=10`: see the table under
-  "Equivalence evidence". So the limit is not a memory limit.
+- **Memory per counted node is shape-dependent.** Whole `impact` runs (both versions, all
+  graphs the mode builds, verdicts and trace): p-shape `is` p400 4,538 MiB at 4.04 M counted
+  nodes (≈ 1.1 KiB per counted node); p-shape `ci` p3000 6,431 MiB at ≈ 5.0 M (≈ 1.3 KiB);
+  S-03 `LP_BENCH_REPS=10` `is` and `ci+refine` 5,283–5,285 MiB at 1.07 M (≈ 5 KiB; old and
+  new binary equal, 191–216 s CPU). So the limit is not a memory limit: an S-03-like project
+  about twice the size of `LP_BENCH_REPS=10` would pass it and still need more than 8 GB
+  (ESTIMATE from the linear growth ADR-0050 measured, not run).
 
 ### Decision
 
@@ -96,9 +100,10 @@ limit, below):
    true). Sound for the same reason as the AN-03 fallback: the `ci` slice contains the
    projection of the `is` slice, so the verdict is never lower than the refined one.
 3. **`--mode is`, and a refused `ci` graph in any mode**, stop with a clear message instead of
-   an abort: CLI Fluent message `cli-graph-too-large` (EN/DE), exit 2, naming the mode, the
-   limit, the count and the number of analysed block copies, and suggesting `ci+refine` or a
-   smaller folder. `lp-pipeline::PipelineError` keeps the cause apart (`too_large`).
+   an abort: CLI Fluent messages (EN/DE), exit 2, naming the mode, the limit, the count and
+   the number of analysed block copies: `cli-graph-too-large` for an `is` graph (suggests
+   `ci+refine` or a smaller folder), `cli-graph-too-large-ci` for a `ci` graph (suggests a
+   smaller folder only, since every mode needs the `ci` graph). `lp-pipeline::PipelineError` keeps the cause apart (`too_large`).
 4. The server (`lp-analyzer`) gets the same message text; its refusal code stays
    `analysis.internal` (a new code would change the job protocol; open question 2). The
    server's default mode is `ci+refine`, which falls back instead of refusing.
@@ -130,9 +135,22 @@ limit, below):
 | p400 | ci+refine | 1.5 s, 208 MiB | 1.5 s, 208 MiB | identical |
 | p500 | ci+refine | 2.0–2.1 s, 290 MiB | 2.1 s, 291 MiB | identical |
 | p1500 | ci+refine | 13.6–13.8 s, 1,803 MiB | 13.6–13.8 s, 1,803 MiB | identical |
+| p300, without `--rules --revalidation` | is / ci+refine | 12.6 s, 2,031 MiB / 1.0 s, 140 MiB | 12.6 s, 2,032 MiB / 1.0 s, 141 MiB | (one run) |
+| **p450** | is | **completed**, 41.6 s, 6,401 MiB | **refused**, exit 2, 2.4 s, 281 MiB | message (one run) |
+| **p3000** | ci, ci+refine | ci+refine **completed**, 49.3 s, 6,431 MiB | **refused** (`ci` graph, ≈ 5.0 M counted), exit 2, 4.9 s, 490 MiB | message (one run) |
+| p3500 | ci+refine | aborted, 54.0 s, 7,238 MiB | refused, exit 2, 5.7 s, 568 MiB | message (one run) |
 
 "Identical": stdout, stderr and exit code byte for byte. The refused p1500 run still clones
 70,876 frames and closes REF/MOD up to the SCC that passes the limit; that is the 1.9 GB.
+
+**The cost of the limit (bold rows).** An input whose count is between the limit and what
+fits in memory is refused although the old binary completed it: p450 `is` and p3000
+`ci+refine` both completed at about 6.4 GB, under NFR-003's 8 GB. On these two shapes the
+old binary fails between ≈ 5.7 M and ≈ 7–8 M counted nodes (p500 `is`, p3500 `ci`). A limit of
+6,000,000 would let p450 and p3000 through and still refuse p500 and p3500, with about 1 GB
+of headroom under 8 GB on these shapes only. 5,000,000 is proposed because it leaves room
+for the slower shapes and for other processes; the lead may prefer 6,000,000 (open
+question 1).
 
 ## Part 2: SD ingest and namespaces (performance only)
 
@@ -150,7 +168,20 @@ limit, below):
 `logicproof ir <dir> --hashes`, `bench/ingest/gen_sd.py <dir> <N> [1]` (`1`: every block in
 a namespace):
 
-SD_TABLE_PLACEHOLDER
+| Input (SYNTHETIC) | Old: CPU, peak RSS (run 1 / run 2) | New: CPU, peak RSS (run 1 / run 2) |
+|---|---|---|
+| 500 blocks | 0.9 / 0.9 s, 31 MiB | 0.2 / 0.2 s, 30 MiB |
+| 1,500 blocks | 7.9 / 7.8 s, 77 MiB | 0.5 / 0.5 s, 75 MiB |
+| 3,000 blocks | 33.7 / 34.0 s, 146 MiB | 1.0 / 1.0 s, 142 MiB |
+| 6,000 blocks | 148.8 / 149.9 s, 285 MiB | 2.1 / 2.1 s, 277 MiB |
+| 1,500 blocks, all namespaced | 5.1 / 5.2 s, 81 MiB | 0.4 / 0.4 s, 79 / 78 MiB |
+| 3,000 blocks, all namespaced | 22.2 / 22.3 s, 153 / 154 MiB | 0.9 / 0.9 s, 149 MiB |
+| 6,000 blocks, all namespaced | 98.4 / 100.0 s, 300 MiB | 1.8 / 1.8 s, 291 / 290 MiB |
+
+Old time grows about 4.3× per doubling (quadratic), new time 2.0–2.1× (near-linear). With a
+whole analysis (`impact --json --no-cache`, one operator changed in one block, register on one
+global DB member): 500 blocks 2.3 s → 0.8 s, 1,500 blocks 20.2–20.3 s → 5.4–5.5 s, peak RSS
+equal (107 MiB; 624 / 625 MiB), output byte-identical.
 
 ## Equivalence evidence
 
@@ -161,16 +192,22 @@ EVIDENCE_PLACEHOLDER
 - An input whose `is` graph would pass 5,000,000 counted nodes no longer kills the process:
   `ci+refine` (default) keeps `ci` results with a note; `--mode is` stops with a message.
   Inputs below the limit give byte-identical output.
-- A `ci` graph over the limit is refused in every mode. S-03 at the PRD's reference size is
-  at 0.9 M; the p-shape reaches the limit in `ci` at about 3,000 files (P3000_PLACEHOLDER).
-- The limit bounds a count, not memory: on the p-shape 4 M counted nodes took 4.5 GB, so a
-  machine with less memory than NFR-003's 8 GB can still run out before the limit.
+- A `ci` graph over the limit is refused in every mode. S-03 at the PRD's reference size
+  counts 0.9 M in `ci`; the p-shape reaches the limit in `ci` at 3,000 files (measured above),
+  where the old binary still completed at 6.4 GB.
+- Some inputs that completed before (between 5 M counted nodes and the memory ceiling) are
+  refused now (p450 `is`, p3000 `ci`); their results do not change, they are not produced.
+- The limit bounds a count, not memory (≈ 1.1 to ≈ 5 KiB per counted node measured): a
+  machine with less memory than NFR-003's 8 GB, or a shape like S-03 at about twice
+  `LP_BENCH_REPS=10`, can still run out below the limit.
 - SD projects of 6,000 blocks ingest in about 2 s instead of about 2.5 minutes.
 
 ## Open questions
 
-1. Should `analysis.max_counted_nodes` (and `analysis.is_clone_budget`) be settable by the
-   user (CLI flag or project configuration)? Today both are fixed defaults in the code.
+1. The default: 5,000,000 (proposed) or 6,000,000 (lets p450 `is` and p3000 `ci` complete,
+   less headroom)? And should `analysis.max_counted_nodes` (and `analysis.is_clone_budget`)
+   be settable by the user (CLI flag or project configuration)? Today both are fixed
+   defaults in the code.
 2. Should the server get its own refusal code (`analysis.too_large`) instead of
    `analysis.internal`? That is a job-protocol change (lp-spool) and a web UI string.
 3. Option B (fewer `is` roots) would remove the cause on chain shapes; it changes results and
