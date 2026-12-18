@@ -237,6 +237,7 @@ async fn harness_with(
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
         rate_limit: lp_server::limit::RateLimitConfig::default(),
+        analysis: lp_server::config::AnalysisConfig::default(),
         allowed_hosts: Vec::new(),
         sso: Some(sso),
         store: lp_server::testing::store_for_test(&dir),

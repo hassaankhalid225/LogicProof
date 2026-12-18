@@ -906,6 +906,7 @@
           "analysis.output-invalid",
           "analysis.output-too-large",
           "analysis.timeout",
+          "analysis.too-large",
           "auth.expired",
           "auth.locked",
           "auth.required",
@@ -6570,6 +6571,12 @@
       ],
       "description": "The analysis took longer than the limit."
     },
+    "analysis.too-large": {
+      "status": [
+        422
+      ],
+      "description": "The graph of the project would have more op and call-linkage nodes than the server setting analysis.max_counted_nodes allows (ADR-0059, ADR-0060); nothing was analysed."
+    },
     "api.not-found": {
       "status": [
         404
@@ -6784,7 +6791,7 @@
       "status": [
         409
       ],
-      "description": "The inputs changed between the analysis and the approval re-run."
+      "description": "The inputs, or the server's analysis settings (ADR-0060), changed between the analysis and the approval re-run."
     },
     "job.invalid": {
       "status": [

@@ -171,6 +171,7 @@ fn app(name: &str) -> Router {
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
         rate_limit: lp_server::limit::RateLimitConfig::default(),
+        analysis: lp_server::config::AnalysisConfig::default(),
         allowed_hosts: Vec::new(),
         sso: None,
         store: lp_server::config::StoreConfig::file(),

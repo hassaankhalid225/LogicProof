@@ -463,7 +463,7 @@ pub enum JobState {
 
 /// Why an analysis job failed: a stable code (`input.register-invalid`, `analysis.timeout`,
 /// `analysis.crashed`, `analysis.memory`, `analysis.output-too-large`,
-/// `analysis.output-invalid`, `input.too-large`, …) and an English detail.
+/// `analysis.output-invalid`, `input.too-large`, `analysis.too-large`, …) and an English detail.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobError {
     /// Stable code (also a Fluent message id suffix in the web app).

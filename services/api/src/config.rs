@@ -88,6 +88,65 @@ pub struct Config {
     /// default, so the section can be left out.
     #[serde(default)]
     pub rate_limit: crate::limit::RateLimitConfig,
+    /// The analysis settings of every analysis this server runs (ADR-0060): the graph size
+    /// limits `analysis.max_counted_nodes` and `analysis.is_clone_budget`. Every field has a
+    /// default, so the section can be left out.
+    #[serde(default)]
+    pub analysis: AnalysisConfig,
+}
+
+/// The `analysis` section (ADR-0060; ANALYSIS_SPEC AN-04, AN-04a). Server-wide: every
+/// project's analyses use the same values. A value other than the default is written into the
+/// analyzer job, the impact report (`limits`) and the record binding (`record-binding/4`); a
+/// change of a value makes the approval of an analysis made before it fail with
+/// `409 inputs.changed` (the re-run gives another record hash).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisConfig {
+    /// The most counted nodes (op, parameter and call-linkage nodes) a graph may have
+    /// (default 5,000,000; 1,000 to 100,000,000). A graph over it is refused with
+    /// `analysis.too-large`. Raise it only for a server with the memory for larger graphs
+    /// (ADR-0059 measured 1.1 to 5 KiB per counted node).
+    #[serde(default = "default_max_counted_nodes")]
+    pub max_counted_nodes: u64,
+    /// The most cloned ops of an instance-sensitive (`is`) graph before the remaining
+    /// subtrees fall back to `ci` (AN-04; default 5,000,000; 1,000 to 100,000,000).
+    #[serde(default = "default_is_clone_budget")]
+    pub is_clone_budget: u64,
+}
+
+const fn default_max_counted_nodes() -> u64 {
+    lp_evidence::AnalysisLimits::DEFAULT_MAX_COUNTED_NODES
+}
+const fn default_is_clone_budget() -> u64 {
+    lp_evidence::AnalysisLimits::DEFAULT_IS_CLONE_BUDGET
+}
+
+impl Default for AnalysisConfig {
+    fn default() -> Self {
+        Self {
+            max_counted_nodes: default_max_counted_nodes(),
+            is_clone_budget: default_is_clone_budget(),
+        }
+    }
+}
+
+impl AnalysisConfig {
+    /// The settings as the record binding names them.
+    pub const fn limits(&self) -> lp_evidence::AnalysisLimits {
+        lp_evidence::AnalysisLimits {
+            max_counted_nodes: self.max_counted_nodes,
+            is_clone_budget: self.is_clone_budget,
+        }
+    }
+
+    /// Checks the ranges.
+    ///
+    /// # Errors
+    /// A message naming the setting and the range.
+    pub fn check(&self) -> Result<(), String> {
+        self.limits().check().map_err(|e| e.join("; "))
+    }
 }
 
 /// The `store` section.
@@ -532,6 +591,7 @@ impl Config {
         if let Some(cas) = self.store.cas_dir() {
             check_cas_dir(cas, &self.data_dir)?;
         }
+        self.analysis.check()?;
         self.analyzer.check()
     }
 }
@@ -594,9 +654,48 @@ mod tests {
             approver_may_disposition: false,
             clear_drafts_on_sign_out: false,
             rate_limit: crate::limit::RateLimitConfig::default(),
+            analysis: AnalysisConfig::default(),
             allowed_hosts: Vec::new(),
             sso: None,
             store: StoreConfig::file(),
+        }
+    }
+
+    #[test]
+    fn analysis_section() {
+        let base = r#""data_dir":"d","input_root":"i","signing_key":"k""#;
+        let c: Config = serde_json::from_str(&format!("{{{base}}}")).unwrap();
+        assert_eq!(c.analysis, AnalysisConfig::default());
+        assert!(c.analysis.limits().is_default());
+        let c: Config = serde_json::from_str(&format!(
+            r#"{{{base},"analysis":{{"max_counted_nodes":6000000}}}}"#
+        ))
+        .unwrap();
+        assert_eq!(c.analysis.max_counted_nodes, 6_000_000);
+        assert_eq!(c.analysis.is_clone_budget, 5_000_000);
+        assert!(c.check().is_ok());
+        // Zero, absurd values and unknown members are refused with the setting's name.
+        for (bad, name) in [
+            (r#"{"max_counted_nodes":0}"#, "analysis.max_counted_nodes"),
+            (
+                r#"{"max_counted_nodes":100000001}"#,
+                "analysis.max_counted_nodes",
+            ),
+            (r#"{"is_clone_budget":999}"#, "analysis.is_clone_budget"),
+        ] {
+            let c: Config =
+                serde_json::from_str(&format!(r#"{{{base},"analysis":{bad}}}"#)).unwrap();
+            let e = c.check().unwrap_err();
+            assert!(e.contains(name) && e.contains("1000 to 100000000"), "{e}");
+        }
+        for bad in [
+            r#"{"max_graph_nodes":6000000}"#,
+            r#"{"max_counted_nodes":-1}"#,
+            r#"{"max_counted_nodes":"6000000"}"#,
+        ] {
+            let r: Result<Config, _> =
+                serde_json::from_str(&format!(r#"{{{base},"analysis":{bad}}}"#));
+            assert!(r.is_err(), "{bad}");
         }
     }
 
