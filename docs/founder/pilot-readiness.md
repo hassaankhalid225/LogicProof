@@ -73,6 +73,11 @@ The VM session and the screen-reader test can share one VM: after
   `Rust (windows-latest)` (that lint), including "Determinism across OSes (FR-042)" over
   Linux x86-64, Linux arm64 and Windows. ADR-0030 condition 2 (arm64 runtime evidence) is
   closed by the lead on the green `aarch64-sandbox` runs.
+  **Lead update 2026-12-18:** first fully green run: `50204520196` (`3bf5305`), all 15 jobs
+  green, including `Rust (windows-latest)` and `Rust (ubuntu-24.04-arm)`. Getting there fixed
+  two real product bugs (the Windows result cache never filled; a concurrency bug in the
+  shared object store that could leave no copy of an object) besides Unix-only test
+  assumptions.
 - **Founder action now:** none, unless jobs stop starting again. If they do:
   1. Personal account: profile picture → **Settings** → **Billing & Licensing** →
      **Payment information** → **Edit** under "Payment method"; update the card or PayPal
