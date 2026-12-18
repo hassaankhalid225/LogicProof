@@ -1482,6 +1482,189 @@ fn details(e: &lp_evidence::audit::AuditEntry) -> Value {
 /// before it starts (single use, 5 minutes, bound to the session), is listed for the holder,
 /// can be removed by the holder, and ends when the password is changed or reset. Every link
 /// and unlink is audited with who and why.
+/// The browser form of `429 sso.rate-limited` (ADR-0062): a navigation gets a small HTML page
+/// in the language of `Accept-Language`, with the page's own strict CSP; API clients and
+/// `fetch()` keep the problem JSON. Same status and `Retry-After` either way; `Vary` names the
+/// fields that chose the form.
+fn assert_page(r: &Res, secs: u64, lang: &str, must: &[&str]) {
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        r.headers[header::CONTENT_TYPE].to_str().unwrap(),
+        "text/html; charset=utf-8"
+    );
+    assert_eq!(r.headers[header::CONTENT_LANGUAGE].to_str().unwrap(), lang);
+    assert_eq!(
+        r.headers[header::RETRY_AFTER].to_str().unwrap(),
+        secs.to_string()
+    );
+    assert_eq!(
+        r.headers[header::VARY].to_str().unwrap(),
+        "Accept, Accept-Language, Sec-Fetch-Mode"
+    );
+    assert_eq!(
+        r.headers[header::CACHE_CONTROL].to_str().unwrap(),
+        "no-store"
+    );
+    assert_eq!(
+        r.headers["x-content-type-options"].to_str().unwrap(),
+        "nosniff"
+    );
+    assert_eq!(r.headers[header::X_FRAME_OPTIONS].to_str().unwrap(), "DENY");
+    let csp = r.headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert!(
+        csp.starts_with("default-src 'none'; style-src 'sha256-")
+            && csp.ends_with("; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+        "{csp}"
+    );
+    assert!(
+        !csp.contains("unsafe") && !csp.contains("script-src"),
+        "{csp}"
+    );
+    let body = String::from_utf8(r.body.clone()).unwrap();
+    assert!(body.contains(&format!("<html lang=\"{lang}\">")), "{body}");
+    assert!(body.contains("<a href=\"/\">"), "{body}");
+    for m in must {
+        assert!(body.contains(m), "{m} missing: {body}");
+    }
+    // The only style is the block the CSP hash allows.
+    let style = body
+        .split_once("<style>")
+        .and_then(|(_, rest)| rest.split_once("</style>"))
+        .map(|(s, _)| s)
+        .unwrap();
+    let hash = <base64ct::Base64 as base64ct::Encoding>::encode_string(
+        lp_canon::sha256(style.as_bytes()).as_bytes(),
+    );
+    assert!(csp.contains(&format!("'sha256-{hash}'")), "{csp}");
+    assert!(!body.contains("<script"), "{body}");
+}
+
+#[tokio::test]
+async fn a_browser_gets_a_page_and_an_api_client_the_problem_json() {
+    let h = harness_with("limit-page", "admin-approval", |c| {
+        c.rate_limit.sso_start_global = lp_server::limit::Rate {
+            burst: 10,
+            per_minute: 60,
+        };
+    })
+    .await;
+    let login = "/api/v1/sso/login?purpose=login";
+    let nav_en: &[(&str, &str)] = &[
+        ("sec-fetch-mode", "navigate"),
+        ("accept", "text/html,application/xhtml+xml,*/*;q=0.8"),
+        ("accept-language", "en-GB,en;q=0.9"),
+    ];
+    let nav_de: &[(&str, &str)] = &[
+        ("sec-fetch-mode", "navigate"),
+        ("accept", "text/html,application/xhtml+xml,*/*;q=0.8"),
+        ("accept-language", "de-DE,de;q=0.9,en;q=0.8"),
+    ];
+    for _ in 0..10 {
+        assert_eq!(
+            h.from("198.51.100.7", login, &[], nav_en).await.status,
+            StatusCode::SEE_OTHER
+        );
+    }
+    // Over the per-address limit: the page, English and German.
+    assert_page(
+        &h.from("198.51.100.7", login, &[], nav_en).await,
+        6,
+        "en",
+        &[
+            "<h1>Too many sign-in attempts</h1>",
+            "from your network address",
+            "Try again in 6 seconds.",
+            "Back to sign-in",
+            "sso.rate-limited",
+        ],
+    );
+    assert_page(
+        &h.from("198.51.100.7", login, &[], nav_de).await,
+        6,
+        "de",
+        &[
+            "<h1>Zu viele Anmeldeversuche</h1>",
+            "Von Ihrer Netzwerkadresse",
+            "Versuchen Sie es in 6 Sekunden erneut.",
+            "Zurück zur Anmeldung",
+        ],
+    );
+    // An older browser without fetch metadata: Accept decides.
+    assert_page(
+        &h.from(
+            "198.51.100.7",
+            login,
+            &[],
+            &[
+                ("accept", "text/html, */*;q=0.1"),
+                ("accept-language", "de"),
+            ],
+        )
+        .await,
+        6,
+        "de",
+        &[],
+    );
+    // API clients keep the JSON: no Accept, */*, application/json, and fetch() from a page
+    // even when it asks for text/html (Sec-Fetch-Mode: cors).
+    for extra in [
+        &[][..],
+        &[("accept", "*/*")][..],
+        &[("accept", "application/json"), ("accept-language", "de")][..],
+        &[("sec-fetch-mode", "cors"), ("accept", "text/html")][..],
+    ] {
+        let r = h.from("198.51.100.7", login, &[], extra).await;
+        assert_limited(&r, 6, "from your address");
+        assert_eq!(
+            r.headers[header::VARY].to_str().unwrap(),
+            "Accept, Accept-Language, Sec-Fetch-Mode"
+        );
+        assert_eq!(
+            r.headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap(),
+            lp_server::testing::APP_CSP
+        );
+    }
+    // A forged callback from a browser over its limit gets the page too.
+    for i in 0..10 {
+        let r = h
+            .from(
+                "203.0.113.9",
+                &format!("/api/v1/sso/callback?state=forged-{i}&code=x"),
+                &[],
+                nav_en,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::SEE_OTHER);
+    }
+    assert_page(
+        &h.from(
+            "203.0.113.9",
+            "/api/v1/sso/callback?state=forged-x&code=x",
+            &[],
+            nav_en,
+        )
+        .await,
+        6,
+        "en",
+        &["Too many sign-in attempts"],
+    );
+    // The limit of all addresses together (10 at once, used up by the first address): the
+    // page says so.
+    let r = h.from("192.0.2.50", login, &[], nav_en).await;
+    assert_page(
+        &r,
+        1,
+        "en",
+        &["This server received too many", "Try again in 1 second."],
+    );
+    // Other pages and API answers keep the app policy.
+    let r = h.raw(Method::GET, "/api/v1/sso", &[], None, None).await;
+    assert_eq!(
+        r.headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap(),
+        lp_server::testing::APP_CSP
+    );
+}
+
 #[tokio::test]
 async fn linking_needs_the_password_and_ends_with_a_password_change() {
     let h = harness_with("link-proof", "admin-approval", |c| {

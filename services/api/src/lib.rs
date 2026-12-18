@@ -27,6 +27,7 @@ pub mod clock;
 pub mod config;
 pub mod integrity;
 pub mod limit;
+mod page;
 pub mod paths;
 mod release;
 mod review;
@@ -1070,6 +1071,10 @@ pub mod testing {
     }
 
     pub use crate::backend::postgres::{session_tls, test_store};
+
+    /// The Content-Security-Policy of the app and every API answer (`web.rs`); pages the
+    /// server renders itself bring a narrower one (ADR-0062).
+    pub const APP_CSP: &str = crate::web::CSP;
 
     /// The store the API tests use: PostgreSQL when `LP_TEST_PG_URL` names a test cluster
     /// (`just test-pg`; a fresh database per test), else the file store.

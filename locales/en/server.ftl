@@ -65,3 +65,21 @@ server-store-imported =
        *[other] { $added } audit entries
     } added (store-import, store-migration). Run `lp-server verify-store --config <file>` next.
 server-sealed = sealed state.json (sha256 { $sha256 })
+
+## Pages lp-server shows itself (ADR-0062)
+
+# A person's browser that navigated to a single sign-on route over its rate limit
+# (429 sso.rate-limited) gets this page instead of the problem JSON. API clients keep the JSON.
+
+server-page-brand = LogicProof
+server-page-rate-limited-title = Too many sign-in attempts
+server-page-rate-limited-source = Too many single sign-on requests came from your network address in a short time.
+server-page-rate-limited-global = This server received too many single sign-on requests in a short time.
+server-page-rate-limited-retry =
+    { $seconds ->
+        [one] Try again in 1 second.
+       *[other] Try again in { $seconds } seconds.
+    }
+server-page-back-to-sign-in = Back to sign-in
+server-page-rate-limited-help = If this keeps happening, tell your administrator. Signing in with a local account and password is not affected by this limit.
+server-page-error-code = Error code: { $code }

@@ -65,11 +65,19 @@ pub(crate) async fn host_check(
 pub(crate) async fn security_headers(req: Request, next: Next) -> Response {
     let is_api = req.uri().path().starts_with("/api/");
     let mut res = next.run(req).await;
+    // A page that lp-server renders itself brings a narrower policy of its own (ADR-0062,
+    // `page.rs`); every other response gets the app policy.
+    let own = res.extensions().get::<crate::page::OwnCsp>().cloned();
     let h = res.headers_mut();
     let set = |h: &mut axum::http::HeaderMap, k: header::HeaderName, v: &'static str| {
         h.insert(k, HeaderValue::from_static(v));
     };
-    set(h, header::CONTENT_SECURITY_POLICY, CSP);
+    match own {
+        Some(crate::page::OwnCsp(v)) => {
+            h.insert(header::CONTENT_SECURITY_POLICY, v);
+        }
+        None => set(h, header::CONTENT_SECURITY_POLICY, CSP),
+    }
     set(h, header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     set(h, header::X_FRAME_OPTIONS, "DENY");
     set(h, header::REFERRER_POLICY, "no-referrer");

@@ -157,7 +157,8 @@ enum Limited {
 
 /// `429 sso.rate-limited` with `Retry-After` when the request's client address, or all
 /// clients of this process together, used up their allowance for the route (ADR-0056 §1;
-/// internal review OIDC-R-09). Nothing is taken from the buckets by a refused request.
+/// internal review OIDC-R-09). Nothing is taken from the buckets by a refused request. A
+/// browser navigation gets the same answer as a page (ADR-0062, `page.rs`).
 fn rate_limit(
     s: &Shared,
     route: Limited,
@@ -191,6 +192,20 @@ fn rate_limit(
         crate::log_line(&line);
     }
     drop(l);
+    // A person's browser that navigated here gets a page, API clients the problem JSON
+    // (ADR-0062); same status and `Retry-After` either way.
+    let mut res = if crate::page::wants_html(headers) {
+        crate::page::rate_limited(headers, retry_after, scope)
+    } else {
+        rate_limited_problem(retry_after, scope)
+    };
+    res.headers_mut()
+        .insert(header::VARY, HeaderValue::from_static(crate::page::VARY));
+    Some(res)
+}
+
+/// The problem JSON of a refused request (API clients).
+fn rate_limited_problem(retry_after: u64, scope: crate::limit::Scope) -> Response {
     let who = match scope {
         crate::limit::Scope::Source => "from your address",
         crate::limit::Scope::Global => "on this server",
@@ -204,7 +219,7 @@ fn rate_limit(
     if let Ok(v) = HeaderValue::from_str(&retry_after.to_string()) {
         res.headers_mut().insert(header::RETRY_AFTER, v);
     }
-    Some(res)
+    res
 }
 
 #[derive(Debug, Deserialize)]
