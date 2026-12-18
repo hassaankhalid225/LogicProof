@@ -95,7 +95,7 @@ pub struct Config {
     pub analysis: AnalysisConfig,
 }
 
-/// The `analysis` section (ADR-0060; ANALYSIS_SPEC AN-04, AN-04a). Server-wide: every
+/// The `analysis` section (ADR-0060; `ANALYSIS_SPEC` AN-04, AN-04a). Server-wide: every
 /// project's analyses use the same values. A value other than the default is written into the
 /// analyzer job, the impact report (`limits`) and the record binding (`record-binding/4`); a
 /// change of a value makes the approval of an analysis made before it fail with

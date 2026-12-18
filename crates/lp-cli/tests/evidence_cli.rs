@@ -841,18 +841,21 @@ fn record_with_rules_binds_schema_3_and_verify_re_runs_the_rules() {
 /// A SYNTHETIC uncalled FC with `n` assignments: enough op nodes to pass a low
 /// `--max-graph-nodes` (ADR-0060). Self-authored SCL, not a vendor export.
 fn bulk_fc(n: usize) -> String {
+    use std::fmt::Write as _;
     let mut t = String::from("FUNCTION \"Bulk\" : Void\nVAR_TEMP\n");
     for i in 0..8 {
-        t.push_str(&format!("  t{i} : Bool;\n"));
+        writeln!(t, "  t{i} : Bool;").unwrap();
     }
     t.push_str("END_VAR\nBEGIN\n");
     for i in 0..n {
-        t.push_str(&format!(
-            "  #t{} := #t{} AND #t{};\n",
+        writeln!(
+            t,
+            "  #t{} := #t{} AND #t{};",
             i % 8,
             (i + 1) % 8,
             (i + 3) % 8
-        ));
+        )
+        .unwrap();
     }
     t.push_str("END_FUNCTION\n");
     t

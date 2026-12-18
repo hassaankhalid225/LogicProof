@@ -4697,18 +4697,21 @@ async fn a_rule_set_change_withdraws_approvals_at_start_up() {
 /// A SYNTHETIC uncalled FC with `n` assignments (self-authored SCL, not a vendor export):
 /// without a hints file it is analysed, which passes a low `analysis.max_counted_nodes`.
 fn bulk_fc(n: usize) -> String {
+    use std::fmt::Write as _;
     let mut t = String::from("FUNCTION \"Bulk\" : Void\nVAR_TEMP\n");
     for i in 0..8 {
-        t.push_str(&format!("  t{i} : Bool;\n"));
+        writeln!(t, "  t{i} : Bool;").unwrap();
     }
     t.push_str("END_VAR\nBEGIN\n");
     for i in 0..n {
-        t.push_str(&format!(
-            "  #t{} := #t{} AND #t{};\n",
+        writeln!(
+            t,
+            "  #t{} := #t{} AND #t{};",
             i % 8,
             (i + 1) % 8,
             (i + 3) % 8
-        ));
+        )
+        .unwrap();
     }
     t.push_str("END_FUNCTION\n");
     t

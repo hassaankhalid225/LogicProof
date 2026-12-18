@@ -976,22 +976,45 @@ fn parse_rules(v: &Value) -> Result<RulesBinding, EvidenceError> {
     })
 }
 
+/// The version number of a binding schema name.
+fn binding_version(schema: &str) -> Result<u8, EvidenceError> {
+    match schema {
+        BINDING_SCHEMA => Ok(1),
+        BINDING_SCHEMA_V2 => Ok(2),
+        BINDING_SCHEMA_V3 => Ok(3),
+        BINDING_SCHEMA_V4 => Ok(4),
+        _ => Err(EvidenceError::Format(format!(
+            "binding.schema {schema:?}, expected {BINDING_SCHEMA:?}, {BINDING_SCHEMA_V2:?}, \
+             {BINDING_SCHEMA_V3:?} or {BINDING_SCHEMA_V4:?}"
+        ))),
+    }
+}
+
+/// `options`: mode, kills and, in schema 4 only (both required there), the graph limits
+/// (EV-28).
+fn parse_options(
+    v: &Value,
+    version: u8,
+) -> Result<(String, bool, Option<AnalysisLimits>), EvidenceError> {
+    let mut opts = Fields::new(v, "binding.options")?;
+    let mode = opts.str("mode")?.to_owned();
+    let kills = opts.bool("kills")?;
+    let limits = if version == 4 {
+        Some(AnalysisLimits {
+            max_counted_nodes: opts.uint("max_counted_nodes")?,
+            is_clone_budget: opts.uint("is_clone_budget")?,
+        })
+    } else {
+        None
+    };
+    opts.done()?;
+    Ok((mode, kills, limits))
+}
+
 fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceError> {
     let fmt = |m: String| EvidenceError::Format(m);
     let mut f = Fields::new(v, "binding")?;
-    let schema = f.str("schema")?;
-    let version = match schema {
-        BINDING_SCHEMA => 1,
-        BINDING_SCHEMA_V2 => 2,
-        BINDING_SCHEMA_V3 => 3,
-        BINDING_SCHEMA_V4 => 4,
-        _ => {
-            return Err(fmt(format!(
-                "binding.schema {schema:?}, expected {BINDING_SCHEMA:?}, {BINDING_SCHEMA_V2:?}, \
-                 {BINDING_SCHEMA_V3:?} or {BINDING_SCHEMA_V4:?}"
-            )));
-        }
-    };
+    let version = binding_version(f.str("schema")?)?;
     let mut tool = Fields::new(f.get("tool")?, "binding.tool")?;
     if tool.str("name")? != "logicproof" {
         return Err(fmt("binding.tool.name: expected \"logicproof\"".to_owned()));
@@ -1008,19 +1031,7 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
     let catalogue_version = cat.str("version")?.to_owned();
     let catalogue_hash = cat.digest("content_hash")?;
     cat.done()?;
-    let mut opts = Fields::new(f.get("options")?, "binding.options")?;
-    let mode = opts.str("mode")?.to_owned();
-    let kills = opts.bool("kills")?;
-    // Only schema 4 has the graph limits, and needs both (EV-28).
-    let limits = if version == 4 {
-        Some(AnalysisLimits {
-            max_counted_nodes: opts.uint("max_counted_nodes")?,
-            is_clone_budget: opts.uint("is_clone_budget")?,
-        })
-    } else {
-        None
-    };
-    opts.done()?;
+    let (mode, kills, limits) = parse_options(f.get("options")?, version)?;
     let mut inputs = Fields::new(f.get("inputs")?, "binding.inputs")?;
     let old = parse_version(inputs.get("old")?, "old", subjects)?;
     let new = parse_version(inputs.get("new")?, "new", subjects)?;
