@@ -272,6 +272,32 @@ possibility (before: an unresolved `SQR` in standard code made `Main` a safety t
 DF-26 uses `known_reach` to tell definite from possible execution contexts. `reach`, the
 contexts and the graph are unchanged.
 
+## LM-24 Name tables with a shared base layer (2026-12-17; lp-simaticml SM-17)
+`NameTable` (and so `GlobalScope`) stores its one logical entry sequence in two layers: a
+read-only base behind an `Arc` and a private top. `clone` shares the base and copies the top
+only. `insert` writes into the base while the table owns it alone (moving a non-empty top
+into it first, order kept) and into the top otherwise. So a scope built by inserts (`link`'s
+`scope_of`, `GlobalScope::new` + `add_*`) is one layer and a copy of it costs O(1); a reader's
+per-file copy (`lp-simaticml` read) adds the file's own symbols on top without copying the
+project's.
+
+**Invariant (what every caller relies on):** every answer is that of the flat sequence
+`base ++ top`, exactly as the single-layer table before LM-24 gave it: `insert`'s outcome
+(`New`, `FoldedClash`, `Duplicate`), `lookup` (exact spelling first, the earliest entry of that
+spelling; else the one entry whose spelling is equal after ASCII folding; several such
+spellings are `Ambiguous`; a duplicate spelling never counts twice), `by_sik` (earliest entry
+with that SIK), `iter` (insertion order, duplicates included), `len`, `is_empty`, `==` (equal
+entry sequences; `link`'s convergence test `next == scope` relies on it) and `Debug` (the same
+text as the derived `Debug` of the old struct). The split into layers is never observable.
+This holds because both layers index positions of the whole sequence, an exact spelling or a
+SIK is recorded in at most one layer (the top records only what the base lacks), and the
+folded candidates of a key are the base's followed by the top's.
+
+Tests: `tests/name_table.rs` runs random inserts, clones and drops on the new table and, in
+lock step, on a verbatim copy of the old single-layer table and a brute-force reading of the
+rule (512 cases; three deliberate mutations of the layered rules were caught), plus fixed
+shadowing, clash, duplicate and namespace (`block_in`) cases over a copy.
+
 ## UNVERIFIED vendor facts used
 - `SecondaryType` values beyond `ProgramCycle`/`CyclicInterrupt`/`Startup` and their mapping.
 - `PriorityNumber` as the exported priority attribute.

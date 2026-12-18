@@ -184,3 +184,51 @@ too, the text goes to the semantic attribute `lp.nested-start-values`. Fields of
 `Struct` carry their own start values and are not collected twice. Element names follow this
 repository's fixtures; the vendor schema of `Subelement` is UNVERIFIED. Test:
 `crates/lp-impact/tests/holdout2_findings.rs` (`f3_simaticml_...`).
+
+## SM-17 Per-file scope: the caller's symbols shared, the file's own on top (2026-12-17)
+`read` gives every file its own `GlobalScope`: the caller's `externals` plus, in document
+order, each unit of the file (after its interface, before its networks: SM-01) and each tag.
+Until 2026-12-17 this was a deep copy of `externals` per file, so a project read cost
+O(files × project symbols): ADR-0053 finding 3 (2,000 LAD blocks: 652–851 s CPU in a release
+drawing job, gdb samples in `NameTable` clone/drop). Now `externals.clone()` shares the
+caller's table (`lp-model` LM-24) and the file's symbols go into a private top layer; the
+caller's scope is never changed.
+
+**Invariant relied on:** the per-file scope answers every query exactly as the flat table
+`externals ++ own symbols in document order` did, for every consumer that reads it through
+`&GlobalScope`: `TypeCx` (types and FB instances), `fold_graph` (LAD/FBD operands, calls,
+instance DBs), `lp_lower::lower_st_body` (SCL networks, through `NamespacedScope`, whose
+dotted-name clash set iterates entries) and `GlobalScope::block_in`. In particular, as before:
+a caller's symbol with the same spelling as a file's own symbol wins (duplicate; the
+caller's entry is earlier); a file's own symbol whose name differs from a caller's only in
+letter case makes a third spelling ambiguous (unresolved, widened); a file's own symbol is not
+visible to units above it in the same file. Tests: `tests/scope_layers.rs` (every fixture read
+with the caller's symbols in one layer, all on top, or split gives the same dump, hashes and
+diagnostics; reading leaves the caller's scope unchanged; shadowing, clash and order cases
+through UDT references).
+
+Measured 2026-12-18 (SYNTHETIC inputs only; release builds; reference binary from the lead
+tip `3ab9143` (`lp-analysis/6`) via `just refeq-ref`, candidate = that tip merged with this
+change; CPU user+sys and peak RSS from `getrusage(RUSAGE_CHILDREN)` with
+`bench/ingest/rusage.py`; old and new back to back, two repetitions, 4-core VM shared with
+other agents). `p<N>`: `bench/ingest/gen_simaticml.py <dir> <N>` (N files in a cycle of LAD
+FB, instance DB, SCL FC, UDT, plus a 526-tag table and an OB). `l<N>`:
+`bench/drawings/gen_lad.py <dir> <N> 10 8` (the ADR-0053 shape: FBs with 90 interface members
+and ten 8-contact rungs). Command: `logicproof ir <dir> --hashes`.
+
+| Input | Old CPU (s) run 1 / 2 | New CPU (s) run 1 / 2 | Old peak RSS (MiB) | New peak RSS (MiB) |
+|---|---:|---:|---:|---:|
+| p500 | 2.0 / 1.9 | 0.4 / 0.4 | 61 | 59 |
+| p1500 | 18.1 / 17.0 | 1.1 / 1.1 | 161 | 155 |
+| p3000 | 85.7 / 74.1 | 2.2 / 2.2 | 310 | 298 |
+| l500 | 12.0 / 11.1 | 4.9 / 4.8 | 459 | 444 |
+| l1500 | 110.2 / 88.4 | 14.5 / 14.5 | 1,363 | 1,317 |
+| l3000 | 483.0 / 438.4 | 29.0 / 29.1 | 2,716 | 2,626 |
+| p1500 `impact --json` (one SCL operand changed) | 47.9 / 45.2 | 13.7 / 13.9 | 1,798 | 1,811 |
+
+Old: CPU grows about ×4–9 per ×2–3 files (quadratic); new: ×2.0–3.0 per ×2–3 (linear). The
+same runs against the earlier base `14645e5` gave the same picture (l3000 613 / 596 s → 29 s).
+Outputs are byte-identical: `ir --dump`, `--hashes`, `--json` and `--pres` on p500, p1500,
+p3000 and l500, `--dump` and `--hashes` on l1500 (old against new: stdout, stderr, exit code),
+and `just refeq` over every eval pair (2,026 pairs incl. holdout3, 10,893 comparisons) plus a
+p200 pair: 0 differences. No `ANALYSIS_VERSION` change.

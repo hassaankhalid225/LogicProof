@@ -143,6 +143,8 @@ pub(crate) fn read(
         src,
         opt,
         catalog,
+        // Shares the caller's symbols and adds this file's own on top: the copy costs the
+        // caller's top layer only, not the whole project scope (SM-17, `lp-model` LM-24).
         globals: externals.clone(),
         device: Sik::device(&opt.device),
         file: empty,
