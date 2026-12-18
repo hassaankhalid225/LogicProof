@@ -514,6 +514,35 @@ arithmetic.
   supported vendor, so a subrange would be an assumption, not a proof. Such variables are
   not tracked (their type is not an integer type), so indices through them widen.
 
+- **Precision limits found by holdout3 (ADR-0057, documented, not changed).** (F-2) A fact is
+  an interval (a hull): `FOR i := 0 TO 5 BY 2` and `j := i * 2` give every element between the
+  smallest and the largest value, also those the index never takes; those guarded writes are
+  may-definitions, so the safe direction holds (*affected*, never a missed effect), but the
+  explanation path can name an element the code never writes. A stride (congruence) domain
+  would remove this; not added because every interval operation (`add`, `sub`, `mul`, `meet`,
+  refinement by conditions) would need a sound stride rule and its own property tests. (O-2)
+  An `ELSIF` uses only its own condition, not the negation of the earlier ones (the same rule
+  as `ELSE`, above); the user guide now says so.
+
+## L-20 Declared names of system instance types (holdout3 C-1, ADR-0057, `lp-analysis/6`)
+One catalogue entry covers a family of sized instance types (`siemens.ctu`: `CTU_SINT` ..
+`CTU_ULINT`; `siemens.tof.iec-instance`: `TOF_TIME`/`TOF_LTIME`; `siemens.iec-counter`:
+`IEC_SCOUNTER` .. `IEC_ULCOUNTER`; …). The declaration's type was `SysInstance { catalogue_id:
+"siemens.ctu" }` for each of them, so `CTU_INT` -> `CTU_SINT` gave equal `unit.sem` and no
+change, although the count range differs (a reader of `CV > 150` can never be true with a
+`SINT` counter; vendor help for CTU names the type table but does not tie the `CV` data type to
+the instance name in words: the width per name is UNVERIFIED, the name difference itself is
+what the diff needs). `builtins::system_type_key` now gives `<entry id>:<NAME>` (name upper
+case, so the spelling `ctu_int` equals `CTU_INT`), used for every declared system type in SCL,
+ST, SD and SimaticML interfaces and for the type of `"Db".CTU(…)` instances. Every consumer
+that needs the catalogue entry calls `lp_ir::sys_entry_id` (instance tree, call targets,
+`"Db".CTU` methods, safety cone, SD resolution); graph ops keep the bare entry id, so op hashes
+are unchanged. The canonical form of a type is unchanged (the same keys; only the value of
+`id`), so this is a lowering change (`ANALYSIS_VERSION`), not a `canon` change; the same
+pattern as pure functions (`siemens.convert:INT_TO_REAL`). The diff reports a changed
+declaration type as an `interface` edit and seeds every op that reads or writes the instance
+(lp-diff `member_seeds`).
+
 ## Open questions
 - Q-L1: confirm the CFG polarity convention (L-05) or add an explicit "taken" successor to
   `CfgBlock` in a future LPIR version.

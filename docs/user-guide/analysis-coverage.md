@@ -2,8 +2,8 @@
 
 LogicProof flags which safety functions a change may touch. Where it lacks information it
 says **unknown** and explains why; it never turns missing information into "not affected".
-This page lists what analysis version `lp-analysis/5` (ADR-0054) handles precisely that
-earlier versions marked unknown, and what still stays unknown.
+This page lists what analysis versions `lp-analysis/5` (ADR-0054) and `lp-analysis/6`
+(ADR-0057) handle precisely that earlier versions marked unknown, and what still stays unknown.
 
 ## Instructions documented by the vendor (catalogue 2026.12.4)
 
@@ -17,9 +17,25 @@ pages listed in `docs/architecture/INSTRUCTION_SEMANTICS.md` §5:
 - the flip-flops `SR` (reset wins) and `RS` (set wins);
 - the standard functions `ABS`, `SQRT`, `MIN`, `MAX`, `LIMIT`, `SEL`.
 
-Still unknown (the call is shown as an unresolved instruction and paths through it are
-widened): instructions not listed above, for example `MUX` or `SQR`, and any call of a
-standard function with an `ENO => …` output.
+The declared type name counts (since `lp-analysis/6`): changing `CTU_INT` to `CTU_SINT` or
+`CTU_DINT`, `TON_TIME` to `TON_LTIME`, or a data block from `IEC_COUNTER` to `IEC_SCOUNTER`
+is reported as a change, and every function that reads the instance or the data block is
+flagged *affected*. LogicProof does not judge whether the new width changes the behaviour (for
+example whether the count value can exceed the smaller range); the reviewer decides. A change
+of the letter case alone (`ctu_int`) is not a change.
+
+Still unknown: instructions not listed above, for example `MUX` or `SQR`, and any call of a
+standard function with an `ENO => …` output. The call is shown as an unresolved instruction;
+it may write any location, so every function that reads a location such code may write is
+**unknown** (rule `V3 incomplete-project` or `V3 widened`), also when the call sits in
+standard code far from the function. Code that runs only if such an unresolved call calls it
+is not treated as running there: since `lp-analysis/6` its execution context is marked
+"(only through unknown code)", and a task that reaches safety code only that way has class
+**unknown** (`may-call-unknown-code`), not "Safety (inferred)".
+
+A change LogicProof cannot place in its analysis graph (listed under "unmapped seeds") makes
+every safety function that is not already decided **unknown** with rule `unmapped`; it never
+ends as "not affected".
 
 ## Variable array indices
 
@@ -41,7 +57,19 @@ END_IF;
 Facts it uses: constant bounds and declared constants, `FOR` loop bounds, `IF`/`ELSIF`/`WHILE`
 conditions that compare the index with a constant (joined with `AND`), `CASE` labels, and
 assignments such as `#j := #i + 1`. The narrowed access must fit the array's declared bounds
-and cover at most 16 elements.
+and cover at most 16 elements. An `ELSIF` uses only its own condition, not the fact that the
+earlier conditions were false: in `IF #k < 0 THEN … ELSIF #k <= 1 THEN #arr[#k] := …` the
+access stays widened; write `ELSIF #k >= 0 AND #k <= 1` to narrow it.
+
+A range is an interval: `FOR #i := 0 TO 4 BY 2` or `#j := #i * 2` covers every element between
+the smallest and the largest value, also the elements the index skips. Those count as possibly
+written, so a function that reads a skipped element can be flagged *affected*, and the
+explanation path names a write the code never makes; review it with the source line.
+
+One write with an unprovable index (for example `#arr[#k]` with `#k` read from an HMI tag)
+makes the whole array one location for every writer, also for the narrowed ones: functions
+that read any element of that array then become **unknown** (widened path) when another
+element is changed (holdout3 F-1, ADR-0057).
 
 Each narrowing is explained by an `info` diagnostic with code `lower.index-range` in the
 unit's diagnostics (`logicproof ir <file>`), with the source line of the index, for example:
@@ -63,7 +91,8 @@ The rules are in `crates/lp-lower/DESIGN_NOTES.md` L-19.
 Which tags an HMI, an OPC UA client or another communication partner can write is not in most
 TIA Portal exports. State it in the hints file (`external_access`, schema
 `logicproof.model-hints/2` with the channel): see `safety-rule-checks.md`. It feeds the
-safety rule RC-01; it does not change slices or verdicts.
+safety rule RC-01; it does not change slices or verdicts. Since `lp-analysis/6` the first hop of
+an RC-01 finding for a declared tag reads `Ext [tag] (writable: hints external_access)`.
 
 ## S7-GRAPH
 
