@@ -12,7 +12,7 @@ use lp_ir::{
 use lp_lower::graph::{FoldInput, FoldLimits, LpCatalog, fold_graph};
 use lp_lower::lines::LineIndex;
 use lp_lower::{LoweredFile, StOptions, TextOrigin, UnparsedRegion};
-use lp_model::scope::GlobalScope;
+use lp_model::scope::{GlobalScope, NameTable};
 use lp_st::{Dialect, SyntaxKind};
 
 use crate::error::SdError;
@@ -132,20 +132,17 @@ fn rejected(bytes: &[u8], path: &str, code: &str, message: &str) -> SdFile {
     }
 }
 
-/// Global scope: the file's own symbols first, then `externals`.
+/// Global scope: the file's own symbols first, then `externals` (SD-20): the flat table of
+/// the file's symbols followed by every entry of `externals`, with `externals`' shared base
+/// shared rather than copied (`lp-model` LM-25), so a project read is near-linear.
 fn global_scope(lowered: &LoweredFile, externals: &GlobalScope) -> GlobalScope {
     // Namespaced units under their qualified names (lp-lower L-17, SD-18).
-    let mut g = lowered.global_scope();
-    for s in externals.blocks.iter() {
-        g.blocks.insert(s.clone());
+    let own = lowered.global_scope();
+    GlobalScope {
+        blocks: NameTable::layered(own.blocks, &externals.blocks),
+        types: NameTable::layered(own.types, &externals.types),
+        tags: NameTable::layered(own.tags, &externals.tags),
     }
-    for s in externals.types.iter() {
-        g.types.insert(s.clone());
-    }
-    for s in externals.tags.iter() {
-        g.tags.insert(s.clone());
-    }
-    g
 }
 
 #[allow(clippy::too_many_lines)] // the per-block pipeline, kept in one place
@@ -1143,5 +1140,194 @@ impl UnitBuild<'_, '_> {
             true,
         );
         Some((NetworkContent::Graph(built.graph), ops, built.labels))
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    //! SD-20: the per-file scope answers exactly as the flat table built before (the file's
+    //! symbols, then every entry of `externals` inserted after them), for every fixture, with
+    //! `externals` in any layer shape and with clashing, shadowing and duplicate entries.
+    #![allow(clippy::expect_used, reason = "unit tests")]
+
+    use lp_model::scope::{GlobalKind, GlobalSymbol};
+
+    use super::*;
+
+    /// The flat table before SD-20 (the oracle), verbatim apart from the name.
+    fn old_global_scope(lowered: &LoweredFile, externals: &GlobalScope) -> GlobalScope {
+        let mut g = lowered.global_scope();
+        for s in externals.blocks.iter() {
+            g.blocks.insert(s.clone());
+        }
+        for s in externals.types.iter() {
+            g.types.insert(s.clone());
+        }
+        for s in externals.tags.iter() {
+            g.tags.insert(s.clone());
+        }
+        g
+    }
+
+    const FIXTURES: [&str; 11] = [
+        "lad_fb",
+        "data",
+        "fbd_fc",
+        "khp",
+        "namespace",
+        "namespace_root_prefix",
+        "ob_header_language",
+        "safety",
+        "safety_inferred",
+        "documented_subset",
+        "broken",
+    ];
+
+    fn lowered(name: &str) -> LoweredFile {
+        let path = format!("{}/tests/fixtures/{name}.s7dcl", env!("CARGO_MANIFEST_DIR"));
+        let bytes = std::fs::read(&path).expect("fixture");
+        crate::read_s7dcl(&bytes, &format!("{name}.s7dcl"), &SdOptions::default()).lowered
+    }
+
+    fn sym(name: &str, sik: &Sik, kind: GlobalKind) -> GlobalSymbol {
+        GlobalSymbol {
+            name: name.to_owned(),
+            sik: sik.clone(),
+            kind,
+        }
+    }
+
+    /// Entries that clash with a file's own symbols: the same spelling (other SIK), the same
+    /// SIK (other spelling), another letter case, and a name of their own.
+    fn clashing(own: &GlobalScope) -> GlobalScope {
+        let mut g = GlobalScope::new();
+        let other = Sik::device("other");
+        for (table, out) in [
+            (&own.blocks, &mut g.blocks),
+            (&own.types, &mut g.types),
+            (&own.tags, &mut g.tags),
+        ] {
+            for s in table.iter() {
+                out.insert(sym(&s.name, &other, s.kind.clone()));
+                out.insert(sym(&format!("{}_x", s.name), &s.sik, s.kind.clone()));
+                out.insert(sym(&s.name.to_ascii_uppercase(), &other, s.kind.clone()));
+                out.insert(sym(&s.name.to_ascii_lowercase(), &s.sik, s.kind.clone()));
+            }
+        }
+        g
+    }
+
+    /// `ext` as one layer, as a copy with everything on top, and split between both.
+    fn shapes(ext: &GlobalScope) -> Vec<(GlobalScope, Option<GlobalScope>)> {
+        let mut out = vec![(ext.clone(), None)];
+        let base = GlobalScope::new();
+        let mut top = base.clone();
+        for s in ext.blocks.iter() {
+            top.blocks.insert(s.clone());
+        }
+        for s in ext.types.iter() {
+            top.types.insert(s.clone());
+        }
+        for s in ext.tags.iter() {
+            top.tags.insert(s.clone());
+        }
+        out.push((top, Some(base)));
+        let mut half = GlobalScope::new();
+        let n = ext.blocks.len() / 2;
+        for s in ext.blocks.iter().take(n) {
+            half.blocks.insert(s.clone());
+        }
+        let keep = half.clone();
+        for s in ext.blocks.iter().skip(n) {
+            half.blocks.insert(s.clone());
+        }
+        for s in ext.types.iter() {
+            half.types.insert(s.clone());
+        }
+        for s in ext.tags.iter() {
+            half.tags.insert(s.clone());
+        }
+        out.push((half, Some(keep)));
+        out
+    }
+
+    #[test]
+    fn the_per_file_scope_is_the_flat_table() {
+        let all: Vec<LoweredFile> = FIXTURES.iter().map(|f| lowered(f)).collect();
+        let mut project = GlobalScope::new();
+        for l in &all {
+            let g = l.global_scope();
+            for s in g.blocks.iter() {
+                project.blocks.insert(s.clone());
+            }
+            for s in g.types.iter() {
+                project.types.insert(s.clone());
+            }
+            for s in g.tags.iter() {
+                project.tags.insert(s.clone());
+            }
+        }
+        for (name, l) in FIXTURES.iter().zip(&all) {
+            let own = l.global_scope();
+            let mut ext = project.clone();
+            let t = clashing(&own);
+            for s in t.blocks.iter() {
+                ext.blocks.insert(s.clone());
+            }
+            for s in t.types.iter() {
+                ext.types.insert(s.clone());
+            }
+            for s in t.tags.iter() {
+                ext.tags.insert(s.clone());
+            }
+            for (shape, _keep) in shapes(&ext) {
+                let before = format!("{shape:?}");
+                let new = global_scope(l, &shape);
+                let old = old_global_scope(l, &shape);
+                assert_eq!(format!("{new:?}"), format!("{old:?}"), "{name}");
+                assert_eq!(new, old, "{name}");
+                let names: BTreeSet<String> = old
+                    .blocks
+                    .iter()
+                    .chain(old.types.iter())
+                    .chain(old.tags.iter())
+                    .flat_map(|s| {
+                        [
+                            s.name.clone(),
+                            s.name.to_ascii_uppercase(),
+                            s.name.to_ascii_lowercase(),
+                        ]
+                    })
+                    .collect();
+                for n in &names {
+                    for (a, b) in [
+                        (&new.blocks, &old.blocks),
+                        (&new.types, &old.types),
+                        (&new.tags, &old.tags),
+                    ] {
+                        assert_eq!(a.lookup(n), b.lookup(n), "{name}: {n}");
+                    }
+                    for ns in [None, Some("Hall1.Press"), Some("Hall1")] {
+                        assert_eq!(new.block_in(ns, n), old.block_in(ns, n), "{name}: {n}");
+                    }
+                }
+                for s in old
+                    .blocks
+                    .iter()
+                    .chain(old.types.iter())
+                    .chain(old.tags.iter())
+                {
+                    for (a, b) in [
+                        (&new.blocks, &old.blocks),
+                        (&new.types, &old.types),
+                        (&new.tags, &old.tags),
+                    ] {
+                        assert_eq!(a.by_sik(&s.sik), b.by_sik(&s.sik), "{name}");
+                    }
+                }
+                // The caller's scope is never changed.
+                assert_eq!(format!("{shape:?}"), before, "{name}");
+            }
+        }
     }
 }
