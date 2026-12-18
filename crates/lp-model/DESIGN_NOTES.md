@@ -298,6 +298,39 @@ lock step, on a verbatim copy of the old single-layer table and a brute-force re
 rule (512 cases; three deliberate mutations of the layered rules were caught), plus fixed
 shadowing, clash, duplicate and namespace (`block_in`) cases over a copy.
 
+## LM-25 A private front layer (2026-12-18; lp-sd SD-20)
+`NameTable::layered(front, &back)` gives the table whose entry sequence is `front ++ back`
+without copying `back`'s shared base: the result has a third, private layer in front
+(`front`'s entries, then `back`'s own front if it had one, flattened into one layer), shares
+`back`'s base `Arc` and copies `back`'s top. An empty result is `back.clone()`. `lp-sd` uses it
+for each `.s7dcl` file's scope (the file's own blocks first, then the whole project's), which
+before was a full copy of the project table per file, O(files x project) in total.
+
+**Invariant:** every answer is that of the flat table built by inserting `front`'s entries and
+then `back`'s, in that order (LM-24 invariant over the sequence `front ++ base ++ top`):
+`lookup` checks the front's exact spellings first, then the base's and top's; the folded
+candidates of a key are the front's, then the base's and top's whose spelling is not an exact
+spelling of the front (a spelling the front has shadows the later one, as the flat table's
+"earliest entry of that spelling" does); `by_sik`, `get`, `iter`, `len`, `==` and `Debug` read
+the three layers in order with the base and top indices shifted by the front's length.
+`insert` into a table with a non-empty front rebuilds it flat first (copy on write; no caller
+inserts into a layered table today, the rule only keeps the invariant simple).
+
+Tests: `tests/name_table.rs` proptest `a_front_layer_answers_like_one` (512 cases: random
+fronts over random layered backs, nested fronts, later inserts and clones; every answer and
+`Debug` compared with the flat table). Four deliberate mutations of the front rules were
+caught and reverted.
+
+## LM-26 Folded-key index per layer (2026-12-18; lp-lower L-21)
+`NameTable::with_folded_key(key)` yields every entry whose spelling folds to `key`
+(`lp_model::fold_key`), in sequence order, duplicates included. Each layer builds a
+`BTreeMap<folded key, positions>` of all its entries on first use (`OnceLock`, reset by
+`insert`/`absorb`), so a query is O(log n + answer) after one O(n log n) build. It exists for
+the namespace clash test (lp-lower L-21), which before scanned every entry of every table to
+build a clash set. Tests: `tests/name_table.rs` `check()` compares it with a brute-force filter
+of `iter()` after every step of the random runs; a stale-cache mutation (no reset on insert)
+was caught.
+
 ## UNVERIFIED vendor facts used
 - `SecondaryType` values beyond `ProgramCycle`/`CyclicInterrupt`/`Startup` and their mapping.
 - `PriorityNumber` as the exported priority attribute.

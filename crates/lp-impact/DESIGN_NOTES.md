@@ -338,6 +338,21 @@ location. With DF-27 the diff no longer emits unit seeds for data blocks; the ru
 safety net for any other unit seed that has no frame. Placed between `device` and V4 (the same
 reasoning as IM-09).
 
+**IM-28 An `is` graph over the size limit (2026-12-18; ADR-0059).** `Version::ensure_is`
+remembers a `GraphError::TooLarge` refusal (`is_refused`) and never builds that graph again.
+In `ci+refine`, when a function needs refinement and the old version's or (then) the new
+version's `is` graph is refused, the function keeps its `ci` results for both versions and gets
+the note "`<side>` version: instance-sensitive refinement not done: <error>; the ci results are
+kept" (the new version's graph is not built once the old one is refused). This is sound for the
+same reason as the AN-03 fallback: the `ci` slice contains the projection of the `is` slice, so
+the `ci` verdict is never less than the refined one. The analysis oracle (`analyse_oracle.rs`)
+mirrors the rule (`Side::refused`). In `is` mode, and for a refused `ci` graph in any mode, the
+error is returned (`ImpactError::Graph`); `lp-pipeline` keeps it apart from internal errors
+(`PipelineError::too_large`) and the CLI prints `cli-graph-too-large` (EN/DE) instead of
+"internal error". Below the limit nothing changes. Tests: `size_limit_tests.rs` (refined
+verdict below the limit, `ci` verdict plus note over it, `is` refused, `ci` refused in every
+mode).
+
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 
 **RV-01 The plan comes from the register.** `ValidationPlan::from_register` collects every

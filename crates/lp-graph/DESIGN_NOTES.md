@@ -195,6 +195,29 @@ allocated only when either is non-empty, and are read through methods (`widen_re
 unchanged (test `node_info_tests`). `ScanDg::empty(mode)` is a graph with nothing in it, used
 by lp-impact to free a graph it reads no more (IM-26); it is not the graph of any model.
 
+**G-23 Size limit: counted nodes (2026-12-18; ADR-0059).** Graph size is not linear in the
+input: in `is` there is one frame per call path from each context root (every
+`$unscheduled` unit is a root, LM-20), and every call site of a frame gets one `Link Ai` per
+global of the callee's `REF ∪ MOD` and one `Link Ao` per global of its `MOD` (G-07), both closed
+over the callee's whole call tree. A call chain of depth *d* whose members are all roots has
+*d²/2* frames, each linking *O(d)* globals: *O(d³)* nodes (`ci`: one frame per unit, *O(d²)*).
+The SYNTHETIC SimaticML p-shape (`bench/ingest/gen_simaticml.py`: one 375-deep FB chain at
+1,500 files) was reported at 13.5 GB before an OOM kill in `impact --mode is` by an earlier
+wave; under `ulimit -v 8000000` it aborts at about 7 GB (ADR-0059 has the tables). The clone budget
+(AN-04) counts cloned ops only (25,652 at p400, far below 5,000,000), so it never stopped this.
+`GraphOptions::max_counted_nodes` (default `DEFAULT_MAX_COUNTED_NODES` = 5,000,000) bounds the
+*counted nodes*: the op nodes (with their parameter nodes) that exist after step 4a plus the
+linkage nodes, counted per SCC while REF/MOD are closed (callees first), before any linkage
+node or edge is made; over the limit `ScanDg::build` returns `GraphError::TooLarge { mode,
+counted, frames, limit }` (counting stops at the first SCC that passes the limit, so `counted`
+is not the full count). Alias-only globals bound at a site (G-09) and every other node kind
+come on top, so the count is a lower bound of the node count (measured final/counted: 2.0 on
+the p-shape, 2.5–2.7 on S-03): a graph always fits a limit of its own node count (property
+test `size_limit_refuses_or_changes_nothing` in lp-slice, both modes: same digest). Below the
+limit the graph is unchanged (the check only reads). A refused `is` graph of p1500 costs 1.0 GB
+and 9 s (frames and op steps of 70,876 clones) instead of an abort. The count is deterministic
+(D-03): no time, no memory reading.
+
 ## Deviations from ANALYSIS_SPEC (summary)
 
 | Spec | Here | Why |

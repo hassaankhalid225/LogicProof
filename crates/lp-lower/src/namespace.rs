@@ -163,7 +163,7 @@ impl<'s> NamespacedScope<'s> {
 
     /// `true` if `name` (a dotted name), case-folded, is registered for two or more different
     /// SIKs in any table of any scope (only dotted names can clash through namespaces). Reads
-    /// only the entries of that folded name (LM-26 index), not every entry (L-20).
+    /// only the entries of that folded name (LM-26 index), not every entry (L-21).
     fn clashes(&self, name: &str) -> bool {
         let key = fold_key(name);
         let mut first = None;
@@ -294,7 +294,7 @@ mod tests {
         assert_eq!(sik(n.block("Fb")).as_deref(), Some("dev:d/unit:::Fb"));
     }
 
-    /// The clash set before L-20 (computed from every entry of every table), the oracle.
+    /// The clash set before L-21 (computed from every entry of every table), the oracle.
     fn old_clashes(scopes: &[&GlobalScope]) -> BTreeSet<String> {
         let mut siks: BTreeMap<String, BTreeSet<&Sik>> = BTreeMap::new();
         for scope in scopes {
@@ -328,7 +328,7 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 512, ..ProptestConfig::default() })]
 
-        /// L-20: the per-name clash test answers like the old clash set, for every dotted
+        /// L-21: the per-name clash test answers like the old clash set, for every dotted
         /// name, with scopes that share a base (a project scope and its per-file copies).
         #[test]
         fn clash_test_equals_the_old_clash_set(
