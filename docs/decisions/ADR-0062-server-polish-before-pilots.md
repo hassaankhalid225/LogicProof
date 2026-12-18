@@ -80,9 +80,9 @@ unstyled page. *Why not `'unsafe-inline'`:* never.
 **Accessibility (WCAG 2.2 AA).** `lang` on the root, one `h1`, plain paragraphs, a real link
 with a 3 px focus outline, colours from `apps/web/src/styles/tokens.css` (text 17.62:1,
 muted 8.14:1, accent 6.54:1 in light; the dark tokens via `prefers-color-scheme`), reflow at
-320 px (no fixed widths beyond `max-width`), no colour-only meaning.
-UNVERIFIED: no axe run on this page (it is served only under a rate limit, which the e2e
-suite does not provoke); the contrast numbers are those the design tokens document.
+320 px (no fixed widths beyond `max-width`), no colour-only meaning. The e2e journey scans
+the page with axe-core (WCAG 2.0/2.1/2.2 A and AA tags) in English and German, light scheme;
+the dark scheme is not scanned (UNVERIFIED beyond the token contrast values).
 
 ### 2. Start-up warnings for the rate-limit client address (Q-56-1)
 
@@ -176,11 +176,14 @@ README's counts were updated (1,796 texts).
   starts over a real TCP connection: the 11th gets the German page, a client without
   headers gets the JSON.
 - `tests/openapi.rs` unchanged and passing (the JSON form still validates).
+- E2E `tests/e2e/sso.spec.ts` "too many sign-in starts show a page with the wait time and a
+  way back": Chromium, the sign-in page's link over the limit, headers, EN and DE page, axe
+  scan of both, Tab to **Back to sign-in** and Enter back to the sign-in page, a `fetch()`
+  keeps the JSON.
 
 ## UNVERIFIED
 
-- Real browsers' rendering of the page and an axe scan of it (unit and integration tests
-  check the markup and headers only).
+- Rendering in browsers other than Chromium, and the dark scheme under axe.
 - `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` in the tested nginx
   configuration (documented, not run through `tls-proxy-test.sh`).
 - Behaviour of IIS ARR, HAProxy and Apache with `X-Forwarded-For` (as in ADR-0056).

@@ -81,8 +81,11 @@ browser context ignores the throwaway certificate, lp-server trusts only that CA
 administrator; the administrator creates the account from the request on the Users page; the
 person signs in with the provider, the approval form asks for a fresh sign-in at the provider
 in a new tab (`prompt=login`) instead of a password, the approval succeeds and the signed
-approval names `oidc`; signing out continues to the provider's logout page. Each LogicProof
-screen on the way is scanned with axe-core (light theme).
+approval names `oidc`; signing out continues to the provider's logout page. Last, it uses up
+the sign-in rate limit and checks the server's "Too many sign-in attempts" page (ADR-0062):
+English and German, the wait time, keyboard focus on **Back to sign-in**, and that a script's
+`fetch()` still gets the problem JSON. Each LogicProof screen on the way is scanned with
+axe-core (light theme).
 
 Each screen is scanned with axe-core (`@axe-core/playwright`, MPL-2.0, unmodified) for the
 WCAG 2.0/2.1/2.2 A and AA rule tags in the light and the dark theme, in English and German

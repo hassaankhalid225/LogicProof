@@ -12,6 +12,8 @@
 // 5. A password account links the provider from Account (ADR-0056 §2): a link start without
 //    the password is refused; with the password the link is made and listed; the holder
 //    removes it; a password change removes it too.
+// 6. Over the sign-in rate limit, the "Sign in with …" link shows the server's page (ADR-0062)
+//    in English or German, not JSON; a script's fetch() keeps the JSON.
 // Every LogicProof screen on the way is checked with axe-core (WCAG 2.0/2.1/2.2 A and AA).
 import { type ChildProcess, spawn } from "node:child_process";
 import {
@@ -416,4 +418,68 @@ test("a password account links with its password, sees the link and loses it wit
   expect(audit.status(), text).toBe(200);
   expect(text).toContain('"self"');
   expect(text).toContain("password-change");
+});
+
+// ADR-0062: over the sign-in rate limit (10 at once per address; every request of this spec
+// comes from 127.0.0.1), a person who selects "Sign in with …" sees a page, not JSON. Last in
+// this serial file: it uses up the allowance.
+test("too many sign-in starts show a page with the wait time and a way back", async ({
+  page,
+  browser,
+}) => {
+  await page.goto(st.base);
+  const sso = page.getByRole("link", { name: "Sign in with Mock IdP" });
+  await expect(sso).toBeVisible();
+  // Use up the allowance with top-level navigations to the start route.
+  let limited = false;
+  for (let i = 0; i < 15 && !limited; i += 1) {
+    const r = await page.goto(`${st.base}/api/v1/sso/login`);
+    limited = r?.status() === 429;
+  }
+  expect(limited).toBe(true);
+  // The real journey: the sign-in page's link.
+  await page.goto(st.base);
+  const [res] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/api/v1/sso/login")),
+    page.getByRole("link", { name: "Sign in with Mock IdP" }).click(),
+  ]);
+  expect(res.status()).toBe(429);
+  const h = await res.allHeaders();
+  expect(h["content-type"]).toBe("text/html; charset=utf-8");
+  expect(Number(h["retry-after"])).toBeGreaterThan(0);
+  expect(h["content-security-policy"]).toMatch(/^default-src 'none'; style-src 'sha256-/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Too many sign-in attempts" }),
+  ).toBeVisible();
+  await expect(page.getByText(/^Try again in \d+ seconds?\.$/)).toBeVisible();
+  await expectAccessible(page, "429 page (English)");
+  await shot(page, "sso-04-rate-limited");
+  // Keyboard: the link back is reachable and visibly focused; it leads to the sign-in page.
+  const back = page.getByRole("link", { name: "Back to sign-in" });
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "Sign in" })).toBeVisible();
+
+  // German browser: the page in German.
+  const de = await browser.newContext({ locale: "de-DE" });
+  const p = await de.newPage();
+  const r = await p.goto(`${st.base}/api/v1/sso/login`);
+  expect(r?.status()).toBe(429);
+  await expect(p.locator("html")).toHaveAttribute("lang", "de");
+  await expect(
+    p.getByRole("heading", { level: 1, name: "Zu viele Anmeldeversuche" }),
+  ).toBeVisible();
+  await expect(p.getByRole("link", { name: "Zurück zur Anmeldung" })).toBeVisible();
+  await expectAccessible(p, "429 page (German)");
+  await de.close();
+
+  // A script on the page keeps the JSON (fetch() is not a navigation).
+  const json = await page.evaluate(async () => {
+    const x = await fetch("/api/v1/sso/login", { headers: { Accept: "text/html" } });
+    return { status: x.status, type: x.headers.get("content-type"), body: await x.text() };
+  });
+  expect(json.status).toBe(429);
+  expect(json.type).toBe("application/problem+json");
+  expect(JSON.parse(json.body).code).toBe("sso.rate-limited");
 });
