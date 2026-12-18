@@ -172,6 +172,8 @@
 - 2026-12-17: independent evaluation `holdout3` merged (`crates/lp-eval/RESULTS_HOLDOUT3.md`; evaluator did not read analysis code; labels and corpus frozen before the first run): 3 SYNTHETIC Siemens machines (array index ranges, counters/timers/SR/RS, math functions), 381 mutations, 1,460 pairs. Recall Q-06 226/226 (strict 98.2 %), Q-07 FP 6/70, noise 0/16, deterministic, **unexpected unknown 87/1340 (6.5 %) — fails the ≤ 5 % target** (82 from one precision gap F-1: one unprovable `arr[#k]` write joins every element). **Two critical findings from probes after the frozen run: C-1 counter instance width (`CTU_INT` → `CTU_SINT`) is not compared (0 changes, SF "not affected"); C-2 a DB type change seeded on an unmappable unit ends "not affected" (`unmapped_seeds`).** Fix agent running (ADR-0057). Lead check: `just ci` 1213 Rust (+16 ignored), holdout2 corpus unchanged.
 - 2026-12-17: GitHub Windows job with `--no-fail-fast` (run `50178667706`) listed six Windows-only failures, all fixed in `8e52efc`. One was a product bug: the low-integrity Windows analyzer could not write the result cache (ADR-0042), so the cache never filled on Windows; the cache objects folder now gets the same low label as the job folder (DACL unchanged). The others were Unix assumptions in tests. The `VERIFY.md` OpenSSL commands fail in Git Bash on Windows (`jq` writes CR LF); the release-pack guide now says to use WSL there.
 
+- 2026-12-18: holdout3 soundness fixes merged (ADR-0057, accepted; **`ANALYSIS_VERSION` `lp-analysis/6`**): C-1 sized system types keep their declared name (`siemens.ctu:CTU_INT`), so a width change is a change and reaches its readers; C-2 data-block type changes seed the block's accesses, and **any semantic seed that cannot be placed now gives unknown (`unmapped`), never "not affected"**; F-4 a task that reaches safety code only through unknown code is `unknown (may-call-unknown-code)`, not "Safety (inferred)"; O-1 RC-01 hop text for hint-declared writers. Eval: open/holdout/holdout2/ci unchanged (recall 403/403, 102/102, 547/547, 51/51); holdout3 recall 226/226, pair FP 17 → 5, Q-07 8.6 → 5.7 %, **unexpected unknown 6.5 → 7.4 % (target ≤ 5 % still missed: unresolved MUX/SQR/ENO now unknown, F-1 open)**. Lead adversarial tests (`crates/lp-impact/tests/holdout3_lead.rs`: indirect readers via global tag, called FC, TON→TOF, UDT switch): all affected. Upgrade: pending `/5` analyses get `409 inputs.changed`. Lead checks: `just ci` 1223 Rust (+16 ignored), `just test-pg` 121/121, `just e2e` 44/44, `just e2e-pg` 44/44. Next: catalogue MUX/SQR from vendor pages; F-1 with a soundness argument.
+
 ## In progress (parallel agents)
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16); v1 wave 1 is merged.
 
@@ -181,7 +183,6 @@ v1 build-out, wave 3 (started 2026-12-17): merged (ADR-0050 … ADR-0054).
 
 v1 build-out, wave 4 (started 2026-12-17; founder: "start everything that remains"):
 - Intake performance: near-linear SimaticML ingest (quadratic `globals` clone), byte-identical via `just refeq` (ADR-0055 reserved)
-- Soundness fixes from `holdout3`: C-1 counter type width, C-2 unmapped seeds never "not affected"; F-4 unresolved-call reach, O-1 RC-01 text, F-1 array precision if sound (ADR-0057 reserved)
 
 
 ## Next steps

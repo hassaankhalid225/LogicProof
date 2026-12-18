@@ -1,6 +1,6 @@
 # ADR-0057: holdout3 fixes — sized system types, unplaceable changes, unknown callers, RC-01 hop text
 
-- **Status:** Proposed by the wave-4 analysis-soundness agent, 2026-12-17; for the lead
+- **Status:** Accepted (lead, 2026-12-18; proposed by the wave-4 analysis-soundness agent)
 - **Date:** 2026-12-17
 - **Deciders:** lead; proposed by the analysis-soundness agent
 - **Related:** `crates/lp-eval/RESULTS_HOLDOUT3.md` (C-1, C-2, F-1…F-4, O-1, O-2, CNT-100);
@@ -207,3 +207,22 @@ No difference in open, holdout or ci beyond the masked ones.
 - That a PLC tag table carries no semantic unit attribute of its own (DF-27 seeds nothing for
   a table-level change; its tags are compared one by one).
 - Compiler behaviour for overlapping `CASE` labels (F-3).
+
+## Lead decisions (2026-12-18)
+
+1. **Accepted**, including `lp-analysis/6` and the upgrade note. C-1 and C-2 were wrong
+   "not affected" answers; they are fixed with the general rule that a semantic seed which
+   cannot be placed gives **unknown** (`unmapped`, IM-27), not only with the two special cases.
+2. **Lead adversarial check** (`crates/lp-impact/tests/holdout3_lead.rs`, written without the
+   agent's fixtures): the changed declaration reaches the safety output only indirectly —
+   counter value through a global memory tag into another block, a counter DB read in a
+   called FC, a timer family switch (`TON_TIME` → `TOF_TIME`), a global DB switched between
+   two UDTs whose member of the same name has another type. All four: affected (V2) with a
+   visible change.
+3. **The ≤ 5 % unexpected-unknown target stays missed on holdout3 (7.4 %)** and is reported as
+   such: the increase is the sound answer for unresolved `MUX`/`SQR`/`ENO` calls (F-4), and
+   most of the rest is F-1. Not hidden, not a pilot blocker (unknown is the safe direction);
+   next steps, in order: catalogue `MUX`/`SQR` from vendor pages (with sources), then F-1
+   with a soundness argument covering every route through `[*]`.
+4. **F-2, F-3, O-2:** documented, not changed (precision only; the current answers err on the
+   safe side).
