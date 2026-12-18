@@ -174,10 +174,18 @@ must treat `partial-slice` as overlapping every bit of the base).
   the catalogue resolves as a pure call (`InstructionSemantics::pure_function`, today the
   `siemens.convert` conversions) → pure `Expr::PureCall` with id `<catalogue id>:<NAME>`
   (`siemens.convert:INT_TO_REAL`, and since catalogue 2026.12.4 `ABS`, `SQRT`, `MIN`, `MAX`,
-  `LIMIT`, `SEL`); anything else, including standard functions the catalogue does not list
-  (`MUX`, `SQR`), → `Call{Callee::Unresolved(name as written)}`. A pure function called with an
-  output argument (`MAX(..., ENO => x)`) is also an unresolved call: a pure call has no place
-  for the write to `x`, and dropping it would lose a definition (ENO is not modelled).
+  `LIMIT`, `SEL`; since 2026.12.5, ADR-0058, `SQR` and `MUX`); anything else, including
+  standard functions the catalogue does not list (`DEMUX`), → `Call{Callee::Unresolved(name as
+  written)}`. Since catalogue 2026.12.5 `ENO => x` on a pure function whose catalogue entry has
+  a documented `ENO` output pin (`builtins::pure_function_has_eno`) is lowered as the pure value
+  plus one `Assign` of `x` placed before the value's use: value `Opaque{eno:<catalogue id>}`
+  over every argument and `Read(x)` (dependence only, keeps the old value; the guard and
+  widening of `x`'s place apply as for any assignment). Any other output argument, or `ENO` on a
+  function without a documented `ENO` pin (the conversions), stays an unresolved call (Info
+  `lower.pure-call-unresolved` states why). `MUX` (`builtins::negative_selector`): the vendor
+  page says a negative `K` changes an input tag, so the call is pure only when `K` is a literal
+  ≥ 0 or a plain resolved operand of an unsigned elementary type with no widening; otherwise it
+  is an unresolved call, and for the L-19 range facts its arguments always count as written.
 - Known divergence: a known-name-unverified system type is `Stateful` + `unverified-semantics`
   in SCL but `Opaque{UnknownInstruction}` as a graph `Part` (both widen; the op kinds differ).
 - **Unresolved callees:** the lead asked for "opaque op with explicit unknown effects". An

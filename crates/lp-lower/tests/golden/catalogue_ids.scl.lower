@@ -37,17 +37,20 @@ unit FB FB_CatalogueIds (dev:cpu0/unit:::FB_CatalogueIds)
       op11: stateful siemens.tonr@?(not-recorded) inst=#acc in(IN := #a, PT := TIME#2000000000ns, R := #b) out() @50:2
       op12: stateful siemens.ctd@?(not-recorded) inst=db[dev:cpu0/unit:::CntDb] in(CD := #a, LD := #b, PV := 4) out() @52:2
       op13: #cv := add(siemens.limit:LIMIT(IN,MN,MX)[#cv, 0, 10], siemens.min:MIN(IN1,IN2)[#cv, 2]) @53:2
-      op14: call ?MAX in(IN2 := 1) inout(IN1 => #cv) out(ENO => #ok) {unresolved-symbol,direction-unknown-pin} @55:9
-      op15: #cv := op14.Ret_Val @55:2
-      op16: call ?MUX in(IN0 := 1, IN1 := 2, K := 0) inout() out() {unresolved-symbol,direction-unknown-pin} @57:9
-      op17: #cv := op16.Ret_Val @57:2
+      op14: #ok := opaque:eno:siemens.max:MAX(IN1,IN2)(#cv, 1, #ok) @55:9
+      op15: #cv := siemens.max:MAX(IN1,IN2)[#cv, 1] @55:2
+      op16: #cv := siemens.mux:MUX(IN0,IN1,K)[1, 2, 0] @57:2
+      op17: call ?LIMIT in(MN := 0, MX := 10) inout(IN => #cv) out(OUT => #cv) {unresolved-symbol,direction-unknown-pin} @59:9
+      op18: #cv := op17.Ret_Val @59:2
+      op19: call ?DEMUX in(K := 0) inout(IN => #cv) out(OUT0 => #cv) {unresolved-symbol,direction-unknown-pin} @61:2
   diag warning lower.unverified-instruction @44:2 instruction 'siemens.fsys.sfdoor' is known only by name (or this version is not covered); modelled as opaque (every output depends on every input)
-  diag warning lower.unresolved-callee @55:9 callee 'MAX' is not known; its effects are unknown (treat as Top)
-  diag warning lower.unresolved-callee @57:9 callee 'MUX' is not known; its effects are unknown (treat as Top)
+  diag info lower.pure-call-unresolved @59:9 standard function 'LIMIT' is lowered as an unresolved call: output argument 'OUT' of a standard function
+  diag warning lower.unresolved-callee @59:9 callee 'LIMIT' is not known; its effects are unknown (treat as Top)
+  diag warning lower.unresolved-callee @61:2 callee 'DEMUX' is not known; its effects are unknown (treat as Top)
 unit GLOBAL_DB CntDb (dev:cpu0/unit:::CntDb)
   language=DATA protection=none
   attr lp.db.based_on = IEC_COUNTER (semantic)
 lossless true
 # unit.sem
-1e267d5ddc10512c1fd4a38491fd04bfc58bbe54afd73b4e2d0299b7c9582342  dev:cpu0/unit:::FB_CatalogueIds
+926134f499d904212e0339df036b2712caecaa1eec464c85d0608b0677d3272f  dev:cpu0/unit:::FB_CatalogueIds
 e3c1c5bd31ae53453a01db3769949eafde90f918d527b2560429d0e1f07ff100  dev:cpu0/unit:::CntDb

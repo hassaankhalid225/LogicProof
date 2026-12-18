@@ -27,8 +27,8 @@ const FILES: [(&str, &str); 5] = [
 /// and a new rule-set version) and update both values here. Cross-checked independently:
 /// `sha256(b"LPIR/1\x00catalogue\x00" + canonical_json({schema, version, spec,
 /// temps_initialized, entries sorted by id}))` in Python.
-const PINNED_VERSION: &str = "2026.12.4";
-const PINNED_HASH: &str = "f6cd22242eafc73e4756fc971c16b24984aa8be458d6e9088fa8b2d40b662d68";
+const PINNED_VERSION: &str = "2026.12.5";
+const PINNED_HASH: &str = "6ffad723713e475f0ff889bcf516171677dbac6a072f48d03a38ea9e3efb9e9a";
 
 fn catalogue() -> &'static Catalogue {
     Catalogue::builtin().expect("builtin catalogue loads")
@@ -88,8 +88,8 @@ fn every_file_entry_loads() {
         total += entries.len();
     }
     assert_eq!(total, c.entries().len());
-    assert_eq!(c.entries().len(), 150);
-    assert_eq!(c.entries_by_vendor(Vendor::Siemens).count(), 73);
+    assert_eq!(c.entries().len(), 152);
+    assert_eq!(c.entries_by_vendor(Vendor::Siemens).count(), 75);
     assert_eq!(c.entries_by_vendor(Vendor::Rockwell).count(), 56);
     assert_eq!(c.entries_by_vendor(Vendor::Generic).count(), 21);
 }
@@ -174,8 +174,7 @@ fn unknown_names_resolve_to_the_unknown_entry() {
         (Dialect::L5x, "Contact"),
         (Dialect::Sd, "XIC"),
         (Dialect::St, ""),
-        (Dialect::SclInstruction, "MUX"), // no vendor page read (ADR-0054)
-        (Dialect::SclInstruction, "SQR"),
+        (Dialect::SclInstruction, "DEMUX"), // page read, not catalogued (ADR-0058)
         (Dialect::SclInstruction, "_TO_"),
     ] {
         let hit = look(c, dialect, name);
@@ -383,7 +382,18 @@ fn pure_functions_and_patterns() {
             "{name}"
         );
     }
-    assert!(c.pure_function("MUX").is_none(), "no source read: unknown");
+    // ADR-0058: SQR and MUX from the vendor SCL pages (MUX only with a non-negative K: lp-lower).
+    for (name, id) in [("SQR", "siemens.sqr"), ("mux", "siemens.mux")] {
+        assert_eq!(
+            c.pure_function(name).map(|e| e.id.as_str()),
+            Some(id),
+            "{name}"
+        );
+    }
+    assert!(
+        c.pure_function("DEMUX").is_none(),
+        "read, not catalogued: unknown"
+    );
     assert!(c.pure_function("TON").is_none());
 }
 
@@ -444,6 +454,49 @@ fn vendor_documented_entries() {
     assert_eq!(sr.dominance, Some(lp_catalog::Dominance::Reset));
     let rs = c.entry("siemens.rs").expect("rs");
     assert_eq!(rs.dominance, Some(lp_catalog::Dominance::Set));
+}
+
+/// ADR-0058: the SCL standard functions document `EN`/`ENO` (vendor LAD page of the same
+/// instruction, a URL source); `ENO` depends on `EN` and every input, the function value does
+/// not depend on `EN` in the catalogue row (lp-lower keeps a named `EN :=` as an argument).
+#[test]
+fn standard_functions_document_en_and_eno() {
+    let c = catalogue();
+    for (id, inputs) in [
+        ("siemens.abs", &["argument"][..]),
+        ("siemens.sqrt", &["argument"][..]),
+        ("siemens.sqr", &["argument"][..]),
+        ("siemens.min", &["IN"][..]),
+        ("siemens.max", &["IN"][..]),
+        ("siemens.limit", &["IN", "MN", "MX"][..]),
+        ("siemens.sel", &["G", "IN0", "IN1"][..]),
+        ("siemens.mux", &["IN", "INELSE", "K"][..]),
+    ] {
+        let e = c.entry(id).unwrap_or_else(|| panic!("{id}"));
+        assert_eq!(e.lowers_to, LowersTo::PureCall, "{id}");
+        assert_eq!(e.catalogue_dir("ENO"), Some(PinDir::Out), "{id}");
+        assert_eq!(e.catalogue_dir("EN"), Some(PinDir::In), "{id}");
+        let mut want: Vec<String> = inputs.iter().map(|s| (*s).to_owned()).collect();
+        want.push("EN".to_owned());
+        want.sort();
+        assert_eq!(e.dependence_of("ENO"), DepSet::Exact(&want), "{id}");
+        let ins: Vec<String> = inputs.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(e.dependence_of("result"), DepSet::Exact(&ins), "{id}");
+        assert!(
+            e.sources.iter().any(|s| s
+                .url
+                .as_deref()
+                .is_some_and(|u| u.contains("/lad-s7-1200-s7-1500/"))),
+            "{id}: ENO from the LAD page"
+        );
+        assert!(
+            e.sources.iter().any(|s| s
+                .url
+                .as_deref()
+                .is_some_and(|u| u.contains("/scl-s7-1200-s7-1500/"))),
+            "{id}: name and parameters from the SCL page"
+        );
+    }
 }
 
 /// ADR-0054: a documented level without a URL source is rejected (fail closed).

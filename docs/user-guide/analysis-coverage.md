@@ -2,10 +2,10 @@
 
 LogicProof flags which safety functions a change may touch. Where it lacks information it
 says **unknown** and explains why; it never turns missing information into "not affected".
-This page lists what analysis versions `lp-analysis/5` (ADR-0054) and `lp-analysis/6`
-(ADR-0057) handle precisely that earlier versions marked unknown, and what still stays unknown.
+This page lists what analysis versions `lp-analysis/5` (ADR-0054), `lp-analysis/6`
+(ADR-0057) and `lp-analysis/7` (ADR-0058) handle precisely that earlier versions marked unknown, and what still stays unknown.
 
-## Instructions documented by the vendor (catalogue 2026.12.4)
+## Instructions documented by the vendor (catalogue 2026.12.4 and 2026.12.5)
 
 These Siemens instructions are now analysed precisely, based on the public TIA Portal help
 pages listed in `docs/architecture/INSTRUCTION_SEMANTICS.md` §5:
@@ -15,7 +15,16 @@ pages listed in `docs/architecture/INSTRUCTION_SEMANTICS.md` §5:
 - IEC timers `TON`, `TOF`, `TP`, `TONR` with their instance types (`TON_LTIME`, `TOF_TIME`,
   `TONR_TIME`, …) and timer data blocks (`IEC_TIMER`, `IEC_LTIMER`) called as `"Db".TON(…)`;
 - the flip-flops `SR` (reset wins) and `RS` (set wins);
-- the standard functions `ABS`, `SQRT`, `MIN`, `MAX`, `LIMIT`, `SEL`.
+- the standard functions `ABS`, `SQRT`, `MIN`, `MAX`, `LIMIT`, `SEL`, and since
+  `lp-analysis/7` `SQR` and `MUX`;
+- since `lp-analysis/7`, an `ENO => x` output on these standard functions: LogicProof treats
+  it as a write of `x` that depends on `EN`, every argument and the old value of `x`. It does
+  not model when the vendor sets ENO to 0 or 1.
+
+`MUX` is analysed precisely only when its selector `K` cannot be negative: a constant ≥ 0 or an
+operand of an unsigned type such as `UInt`. The vendor help says a negative `K` changes the
+value of an input tag without saying which, so a `MUX` with a signed selector (for example an
+`Int` tag) stays unknown.
 
 The declared type name counts (since `lp-analysis/6`): changing `CTU_INT` to `CTU_SINT` or
 `CTU_DINT`, `TON_TIME` to `TON_LTIME`, or a data block from `IEC_COUNTER` to `IEC_SCOUNTER`
@@ -24,8 +33,10 @@ flagged *affected*. LogicProof does not judge whether the new width changes the 
 example whether the count value can exceed the smaller range); the reviewer decides. A change
 of the letter case alone (`ctu_int`) is not a change.
 
-Still unknown: instructions not listed above, for example `MUX` or `SQR`, and any call of a
-standard function with an `ENO => …` output. The call is shown as an unresolved instruction;
+Still unknown: instructions not listed above, for example `DEMUX`, a `MUX` whose selector may
+be negative, and a call of a standard function with an output other than `ENO`, or with
+`ENO => …` on a function whose `ENO` the catalogue does not document (the conversions such as
+`INT_TO_REAL`). The call is shown as an unresolved instruction;
 it may write any location, so every function that reads a location such code may write is
 **unknown** (rule `V3 incomplete-project` or `V3 widened`), also when the call sits in
 standard code far from the function. Code that runs only if such an unresolved call calls it

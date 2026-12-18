@@ -93,7 +93,7 @@ Loading fails on any of:
 
 ## Version and hash (FR-015, IR-35)
 
-- `Catalogue::version()` (`2026.12.4`) and `Catalogue::content_hash()` form the
+- `Catalogue::version()` (`2026.12.5`) and `Catalogue::content_hash()` form the
   `CatalogueStamp` every output names (`{"hash": ..., "version": ...}`).
 - The hash is `HashKind::Catalogue` (`"catalogue"`, added to `lp-canon` as a proposal; not yet in
   IR_SPEC §11) over the canonical JSON of `{schema, version, spec, temps_initialized, entries}`
@@ -149,9 +149,15 @@ quote the page; describe only what the entry uses. Facts the page does not state
   `siemens.iec-counter`, `siemens.iec-timer`, `siemens.tonr`, `siemens.abs`/`sqrt`/`min`/`max`/
   `limit`/`sel`; `siemens.ctu` typed variants and pins, `siemens.{ton,tof,tp}.iec-instance`
   names, `Sr`/`Rs` dominance from the vendor pages (INSTRUCTION_SEMANTICS §5 `[VEN-*]`). The old
-  combined entry `siemens.ctd-ctud` (E-UNV) is gone. Still `unknown`: `MUX`, `SQR`, typed
+  combined entry `siemens.ctd-ctud` (E-UNV) is gone. Still `unknown` (in 2026.12.4): `MUX`, `SQR`, typed
   spellings the pages do not list (`CTU_BOOL`, `TONR_DINT`). UNVERIFIED: the SimaticML `Part`
   names of `CTD`/`CTUD`/`TONR` (only the SCL/system-type spellings are documented), the LAD
   `SR` page and SD `S_SR` (assumed to be the same instruction as the FBD box), ENO behaviour.
   The file schema stays `lp-catalogue-file/1`: the new enum values are additive, and older
   catalogue data still loads.
+- CQ-10 (2026.12.5, ADR-0058): `siemens.sqr` and `siemens.mux` (E-VEN/S-VEN, SCL and LAD
+  pages), and documented `EN`/`ENO` pins plus an `ENO` dependence row on `siemens.abs`/`sqrt`/
+  `min`/`max`/`limit`/`sel` (LAD pages). `MUX` is pure in `lp-lower` only with a selector that
+  cannot be negative (the page says a negative `K` changes an input tag). `DEMUX` was read and is
+  not catalogued. UNVERIFIED: SCL acceptance of `ENO => x` on these functions, the exact ENO
+  value, which tag a negative `K` changes.

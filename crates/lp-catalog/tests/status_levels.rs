@@ -100,6 +100,9 @@ const SPEC: &[Row] = &[
     ("siemens.max", "§3.6", EVEN, SVEN, false),
     ("siemens.limit", "§3.6", EVEN, SVEN, false),
     ("siemens.sel", "§3.6", EVEN, SVEN, false),
+    // Catalogue 2026.12.5 (ADR-0058).
+    ("siemens.sqr", "§3.6", EVEN, SVEN, false),
+    ("siemens.mux", "§3.6", EVEN, SVEN, false),
     ("siemens.type-template", "§3.6", OBS, None, false),
     ("rockwell.mov", "§3.6", OBS, RES, false),
     ("rockwell.move", "§3.6", OBS, SUNV, false),
