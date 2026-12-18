@@ -55,9 +55,140 @@ UNVERIFIED (no public page found): that SCL accepts `ENO => x` on these standard
 tag a negative `K` changes. These do not affect soundness: the lowering is a dependence
 over-approximation and keeps the old value.
 
-### 2. `ANALYSIS_VERSION` = `lp-analysis/7`
+### 2. F-1: one unprovable index write no longer joins every element (lp-graph G-23)
 
-Item 1 changes lowered ops, `unit.sem`, diff records and verdicts for the same input files.
+**Problem.** `"D".arr[#k] := "b"` with an unprovable `#k` is lowered as a may-definition of
+the location `W = "D".arr[*]` (L-19). The graph keeps one node per location and connects
+overlapping locations (IR-16), so `W` overlaps every element location `"D".arr[1]`,
+`"D".arr[4]`, … (flag `W(variable-index)`). A value of `arr[4]` then reaches readers of
+`arr[1]` through any node keyed by `W`: the keep use of the may-definition (§b.4: the old
+value of `W`, i.e. of every element, flows into the new value of `W`), the entry node
+`Pre[W]`/`Fi[W]` (a read of `arr[1]` sees the entry value of every overlapping location, and
+`Post[arr[4]] --NS--> Pre[W]`), the exit nodes `Post[W]`/`Fo[W]`, linkage `Ai/Ao(W)` and the
+cross-task hubs. Semantically, after `arr[k] := b` the cell `arr[1]` holds `b` or its own old
+value; the old `arr[4]` never reaches `arr[1]`. Every such path is flagged
+`W(variable-index)`, so the answer is *unknown*: sound, but 82 of the 87 holdout3 unexpected
+unknowns.
+
+**Construction.** Let a *group* be the locations with one frame and one root (`loc.rs`
+`GroupKey::Root`; absolute and `Top` locations are not touched). A location `W = P[*]S` is
+*expandable* if its path has exactly one `AnyElem` (at position `|P|`) and no `Whole`, and
+no step accesses `W` through an IR-19 alias with several call sites (`alias_merged`; such
+accesses are linked only at the sites that bind them, by path prefix, which a piece of `W`
+does not have). Its *pieces* are the plain (wildcard-free) locations `C` of the same group
+whose path starts with `P`, has an `Elem` at position `|P|`, and overlaps `W` (`paths_overlap`
+is `Some`). The *rest* of `W` is `W` itself. If `W` has no piece or more than 64 pieces it is
+not expanded (the old construction, fail-safe).
+
+1. After step extraction and the interning of extra locations, and before REF/MOD, linkage
+   and overlap computation, every use of an expanded `W` in every step of every frame gets
+   one extra use of each piece `C` (same `ctrl`), and every definition of `W` one extra
+   may-definition of each piece (never `must`). Both are marked `piece`. The access of `W`
+   itself stays (the rest). The keep use (§b.4) of a may-definition of `W` is **dropped**,
+   and no keep use is added for the pieces (Lemma 0). A per-piece keep is not enough: the
+   graph has one node per step, and every use of a step feeds every definition of that step,
+   so a kept old `arr[4]` would leave the step through the piece definition of `arr[1]`. The
+   first implementation kept per-piece keeps; holdout3 SRT stayed at 87 unexpected unknowns,
+   with paths `Fi X_Stat ["Lane".clear[4]] --D W--> Op X_Stat … --X W--> Op F_Sort` (keep of
+   `clear[4]` into the step, piece definition of another element out).
+2. The overlap relation used to build edges drops exactly the pairs `(W, C)` with `C` a piece
+   of an expanded `W` (both directions). Every other pair stays, including pairs between `W`
+   and containers (`"D".arr`, `"D"`), other wildcard locations, and every cross-group pair
+   from `InstT` expansion. `ScanDg::overlaps()` keeps the **full** relation, and
+   `defs_of`/`uses_of` list only the original (non-piece) accesses, so seeding (lp-slice
+   `seeds`, `value_sources_at_reads`, lp-impact seed mapping, lp-rules) is unchanged: a
+   criterion or seed on `C` still finds the steps that access `W`, at tier `All`.
+3. Every edge whose value goes into a piece use or out of a piece definition gets the flag
+   `W(variable-index)`: reaching-definition edges, entry edges, exit edges to `Post`/`Fo`/
+   startup `Pre`, and the writer→hub and hub→reader edges of cross-task hubs. A path through
+   an unprovable write therefore stays widened (*unknown*, V3), as before; only paths that
+   carried one element's value into another element disappear.
+4. Pieces get no `Ext`, `In`, `Out` or `Undef` edges of their own at the accessing step: the
+   access of `W` keeps its own edges, as before. `Pre[C]` gets `In(C)`/`Init(C)` like any
+   entry node.
+5. A linkage definition `Ao(C)` at a call is a must-definition only if `C` is precise, the
+   call is sure, **and** `C` is in the callee's MOD set through a non-piece definition. A
+   location that the callee only writes through pieces is a may-definition at the call, so
+   the caller's kills of `C` are exactly those of the old construction. Linkage accesses
+   `Ai(C)`/`Ao(C)` of a location the callee reaches only through pieces are marked `piece`
+   too, so their edges carry `W(variable-index)` like the old `Ai(W)`/`Ao(W)`. (Without this,
+   deleting the call of a writer, holdout3 SRT-169, answered *affected* V2 on the path
+   `Ao Main ["Lane".clear[5]] --D--> Ai … --P--> Fi X_Nest …`: the seed is the call, so the
+   path starts after the flagged edge in the callee.)
+
+**Soundness argument.** Write `cells(X)` for the storage cells a location covers. The old
+graph is sound (ANALYSIS_SPEC §b); we show that every dependence path of the old graph that
+corresponds to a real flow of one cell `c` has a counterpart in the new graph with at least
+the same flags, and that kills are unchanged.
+
+- *Lemma 0 (keep).* Dropping the keep use of a definition that kills nothing removes no
+  real flow. A real flow of cell `c` through a keep is: a definition `d0` of `c` reaches the
+  step `S`, `S` leaves `c` unchanged, and a later read `U` of `c` sees it. `S`'s definition is
+  a may-definition, so it kills nothing; the def-clear path for `c` from `d0` through `S` to
+  `U` is a def-clear path for `d0`'s location in the graph (Lemma 2), so `d0 → U` (or
+  `d0 → Post/Fo`, for a flow that leaves the frame) is a direct edge already. Every edge on
+  that direct path is an edge the old graph had too, so no flag is lost. The other keep
+  use, the weak update of merged `InstT(F)` storage in `flow` (which may kill), is not
+  touched.
+- *Representatives.* For an expanded `W` and `c ∈ cells(W)` let `rep_W(c)` be a piece of `W`
+  containing `c` if one exists, else `W`. For any other location `rep_X(c) = X`.
+- *Lemma 1 (overlap).* If `X` and `Y` overlap in the old relation and `c ∈ cells(X) ∩
+  cells(Y)`, then `rep_X(c)` and `rep_Y(c)` overlap in the reduced relation. Removed pairs
+  are only `(W, C)`, `C` a piece of `W`. Cases: two plain locations containing `c` in one
+  group are prefix-related and never removed; a piece `C` and a container or a non-expanded
+  wildcard location are never a removed pair; `rep_X(c) = C` (piece of `X`) and `rep_Y(c) =
+  Y` (rest of expanded `Y`) would be a removed pair only if `C` were a piece of `Y`, but then
+  `C ∋ c` would make `rep_Y(c)` a piece, a contradiction; rest–rest pairs are wildcard pairs,
+  never removed; cross-group pairs are never removed, and two cross-group locations that both
+  contain `c` overlap through the same instance root (`InstT` expansion is structural).
+- *Lemma 2 (kills).* No new must-definition is introduced (pieces are may-definitions, item 5
+  keeps linkage kills as before). A definition of `rep_X(c)` is killed only by a
+  must-definition of a location `q` with `rep_X(c)` in `covers(q)`, i.e. `q`'s path is a
+  prefix of it, so `q ⊇ rep_X(c) ∋ c`: that must-definition writes `c`, so the real flow of
+  `c` is cut there too. Hence along a def-clear path for `c` the representative's definition
+  reaches wherever the old definition did.
+- *Lemma 3 (universe and entry/exit).* Every frame whose steps accessed `W` now accesses all
+  its pieces, so the frame's universe contains `rep_W(c)`, it has an entry definition, and it
+  is in the frame's defined set when `W` was. `entry_sources`, `exit_targets`, NS, `Init`/`In`
+  and startup `R` edges are created per location and connect overlapping locations (reduced
+  relation, Lemma 1).
+- *Routes.* A real flow of `c` from a write to a read is a chain of the old graph's edges:
+  reaching definitions inside a frame; entry (`Pre`, `Fi`, `Undef`) and exit (`Post`, `Fo`,
+  startup `Pre` via `R`); next scan (`Post → Pre`, NS); linkage (`Ai`/`Ao`, REF/MOD computed
+  after expansion, so they contain the pieces) and parameter edges (`P`, by formal name for
+  every formal location, pieces included); cross-task hubs (writer and reader lists contain
+  the pieces; hub pairs by the reduced overlap, Lemma 1); IR-19 aliases (an alias access of
+  a wildcard location with several sites excludes it from expansion; others are ordinary
+  accesses and are expanded); merged-instance weak updates (the extra keep use in `flow` is
+  made for every definition of merged storage, pieces included, and inherits `piece`);
+  `Ext`/`In`/`Out` (unchanged at the original access); `Top` (node-level, unchanged).
+  Replacing every location `X` in the chain by `rep_X(c)` gives a chain of new edges by
+  Lemmas 1–3. Each new edge has the old edge's flags or more: the only flag the old edge got
+  from the removed pair is `W(variable-index)`, and item 3 adds it to every edge into a piece
+  use and out of a piece definition, which are exactly the accesses that replaced `W`.
+- *What disappears.* A path that entered a node keyed by `W` with the value of one piece and
+  left it towards another piece: the keep use of `W` is now per piece, `Pre[W]`/`Post[W]`
+  only carry the rest, and no edge connects `W` with its pieces. That is the F-1 join.
+- *Not covered (unchanged, still sound, still imprecise):* joins through a container
+  (`"D".arr` written whole), through wildcard locations with two `AnyElem` or a `Whole`,
+  through `InstT` and other cross-group overlaps, and through `W` with more than 64 pieces.
+
+The argument relies on the reaching-definitions engine treating a may-definition as no kill
+and on overlap being the only way a use finds definitions of other locations (`flow`,
+`build.rs`); both are checked by the adversarial tests
+(`crates/lp-impact/tests/variable_index_pieces.rs`, one test per route: the write reaching
+every element and its index, a variable-index read, next scan, caller/callee in both
+directions and the old value passing a call, an FB instance and the deleted call, a
+cross-task hub, the startup task, an IN_OUT alias with two call sites, a kill of one element,
+unprovable writes in two blocks, a whole-array copy; SF-07 seeds an array element as output).
+Mutation check: with the expansion disabled the two precision tests fail; with the flag
+removed 8 tests fail (answers turn V2); with the piece definitions removed 8 soundness tests
+fail (answers turn *not affected*).
+
+### 3. `ANALYSIS_VERSION` = `lp-analysis/7`
+
+Items 1 and 2 change lowered ops, `unit.sem`, graph edges, diff records and verdicts for the same
+input files.
 Stored `/6` results are re-derived, never compared.
 
 ## Upgrade note (pattern of ADR-0054 decision 4)

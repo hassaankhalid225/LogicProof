@@ -21,6 +21,10 @@ use crate::graph::{EdgeKind, Flags, NodeKind, Rule, WReason};
 use crate::loc::{ExtClass, IoClass, LocInfo, StoreKey, TagAddr};
 
 /// A use of a location by a step.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts of one use"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Use {
     pub loc: u32,
@@ -28,6 +32,10 @@ pub(crate) struct Use {
     pub ctrl: bool,
     /// Added by IR-19 aliasing (formal ↔ actual); edges get `M(shared-formal)` if `merged`.
     pub alias_merged: bool,
+    /// A piece of a variable-index location (G-23, ADR-0058): edges get `W(variable-index)`.
+    pub piece: bool,
+    /// The "keep" use of a may-definition's old value (§b.4), not a read of the program.
+    pub keep: bool,
 }
 
 /// A definition by a step.
@@ -36,6 +44,8 @@ pub(crate) struct Def {
     pub loc: u32,
     pub must: bool,
     pub alias_merged: bool,
+    /// A piece of a variable-index location (G-23, ADR-0058): edges get `W(variable-index)`.
+    pub piece: bool,
 }
 
 /// A fixed incoming edge of a step.
@@ -574,6 +584,8 @@ impl Builder<'_> {
                     loc: l,
                     ctrl,
                     alias_merged: false,
+                    piece: false,
+                    keep: false,
                 });
                 if let Some(p) = formal {
                     for (a, merged) in self.alias_targets(f, &p, &loc.path) {
@@ -581,6 +593,8 @@ impl Builder<'_> {
                             loc: a,
                             ctrl,
                             alias_merged: merged,
+                            piece: false,
+                            keep: false,
                         });
                     }
                 }
@@ -606,11 +620,14 @@ impl Builder<'_> {
                             loc: a,
                             must: false,
                             alias_merged: merged,
+                            piece: false,
                         });
                         step.uses.push(Use {
                             loc: a,
                             ctrl: false,
                             alias_merged: merged,
+                            piece: false,
+                            keep: true,
                         });
                     }
                 }
@@ -619,12 +636,15 @@ impl Builder<'_> {
                     loc: l,
                     must,
                     alias_merged: false,
+                    piece: false,
                 });
                 if !must {
                     step.uses.push(Use {
                         loc: l,
                         ctrl: false,
                         alias_merged: false,
+                        piece: false,
+                        keep: true,
                     });
                 }
             }

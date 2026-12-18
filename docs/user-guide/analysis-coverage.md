@@ -77,10 +77,16 @@ the smallest and the largest value, also the elements the index skips. Those cou
 written, so a function that reads a skipped element can be flagged *affected*, and the
 explanation path names a write the code never makes; review it with the source line.
 
-One write with an unprovable index (for example `#arr[#k]` with `#k` read from an HMI tag)
-makes the whole array one location for every writer, also for the narrowed ones: functions
-that read any element of that array then become **unknown** (widened path) when another
-element is changed (holdout3 F-1, ADR-0057).
+A write with an unprovable index (for example `"D".arr[#k]` with `#k` read from an HMI tag)
+may write any element: every function that reads an element of that array, or a value
+computed from one, is **unknown** (widened path) when that write or its index changes. Since
+`lp-analysis/7` (ADR-0058) such a write no longer joins the other elements with each other: a
+change of a narrowed writer of `arr[4]` does not make a reader of `arr[1]` unknown just
+because some other code writes `arr[#k]` (holdout3 F-1). Still joined: an array copied or
+passed as a whole (`"E".arr := "D".arr`), an `IN_OUT` array written with a variable index
+from several call sites, accesses with a variable index at two levels (for example `"D".a[#i].b[#j]`)
+and arrays with more than 64 element accesses in the program; these stay as before (unknown
+where a path goes through them).
 
 Each narrowing is explained by an `info` diagnostic with code `lower.index-range` in the
 unit's diagnostics (`logicproof ir <file>`), with the source line of the index, for example:

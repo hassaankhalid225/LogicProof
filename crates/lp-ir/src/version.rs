@@ -50,7 +50,9 @@ pub const CANON_VERSION: &str = "lpir-canon/1";
 /// `SQR` and `MUX` (pure only when its selector `K` cannot be negative) and documented
 /// `EN`/`ENO` pins of the standard functions; `ENO => x` on such a function is lowered as the
 /// pure value plus a write of `x` that depends on every argument and the old `x` (was an
-/// unresolved call).
+/// unresolved call); one write with an unprovable index no longer joins the elements of its
+/// array (lp-graph G-23, holdout3 F-1: accesses of `arr[*]` are expanded to the element
+/// locations the program uses, with `W(variable-index)` on their edges).
 pub const ANALYSIS_VERSION: &str = "lp-analysis/7";
 
 /// Hash algorithm name, spelled as the manifest `alg` field (ADR-0005).
