@@ -130,6 +130,38 @@ pub fn pure_function(name: &str) -> Option<String> {
     Some(format!("{}:{}", e.id, name.to_ascii_uppercase()))
 }
 
+/// `true` if the pure function `id` (`<entry id>:<NAME>`, as [`pure_function`] gives it)
+/// documents an `ENO` output pin (catalogue `2026.12.5`, ADR-0058: from the vendor LAD page of
+/// the same instruction). Only then is an SCL output argument `ENO => x` on the function
+/// lowered as a write of `x` (L-09); any other output argument keeps the call unresolved.
+pub fn pure_function_has_eno(id: &str) -> bool {
+    let Some(c) = catalogue() else { return false };
+    let entry_id = id.split(':').next().unwrap_or(id);
+    c.entry(entry_id).is_some_and(|e| {
+        e.lowers_to == LowersTo::PureCall
+            && e.pins.iter().any(|p| {
+                p.name == ENO && p.dir.is_output() && p.status == lp_catalog::PinStatus::Documented
+            })
+    })
+}
+
+/// Pure functions whose vendor page says that a **negative selector** changes a tag given at
+/// the input parameters (catalogue `2026.12.5`, ADR-0058: `MUX`, "If a tag with a valid data
+/// type is specified at the input parameters and the K parameter has a negative integer, the
+/// value of the tag is changed"; which tag and which value are not stated). The lowering
+/// treats a call as pure only when the selector cannot be negative; the range analysis (L-19)
+/// never treats such a call's arguments as unwritten. Entry id, selector parameter.
+pub const NEGATIVE_SELECTOR_CHANGES_INPUTS: &[(&str, &str)] = &[("siemens.mux", "K")];
+
+/// The selector parameter of `id` if negative values of it are documented to change inputs.
+pub fn negative_selector(id: &str) -> Option<&'static str> {
+    let entry_id = id.split(':').next().unwrap_or(id);
+    NEGATIVE_SELECTOR_CHANGES_INPUTS
+        .iter()
+        .find(|(e, _)| *e == entry_id)
+        .map(|(_, k)| *k)
+}
+
 /// The catalogue entry of instruction `method` called on a data block of IEC instance type
 /// `family` (`"Db".CTU(...)`), if the vendor help documents that call form for the type
 /// (catalogue `2026.12.4`, ADR-0054; sources in the `siemens.iec-counter` / `siemens.iec-timer`
@@ -310,7 +342,7 @@ mod tests {
             pure_function("DINT_TO_LREAL").as_deref(),
             Some("siemens.convert:DINT_TO_LREAL")
         );
-        for n in ["MUX", "MOVE_BLK", "TON", "_TO_"] {
+        for n in ["DEMUX", "MOVE_BLK", "TON", "_TO_"] {
             assert_eq!(pure_function(n), None, "{n}");
         }
         assert_eq!(pure_function("abs").as_deref(), Some("siemens.abs:ABS"));

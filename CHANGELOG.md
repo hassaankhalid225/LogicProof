@@ -57,6 +57,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a cold run (differential tests); the approval re-run, `record` and `verify` never use it.
 
 ### Changed
+- Analysis coverage part 2 (ADR-0058, analysis version `lp-analysis/7`, catalogue
+  `2026.12.5`): `SQR` and `MUX` from the vendor help pages (`MUX` precise only when its
+  selector cannot be negative: the vendor help says a negative `K` changes an input tag), and
+  documented `EN`/`ENO` pins of the standard functions; `ENO => x` on such a function is now
+  the function value plus a write of `x` that depends on every argument and the old `x`
+  (before: an unresolved call, so every reader was *unknown*). `DEMUX` stays unknown. One
+  write with an unprovable array index (`"D".arr[#k]`) no longer joins every element of the
+  array (holdout3 F-1): a change of a writer of `arr[4]` no longer makes a reader of `arr[1]`
+  *unknown*; the unprovable write itself still reaches every element (widened, *unknown*).
+  Analyses made before `/7` and still waiting for approval answer `409 inputs.changed`.
 - holdout3 fixes (ADR-0057, analysis version `lp-analysis/6`): a changed width of a declared
   IEC counter/timer instance type (`CTU_INT` -> `CTU_SINT`) or counter/timer data block type
   (`IEC_COUNTER` -> `IEC_SCOUNTER`) is now a change that reaches the functions reading the

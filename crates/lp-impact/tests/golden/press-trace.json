@@ -1,5 +1,5 @@
 {
-  "analysis_version": "lp-analysis/6",
+  "analysis_version": "lp-analysis/7",
   "functions": [
     {
       "edges": [
@@ -974,6 +974,6 @@
       "verdict": "affected"
     }
   ],
-  "impact_hash": "9c4edbc900b2f9d50fca44beb8b7f31365032adaba5de7a914a6d29edea34856",
+  "impact_hash": "716def50d1991f9e468964dae10a8140b1f0895a6884170ff73cafd4a477c68b",
   "schema": "logicproof.trace/1"
 }

@@ -558,12 +558,15 @@ impl Lowerer<'_, '_, '_, '_> {
     }
 
     /// `true` if a call of `name` is a call of a catalogue pure function (the same order as
-    /// call classification: variables and blocks first).
+    /// call classification: variables and blocks first). A function whose vendor page says a
+    /// negative selector changes an input tag (`MUX`, ADR-0058) is not: its arguments may be
+    /// written whenever the lowering cannot exclude a negative selector.
     fn is_pure_name(&self, name: &str) -> bool {
         self.u.locals.locals.lookup(name).found().is_none()
             && self.u.scopes.tag(name).found().is_none()
             && self.u.scopes.block(name).found().is_none()
-            && builtins::pure_function(name).is_some()
+            && builtins::pure_function(name)
+                .is_some_and(|id| builtins::negative_selector(&id).is_none())
     }
 
     /// Names a node may write.

@@ -80,7 +80,13 @@ struct DefRec {
     op: u32,
     /// Call op `(net, op)` of a parameter/linkage step.
     call: Option<(u32, u32)>,
+    /// A piece definition of a variable-index location (G-23).
+    piece: bool,
 }
+
+/// A step taking part in a cross-task hub: (step node, IR-19 alias with several call sites,
+/// piece of a variable-index location, G-23).
+type HubAccess = (u32, bool, bool);
 
 fn u32of(x: usize) -> u32 {
     u32::try_from(x).unwrap_or(u32::MAX)
@@ -225,9 +231,9 @@ impl<'a> Builder<'a> {
         let mut canon_roots: BTreeMap<Root, Vec<(Vec<Sel>, Sik)>> = BTreeMap::new();
         if opts.mode == Mode::Ci {
             let roots = loc::instance_roots(units, model);
-            for (fb, rs) in &roots {
+            for (fb, r_strict) in &roots {
                 if merged_fb(&roots, fb, 0) {
-                    for r in rs {
+                    for r in r_strict {
                         canon_roots
                             .entry(r.root.clone())
                             .or_default()
@@ -444,6 +450,79 @@ impl<'a> Builder<'a> {
             })
     }
 
+    /// G-23 (ADR-0058): every use of a variable-index location `W` that has pieces also uses
+    /// each piece, and every definition of `W` also may-defines each piece (marked `piece`);
+    /// the keep use of a definition of `W` is dropped.
+    /// A location accessed through an IR-19 alias with several call sites is not expanded
+    /// (such accesses are linked by the bound actual's path, which a piece does not have).
+    fn expand_pieces(&self, bodies: &mut [FrameBody]) -> BTreeMap<u32, Vec<u32>> {
+        let mut cand: BTreeSet<u32> = BTreeSet::new();
+        let mut aliased: BTreeSet<u32> = BTreeSet::new();
+        for b in bodies.iter() {
+            for op in &b.ops {
+                for s in &op.steps {
+                    let accesses = s
+                        .uses
+                        .iter()
+                        .map(|u| (u.loc, u.alias_merged))
+                        .chain(s.defs.iter().map(|d| (d.loc, d.alias_merged)));
+                    for (l, alias) in accesses {
+                        if alias {
+                            aliased.insert(l);
+                        } else {
+                            cand.insert(l);
+                        }
+                    }
+                }
+            }
+        }
+        for a in &aliased {
+            cand.remove(a);
+        }
+        let pieces = loc::pieces(&self.locs, &cand);
+        if pieces.is_empty() {
+            return pieces;
+        }
+        for b in bodies.iter_mut() {
+            for op in &mut b.ops {
+                for s in &mut op.steps {
+                    // The keep use of an expanded location's may-definition is dropped: the
+                    // step node joins all its uses to all its definitions, so a kept old piece
+                    // would flow into every other piece. Keep is redundant for a definition
+                    // that kills nothing (ADR-0058 Lemma 0): the old value reaches every later
+                    // read directly.
+                    s.uses.retain(|u| !(u.keep && pieces.contains_key(&u.loc)));
+                    let mut uses = Vec::new();
+                    for u in &s.uses {
+                        for &c in pieces.get(&u.loc).into_iter().flatten() {
+                            uses.push(crate::steps::Use {
+                                loc: c,
+                                ctrl: u.ctrl,
+                                alias_merged: false,
+                                piece: true,
+                                keep: false,
+                            });
+                        }
+                    }
+                    let mut defs = Vec::new();
+                    for d in &s.defs {
+                        for &c in pieces.get(&d.loc).into_iter().flatten() {
+                            defs.push(crate::steps::Def {
+                                loc: c,
+                                must: false,
+                                alias_merged: false,
+                                piece: true,
+                            });
+                        }
+                    }
+                    s.uses.extend(uses);
+                    s.defs.extend(defs);
+                }
+            }
+        }
+        pieces
+    }
+
     /// Entry value sources of location `l` in frame `f` (§b.4 upward-exposed reads, §b.9).
     fn entry_sources(&mut self, f: u32, l: u32) -> Vec<(u32, u32, Rule)> {
         let Some(info) = self.locs.info(l).cloned() else {
@@ -555,6 +634,8 @@ impl<'a> Builder<'a> {
                 self.locs.intern(key, |_| info);
             }
         }
+        // G-23 (ADR-0058): accesses of a variable-index location also access its pieces.
+        let pieces = self.expand_pieces(&mut bodies);
         // Step 2: REF/MOD over frames (globals only), SCCs callees first.
         //
         // A global a frame touches only through IR-19 aliasing of a formal with several call
@@ -566,6 +647,10 @@ impl<'a> Builder<'a> {
         let mut mod_p: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut ref_a: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut mod_a: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        // MOD through non-piece definitions only (G-23: a location a callee writes only as a
+        // piece is a may-definition at the call).
+        let mut own_mod_strict: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        let mut own_ref_strict: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut succ: Vec<Vec<u32>> = vec![Vec::new(); nf];
         for (f, b) in bodies.iter().enumerate() {
             for op in &b.ops {
@@ -579,6 +664,9 @@ impl<'a> Builder<'a> {
                                 ref_a[f].insert(u.loc);
                             } else {
                                 ref_p[f].insert(u.loc);
+                                if !u.piece {
+                                    own_ref_strict[f].insert(u.loc);
+                                }
                             }
                         }
                     }
@@ -588,6 +676,9 @@ impl<'a> Builder<'a> {
                                 mod_a[f].insert(d.loc);
                             } else {
                                 mod_p[f].insert(d.loc);
+                                if !d.piece {
+                                    own_mod_strict[f].insert(d.loc);
+                                }
                             }
                         }
                     }
@@ -598,22 +689,33 @@ impl<'a> Builder<'a> {
         }
         let mut refs: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut mods: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        // REF/MOD through non-piece accesses (G-23).
+        let mut refs_strict: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
+        let mut mods_strict: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         for comp in sccs(nf, &succ) {
             let mut r = BTreeSet::new();
             let mut m = BTreeSet::new();
+            let mut r_strict = BTreeSet::new();
+            let mut m_strict = BTreeSet::new();
             for &f in &comp {
                 r.extend(ref_p[f as usize].iter().copied());
                 m.extend(mod_p[f as usize].iter().copied());
+                r_strict.extend(own_ref_strict[f as usize].iter().copied());
+                m_strict.extend(own_mod_strict[f as usize].iter().copied());
                 for &c in &succ[f as usize] {
                     if !comp.contains(&c) {
                         r.extend(refs[c as usize].iter().copied());
                         m.extend(mods[c as usize].iter().copied());
+                        r_strict.extend(refs_strict[c as usize].iter().copied());
+                        m_strict.extend(mods_strict[c as usize].iter().copied());
                     }
                 }
             }
             for &f in &comp {
                 refs[f as usize].clone_from(&r);
                 mods[f as usize].clone_from(&m);
+                refs_strict[f as usize].clone_from(&r_strict);
+                mods_strict[f as usize].clone_from(&m_strict);
             }
         }
         // Step 5a: linkage steps (Ai(c, g) for REF ∪ MOD, Ao(c, g) for MOD).
@@ -683,10 +785,17 @@ impl<'a> Builder<'a> {
                         flags_out: call.flags,
                         ..Step::default()
                     };
+                    // G-23: the callee accesses `g` only as a piece of a variable-index
+                    // location: the linkage carries `W(variable-index)` like that access.
+                    let piece = (refs[callee].contains(&g) || mods[callee].contains(&g))
+                        && !refs_strict[callee].contains(&g)
+                        && !mods_strict[callee].contains(&g);
                     s.uses.push(crate::steps::Use {
                         loc: g,
                         ctrl: false,
                         alias_merged: false,
+                        piece,
+                        keep: false,
                     });
                     s.in_edges.push(crate::steps::InEdge {
                         src: call_node,
@@ -717,10 +826,14 @@ impl<'a> Builder<'a> {
                         flags_out: call.flags,
                         ..Step::default()
                     };
+                    // G-23: written by the callee only as a piece: a may-definition that
+                    // carries `W(variable-index)` like the callee's write.
+                    let piece_only = mods[callee].contains(&g) && !mods_strict[callee].contains(&g);
                     s.defs.push(crate::steps::Def {
                         loc: g,
-                        must: call.sure && precise,
+                        must: call.sure && precise && !piece_only,
                         alias_merged: false,
+                        piece: piece_only,
                     });
                     s.in_edges.push(crate::steps::InEdge {
                         src: call_node,
@@ -737,7 +850,11 @@ impl<'a> Builder<'a> {
         }
         // Overlaps (IR-16/17) over every interned location.
         let inst_roots = loc::instance_roots(self.units, self.model);
-        let overlaps = loc::compute(&self.locs, &inst_roots, &mut self.flags);
+        // The graph is built over the relation without the (variable-index location, piece)
+        // pairs (G-23); `ScanDg::overlaps` keeps the full relation for seeding.
+        let overlaps_full = loc::compute(&self.locs, &inst_roots, &mut self.flags);
+        let overlaps = overlaps_full.without_pieces(&pieces);
+        let var_flag = self.flags.intern(&Flags::w(WReason::VariableIndex));
         let merged_inst: Vec<bool> = self
             .locs
             .keys
@@ -760,8 +877,8 @@ impl<'a> Builder<'a> {
         // Step 4b: reaching definitions and data/control edges per frame.
         // Hub participants per location and context: (step node, IR-19 alias with several
         // call sites).
-        let mut hub_w: BTreeMap<u32, BTreeMap<u32, Vec<(u32, bool)>>> = BTreeMap::new();
-        let mut hub_r: BTreeMap<u32, BTreeMap<u32, Vec<(u32, bool)>>> = BTreeMap::new();
+        let mut hub_w: BTreeMap<u32, BTreeMap<u32, Vec<HubAccess>>> = BTreeMap::new();
+        let mut hub_r: BTreeMap<u32, BTreeMap<u32, Vec<HubAccess>>> = BTreeMap::new();
         let multi_ctx = self.frames.contexts.len() >= 2;
         let mut top_writers: Vec<u32> = Vec::new();
         let mut top_readers: Vec<u32> = Vec::new();
@@ -825,11 +942,26 @@ impl<'a> Builder<'a> {
                     }
                     let mut ext_done = BTreeSet::new();
                     for u in &s.uses {
+                        let global = self.locs.key(u.loc).is_some_and(|k| k.frame.is_none());
+                        if u.piece {
+                            // G-23: a piece has the hub edges of the access it expands; its
+                            // Ext/In edges and the location index stay with that access.
+                            if global && multi_ctx {
+                                for c in &ctxs {
+                                    hub_r
+                                        .entry(u.loc)
+                                        .or_default()
+                                        .entry(*c)
+                                        .or_default()
+                                        .push((s.node, u.alias_merged, true));
+                                }
+                            }
+                            continue;
+                        }
                         uses_by_loc.entry(u.loc).or_default().insert(s.node);
                         let Some(info) = self.locs.info(u.loc).cloned() else {
                             continue;
                         };
-                        let global = self.locs.key(u.loc).is_some_and(|k| k.frame.is_none());
                         if global && info.ext != crate::ExtClass::No && ext_done.insert(u.loc) {
                             let n = self.nodes.node(NodeKind::Ext(u.loc));
                             self.edge(n, s.node, EdgeKind::E, 0, Rule::External, u.loc);
@@ -845,16 +977,29 @@ impl<'a> Builder<'a> {
                                     .or_default()
                                     .entry(*c)
                                     .or_default()
-                                    .push((s.node, u.alias_merged));
+                                    .push((s.node, u.alias_merged, false));
                             }
                         }
                     }
                     for d in &s.defs {
+                        let key_frame = self.locs.key(d.loc).and_then(|k| k.frame);
+                        if d.piece {
+                            if key_frame.is_none() && multi_ctx {
+                                for c in &ctxs {
+                                    hub_w
+                                        .entry(d.loc)
+                                        .or_default()
+                                        .entry(*c)
+                                        .or_default()
+                                        .push((s.node, d.alias_merged, true));
+                                }
+                            }
+                            continue;
+                        }
                         defs_by_loc.entry(d.loc).or_default().insert(s.node);
                         let Some(info) = self.locs.info(d.loc).cloned() else {
                             continue;
                         };
-                        let key_frame = self.locs.key(d.loc).and_then(|k| k.frame);
                         if s.immediate && info.io == IoClass::Output {
                             let n = self.nodes.node(NodeKind::Out(d.loc));
                             self.edge(s.node, n, EdgeKind::Io, s.flags_out, Rule::Immediate, d.loc);
@@ -879,7 +1024,7 @@ impl<'a> Builder<'a> {
                                     .or_default()
                                     .entry(*c)
                                     .or_default()
-                                    .push((s.node, d.alias_merged));
+                                    .push((s.node, d.alias_merged, false));
                             }
                         }
                     }
@@ -967,10 +1112,13 @@ impl<'a> Builder<'a> {
                         out: false,
                     });
                     if hub_out_done.insert((lw, t1)) {
-                        for &(w, alias) in wnodes {
+                        for &(w, alias, piece) in wnodes {
                             let mut fl = self.nflags(w);
                             if alias {
                                 fl = self.flags.union(fl, shared_formal);
+                            }
+                            if piece {
+                                fl = self.flags.union(fl, var_flag);
                             }
                             self.edge(w, hout, EdgeKind::X, fl, Rule::CrossTask, lw);
                         }
@@ -984,8 +1132,11 @@ impl<'a> Builder<'a> {
                     }
                     self.edge(hout, hin, EdgeKind::X, fl, Rule::CrossTask, lr);
                     if hub_in_done.insert((lr, t2)) {
-                        for &(r, alias) in rnodes {
-                            let fl = if alias { shared_formal } else { 0 };
+                        for &(r, alias, piece) in rnodes {
+                            let mut fl = if alias { shared_formal } else { 0 };
+                            if piece {
+                                fl = self.flags.union(fl, var_flag);
+                            }
                             self.edge(hin, r, EdgeKind::X, fl, Rule::CrossTask, lr);
                         }
                     }
@@ -1029,7 +1180,7 @@ impl<'a> Builder<'a> {
             }
         }
         self.mark_not_scheduled();
-        self.finish(overlaps, defs_by_loc, uses_by_loc)
+        self.finish(overlaps_full, defs_by_loc, uses_by_loc)
     }
 
     /// G-19 (holdout2 F-4): every node of a frame whose unit no declared task reaches
@@ -1087,6 +1238,7 @@ impl<'a> Builder<'a> {
         shared_formal: u32,
         merged_inst_flag: u32,
     ) {
+        let var_flag = self.flags.intern(&Flags::w(WReason::VariableIndex));
         // Merged `InstT(F)` storage seen from a frame that is not a frame of `F`: every
         // access there may be another instance's (weak update, `M(merged-instances)`).
         let funit = self.frames.frames[f as usize].unit.clone();
@@ -1116,6 +1268,7 @@ impl<'a> Builder<'a> {
                 alias: false,
                 op: u32::MAX,
                 call: None,
+                piece: false,
             });
         }
         let n_entry = defs.len();
@@ -1141,6 +1294,7 @@ impl<'a> Builder<'a> {
                         alias: d.alias_merged,
                         op: u32of(oi),
                         call: if is_call_step { call_key } else { None },
+                        piece: d.piece,
                     });
                 }
                 per_step.push(ids);
@@ -1366,6 +1520,8 @@ impl<'a> Builder<'a> {
                                 loc: d.loc,
                                 ctrl: false,
                                 alias_merged: false,
+                                piece: d.piece,
+                                keep: false,
                             })
                             .collect()
                     } else {
@@ -1390,6 +1546,9 @@ impl<'a> Builder<'a> {
                                 let mut fl = ovf;
                                 if dr.alias || u.alias_merged {
                                     fl = self.flags.union(fl, shared_formal);
+                                }
+                                if dr.piece || u.piece {
+                                    fl = self.flags.union(fl, var_flag);
                                 }
                                 let inst_merge =
                                     ((merged_inst.get(u.loc as usize).copied().unwrap_or(false)
@@ -1485,6 +1644,9 @@ impl<'a> Builder<'a> {
                     let mut fl = ovf;
                     if dr.alias {
                         fl = self.flags.union(fl, shared_formal);
+                    }
+                    if dr.piece {
+                        fl = self.flags.union(fl, var_flag);
                     }
                     if dr.node == u32::MAX {
                         for &(tn, tk, _) in &targets {

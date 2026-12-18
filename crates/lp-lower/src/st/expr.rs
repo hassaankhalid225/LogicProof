@@ -979,11 +979,21 @@ impl Lowerer<'_, '_, '_, '_> {
             return CallResult::Missing;
         };
         let mut target = self.classify(&callee);
-        if matches!(target, Target::Pure { .. })
-            && c.args().any(|a| matches!(a, ast::Arg::Output(_)))
+        if let Target::Pure { id } = &target
+            && let Some(why) = self.pure_call_unresolved(c, id)
         {
-            // An output argument (`ENO => x`) on a standard function: the function is not
-            // modelled as a pure value then, so the write is not lost (ADR-0054).
+            // Not modelled as a pure value (L-09): an output argument other than a documented
+            // `ENO` (ADR-0054: the write must not be lost), or a selector that may be
+            // negative (ADR-0058, `MUX`: a negative selector changes an input tag).
+            self.u.diag(
+                "lower.pure-call-unresolved",
+                Severity::Info,
+                format!(
+                    "standard function '{}' is lowered as an unresolved call: {why}",
+                    compact_text(callee.syntax())
+                ),
+                range,
+            );
             target = Target::Unresolved {
                 name: compact_text(callee.syntax()),
                 instance: None,
@@ -993,6 +1003,7 @@ impl Lowerer<'_, '_, '_, '_> {
             Target::Pure { id } => {
                 let mut named: BTreeMap<String, ExprId> = BTreeMap::new();
                 let mut positional = Vec::new();
+                let mut eno_targets: Vec<ast::Expr> = Vec::new();
                 for arg in c.args() {
                     match arg {
                         ast::Arg::Positional(p) => {
@@ -1016,13 +1027,10 @@ impl Lowerer<'_, '_, '_, '_> {
                             named.insert(k, v);
                         }
                         ast::Arg::Output(o) => {
-                            // A standard function has no outputs: keep the write explicit.
-                            self.u.diag(
-                                "lower.function-output",
-                                Severity::Warning,
-                                "output argument on a standard function",
-                                o.syntax().text_range(),
-                            );
+                            // Only a documented `ENO` reaches here (`pure_call_unresolved`).
+                            if let Some(t) = o.target() {
+                                eno_targets.push(t);
+                            }
                         }
                     }
                 }
@@ -1036,6 +1044,9 @@ impl Lowerer<'_, '_, '_, '_> {
                 };
                 let mut args = positional;
                 args.extend(named.into_values());
+                for t in &eno_targets {
+                    self.eno_write(&catalogue_id, &args, t, range);
+                }
                 CallResult::Value(self.e(Expr::PureCall { catalogue_id, args }))
             }
             Target::Sys {
@@ -1087,6 +1098,108 @@ impl Lowerer<'_, '_, '_, '_> {
                 CallResult::Op(op)
             }
         }
+    }
+
+    /// Why a call of the catalogue pure function `id` cannot be lowered as a pure value, or
+    /// `None` if it can (L-09). Side-effect free apart from the type lookup of a selector.
+    fn pure_call_unresolved(&mut self, c: &ast::CallExpr, id: &str) -> Option<String> {
+        for a in c.args() {
+            if let ast::Arg::Output(o) = a {
+                let name = o.name().and_then(|x| x.text()).unwrap_or_default();
+                if !name.eq_ignore_ascii_case(builtins::ENO) {
+                    return Some(format!("output argument '{name}' of a standard function"));
+                }
+                if !builtins::pure_function_has_eno(id) {
+                    return Some("its ENO output is not documented in the catalogue".to_owned());
+                }
+            }
+        }
+        if let Some(k) = builtins::negative_selector(id) {
+            let sel = c.args().enumerate().find_map(|(i, a)| match a {
+                ast::Arg::Named(n)
+                    if n.name()
+                        .and_then(|x| x.text())
+                        .is_some_and(|t| t.eq_ignore_ascii_case(k)) =>
+                {
+                    n.value()
+                }
+                ast::Arg::Positional(p) if i == 0 => p.value(),
+                _ => None,
+            });
+            if !sel.as_ref().is_some_and(|e| self.never_negative(e)) {
+                return Some(format!(
+                    "'{k}' may be negative (not a non-negative constant or an unsigned integer \
+                     operand), and the vendor help says a negative '{k}' changes a tag given \
+                     at the input parameters (ADR-0058)"
+                ));
+            }
+        }
+        None
+    }
+
+    /// `true` if `e` is a non-negative integer constant or a plain operand (names and members,
+    /// no index or pointer) of an unsigned integer type. Diagnostics of the lookup are dropped:
+    /// the argument is lowered (and diagnosed) once, later.
+    fn never_negative(&mut self, e: &ast::Expr) -> bool {
+        fn plain(e: &ast::Expr) -> bool {
+            match e {
+                ast::Expr::NameRef(_) | ast::Expr::LocalRef(_) => true,
+                ast::Expr::Paren(p) => p.inner().is_some_and(|i| plain(&i)),
+                ast::Expr::Member(m) => {
+                    m.base().is_some_and(|b| plain(&b))
+                        && matches!(
+                            m.member(),
+                            Some(ast::Expr::NameRef(_) | ast::Expr::LocalRef(_))
+                        )
+                }
+                _ => false,
+            }
+        }
+        if let Some(v) = self.const_index(e) {
+            return v >= 0;
+        }
+        if !plain(e) {
+            return false;
+        }
+        let n = self.u.diags.len();
+        let p = self.place(e);
+        self.u.diags.truncate(n);
+        p.resolved
+            && p.widen.is_empty()
+            && matches!(
+                p.ty,
+                Some(Type::Elementary {
+                    kind: lp_ir::ElementaryKind::Uint,
+                    ..
+                })
+            )
+    }
+
+    /// `ENO => t` on a documented pure function (catalogue `2026.12.5`, ADR-0058): `t` is
+    /// written with a value that depends on every argument (`EN` included when named) and on
+    /// the old `t` (whether and when the function writes it is UNVERIFIED, so `t` may keep its
+    /// value). Emitted before the statement that uses the function value. The op takes a copy
+    /// of the pending widening (the arguments' reads) plus the target's own.
+    fn eno_write(&mut self, catalogue_id: &str, args: &[ExprId], t: &ast::Expr, range: TextRange) {
+        let p = self.place(t);
+        let mut inputs = args.to_vec();
+        inputs.push(self.e(Expr::Read(p.loc.clone())));
+        let value = self.e(Expr::Opaque {
+            reason: format!("eno:{catalogue_id}"),
+            inputs,
+        });
+        let guard = self.place_guard(&p);
+        let saved = self.pending_widen.clone();
+        self.pending_widen.extend(p.widen.iter().cloned());
+        self.emit(
+            OpKind::Assign {
+                target: p.loc,
+                value,
+            },
+            guard,
+            range,
+        );
+        self.pending_widen = saved;
     }
 
     /// `<base>.<METHOD>` where `<base>` is a plain name of an IEC instance type and `METHOD`

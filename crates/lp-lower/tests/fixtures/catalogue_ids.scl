@@ -51,10 +51,14 @@ BEGIN
 	// IEC_COUNTER data block called as "Db".CTD: the op names siemens.ctd, instance = the DB
 	"CntDb".CTD(CD := #a, LD := #b, PV := 4);
 	#cv := LIMIT(MN := 0, IN := #cv, MX := 10) + MIN(IN1 := #cv, IN2 := 2);
-	// an output argument on a standard function: not a pure value, kept as a call
+	// ENO => x on a function with a documented ENO pin: a pure value plus a write of #ok (ADR-0058)
 	#cv := MAX(IN1 := #cv, IN2 := 1, ENO => #ok);
-	// MUX: no vendor page read, stays unknown
+	// MUX with a constant selector that is not negative: a pure value (ADR-0058)
 	#cv := MUX(K := 0, IN0 := 1, IN1 := 2);
+	// an output argument that is not ENO: not a pure value, kept as a call
+	#cv := LIMIT(MN := 0, IN := #cv, MX := 10, OUT => #cv);
+	// DEMUX: not catalogued (ADR-0058), stays unknown
+	DEMUX(K := 0, IN := #cv, OUT0 => #cv);
 END_FUNCTION_BLOCK
 
 DATA_BLOCK "CntDb"

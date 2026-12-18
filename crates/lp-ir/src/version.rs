@@ -45,8 +45,15 @@ pub const CANON_VERSION: &str = "lpir-canon/1";
 /// block (was an unmapped unit seed), and a change that cannot be placed in the graph makes
 /// every function at least unknown (rule `unmapped`); a unit that only unknown code may run
 /// in a task no longer gets an execution-context seed (paths through the unknown call stay
-/// widened) and does not make that task a safety task.
-pub const ANALYSIS_VERSION: &str = "lp-analysis/6";
+/// widened) and does not make that task a safety task;
+/// `lp-analysis/7` (2026-12-18) = analysis coverage part 2 (ADR-0058): catalogue 2026.12.5 with
+/// `SQR` and `MUX` (pure only when its selector `K` cannot be negative) and documented
+/// `EN`/`ENO` pins of the standard functions; `ENO => x` on such a function is lowered as the
+/// pure value plus a write of `x` that depends on every argument and the old `x` (was an
+/// unresolved call); one write with an unprovable index no longer joins the elements of its
+/// array (lp-graph G-23, holdout3 F-1: accesses of `arr[*]` are expanded to the element
+/// locations the program uses, with `W(variable-index)` on their edges).
+pub const ANALYSIS_VERSION: &str = "lp-analysis/7";
 
 /// Hash algorithm name, spelled as the manifest `alg` field (ADR-0005).
 pub const HASH_ALG: &str = "sha256";

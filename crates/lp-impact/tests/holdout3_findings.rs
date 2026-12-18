@@ -357,7 +357,7 @@ fn f4_impact(std_new: &str) -> ImpactReport {
 
 #[test]
 fn f4_an_unresolved_call_in_standard_code_is_never_affected_through_the_f_block() {
-    let new = edit(STD, "SQRT(\"Disp\".x * \"Disp\".x)", "SQR(\"Disp\".x)");
+    let new = edit(STD, "SQRT(\"Disp\".x * \"Disp\".x)", "EXP(\"Disp\".x)");
     let r = f4_impact(&new);
     assert!(r.unresolved_calls() > 0, "{}", r.render_text());
     for id in ["SF-01", "SF-05"] {

@@ -195,6 +195,25 @@ allocated only when either is non-empty, and are read through methods (`widen_re
 unchanged (test `node_info_tests`). `ScanDg::empty(mode)` is a graph with nothing in it, used
 by lp-impact to free a graph it reads no more (IM-26); it is not the graph of any model.
 
+**G-23 Pieces of a variable-index location (2026-12-18; ADR-0058, holdout3 F-1).** A location
+`W = P[*]S` (one `AnyElem`, no `Whole`) overlaps every element location, so one node keyed by
+`W` (the keep use of `arr[#k] := v`, `Pre[W]`, `Post[W]`, `Ai/Ao(W)`, hubs) carried the value of
+`arr[4]` to readers of `arr[1]`. After extraction (`Builder::expand_pieces`), every access of
+`W` also accesses each *piece* (plain location of the same frame and root with an `Elem` at
+`|P|` that overlaps `W`; `loc::pieces`, at most `MAX_PIECES` = 64), as a may-definition or
+use marked `piece`; the keep use of a definition of `W` is dropped (it kills nothing, so the old
+value reaches later reads directly; a per-piece keep is not enough because a step node joins
+all its uses to all its definitions). The graph is built over `Overlaps::without_pieces`
+(no `(W, piece)` pairs); `ScanDg::overlaps()` keeps the full relation and `defs_of`/`uses_of`
+only the original accesses, so seeding is unchanged. Every edge into a piece use or out of a
+piece definition gets `W(variable-index)`, including hubs and linkage `Ai/Ao` of a location a
+callee reaches only through pieces (`refs_strict`/`mods_strict`: REF/MOD through non-piece accesses; an
+`Ao` of such a location is a may-definition). Not expanded: `W` accessed through an IR-19 alias
+with several call sites (linked by the actual's path prefix), absolute and `Top` locations,
+`W` with no piece or more than 64. Pieces get no `Ext`/`In`/`Out`/`Undef` edges of their own at
+the access (the access of `W` keeps them). Soundness argument: ADR-0058 §2; tests:
+`loc.rs` unit tests, `lp-impact/tests/variable_index_pieces.rs`.
+
 ## Deviations from ANALYSIS_SPEC (summary)
 
 | Spec | Here | Why |
@@ -204,6 +223,7 @@ by lp-impact to free a graph it reads no more (IM-26); it is not the graph of an
 | §c.2 `Obs(l)` node | done at slice time in `lp-slice` (seeds = every def of an overlapping location, `Post`, `Out`) | no graph node needed; same node set |
 | §d.1 NID order | canonical `NodeKind` order | G-02 |
 | §b.7 hubs for all locations | only globals, only ops' own steps | linkage steps duplicate callee accesses (G-06) |
+| §b.4 keep use of every may-definition | no keep use for a definition of an expanded variable-index location; its accesses also reach the element locations (pieces), with `W(variable-index)` | G-23, ADR-0058: the keep is redundant for a definition that kills nothing, and with it a step node joins every element (holdout3 F-1) |
 | §k "all criteria in one pass with k-bit vectors" | one bucketed pass per criterion computing all four tiers (lp-slice S-11) | per-criterion reports and witnesses; the bucketed pass removed the 4× cost, and the scale run has 200+ s headroom (SPIKE_S03.md §7) |
 
 ## UNVERIFIED vendor semantics relied on

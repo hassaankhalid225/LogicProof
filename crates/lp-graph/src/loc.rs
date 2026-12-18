@@ -180,6 +180,93 @@ impl Overlaps {
     }
 }
 
+impl Overlaps {
+    /// The relation without the pairs `(W, C)`, `C` a piece of `W` (G-23, ADR-0058). The
+    /// cover relation is unchanged.
+    pub(crate) fn without_pieces(&self, pieces: &BTreeMap<u32, Vec<u32>>) -> Self {
+        let mut drop: BTreeSet<(u32, u32)> = BTreeSet::new();
+        for (&w, cs) in pieces {
+            for &c in cs {
+                drop.insert((w, c));
+                drop.insert((c, w));
+            }
+        }
+        let lists = self
+            .lists
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let i = u32::try_from(i).unwrap_or(u32::MAX);
+                l.iter()
+                    .copied()
+                    .filter(|(x, _)| !drop.contains(&(i, *x)))
+                    .collect()
+            })
+            .collect();
+        Self {
+            lists,
+            covers: self.covers.clone(),
+        }
+    }
+}
+
+/// Most pieces a variable-index location is expanded to (G-23); above it, the location is
+/// left as it is (one location joining every element, the construction before ADR-0058).
+pub(crate) const MAX_PIECES: usize = 64;
+
+/// Pieces of every expandable location in `candidates` (G-23, ADR-0058): for `W = P[*]S`
+/// (exactly one `AnyElem`, no `Whole`, not absolute or `Top`), the plain locations of the same
+/// frame and root whose path starts with `P`, has an `Elem` at position `|P|` and overlaps
+/// `W`. Locations with no piece or more than [`MAX_PIECES`] are left out.
+pub(crate) fn pieces(table: &LocTable, candidates: &BTreeSet<u32>) -> BTreeMap<u32, Vec<u32>> {
+    let mut plain: BTreeMap<GroupKey, Vec<(&[Sel], u32)>> = BTreeMap::new();
+    for (i, k) in table.iter() {
+        let gk = group_key(k);
+        if matches!(gk, GroupKey::Root(..)) && !k.loc.path.iter().any(is_wild) {
+            plain
+                .entry(gk)
+                .or_default()
+                .push((k.loc.path.as_slice(), i));
+        }
+    }
+    let mut out = BTreeMap::new();
+    for &w in candidates {
+        let Some(k) = table.key(w) else { continue };
+        let gk = group_key(k);
+        if !matches!(gk, GroupKey::Root(..)) {
+            continue;
+        }
+        let path = &k.loc.path;
+        if path.iter().any(|s| matches!(s, Sel::Whole))
+            || path.iter().filter(|s| matches!(s, Sel::AnyElem)).count() != 1
+        {
+            continue;
+        }
+        let Some(at) = path.iter().position(|s| matches!(s, Sel::AnyElem)) else {
+            continue;
+        };
+        let prefix = &path[..at];
+        let mut cs: Vec<u32> = plain
+            .get(&gk)
+            .into_iter()
+            .flatten()
+            .filter(|(p, _)| {
+                p.len() > at
+                    && p.starts_with(prefix)
+                    && matches!(p[at], Sel::Elem(_))
+                    && paths_overlap(path, 0, p).is_some()
+            })
+            .map(|(_, c)| *c)
+            .collect();
+        if cs.is_empty() || cs.len() > MAX_PIECES {
+            continue;
+        }
+        cs.sort_unstable();
+        out.insert(w, cs);
+    }
+    out
+}
+
 /// `true` for selectors that match more than one concrete path.
 fn is_wild(s: &Sel) -> bool {
     matches!(s, Sel::AnyElem | Sel::Whole)
@@ -586,5 +673,88 @@ mod tests {
         );
         assert_eq!(paths_overlap(&[Sel::Bit(1)], 0, &[Sel::Bit(2)]), None);
         assert_eq!(paths_overlap(&[Sel::Whole], 0, &[f("x")]), Some(false));
+    }
+
+    fn table(paths: &[Vec<Sel>]) -> LocTable {
+        let mut t = LocTable::default();
+        for p in paths {
+            let key = StoreKey {
+                frame: None,
+                loc: Location {
+                    root: Root::Local {
+                        name: "g".to_owned(),
+                    },
+                    path: p.clone(),
+                },
+            };
+            t.intern(key, |_| LocInfo {
+                persistent: true,
+                io: IoClass::None,
+                ext: ExtClass::No,
+                safety: SafetyClass::Standard,
+                is_tag: false,
+                tag_addr: TagAddr::None,
+                formal: None,
+                display: String::new(),
+            });
+        }
+        t
+    }
+
+    /// G-23: pieces are the plain element locations under the wildcard; containers, other
+    /// wildcards, two `AnyElem`, `Whole` and more than `MAX_PIECES` pieces are left out.
+    #[test]
+    fn pieces_of_a_variable_index_location() {
+        let e = |i: i64| Sel::Elem(vec![i]);
+        let t = table(&[
+            vec![f("arr"), Sel::AnyElem],             // 0 W
+            vec![f("arr"), e(1)],                     // 1 piece
+            vec![f("arr"), e(4), f("x")],             // 2 piece (inside an element)
+            vec![f("arr")],                           // 3 container
+            vec![f("arr"), Sel::AnyElem, f("x")],     // 4 W' = arr[*].x
+            vec![f("arr"), e(5), f("y")],             // 5 piece of 0, not of 4
+            vec![f("m"), Sel::AnyElem, Sel::AnyElem], // 6 two wildcards
+            vec![f("m"), e(1), e(2)],                 // 7
+            vec![f("w"), Sel::Whole],                 // 8 Whole
+            vec![f("w"), e(1)],                       // 9
+        ]);
+        let cand: BTreeSet<u32> = (0..10).collect();
+        let p = pieces(&t, &cand);
+        assert_eq!(p.get(&0), Some(&vec![1, 2, 5]));
+        assert_eq!(
+            p.get(&4),
+            Some(&vec![1, 2]),
+            "arr[1] overlaps arr[*].x; arr[5].y does not"
+        );
+        assert!(!p.contains_key(&6) && !p.contains_key(&8) && !p.contains_key(&3));
+        // Not a candidate: not expanded.
+        let only: BTreeSet<u32> = [4].into_iter().collect();
+        assert!(!pieces(&t, &only).contains_key(&0));
+        // Above the cap: not expanded.
+        let mut many = vec![vec![f("a"), Sel::AnyElem]];
+        for i in 0..=i64::try_from(MAX_PIECES).unwrap() {
+            many.push(vec![f("a"), e(i)]);
+        }
+        let t = table(&many);
+        assert!(pieces(&t, &[0].into_iter().collect()).is_empty());
+    }
+
+    /// G-23: only the (W, piece) pairs leave the relation used to build edges.
+    #[test]
+    fn without_pieces_drops_only_the_pairs() {
+        let ov = Overlaps {
+            lists: vec![
+                vec![(0, 0), (1, 7), (2, 0)],
+                vec![(0, 7), (1, 0)],
+                vec![(0, 0), (2, 0)],
+            ],
+            covers: vec![vec![0], vec![1], vec![2]],
+        };
+        let p: BTreeMap<u32, Vec<u32>> = [(0, vec![1])].into_iter().collect();
+        let r = ov.without_pieces(&p);
+        assert_eq!(r.of(0), &[(0, 0), (2, 0)]);
+        assert_eq!(r.of(1), &[(1, 0)]);
+        assert_eq!(r.of(2), ov.of(2));
+        assert_eq!(r.covers(1), ov.covers(1));
     }
 }

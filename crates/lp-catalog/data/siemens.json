@@ -1711,11 +1711,16 @@
       "spec_ref": "§3.6",
       "names": [{"dialect": "scl-instruction", "name": "ABS", "status": "documented"}],
       "pins": [
+        {"name": "EN", "dir": "in", "status": "documented"},
+        {"name": "ENO", "dir": "out", "status": "documented"},
         {"name": "argument", "dir": "in", "status": "documented"},
         {"name": "result", "dir": "out", "status": "documented"}
       ],
       "timed": false,
-      "dependence": {"exact": [{"out": "result", "from": ["argument"]}]},
+      "dependence": {"exact": [
+        {"out": "result", "from": ["argument"]},
+        {"out": "ENO", "from": ["EN", "argument"]}
+      ]},
       "semantics": {
         "named": {
           "kind": "arithmetic",
@@ -1732,10 +1737,15 @@
         {
           "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/abs-form-absolute-value-s7-1200-s7-1500",
           "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/abs-form-absolute-value-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument.",
+        "Catalogue 2026.12.5 (ADR-0058): pins EN (input, BOOL) and ENO (output, BOOL) from the vendor LAD help page of the same instruction (URL source); its ENO list names only EN and conditions on the input values (invalid values, failed conversion, MN > MX for LIMIT). An SCL output argument `ENO => x` is lowered as a write of x that depends on EN, every argument and the old x (x may keep its value). That SCL accepts `ENO => x` on these functions, and the exact ENO value, are UNVERIFIED (no SCL page shows it)."
       ]
     },
     {
@@ -1746,11 +1756,16 @@
       "spec_ref": "§3.6",
       "names": [{"dialect": "scl-instruction", "name": "SQRT", "status": "documented"}],
       "pins": [
+        {"name": "EN", "dir": "in", "status": "documented"},
+        {"name": "ENO", "dir": "out", "status": "documented"},
         {"name": "argument", "dir": "in", "status": "documented"},
         {"name": "result", "dir": "out", "status": "documented"}
       ],
       "timed": false,
-      "dependence": {"exact": [{"out": "result", "from": ["argument"]}]},
+      "dependence": {"exact": [
+        {"out": "result", "from": ["argument"]},
+        {"out": "ENO", "from": ["EN", "argument"]}
+      ]},
       "semantics": {
         "named": {
           "kind": "arithmetic",
@@ -1767,10 +1782,15 @@
         {
           "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/sqrt-form-square-root-s7-1200-s7-1500",
           "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/sqrt-form-square-root-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument.",
+        "Catalogue 2026.12.5 (ADR-0058): pins EN (input, BOOL) and ENO (output, BOOL) from the vendor LAD help page of the same instruction (URL source); its ENO list names only EN and conditions on the input values (invalid values, failed conversion, MN > MX for LIMIT). An SCL output argument `ENO => x` is lowered as a write of x that depends on EN, every argument and the old x (x may keep its value). That SCL accepts `ENO => x` on these functions, and the exact ENO value, are UNVERIFIED (no SCL page shows it)."
       ]
     },
     {
@@ -1781,11 +1801,16 @@
       "spec_ref": "§3.6",
       "names": [{"dialect": "scl-instruction", "name": "MIN", "status": "documented"}],
       "pins": [
+        {"name": "EN", "dir": "in", "status": "documented"},
+        {"name": "ENO", "dir": "out", "status": "documented"},
         {"name": "IN", "dir": "in", "status": "documented", "variadic": true},
         {"name": "result", "dir": "out", "status": "documented"}
       ],
       "timed": false,
-      "dependence": {"exact": [{"out": "result", "from": ["IN"]}]},
+      "dependence": {"exact": [
+        {"out": "result", "from": ["IN"]},
+        {"out": "ENO", "from": ["EN", "IN"]}
+      ]},
       "semantics": {
         "named": {
           "kind": "arithmetic",
@@ -1802,10 +1827,15 @@
         {
           "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/min-get-minimum-s7-1200-s7-1500",
           "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/min-get-minimum-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument.",
+        "Catalogue 2026.12.5 (ADR-0058): pins EN (input, BOOL) and ENO (output, BOOL) from the vendor LAD help page of the same instruction (URL source); its ENO list names only EN and conditions on the input values (invalid values, failed conversion, MN > MX for LIMIT). An SCL output argument `ENO => x` is lowered as a write of x that depends on EN, every argument and the old x (x may keep its value). That SCL accepts `ENO => x` on these functions, and the exact ENO value, are UNVERIFIED (no SCL page shows it)."
       ]
     },
     {
@@ -1816,11 +1846,16 @@
       "spec_ref": "§3.6",
       "names": [{"dialect": "scl-instruction", "name": "MAX", "status": "documented"}],
       "pins": [
+        {"name": "EN", "dir": "in", "status": "documented"},
+        {"name": "ENO", "dir": "out", "status": "documented"},
         {"name": "IN", "dir": "in", "status": "documented", "variadic": true},
         {"name": "result", "dir": "out", "status": "documented"}
       ],
       "timed": false,
-      "dependence": {"exact": [{"out": "result", "from": ["IN"]}]},
+      "dependence": {"exact": [
+        {"out": "result", "from": ["IN"]},
+        {"out": "ENO", "from": ["EN", "IN"]}
+      ]},
       "semantics": {
         "named": {
           "kind": "arithmetic",
@@ -1837,10 +1872,15 @@
         {
           "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/max-get-maximum-s7-1200-s7-1500",
           "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/max-get-maximum-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument.",
+        "Catalogue 2026.12.5 (ADR-0058): pins EN (input, BOOL) and ENO (output, BOOL) from the vendor LAD help page of the same instruction (URL source); its ENO list names only EN and conditions on the input values (invalid values, failed conversion, MN > MX for LIMIT). An SCL output argument `ENO => x` is lowered as a write of x that depends on EN, every argument and the old x (x may keep its value). That SCL accepts `ENO => x` on these functions, and the exact ENO value, are UNVERIFIED (no SCL page shows it)."
       ]
     },
     {
@@ -1851,13 +1891,18 @@
       "spec_ref": "§3.6",
       "names": [{"dialect": "scl-instruction", "name": "LIMIT", "status": "documented"}],
       "pins": [
+        {"name": "EN", "dir": "in", "status": "documented"},
+        {"name": "ENO", "dir": "out", "status": "documented"},
         {"name": "MN", "dir": "in", "status": "documented"},
         {"name": "IN", "dir": "in", "status": "documented"},
         {"name": "MX", "dir": "in", "status": "documented"},
         {"name": "result", "dir": "out", "status": "documented"}
       ],
       "timed": false,
-      "dependence": {"exact": [{"out": "result", "from": ["IN", "MN", "MX"]}]},
+      "dependence": {"exact": [
+        {"out": "result", "from": ["IN", "MN", "MX"]},
+        {"out": "ENO", "from": ["EN", "IN", "MN", "MX"]}
+      ]},
       "semantics": {
         "named": {
           "kind": "arithmetic",
@@ -1874,10 +1919,15 @@
         {
           "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/limit-set-limit-value-s7-1200-s7-1500",
           "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/limit-set-limit-value-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument.",
+        "Catalogue 2026.12.5 (ADR-0058): pins EN (input, BOOL) and ENO (output, BOOL) from the vendor LAD help page of the same instruction (URL source); its ENO list names only EN and conditions on the input values (invalid values, failed conversion, MN > MX for LIMIT). An SCL output argument `ENO => x` is lowered as a write of x that depends on EN, every argument and the old x (x may keep its value). That SCL accepts `ENO => x` on these functions, and the exact ENO value, are UNVERIFIED (no SCL page shows it)."
       ]
     },
     {
@@ -1888,13 +1938,18 @@
       "spec_ref": "§3.6",
       "names": [{"dialect": "scl-instruction", "name": "SEL", "status": "documented"}],
       "pins": [
+        {"name": "EN", "dir": "in", "status": "documented"},
+        {"name": "ENO", "dir": "out", "status": "documented"},
         {"name": "G", "dir": "in", "status": "documented"},
         {"name": "IN0", "dir": "in", "status": "documented"},
         {"name": "IN1", "dir": "in", "status": "documented"},
         {"name": "result", "dir": "out", "status": "documented"}
       ],
       "timed": false,
-      "dependence": {"exact": [{"out": "result", "from": ["G", "IN0", "IN1"]}]},
+      "dependence": {"exact": [
+        {"out": "result", "from": ["G", "IN0", "IN1"]},
+        {"out": "ENO", "from": ["EN", "G", "IN0", "IN1"]}
+      ]},
       "semantics": {
         "named": {"kind": "select", "description": "Returns IN0 when G is 0 and IN1 when G is 1."}
       },
@@ -1908,10 +1963,111 @@
         {
           "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/word-logic-operations-s7-1200-s7-1500/sel-select-s7-1200-s7-1500",
           "accessed": "2026-12-17"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/word-logic-operations-s7-1200-s7-1500/sel-select-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
         }
       ],
       "notes": [
-        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument; ENO (set to 0 on invalid results) is not modelled, as for type conversions."
+        "Catalogue 2026.12.4 (ADR-0054): name, parameters and behaviour from the vendor SCL help page (URL source). Lowered as a side-effect-free call whose value depends on every argument.",
+        "Catalogue 2026.12.5 (ADR-0058): pins EN (input, BOOL) and ENO (output, BOOL) from the vendor LAD help page of the same instruction (URL source); the SEL page states only that ENO is 1 when the instruction runs without errors (no error condition is listed); the dependence of ENO on EN and every argument is the conservative reading. An SCL output argument `ENO => x` is lowered as a write of x that depends on EN, every argument and the old x (x may keep its value). That SCL accepts `ENO => x` on these functions, and the exact ENO value, are UNVERIFIED (no SCL page shows it)."
+      ]
+    },
+    {
+      "id": "siemens.sqr",
+      "title": "Square (SQR)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "scl-instruction", "name": "SQR", "status": "documented"}],
+      "pins": [
+        {"name": "EN", "dir": "in", "status": "documented"},
+        {"name": "ENO", "dir": "out", "status": "documented"},
+        {"name": "argument", "dir": "in", "status": "documented"},
+        {"name": "result", "dir": "out", "status": "documented"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [
+        {"out": "result", "from": ["argument"]},
+        {"out": "ENO", "from": ["EN", "argument"]}
+      ]},
+      "semantics": {
+        "named": {
+          "kind": "arithmetic",
+          "description": "Returns the square of a floating-point input as the function value."
+        }
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/sqr-form-square-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/math-functions-s7-1200-s7-1500/sqr-form-square-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.5 (ADR-0058): name, the one input (floating-point) and the function value (its square) from the vendor SCL help page; the page shows `SQR(\"Tag_Value\")` with one argument and nested calls. Lowered as a side-effect-free call whose value depends on its argument. Overflow and invalid inputs: the SCL page says nothing; UNVERIFIED.",
+        "Pins EN (input, BOOL) and ENO (output, BOOL) from the vendor LAD help page; its ENO list names only EN = 0 and an input that is not a valid floating-point number. `ENO => x` is lowered as a write of x that depends on EN, the argument and the old x; that SCL accepts `ENO => x` here and the exact ENO value are UNVERIFIED."
+      ]
+    },
+    {
+      "id": "siemens.mux",
+      "title": "Multiplex (MUX)",
+      "vendor": "siemens",
+      "class": "instruction",
+      "spec_ref": "§3.6",
+      "names": [{"dialect": "scl-instruction", "name": "MUX", "status": "documented"}],
+      "pins": [
+        {"name": "EN", "dir": "in", "status": "documented"},
+        {"name": "ENO", "dir": "out", "status": "documented"},
+        {"name": "K", "dir": "in", "status": "documented"},
+        {"name": "IN", "dir": "in", "status": "documented", "variadic": true},
+        {"name": "INELSE", "dir": "in", "status": "documented"},
+        {"name": "result", "dir": "out", "status": "documented"}
+      ],
+      "timed": false,
+      "dependence": {"exact": [
+        {"out": "result", "from": ["IN", "INELSE", "K"]},
+        {"out": "ENO", "from": ["EN", "IN", "INELSE", "K"]}
+      ]},
+      "semantics": {
+        "named": {
+          "kind": "select",
+          "description": "Returns the input selected by K (K = 0 selects IN0, K = 1 selects IN1, up to 32 inputs); INELSE when K matches no input; the function value is invalid when K matches no input and INELSE is not used, or on an execution error."
+        }
+      },
+      "lowers_to": "pure-call",
+      "equiv": false,
+      "safety_op": false,
+      "encoding_status": "E-VEN",
+      "semantics_status": "S-VEN",
+      "treatment": "precise",
+      "sources": [
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/scl-s7-1200-s7-1500/word-logic-operations-s7-1200-s7-1500/mux-multiplex-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/de-de/v20/scl-s7-1200-s7-1500/wortverknupfungen-s7-1200-s7-1500/mux-multiplexen-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
+        },
+        {
+          "url": "https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/word-logic-operations-s7-1200-s7-1500/mux-multiplex-s7-1200-s7-1500",
+          "accessed": "2026-12-18"
+        }
+      ],
+      "notes": [
+        "Catalogue 2026.12.5 (ADR-0058): name, parameters K, IN0..INn, INELSE and the function value from the vendor SCL help page (English and German). Lowered as a side-effect-free call whose value depends on every argument ONLY when K cannot be negative (a non-negative integer literal, or an operand of an unsigned integer type): the page's note says that with a negative integer at K a tag given at the input parameters has its value changed, without saying which tag or which value. With any other K the call stays unresolved (unknown, lp-lower L-09).",
+        "Pins EN and ENO from the vendor LAD help page (ENO 0 if EN is 0, K is outside the inputs, or an execution error occurs). `ENO => x` is lowered as a write of x that depends on EN, every argument and the old x; that SCL accepts `ENO => x` here is UNVERIFIED (the SCL page does not mention ENO)."
       ]
     },
     {
