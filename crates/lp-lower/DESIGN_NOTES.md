@@ -186,6 +186,10 @@ must treat `partial-slice` as overlapping every bit of the base).
   page says a negative `K` changes an input tag, so the call is pure only when `K` is a literal
   ≥ 0 or a plain resolved operand of an unsigned elementary type with no widening; otherwise it
   is an unresolved call, and for the L-19 range facts its arguments always count as written.
+  A `MUX` without a named `INELSE` argument is also an unresolved call (lead decision 2 of
+  ADR-0058): the SCL page says the function value is "invalid" when `K` is outside the inputs
+  and `INELSE` is not used, without saying what the target holds; a pure value would kill the
+  target's old value.
 - Known divergence: a known-name-unverified system type is `Stateful` + `unverified-semantics`
   in SCL but `Opaque{UnknownInstruction}` as a graph `Part` (both widen; the op kinds differ).
 - **Unresolved callees:** the lead asked for "opaque op with explicit unknown effects". An

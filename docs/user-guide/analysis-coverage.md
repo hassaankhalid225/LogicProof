@@ -24,7 +24,9 @@ pages listed in `docs/architecture/INSTRUCTION_SEMANTICS.md` §5:
 `MUX` is analysed precisely only when its selector `K` cannot be negative: a constant ≥ 0 or an
 operand of an unsigned type such as `UInt`. The vendor help says a negative `K` changes the
 value of an input tag without saying which, so a `MUX` with a signed selector (for example an
-`Int` tag) stays unknown.
+`Int` tag) stays unknown. It also needs an `INELSE` argument: without it the vendor help calls
+the result "invalid" when `K` is out of range and does not say what the target then holds, so a
+`MUX` without `INELSE` stays unknown too.
 
 The declared type name counts (since `lp-analysis/6`): changing `CTU_INT` to `CTU_SINT` or
 `CTU_DINT`, `TON_TIME` to `TON_LTIME`, or a data block from `IEC_COUNTER` to `IEC_SCOUNTER`
@@ -34,7 +36,7 @@ example whether the count value can exceed the smaller range); the reviewer deci
 of the letter case alone (`ctu_int`) is not a change.
 
 Still unknown: instructions not listed above, for example `DEMUX`, a `MUX` whose selector may
-be negative, and a call of a standard function with an output other than `ENO`, or with
+be negative or that has no `INELSE`, and a call of a standard function with an output other than `ENO`, or with
 `ENO => …` on a function whose `ENO` the catalogue does not document (the conversions such as
 `INT_TO_REAL`). The call is shown as an unresolved instruction;
 it may write any location, so every function that reads a location such code may write is

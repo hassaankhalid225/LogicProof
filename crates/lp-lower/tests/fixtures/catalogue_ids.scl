@@ -53,8 +53,8 @@ BEGIN
 	#cv := LIMIT(MN := 0, IN := #cv, MX := 10) + MIN(IN1 := #cv, IN2 := 2);
 	// ENO => x on a function with a documented ENO pin: a pure value plus a write of #ok (ADR-0058)
 	#cv := MAX(IN1 := #cv, IN2 := 1, ENO => #ok);
-	// MUX with a constant selector that is not negative: a pure value (ADR-0058)
-	#cv := MUX(K := 0, IN0 := 1, IN1 := 2);
+	// MUX with a constant selector that is not negative and INELSE: a pure value (ADR-0058)
+	#cv := MUX(K := 0, IN0 := 1, IN1 := 2, INELSE := 3);
 	// an output argument that is not ENO: not a pure value, kept as a call
 	#cv := LIMIT(MN := 0, IN := #cv, MX := 10, OUT => #cv);
 	// DEMUX: not catalogued (ADR-0058), stays unknown

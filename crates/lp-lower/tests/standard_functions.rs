@@ -160,10 +160,10 @@ fn sqr_is_a_pure_call() {
 fn mux_with_unsigned_or_constant_selector_is_pure() {
     for body in [
         "#x := MUX(K := #u, IN0 := #r, IN1 := 2.0, INELSE := #x);",
-        "#x := MUX(K := #us, IN0 := #r, IN1 := 2.0);",
-        "#x := MUX(K := 1, IN0 := #r, IN1 := 2.0);",
-        "#x := MUX(K := 0, IN0 := #r, IN1 := 2.0);",
-        "#x := mux(k := (#u), IN0 := #r, IN1 := 2.0);",
+        "#x := MUX(K := #us, IN0 := #r, IN1 := 2.0, INELSE := 0.0);",
+        "#x := MUX(K := 1, IN0 := #r, IN1 := 2.0, INELSE := 0.0);",
+        "#x := MUX(K := 0, IN0 := #r, IN1 := 2.0, INELSE := 0.0);",
+        "#x := mux(k := (#u), IN0 := #r, IN1 := 2.0, inelse := 0.0);",
     ] {
         let l = Lowered::new(body);
         assert!(l.unresolved_calls().is_empty(), "{body}");
@@ -177,6 +177,28 @@ fn mux_with_unsigned_or_constant_selector_is_pure() {
         let w = l.writes_of("x");
         assert_eq!(w.len(), 1, "{body}");
         assert!(reads(w[0].0, w[0].1).contains("r"), "{body}");
+    }
+}
+
+/// Lead decision 2 (ADR-0058): without `INELSE` the vendor page calls the function value
+/// "invalid" for a `K` outside the inputs and does not say what the target then holds, so a
+/// pure value (which would kill the target's old value) is not used.
+#[test]
+fn mux_without_inelse_stays_unresolved() {
+    for body in [
+        "#x := MUX(K := #u, IN0 := #r, IN1 := 2.0);",
+        "#x := MUX(K := 1, IN0 := #r, IN1 := 2.0);",
+        "#x := MUX(K := 0, IN0 := #r, IN1 := #x);",
+    ] {
+        let l = Lowered::new(body);
+        assert_eq!(l.unresolved_calls(), vec!["MUX".to_owned()], "{body}");
+        assert!(l.pure_calls().is_empty(), "{body}");
+        assert!(
+            l.diag_codes()
+                .iter()
+                .any(|c| c == "lower.pure-call-unresolved"),
+            "{body}"
+        );
     }
 }
 
@@ -284,8 +306,8 @@ fn eno_on_every_documented_function() {
             "siemens.sel:SEL(G,IN0,IN1)",
         ),
         (
-            "MUX(K := #u, IN0 := #r, IN1 := #x, ENO => #ok)",
-            "siemens.mux:MUX(IN0,IN1,K)",
+            "MUX(K := #u, IN0 := #r, IN1 := #x, INELSE := #r, ENO => #ok)",
+            "siemens.mux:MUX(IN0,IN1,INELSE,K)",
         ),
     ] {
         let l = Lowered::new(&format!("#x := {call};"));

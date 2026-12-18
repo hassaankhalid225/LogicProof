@@ -1134,6 +1134,24 @@ impl Lowerer<'_, '_, '_, '_> {
                 ));
             }
         }
+        // `MUX` without `INELSE`: the vendor SCL page says the function value is "invalid"
+        // when `K` is outside the available inputs and `INELSE` is not used, without saying
+        // what the target then holds. A pure value would kill the target's old value, so the
+        // call stays unresolved (ADR-0058, lead decision 2).
+        if id.split(':').next() == Some("siemens.mux")
+            && !c.args().any(|a| {
+                matches!(a, ast::Arg::Named(n) if n
+                    .name()
+                    .and_then(|x| x.text())
+                    .is_some_and(|t| t.eq_ignore_ascii_case("INELSE")))
+            })
+        {
+            return Some(
+                "no 'INELSE' argument: the vendor help says the function value is invalid when \
+                 'K' is outside the available inputs and 'INELSE' is not used (ADR-0058)"
+                    .to_owned(),
+            );
+        }
         None
     }
 

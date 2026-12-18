@@ -39,7 +39,7 @@ unit FB FB_CatalogueIds (dev:cpu0/unit:::FB_CatalogueIds)
       op13: #cv := add(siemens.limit:LIMIT(IN,MN,MX)[#cv, 0, 10], siemens.min:MIN(IN1,IN2)[#cv, 2]) @53:2
       op14: #ok := opaque:eno:siemens.max:MAX(IN1,IN2)(#cv, 1, #ok) @55:9
       op15: #cv := siemens.max:MAX(IN1,IN2)[#cv, 1] @55:2
-      op16: #cv := siemens.mux:MUX(IN0,IN1,K)[1, 2, 0] @57:2
+      op16: #cv := siemens.mux:MUX(IN0,IN1,INELSE,K)[1, 2, 3, 0] @57:2
       op17: call ?LIMIT in(MN := 0, MX := 10) inout(IN => #cv) out(OUT => #cv) {unresolved-symbol,direction-unknown-pin} @59:9
       op18: #cv := op17.Ret_Val @59:2
       op19: call ?DEMUX in(K := 0) inout(IN => #cv) out(OUT0 => #cv) {unresolved-symbol,direction-unknown-pin} @61:2
@@ -52,5 +52,5 @@ unit GLOBAL_DB CntDb (dev:cpu0/unit:::CntDb)
   attr lp.db.based_on = IEC_COUNTER (semantic)
 lossless true
 # unit.sem
-926134f499d904212e0339df036b2712caecaa1eec464c85d0608b0677d3272f  dev:cpu0/unit:::FB_CatalogueIds
+7fd126abe662864a13816668bb1f661bf5041be9ae8e0c7c36529d58da12cc23  dev:cpu0/unit:::FB_CatalogueIds
 e3c1c5bd31ae53453a01db3769949eafde90f918d527b2560429d0e1f07ff100  dev:cpu0/unit:::CntDb
