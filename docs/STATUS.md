@@ -193,6 +193,10 @@ v1 build-out, wave 3 (started 2026-12-17): merged (ADR-0050 … ADR-0054).
 
 v1 build-out, wave 4 (started 2026-12-17; founder: "start everything that remains"): merged (ADR-0055 … ADR-0060).
 
+v1 build-out, wave 5 (started 2026-12-18; agent-doable follow-ups):
+- Analysis output: group per-element incompleteness contributors (S-03 JSON +30 % since ADR-0058, `lp-analysis/8` expected), `slice --witness --feeders` memory abort on S-03, LM-23/LM-21 note mismatch (ADR-0061 reserved)
+- Server polish: styled EN/DE 429 page for browser SSO starts, start-up warning for a non-loopback bind without `trusted_proxies` (Q-56-1), German review CSV regenerated (ADR-0062 reserved)
+
 
 ## Next steps
 1. Before the first pilot (ADR-0030 conditions still open, founder/human): run `deploy/CLEAN_VM_RUNBOOK.md` on real VMs with stock kernels (bundle via `just bundle-el9`, kit via `just clean-vm-kit`); human screen-reader test; German UI review by a native speaker; D-09 release-key custody decision; second review of the Windows `unsafe` module and a run on a real Windows host before any Windows pilot (pilots stay Linux-only until then). Founder step-by-step packets: `docs/founder/README.md`.
