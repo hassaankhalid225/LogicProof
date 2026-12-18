@@ -185,7 +185,38 @@ equal (107 MiB; 624 / 625 MiB), output byte-identical.
 
 ## Equivalence evidence
 
-EVIDENCE_PLACEHOLDER
+Reference binary: `just refeq-ref 8e8c056` (byte-identical to the reference binary the
+benchmarks above used). Candidate: this branch, `just refeq-corpora` (release build; the lp-eval
+harnesses passed and wrote the pairs).
+
+- **`just refeq target/refeq/logicproof-8e8c056 target/release/logicproof`**, every lp-eval
+  pair: ci 111 pairs (598 comparisons), open 706 (3,798), holdout 176 (946), holdout2 652
+  (3,503), holdout3 381 (2,048): **2,026 pairs, 10,893 comparisons, 0 differences** (exit
+  code, stdout, stderr and written files of `impact --json`, `impact --json --mode is --rules
+  --revalidation`, `impact --mode ci --no-kills`, `diff --json`, and on a share of the pairs
+  `record`, `slice --witness --feeders --json`, `ir`, `ir --dump`, `ir --hashes`). No pair
+  reaches the limit; `ANALYSIS_VERSION` is unchanged.
+- **Extra pairs** (`--pair`, `ulimit -v 8000000`, one job, `--slice-every 0`): p200, p1500,
+  SD 500 and SD 1,500 blocks (one operator changed), S-03 `LP_BENCH_REPS=4`: 27 comparisons,
+  identical except the two intended ones: `impact --mode is` on p1500 and on SD 1,500 blocks
+  (`gen_sd.py` is also a call chain: FB *b* calls FB *b−4*), where the old binary aborts
+  ("memory allocation … failed", exit −6) and the new one refuses (exit 2). In a first run with
+  three jobs and a larger `ulimit`, the memory cgroup killed the old binary on those two
+  inputs at 13.8 GB, and killed `slice --witness --feeders --json` of S-03
+  `LP_BENCH_REPS=4` too; that slice run aborts identically in both binaries under
+  `ulimit -v 8000000` (45.9 / 46.6 s, 7,720 MiB peak each), so it is an existing limit of
+  `slice --witness --feeders`, not a change (not investigated further here).
+- **`ir --dump` and `ir --hashes`**, old vs new, stdout, stderr and exit code byte-identical:
+  SD 3,000 blocks (2,285,851 / 334,293 bytes), SD 6,000 (4,585,401 / 669,728), SD 3,000 all
+  namespaced (3,243,522 / 353,603), SD 6,000 all namespaced (6,504,284 / 708,353), p1500
+  (2,428,950 / 133,850).
+- `impact --json` on SD 500 and 1,500 blocks: byte-identical (Part 2 table).
+- Unit and property tests: lp-graph, lp-slice (`tests/size_limit.rs`, property
+  `size_limit_refuses_or_changes_nothing`), lp-impact (`size_limit_tests.rs`), lp-model
+  (`a_front_layer_answers_like_one`, `with_folded_key` against brute force), lp-sd
+  (`scope_tests`), lp-lower (`clash_test_equals_the_old_clash_set`), lp-cli (EN/DE messages).
+  Deliberate mutations caught (and reverted): four in the front layer, a stale folded index,
+  swapped layer order in lp-sd, a clash test forced to `false`.
 
 ## Consequences
 
