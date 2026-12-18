@@ -39,6 +39,7 @@ cli-cannot-read = cannot read { $path }: { $reason }
 cli-cannot-write-output = cannot write the output: { $reason }
 cli-exists-already = { $path }: already exists; give a new path (existing files are never overwritten)
 cli-internal-error = internal error: { $error }
+cli-graph-too-large = the { $mode } graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed copies of blocks; analysis.max_counted_nodes); nothing was analysed. Use the default mode ci+refine, which keeps the ci results when the is graph is too large, or analyse a smaller folder
 
 ## Input and output errors (the reason after "<path>: ")
 

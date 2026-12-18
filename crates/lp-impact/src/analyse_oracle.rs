@@ -169,6 +169,8 @@ pub struct Side<'a> {
     pub is: Option<(&'a ScanDg, &'a SeedMap)>,
     pub invisible: &'a BTreeSet<Sik>,
     pub renames: Option<&'a lp_diff::Renames>,
+    /// The note of an is graph refused as too large (ADR-0059).
+    pub refused: Option<String>,
 }
 
 /// The first version's `analyse_both` (§g.2, ADR-0021 D-08): the mode and result per
@@ -200,6 +202,11 @@ pub fn analyse_both(
     let cn = run(n, crit_new, Mode::Ci);
     let needs = |d: &Old| d.merged_any || (d.affected.is_empty() && !d.widened.is_empty());
     if mode == SliceMode::Ci || !(needs(&co.1) || needs(&cn.1)) {
+        return (co, cn, notes);
+    }
+    // ADR-0059: the old version's is graph is built first; a refused one keeps ci for both.
+    if let Some(note) = o.refused.as_ref().or(n.refused.as_ref()) {
+        notes.push(note.clone());
         return (co, cn, notes);
     }
     let io = run(o, crit_old, Mode::Is);

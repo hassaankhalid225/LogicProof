@@ -41,6 +41,7 @@ cli-cannot-read = { $path } kann nicht gelesen werden: { $reason }
 cli-cannot-write-output = die Ausgabe kann nicht geschrieben werden: { $reason }
 cli-exists-already = { $path }: existiert bereits; geben Sie einen neuen Pfad an (vorhandene Dateien werden nie überschrieben)
 cli-internal-error = interner Fehler: { $error }
+cli-graph-too-large = der { $mode }-Graph dieses Projekts hätte mehr als { $limit } Operations- und Aufrufverknüpfungsknoten (mindestens { $counted }; { $frames } analysierte Kopien von Bausteinen; analysis.max_counted_nodes); es wurde nichts analysiert. Verwenden Sie den Standardmodus ci+refine, der die ci-Ergebnisse behält, wenn der is-Graph zu groß ist, oder analysieren Sie einen kleineren Ordner
 
 ## Ein- und Ausgabefehler (der Grund nach "<Pfad>: ")
 

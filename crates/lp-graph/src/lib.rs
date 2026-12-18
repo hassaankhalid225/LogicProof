@@ -63,6 +63,14 @@ pub struct GraphOptions {
     pub kills: bool,
     /// `analysis.is_clone_budget` (AN-04): maximum cloned ops in `is` mode (a count).
     pub is_clone_budget: u64,
+    /// `analysis.max_counted_nodes` (ADR-0059): the most *counted nodes* a graph may have, that
+    /// is op nodes (with their parameter nodes) plus call-linkage nodes (`Link Ai/Ao`, §b.6).
+    /// They are counted before the linkage is built, while REF/MOD are closed; a graph over the
+    /// limit is refused with [`GraphError::TooLarge`] instead of being built. The count is a
+    /// lower bound of the graph's nodes (entry and exit values, hubs and process-image nodes
+    /// come on top: 2.0–2.7× on the measured inputs). A count, never a time or a memory
+    /// reading, so the outcome is deterministic (D-03).
+    pub max_counted_nodes: u64,
     /// Overrides the catalogue's `temps_initialized` flag (§b.9).
     pub temps_initialized: Option<bool>,
 }
@@ -73,10 +81,15 @@ impl Default for GraphOptions {
             mode: Mode::Ci,
             kills: true,
             is_clone_budget: 5_000_000,
+            max_counted_nodes: DEFAULT_MAX_COUNTED_NODES,
             temps_initialized: None,
         }
     }
 }
+
+/// Default of [`GraphOptions::max_counted_nodes`] (ADR-0059): 4.7× the count of the largest
+/// benchmark graph (S-03, 159k ops: 1,066,174 in `is`).
+pub const DEFAULT_MAX_COUNTED_NODES: u64 = 5_000_000;
 
 /// Construction errors. The graph fails closed: an invariant violation is an internal error,
 /// never a smaller graph.
@@ -86,6 +99,18 @@ pub enum GraphError {
     NoDevice,
     /// `ANALYSIS_SPEC.md` §b.11 invariants violated (sorted messages).
     Invariant(Vec<String>),
+    /// The graph would have more than [`GraphOptions::max_counted_nodes`] counted nodes
+    /// (ADR-0059). Not an internal error: the input is too large for this mode.
+    TooLarge {
+        /// Mode of the refused graph.
+        mode: Mode,
+        /// Nodes counted when the limit was passed (counting stops there).
+        counted: u64,
+        /// Frames (analysed copies of unit bodies).
+        frames: u64,
+        /// The limit.
+        limit: u64,
+    },
 }
 
 impl fmt::Display for GraphError {
@@ -99,6 +124,17 @@ impl fmt::Display for GraphError {
                     v.join("; ")
                 )
             }
+            Self::TooLarge {
+                mode,
+                counted,
+                frames,
+                limit,
+            } => write!(
+                f,
+                "the {} graph would have more than {limit} op and call-linkage nodes (at least \
+                 {counted}; {frames} frames; analysis.max_counted_nodes)",
+                mode.as_str()
+            ),
         }
     }
 }

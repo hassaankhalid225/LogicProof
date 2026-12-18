@@ -365,7 +365,7 @@ fn compute_job(
     vendor_bytes: Option<&[u8]>,
     job: &Job,
 ) -> Result<Cached, Refused> {
-    let internal = |e: lp_pipeline::PipelineError| refused("analysis.internal", e.0);
+    let internal = |e: lp_pipeline::PipelineError| refused("analysis.internal", e.message);
     let old = lp_pipeline::ingest_inventory(old, hints);
     let new = lp_pipeline::ingest_inventory(new, hints);
     let pair = lp_pipeline::Pair::new(old, new).map_err(internal)?;

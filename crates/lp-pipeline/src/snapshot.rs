@@ -48,9 +48,9 @@ impl SnapshotMeta {
     pub fn of(i: &Ingested) -> Result<Self, PipelineError> {
         Ok(Self {
             snapshot_id: i.inventory.snapshot_id.ok_or_else(|| {
-                PipelineError("a folder has no snapshot id (see `logicproof inventory`)".to_owned())
+                PipelineError::new("a folder has no snapshot id (see `logicproof inventory`)".to_owned())
             })?,
-            project_sem: i.project_sem().map_err(PipelineError)?,
+            project_sem: i.project_sem().map_err(PipelineError::new)?,
             tool_versions: i.tool_versions.clone(),
         })
     }

@@ -204,6 +204,38 @@ pub(crate) fn internal(cmd: &str, e: &dyn std::fmt::Display) -> Outcome {
     error(cmd, &tr!("cli-internal-error", error = e.to_string()))
 }
 
+/// A pipeline error of `logicproof <cmd>`: a graph refused as too large (ADR-0059) gets its own
+/// message, any other error is internal.
+pub(crate) fn pipeline_error(cmd: &str, e: &lp_pipeline::PipelineError) -> Outcome {
+    match &e.too_large {
+        Some(g) => graph_error(cmd, g),
+        None => internal(cmd, &e.message),
+    }
+}
+
+/// A graph construction error of `logicproof <cmd>`: a graph refused as too large (ADR-0059)
+/// gets its own message, any other error is internal.
+pub(crate) fn graph_error(cmd: &str, e: &lp_graph::GraphError) -> Outcome {
+    match e {
+        lp_graph::GraphError::TooLarge {
+            mode,
+            counted,
+            frames,
+            limit,
+        } => error(
+            cmd,
+            &tr!(
+                "cli-graph-too-large",
+                mode = mode.as_str(),
+                counted = counted.to_string(),
+                frames = frames.to_string(),
+                limit = limit.to_string()
+            ),
+        ),
+        _ => internal(cmd, e),
+    }
+}
+
 /// Sets the language of the current thread (tests).
 #[cfg(test)]
 pub(crate) fn set_lang_for_test(lang: Lang) {
@@ -373,6 +405,50 @@ mod tests {
         assert_eq!(
             tr!("cli-cache-mib", whole = "1.234", tenth = 5_u32),
             "1.234,5 MiB"
+        );
+        set_lang_for_test(Lang::En);
+    }
+
+    #[test]
+    fn a_graph_over_the_size_limit_is_not_an_internal_error() {
+        let e = lp_graph::GraphError::TooLarge {
+            mode: lp_graph::Mode::Is,
+            counted: 5_000_474,
+            frames: 8_001,
+            limit: 5_000_000,
+        };
+        let text = |o: Outcome| match o {
+            Outcome::Usage(t) => t,
+            other => panic!("{other:?}"),
+        };
+        set_lang_for_test(Lang::En);
+        let en = text(graph_error("impact", &e));
+        assert!(
+            en.starts_with(
+                "logicproof impact: the is graph of this project would have more than 5000000 \
+                 op and call-linkage nodes (at least 5000474; 8001 analysed copies of blocks; \
+                 analysis.max_counted_nodes); nothing was analysed."
+            ),
+            "{en}"
+        );
+        assert!(!en.contains("internal"), "{en}");
+        let p = lp_pipeline::PipelineError {
+            message: e.to_string(),
+            too_large: Some(e.clone()),
+        };
+        assert_eq!(text(pipeline_error("impact", &p)), en);
+        assert!(
+            text(pipeline_error("impact", &lp_pipeline::PipelineError::new("x")))
+                .contains("internal error: x")
+        );
+        set_lang_for_test(Lang::De);
+        let de = text(graph_error("impact", &e));
+        assert!(
+            de.contains(
+                "hätte mehr als 5000000 Operations- und Aufrufverknüpfungsknoten (mindestens \
+                 5000474; 8001 analysierte Kopien von Bausteinen"
+            ),
+            "{de}"
         );
         set_lang_for_test(Lang::En);
     }

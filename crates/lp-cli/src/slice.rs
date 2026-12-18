@@ -194,7 +194,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
     // written as soon as it is computed and dropped (no list of all reports in memory).
     let (coverage, project) = match slicer.graph(Mode::Ci) {
         Ok(g) => (g.coverage().clone(), Incompleteness::of_graph(g)),
-        Err(e) => return internal(&e),
+        Err(e) => return i18n::graph_error("slice", &e),
     };
     let feeders = if a.feeders {
         match slicer.graph(Mode::Ci) {
@@ -229,7 +229,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
             "slice",
             &tr!("cli-cannot-write-output", reason = i18n::io_reason(&e)),
         ),
-        Err(Failure::Graph(e)) => internal(&e),
+        Err(Failure::Graph(e)) => i18n::graph_error("slice", &e),
     }
 }
 
@@ -271,7 +271,7 @@ fn each_slice(
     let mut findings = false;
     for (i, c) in criteria.iter().enumerate() {
         let r = slicer.slice(c).map_err(Failure::Graph)?;
-        findings |= !r.unmatched.is_empty() || r.refine.is_some_and(|x| !x.projection_ok);
+        findings |= !r.unmatched.is_empty() || r.refine.is_some_and(|x| !x.projection_ok || x.is_refused);
         emit(i, &r)?;
     }
     Ok(findings)

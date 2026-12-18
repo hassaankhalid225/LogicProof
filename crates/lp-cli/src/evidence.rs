@@ -255,7 +255,7 @@ fn analyse(
     let (Some(new), Some(old)) = (out.pop(), out.pop()) else {
         return Err(usage(cmd, &tr!("cli-expected-old-new")));
     };
-    let pair = lp_pipeline::Pair::new(old, new).map_err(|e| internal(e.0))?;
+    let pair = lp_pipeline::Pair::new(old, new).map_err(|e| internal(e.message))?;
     lp_pipeline::analyse_with_rules(
         pair,
         register,
@@ -263,7 +263,7 @@ fn analyse(
         options,
         files.rules.then_some(&hints),
     )
-    .map_err(|e| internal(e.0))
+    .map_err(|e| i18n::pipeline_error(cmd, &e))
 }
 
 fn hex(s: &str) -> Result<Sha256Digest, String> {
