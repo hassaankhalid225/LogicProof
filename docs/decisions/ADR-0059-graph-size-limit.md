@@ -1,6 +1,6 @@
 # ADR-0059: Graph size limit (counted nodes) instead of an out-of-memory abort; faster SD ingest
 
-- **Status:** Proposed (wave-4 performance agent, part 2; waits for the lead)
+- **Status:** Accepted with lead decisions (2026-12-18; see the end)
 - **Date:** 2026-12-18
 - **Deciders:** lead; proposed by the wave-4 performance agent
 - **Related:** ADR-0050 (impact memory), ADR-0046 (per-file analysis), ADR-0024 (`ci+refine`);
@@ -245,3 +245,31 @@ harnesses passed and wrote the pairs).
    needs a soundness argument and eval runs. Worth a separate ADR if real projects show deep
    unscheduled chains.
 4. Real-project call depths and the memory per counted node on real projects are UNVERIFIED.
+
+## Lead decisions (2026-12-18)
+
+1. **Accepted.** The limit replaces an out-of-memory abort with a deterministic refusal, and
+   in `ci+refine` (the default and the server's mode) a refused `is` graph keeps the `ci`
+   results, which over-approximate the `is` slice (AN-03): nothing becomes "not affected"
+   through the limit. The lead reviewed `Builder::check_size`, the `is_refused` path in
+   lp-impact and `NameTable::layered` in lp-sd, and noted the per-file scope test against a
+   verbatim copy of the old function. The agent's G-23 note was renumbered **G-24** at merge
+   (G-23 is the ADR-0058 element expansion).
+2. **Default stays 5,000,000** (Q1). 6,000,000 would admit two SYNTHETIC shapes that need
+   about 6.4 GB, with less headroom under NFR-003 (8 GB). The count is not a memory bound
+   (1.1 to 5 KiB per counted node measured), so a higher default buys little certainty.
+3. **The limit must become settable before pilots** (Q1, second part). A `ci` graph over the
+   limit gives no result at all, and real-project call depths are UNVERIFIED (Q4). A follow-up
+   (ADR-0060 reserved) adds a CLI option and a server setting. The value is recorded in
+   the evidence whenever it is not the default, so the same inputs and settings still give the
+   same result. `is_clone_budget` goes the same way.
+4. **The server gets its own refusal code** (Q2), `analysis.too-large`, with an EN/DE message in
+   the web app that names the setting; in the same follow-up.
+5. **Option B is not built** (Q3). It changes results; it needs its own ADR if pilot projects
+   show deep unscheduled chains.
+6. **Lead verification at merge (`f052bb6`)** against the pre-merge tip `6e04a9d` (which
+   already has `lp-analysis/7`): `just refeq` over all lp-eval pairs, 2,026 pairs and 10,893
+   comparisons, **0 differences**; `just ci`, `just test-pg`, `just e2e` and `just e2e-pg`
+   results are in `docs/STATUS.md`.
+7. **Not investigated:** `slice --witness --feeders --json` on S-03 (reps 4) aborts at
+   7.7 GB under an 8 GB limit in both the old and the new binary. Recorded as a follow-up.
