@@ -174,6 +174,9 @@
 
 - 2026-12-18: holdout3 soundness fixes merged (ADR-0057, accepted; **`ANALYSIS_VERSION` `lp-analysis/6`**): C-1 sized system types keep their declared name (`siemens.ctu:CTU_INT`), so a width change is a change and reaches its readers; C-2 data-block type changes seed the block's accesses, and **any semantic seed that cannot be placed now gives unknown (`unmapped`), never "not affected"**; F-4 a task that reaches safety code only through unknown code is `unknown (may-call-unknown-code)`, not "Safety (inferred)"; O-1 RC-01 hop text for hint-declared writers. Eval: open/holdout/holdout2/ci unchanged (recall 403/403, 102/102, 547/547, 51/51); holdout3 recall 226/226, pair FP 17 → 5, Q-07 8.6 → 5.7 %, **unexpected unknown 6.5 → 7.4 % (target ≤ 5 % still missed: unresolved MUX/SQR/ENO now unknown, F-1 open)**. Lead adversarial tests (`crates/lp-impact/tests/holdout3_lead.rs`: indirect readers via global tag, called FC, TON→TOF, UDT switch): all affected. Upgrade: pending `/5` analyses get `409 inputs.changed`. Lead checks: `just ci` 1223 Rust (+16 ignored), `just test-pg` 121/121, `just e2e` 44/44, `just e2e-pg` 44/44. Next: catalogue MUX/SQR from vendor pages; F-1 with a soundness argument.
 
+- 2026-12-18: linear SimaticML ingest merged (ADR-0053 finding 3; LM-24, SM-17; no ADR needed): `NameTable` keeps a shared read-only base plus a private top, so the per-file scope copy costs O(1); property test (512 cases) against a verbatim copy of the old table, fixtures read with every layer split. SYNTHETIC benchmarks (CPU, old → new): 3,000 LAD blocks of the ADR-0053 shape 438–483 s → **29 s**; 3,000 mixed blocks 74–86 s → 2.2 s; 1,500 mixed `impact --json` 45–48 s → 14 s; peak RSS slightly lower. Lead check: `just refeq` pre-merge tip vs merge result over every eval pair: 2,026 pairs, 10,893 comparisons, **0 differences**; `just ci` 1231 Rust (+16 ignored). Found: `lp-sd` ingest has the same quadratic pattern, and `impact --mode is --rules --revalidation` memory grows far beyond linear on the synthetic shape (1,500 blocks: 13.5 GB, OOM) — performance agent running.
+- 2026-12-18: lp-cas concurrency fixes (from GitHub arm64 run `50194966975` and a local flake): a read that sees an object replaced by an identical copy between `lstat` and open now repeats the check instead of reporting a link; and `put` removes the copy in the other encoding only when it is proven damaged (`Integrity`). Before, any failed read removed it, so two writers in different encodings could remove each other's intact copies and leave none (CAS-11). New test; concurrent tests 25–40 repetitions without a failure.
+
 ## In progress (parallel agents)
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16); v1 wave 1 is merged.
 
@@ -182,7 +185,8 @@ v1 build-out, wave 2 (started 2026-12-16): merged (ADR-0046, ADR-0047, ADR-0048,
 v1 build-out, wave 3 (started 2026-12-17): merged (ADR-0050 … ADR-0054).
 
 v1 build-out, wave 4 (started 2026-12-17; founder: "start everything that remains"):
-- Intake performance: near-linear SimaticML ingest (quadratic `globals` clone), byte-identical via `just refeq` (ADR-0055 reserved)
+- Analysis coverage part 2: `MUX`/`SQR`/`ENO` catalogue from vendor pages; F-1 array precision only with a soundness argument (ADR-0058 reserved)
+- Performance part 2: `impact --mode is` memory growth, `lp-sd` quadratic ingest (ADR-0059 reserved)
 
 
 ## Next steps
