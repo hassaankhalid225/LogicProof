@@ -280,7 +280,36 @@ section; defaults per client address 10 at once then 10 per minute, all addresse
 then 600 per minute; `429 sso.rate-limited` with `Retry-After`). Behind the TLS proxy, list
 the proxy's address in `rate_limit.trusted_proxies` so that the client address from
 `X-Forwarded-For` is counted, not the proxy's. Details: `docs/user-guide/single-sign-on.md`
-(ADR-0056).
+(ADR-0056). A browser over the limit sees a short page (English or German) with the wait
+time and a link back to sign-in; scripts get the JSON (ADR-0062).
+
+**Start-up warnings about the proxy address** (ADR-0062). With `sso` configured, the server
+writes one journal line at start-up when the setting is probably wrong; it starts anyway:
+
+| Journal line starts with | Cause | Fix |
+|---|---|---|
+| `warning: rate_limit.trusted_proxies is empty although a reverse proxy is in front` | `behind_tls` is `true` (or `bind` is not loopback) and no proxy is listed: every sign-in counts for the proxy's address, so the whole site shares one per-address allowance (10 at once, 10 per minute) | Add the address the proxy connects from: `"rate_limit": {"trusted_proxies": ["127.0.0.1"]}` for nginx on the same host |
+| `warning: rate_limit.trusted_proxies lists … that cannot connect to bind …` | A listed address can never be the connecting peer: a non-loopback proxy with a loopback `bind`, `127.0.0.1` with `bind` on a network address, an IPv4 address with `bind` `[::1]` | List the address the proxy really connects from |
+
+Listing the proxy only helps when the proxy passes the client address on in
+`X-Forwarded-For`. The tested nginx example below does **not** do that yet (it sets only
+`Host`); with single sign-on, add to both `location` blocks:
+
+```nginx
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+nginx documents `$proxy_add_x_forwarded_for` as "the “X-Forwarded-For” client request header
+field with the `$remote_addr` variable appended to it"
+(https://nginx.org/en/docs/http/ngx_http_proxy_module.html, accessed 2026-12-18).
+`lp-server` takes the right-most entry that is not a listed proxy, which is the address nginx
+appended, so entries a client writes itself do not count. This line was **not** run through
+`tls-proxy-test.sh` (UNVERIFIED end to end; the rule itself is covered by `lp-server` tests).
+
+Check after a restart: `journalctl -u logicproof -b | grep 'warning: rate_limit'` prints
+nothing when the setting fits. A loopback `bind` with `127.0.0.1` listed is the bundle's
+set-up with nginx on the same host and gives no warning. Without `sso` the server uses no
+client address and writes neither line.
 
 The audit log records `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`, `sso.refused`
 (with a short reason such as `aud` or `signature`; a sign-in refused before the provider
