@@ -207,25 +207,28 @@ with the caller's symbols in one layer, all on top, or split gives the same dump
 diagnostics; reading leaves the caller's scope unchanged; shadowing, clash and order cases
 through UDT references).
 
-Measured 2026-12-17/18 (SYNTHETIC inputs only; release builds; reference binary from the base
-`14645e5` via `just refeq-ref`; CPU user+sys and peak RSS from `getrusage(RUSAGE_CHILDREN)`
-with `bench/ingest/rusage.py`; old and new back to back, two repetitions, 4-core VM shared
-with other agents). `p<N>`: `bench/ingest/gen_simaticml.py <dir> <N>` (N files in a cycle of
-LAD FB, instance DB, SCL FC, UDT, plus a 526-tag table and an OB). `l<N>`:
-`bench/drawings/gen_lad.py <dir> <N> 10 8` (the ADR-0053 shape: FBs with 90 interface
-members and ten 8-contact rungs). Command: `logicproof ir <dir> --hashes`.
+Measured 2026-12-18 (SYNTHETIC inputs only; release builds; reference binary from the lead
+tip `3ab9143` (`lp-analysis/6`) via `just refeq-ref`, candidate = that tip merged with this
+change; CPU user+sys and peak RSS from `getrusage(RUSAGE_CHILDREN)` with
+`bench/ingest/rusage.py`; old and new back to back, two repetitions, 4-core VM shared with
+other agents). `p<N>`: `bench/ingest/gen_simaticml.py <dir> <N>` (N files in a cycle of LAD
+FB, instance DB, SCL FC, UDT, plus a 526-tag table and an OB). `l<N>`:
+`bench/drawings/gen_lad.py <dir> <N> 10 8` (the ADR-0053 shape: FBs with 90 interface members
+and ten 8-contact rungs). Command: `logicproof ir <dir> --hashes`.
 
 | Input | Old CPU (s) run 1 / 2 | New CPU (s) run 1 / 2 | Old peak RSS (MiB) | New peak RSS (MiB) |
 |---|---:|---:|---:|---:|
-| p500 | 2.0 / 2.0 | 0.4 / 0.4 | 60 | 58 |
-| p1500 | 16.9 / 17.4 | 1.1 / 1.2 | 160 | 154 |
-| p3000 | 86.6 / 84.7 | 2.2 / 2.3 | 310 | 297 |
-| l500 | 11.4 / 11.2 | 4.8 / 4.9 | 458 | 444 |
-| l1500 | 106.1 / 140.3 | 14.5 / 14.6 | 1,362 | 1,316 |
-| l3000 | 612.6 / 595.7 | 29.2 / 29.0 | 2,715 | 2,625 |
-| p1500 `impact --json` (one SCL operand changed) | 47.4 / 45.6 | 13.9 / 13.3 | 1,794 | 1,810 |
+| p500 | 2.0 / 1.9 | 0.4 / 0.4 | 61 | 59 |
+| p1500 | 18.1 / 17.0 | 1.1 / 1.1 | 161 | 155 |
+| p3000 | 85.7 / 74.1 | 2.2 / 2.2 | 310 | 298 |
+| l500 | 12.0 / 11.1 | 4.9 / 4.8 | 459 | 444 |
+| l1500 | 110.2 / 88.4 | 14.5 / 14.5 | 1,363 | 1,317 |
+| l3000 | 483.0 / 438.4 | 29.0 / 29.1 | 2,716 | 2,626 |
+| p1500 `impact --json` (one SCL operand changed) | 47.9 / 45.2 | 13.7 / 13.9 | 1,798 | 1,811 |
 
-Old: CPU grows about ×9 per ×3 files (quadratic); new: ×2.9–3.0 per ×3 (linear). Outputs are
-byte-identical: `ir --dump`, `--hashes`, `--json` and `--pres` on p500, p1500, p3000, l500 and
-l1500 (old against new, stdout, stderr and exit code), and `just refeq` over every eval pair
-(1,645 pairs) plus a p200 pair. No `ANALYSIS_VERSION` change.
+Old: CPU grows about ×4–9 per ×2–3 files (quadratic); new: ×2.0–3.0 per ×2–3 (linear). The
+same runs against the earlier base `14645e5` gave the same picture (l3000 613 / 596 s → 29 s).
+Outputs are byte-identical: `ir --dump`, `--hashes`, `--json` and `--pres` on p500, p1500,
+p3000 and l500, `--dump` and `--hashes` on l1500 (old against new: stdout, stderr, exit code),
+and `just refeq` over every eval pair (2,026 pairs incl. holdout3, 10,893 comparisons) plus a
+p200 pair: 0 differences. No `ANALYSIS_VERSION` change.
