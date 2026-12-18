@@ -13,7 +13,7 @@ until their own conditions below are met.
 | # | Item | Owner | Time (ESTIMATE) | Blocks the pilot? | Packet |
 |---|---|---|---|---|---|
 | 1 | Vercel account two-factor authentication | Founder | 10 min | **Done 2026-12-18** (founder: "hn ho gya"; recovery codes stored by the founder) | §3.2 below |
-| 2 | Release-key custody decision (D-09) | Founder | 1 h to decide; 2–3 h ceremony later | Yes, before a bundle signed with a real key leaves us | §3.3 below |
+| 2 | Release-key custody decision (D-09) | Founder | 1 h to decide; 2–3 h ceremony later | **Decided 2026-12-18 (ADR-0063)**; ceremony still to do | §3.3 below |
 | 3 | Send the lawyer brief (P0 items, NDA template) | Founder → counsel | 30 min to send | Yes (NDA before any customer export) | [lawyer-brief.md](lawyer-brief.md) |
 | 4 | Clean-VM install session | Founder or IT person | 1 h per distribution | Yes (ADR-0030 condition 1) | [vm-install-session.md](vm-install-session.md) |
 | 5 | Screen-reader test | Accessibility tester | 3–4 h per pair | Yes (ADR-0030 condition 5) | [screen-reader-test.md](screen-reader-test.md) |

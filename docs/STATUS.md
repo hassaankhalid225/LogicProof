@@ -188,6 +188,7 @@
 - 2026-12-18: Static demo rebuilt at `15868f8` (`lp-analysis/8`) and redeployed to https://logicproof-demo.vercel.app; `test-demo.cjs` passed (no console errors, CSP violations or blocked requests); live `demo-data.js` carries `lp-analysis/8` only; live page loads with no console errors.
 - 2026-12-18: Founder: Vercel account two-factor authentication enabled and recovery codes stored (pilot-readiness item 1; Vercel deadline 20 Jan 2027 met). Codes are not in the repository.
 - 2026-12-18: Lawyer search (pilot-readiness item 3): public-web shortlist in `docs/founder/lawyer-shortlist.md` (EU/German contracts and CRA, US/EP patent FTO, US firms on the CRA; no firm contacted by the research). At the founder's request the lead created three Gmail **drafts** (not sent) asking only for a conflict check and a fixed-fee quote, with no internal documents: reuschlaw (Berlin) and VOELKER (Stuttgart) for L-20, L-18, L-22, L-36, L-02/L-03, L-01; Banner Witcoff (US) for the L-16 patents. The briefs go out only after a conflict check and confidentiality are confirmed. Update: the founder sent the Banner Witcoff request (2026-12-18); the two EU requests (reuschlaw, VOELKER) were then sent by the lead on the founder's go-ahead, with the synthetic demo link and the founder's contact details. Waiting for replies (conflict check, fixed-fee quote).
+- 2026-12-18: **ADR-0063 release key custody (D-09) accepted.** Founder: adopt the proposal (offline Ed25519 root now, option B expiring signing key before general availability, hardware token later), custodians founder + co-founder/business partner, copies in a home safe and a bank locker, a spare offline laptop. Lead (delegated by the founder): Linux + LUKS, fingerprint via contract annex, operator guide and phone confirmation, 1-year signing key, no purchases for pilots. ADR-0030 condition 6 closed as a decision; the key ceremony is still to do.
 
 ## In progress (parallel agents)
 All agent-doable pre-pilot conditions of ADR-0030 are merged (2026-12-16); v1 wave 1 is merged.
@@ -218,7 +219,7 @@ v1 build-out, wave 5 (started 2026-12-18; agent-doable follow-ups): merged (ADR-
    - manual review of the blocked sources listed in `docs/research/09-gap-closing-log.md`.
 
 ## Open questions for the founder
-- Release root-key custody (ARCHITECTURE Appendix B; ADR-0021 D-09).
+- Release root-key custody: **decided in ADR-0063** (2026-12-18). Still open: name the second custodian, prepare the offline laptop and USB drives, then the key ceremony.
 - CRA support period, with counsel (ADR-0021 D-09).
 - D-02: minimum retention of approver names (L-31, counsel).
 - D-03: licences outside the allow-list (L-37..L-40, counsel) — before the first offline bundle reaches a pilot.
