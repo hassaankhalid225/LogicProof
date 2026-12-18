@@ -1,6 +1,6 @@
 # ADR-0060: Settable graph size limit and its own server refusal code
 
-- **Status:** Proposed
+- **Status:** Accepted with lead decisions (2026-12-18; see the end)
 - **Date:** 2026-12-18
 - **Deciders:** lead; proposed by the ADR-0060 agent
 - **Related:** ADR-0059 (counted-node limit; lead decisions 3 and 4 reserve this ADR);
@@ -168,3 +168,25 @@ only; the non-default path is covered by the tests above.
    analyses are refused at approval; approved ones stay approved.
 3. Memory per counted node on real projects is UNVERIFIED (ADR-0059 Q4); the bounds rest on
    SYNTHETIC measurements.
+
+## Lead decisions (2026-12-18)
+
+1. **Accepted.** The lead reviewed the approval check (`limits_of`: the stored `impact.limits`
+   against the server's `analysis` section before approval, `409 inputs.changed` naming both
+   values), `record-binding/4` (a binding that states the defaults is refused, so the default
+   path keeps schema 3 bytes) and the refusal path (`analysis.too-large`, 422, EN/DE alert
+   naming `analysis.max_counted_nodes`).
+2. **Server-wide setting is enough for pilots** (Q1). A concierge pilot runs one installation
+   for one customer; a per-project override needs an admin route, an audit action, a web form
+   and rules for running jobs. It is built only if a pilot asks for it.
+3. **No withdrawal at start-up** (Q2). Refusing at approval with `409 inputs.changed` is the
+   same pattern as an analysis-version upgrade: the reviewer re-runs the analysis and sees the
+   new result before approving. Approved records stay valid and verifiable with their recorded
+   settings.
+4. **Q3 stays UNVERIFIED** until pilot projects are measured; the bounds (1,000 to
+   100,000,000) are a typing-error guard, not a memory guarantee. The operator guide says to
+   raise `analyzer.memory_mib` and `MemoryMax=` together with the limit.
+5. **Lead verification at merge (`6331d39`)** with a reference binary the lead built from
+   `ebe91e8`: `just refeq` 2,026 pairs, 10,893 comparisons, **0 differences** (default
+   settings only: refeq passes no size options); `just ci` 1298 Rust (+16 ignored) + 154 web;
+   `just test-pg` 123/123; `just e2e` 44/44; `just e2e-pg` 44/44.
