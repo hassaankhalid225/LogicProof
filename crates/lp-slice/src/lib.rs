@@ -276,6 +276,8 @@ pub struct Slicer<'a> {
     extra: Vec<Location>,
     ci: Option<ScanDg>,
     is: Option<ScanDg>,
+    /// The `is` graph was refused as too large (ADR-0059): not built again.
+    is_refused: Option<GraphError>,
 }
 
 impl<'a> Slicer<'a> {
@@ -299,6 +301,7 @@ impl<'a> Slicer<'a> {
             extra: extra.into_iter().collect(),
             ci: None,
             is: None,
+            is_refused: None,
         }
     }
 
@@ -316,12 +319,25 @@ impl<'a> Slicer<'a> {
             Mode::Ci => &mut self.ci,
             Mode::Is => &mut self.is,
         };
+        if mode == Mode::Is
+            && let Some(e) = &self.is_refused
+        {
+            return Err(e.clone());
+        }
         if slot.is_none() {
             let opts = GraphOptions {
                 mode,
                 ..self.opts.clone()
             };
-            *slot = Some(ScanDg::build(self.model, self.catalog, &opts, &self.extra)?);
+            match ScanDg::build(self.model, self.catalog, &opts, &self.extra) {
+                Ok(g) => *slot = Some(g),
+                Err(e) => {
+                    if mode == Mode::Is && matches!(e, GraphError::TooLarge { .. }) {
+                        self.is_refused = Some(e.clone());
+                    }
+                    return Err(e);
+                }
+            }
         }
         slot.as_ref().ok_or(GraphError::NoDevice)
     }
@@ -346,13 +362,27 @@ impl<'a> Slicer<'a> {
                     ci_ops: ci_ops.len(),
                     is_ops,
                     projection_ok,
+                    is_refused: false,
                 };
                 if !ci_ops.iter().any(|(_, t)| *t == Tier::Unwidened) {
                     let mut r = SliceReport::from_tiers(ci, c, "ci+refine", ci_seeds, &ci_best);
                     r.refine = Some(refine(false, ci_ops.len(), true));
                     return Ok(r);
                 }
-                self.graph(Mode::Is)?;
+                // ADR-0059: an is graph over the size limit keeps the ci slice (sound, AN-03).
+                match self.graph(Mode::Is) {
+                    Ok(_) => {}
+                    Err(GraphError::TooLarge { .. }) => {
+                        let ci = self.ci.as_ref().ok_or(GraphError::NoDevice)?;
+                        let mut r = SliceReport::from_tiers(ci, c, "ci+refine", ci_seeds, &ci_best);
+                        r.refine = Some(Refine {
+                            is_refused: true,
+                            ..refine(true, 0, true)
+                        });
+                        return Ok(r);
+                    }
+                    Err(e) => return Err(e),
+                }
                 let (Some(ci), Some(is)) = (self.ci.as_ref(), self.is.as_ref()) else {
                     return Err(GraphError::NoDevice);
                 };

@@ -555,6 +555,27 @@ pattern as pure functions (`siemens.convert:INT_TO_REAL`). The diff reports a ch
 declaration type as an `interface` edit and seeds every op that reads or writes the instance
 (lp-diff `member_seeds`).
 
+## L-21 Namespace clash test per name (2026-12-18; performance, no output change)
+`NamespacedScope` (L-17) treats a dotted name as ambiguous if its folded spelling is registered
+for two different SIKs in any table of any scope (a root `"A.B"` and `B` in namespace `A`).
+That test built, once per `NamespacedScope`, the set of all clashing folded names by reading
+every entry of every table. Each SD file and each namespaced unit gets its own
+`NamespacedScope` over the project scope, so on a project where every block is in a namespace
+the cost was O(units x project). SYNTHETIC measurement (`bench/ingest/gen_sd.py <dir> <N> 1`,
+`logicproof ir --hashes`, release build, before L-21 but after SD-20): 1,500 blocks
+1.3 s, 3,000 blocks 4.7 s; after L-21: 0.4 s and 0.9 s (the same as with the clash test
+switched off, which was measured as a timing probe only).
+
+The test now answers per name: `clashes(name)` reads only the entries whose spelling folds to
+the same key, from the per-layer index of lp-model LM-26, and stops at the second distinct
+SIK. The answer is the same as membership in the old set, for every name. Tests: proptest
+`clash_test_equals_the_old_clash_set` (512 cases: random dotted and plain symbols in the
+block, type and tag tables, as a per-file scope over a shared project scope, flat or with a
+LM-25 front layer, and as lists of several scopes; every dotted name in two spellings is
+compared with a verbatim copy of the old set computation); forcing `clashes` to `false` was
+caught by it. The shrunk case it found during development is kept in
+`proptest-regressions/namespace.txt`.
+
 ## Open questions
 - Q-L1: confirm the CFG polarity convention (L-05) or add an explicit "taken" successor to
   `CfgBlock` in a future LPIR version.

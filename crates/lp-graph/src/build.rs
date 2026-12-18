@@ -293,6 +293,21 @@ impl<'a> Builder<'a> {
         self.node_flags[i] = self.flags.union(self.node_flags[i], f);
     }
 
+    /// Refuses a graph with more than `max_counted_nodes` counted nodes (ADR-0059): `counted`
+    /// so far.
+    fn check_size(&self, counted: u64, frames: usize) -> Result<(), GraphError> {
+        let limit = self.opts.max_counted_nodes;
+        if counted > limit {
+            return Err(GraphError::TooLarge {
+                mode: self.opts.mode,
+                counted,
+                frames: frames as u64,
+                limit,
+            });
+        }
+        Ok(())
+    }
+
     /// Pre-pass: FC input formals written by the FC (IR-19).
     fn formal_writes_pass(&mut self) {
         for (sik, u) in self.units {
@@ -652,10 +667,18 @@ impl<'a> Builder<'a> {
         let mut own_mod_strict: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut own_ref_strict: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); nf];
         let mut succ: Vec<Vec<u32>> = vec![Vec::new(); nf];
+        // Size bound (ADR-0059): the op nodes exist; each call op will add one linkage node
+        // per global of its callee's REF ∪ MOD and one per global of its MOD (alias-only
+        // globals bound at a site come on top, so the count is a lower bound). The closures
+        // are counted as they are made, so a refused graph never holds them all.
+        let mut nodes = self.nodes.info.len() as u64;
+        self.check_size(nodes, nf)?;
+        let mut calls_to: Vec<u64> = vec![0; nf];
         for (f, b) in bodies.iter().enumerate() {
             for op in &b.ops {
                 if let Some(c) = &op.call {
                     succ[f].push(c.callee);
+                    calls_to[c.callee as usize] += 1;
                 }
                 for s in &op.steps {
                     for u in &s.uses {
@@ -711,12 +734,15 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
+            let link = (r.union(&m).count() + m.len()) as u64;
             for &f in &comp {
+                nodes = nodes.saturating_add(calls_to[f as usize].saturating_mul(link));
                 refs[f as usize].clone_from(&r);
                 mods[f as usize].clone_from(&m);
                 refs_strict[f as usize].clone_from(&r_strict);
                 mods_strict[f as usize].clone_from(&m_strict);
             }
+            self.check_size(nodes, nf)?;
         }
         // Step 5a: linkage steps (Ai(c, g) for REF ∪ MOD, Ao(c, g) for MOD).
         //

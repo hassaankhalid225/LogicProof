@@ -28,7 +28,7 @@ pub const CACHE_FORMAT: &str = "lp-pipeline-incr/1";
 /// The built-in catalogue or rule set does not load (an internal error).
 pub fn key(query: &str, build_id: &Sha256Digest) -> Result<KeyBuilder, PipelineError> {
     let cat = catalogue()?;
-    let rules = lp_rules::RuleSet::builtin().map_err(PipelineError)?;
+    let rules = lp_rules::RuleSet::builtin().map_err(PipelineError::new)?;
     let tv = lp_ir::ToolVersions::current(cat.version(), lp_intake::ingest::ATTR_TABLE_VERSION);
     let mut components = lp_canon::Object::new();
     for (k, v) in &tv.components {

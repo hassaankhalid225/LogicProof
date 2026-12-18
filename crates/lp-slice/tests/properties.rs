@@ -2,7 +2,8 @@
 //! unrelated statement never shrinks a slice, more edges (kills off) never shrink a slice, IS
 //! is contained in CI (AN-03), tiers are nested, and output is deterministic. The one-pass tier
 //! computation equals one reachability run per tier, and witness searches that stop at their
-//! targets give the same paths as full searches.
+//! targets give the same paths as full searches. The graph size limit (ADR-0059) refuses or
+//! changes nothing, and `ci+refine` under it gives the refined or the `ci` slice.
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -16,7 +17,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use common::{crit, ingest_scl, slice, slice_with};
-use lp_graph::GraphOptions;
+use lp_graph::{GraphError, GraphOptions, Mode, ScanDg};
 use lp_slice::{CriterionKind, SliceMode, SliceReport, Tier};
 use proptest::prelude::*;
 
@@ -204,14 +205,51 @@ proptest! {
     }
 
     #[test]
+    fn size_limit_refuses_or_changes_nothing(main in prop::collection::vec(stmt(), 0..8), cyc in prop::collection::vec(stmt(), 0..4)) {
+        let src = program(&main, &cyc, false);
+        let ing = ingest_scl(&src, &TAGS);
+        let c = crit(&ing, CriterionKind::SafetyOutput, &["\"Q_SF1\""]);
+        let cat = lp_catalog::Catalogue::builtin().expect("catalogue");
+        let build = |mode: Mode, max_counted_nodes: u64| {
+            let o = GraphOptions { mode, max_counted_nodes, ..GraphOptions::default() };
+            ScanDg::build(&ing.model, cat, &o, &c.locations)
+        };
+        let mut sizes = Vec::new();
+        for mode in [Mode::Ci, Mode::Is] {
+            let g = common::graph(&ing, mode, &c.locations);
+            let n = u64::try_from(g.node_count()).expect("node count");
+            // The counted nodes are a lower bound: a graph fits a limit of its own size.
+            let fit = build(mode, n).expect("a graph fits a limit of its own size");
+            prop_assert_eq!(fit.digest(), g.digest());
+            let refused = matches!(build(mode, 0), Err(GraphError::TooLarge { mode: m, limit: 0, .. }) if m == mode);
+            prop_assert!(refused);
+            sizes.push(n);
+        }
+        // ci+refine with a limit that fits the ci graph: the refined slice, or (is refused)
+        // exactly the ci slice.
+        let ci = slice(&ing, &c, SliceMode::Ci);
+        let rf = slice(&ing, &c, SliceMode::CiRefine);
+        let lim = slice_with(&ing, &c, SliceMode::CiRefine, &GraphOptions { max_counted_nodes: sizes[0], ..GraphOptions::default() });
+        let info = lim.refine.expect("refine info");
+        if info.is_refused {
+            prop_assert!(info.triggered);
+            for t in [Tier::All, Tier::Unwidened, Tier::Unmerged, Tier::Fine] {
+                prop_assert_eq!(lim.ops_at(t), ci.ops_at(t), "{:?}", t);
+            }
+        } else {
+            prop_assert_eq!(lp_canon::to_canonical_string(&lim.to_value()), lp_canon::to_canonical_string(&rf.to_value()));
+        }
+    }
+
+    #[test]
     fn deterministic(main in prop::collection::vec(stmt(), 0..8), cyc in prop::collection::vec(stmt(), 0..4)) {
         let src = program(&main, &cyc, false);
         let a = lp_canon::to_canonical_string(&run(&src, SliceMode::CiRefine).to_value());
         let b = lp_canon::to_canonical_string(&run(&src, SliceMode::CiRefine).to_value());
         prop_assert_eq!(a, b);
         let ing = ingest_scl(&src, &TAGS);
-        let g1 = common::graph(&ing, lp_graph::Mode::Ci, &[]);
-        let g2 = common::graph(&ing, lp_graph::Mode::Ci, &[]);
+        let g1 = common::graph(&ing, Mode::Ci, &[]);
+        let g2 = common::graph(&ing, Mode::Ci, &[]);
         prop_assert_eq!(g1.digest(), g2.digest());
     }
 
@@ -233,7 +271,7 @@ proptest! {
         } else {
             crit(&ing, CriterionKind::SafetyOutput, &["\"Q_SF1\""])
         };
-        for mode in [lp_graph::Mode::Ci, lp_graph::Mode::Is] {
+        for mode in [Mode::Ci, Mode::Is] {
             let g = common::graph(&ing, mode, &c.locations);
             let seeds = lp_slice::seeds(&g, &c);
             let dir = lp_slice::direction(c.kind);

@@ -300,6 +300,7 @@ VetPLC limited itself to one previous scan and noted it "may miss some dependenc
 
 - **AN-03. Monotonicity.** Every `is` path projects onto a `ci` path with the same `W` flags. Hence `π(Slice_is(SF)) ⊆ Slice_ci(SF)`, and every `is` verdict is at least as precise as the `ci` verdict (oracles O-21, O-22).
 - **AN-04. Clone budget.** `is` stops cloning when the total cloned op count would exceed `analysis.is_clone_budget` (default 5,000,000). The remaining subtrees fall back to `ci`; the fallback is listed in the coverage report. The budget is a count, never a time (D-03).
+- **AN-04a. Graph size limit (ADR-0059).** A graph (either mode) is refused when its *counted nodes* (op and parameter nodes after cloning plus call-linkage nodes, counted per call-graph SCC before linkage is built; a lower bound of the node count) would exceed `analysis.max_counted_nodes` (default 5,000,000). In `ci+refine` a refused `is` graph keeps the `ci` results of the functions that needed it, with a note (sound by AN-03); `is` mode and a refused `ci` graph stop with a message. Below the limit nothing changes. A count, never a time or memory reading (D-03).
 - Recursion (IR-11): the strongly connected component is analysed in `ci` mode inside `is`.
 
 ### d.4 Arrays and structures

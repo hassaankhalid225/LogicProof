@@ -32,6 +32,8 @@ mod map;
 mod qualifier_tests;
 pub mod reconcile;
 pub mod scope;
+#[cfg(test)]
+mod size_limit_tests;
 pub mod trace;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -365,6 +367,8 @@ struct Version<'a> {
     established: BTreeMap<Sik, (String, BTreeSet<String>)>,
     /// The ci graph and its tables were freed: nothing reads them any more (ADR-0050).
     ci_released: bool,
+    /// The is graph was refused as too large (ADR-0059): it is not built again.
+    is_refused: Option<GraphError>,
 }
 
 impl<'a> Version<'a> {
@@ -416,6 +420,7 @@ impl<'a> Version<'a> {
             invisible,
             established,
             ci_released: false,
+            is_refused: None,
         })
     }
 
@@ -442,14 +447,24 @@ impl<'a> Version<'a> {
         changes: &ChangeSet,
         opts: &ImpactOptions,
     ) -> Result<(), ImpactError> {
+        let side = self.side;
+        if let Some(error) = &self.is_refused {
+            return Err(ImpactError::Graph {
+                side,
+                error: error.clone(),
+            });
+        }
         if self.is.is_none() {
             let g = GraphOptions {
                 mode: Mode::Is,
                 ..opts.graph.clone()
             };
-            let side = self.side;
-            let is = ScanDg::build(self.model, catalog, &g, &self.extra)
-                .map_err(|error| ImpactError::Graph { side, error })?;
+            let is = ScanDg::build(self.model, catalog, &g, &self.extra).map_err(|error| {
+                if matches!(error, GraphError::TooLarge { .. }) {
+                    self.is_refused = Some(error.clone());
+                }
+                ImpactError::Graph { side, error }
+            })?;
             let seeds = map_seeds(&is, changes, side);
             let prep = Prepared::new(&is, &self.invisible, renames_of(side, changes));
             self.is_to_ci = prep.op_map(&is, &self.ci_prep, &self.ci);
@@ -638,6 +653,7 @@ fn oracle_check(
             is: v.is.as_ref().map(|(g, s, _)| (g, s)),
             invisible: &v.invisible,
             renames: renames_of(v.side, changes),
+            refused: v.is_refused.as_ref().map(|e| refused_text(v.side, e)),
         }
     }
     let (so, sn) = (side(vo, changes), side(vn, changes));
@@ -730,8 +746,19 @@ fn analyse_both_new(
     if opts.mode == SliceMode::Ci || !(co.needs_refine() || cn.needs_refine()) {
         return Ok((explain_in(vo, co, Mode::Ci), explain_in(vn, cn, Mode::Ci)));
     }
-    vo.ensure_is(catalog, changes, opts)?;
-    vn.ensure_is(catalog, changes, opts)?;
+    // ADR-0059: an is graph over the size limit is not an internal error in ci+refine; the ci
+    // results are kept (sound: the ci slice contains the projection of the is slice, AN-03),
+    // with a note. The new version's graph is not built once the old one is refused.
+    let built = vo
+        .ensure_is(catalog, changes, opts)
+        .and_then(|()| vn.ensure_is(catalog, changes, opts));
+    if let Err(e) = built {
+        let Some(note) = refused_note(&e) else {
+            return Err(e);
+        };
+        notes.push(note);
+        return Ok((explain_in(vo, co, Mode::Ci), explain_in(vn, cn, Mode::Ci)));
+    }
     let io = assess_in(vo, crit_old, Mode::Is);
     let inn = assess_in(vn, crit_new, Mode::Is);
     let an03 = |v: &Version<'_>, is: &Assessed, ci: &Assessed| {
@@ -759,6 +786,25 @@ fn analyse_both_new(
         }
     }
     Ok((explain_in(vo, co, Mode::Ci), explain_in(vn, cn, Mode::Ci)))
+}
+
+/// The note of an is graph refused as too large in `ci+refine` (ADR-0059), or `None` for any
+/// other error.
+fn refused_note(e: &ImpactError) -> Option<String> {
+    match e {
+        ImpactError::Graph {
+            side,
+            error: error @ GraphError::TooLarge { .. },
+        } => Some(refused_text(*side, error)),
+        _ => None,
+    }
+}
+
+fn refused_text(side: Side, error: &GraphError) -> String {
+    format!(
+        "{} version: instance-sensitive refinement not done: {error}; the ci results are kept",
+        side.as_str()
+    )
 }
 
 fn record_ids(seeds: &SeedMap, nodes: &BTreeSet<u32>) -> BTreeSet<usize> {

@@ -89,6 +89,9 @@ pub struct Refine {
     pub is_ops: usize,
     /// AN-03 held (`π(is) ⊆ ci`). If not, the `ci` slice is reported.
     pub projection_ok: bool,
+    /// The `is` graph was refused as too large (`analysis.max_counted_nodes`, ADR-0059), so the
+    /// `ci` slice is reported. Written to JSON only when set.
+    pub is_refused: bool,
 }
 
 /// The slice of one criterion.
@@ -421,6 +424,9 @@ impl SliceReport {
             x.insert("ci_ops", int(r.ci_ops));
             x.insert("is_ops", int(r.is_ops));
             x.insert("projection_ok", r.projection_ok);
+            if r.is_refused {
+                x.insert("is_refused", true);
+            }
             o.insert("refine", Value::Object(x));
         }
         Value::Object(o)
@@ -461,7 +467,9 @@ impl SliceReport {
                 if r.triggered { "is used" } else { "not needed" },
                 r.ci_ops,
                 r.is_ops,
-                if r.projection_ok {
+                if r.is_refused {
+                    "; is graph over the size limit (analysis.max_counted_nodes), ci slice kept"
+                } else if r.projection_ok {
                     ""
                 } else {
                     "; AN-03 failed, ci slice kept"

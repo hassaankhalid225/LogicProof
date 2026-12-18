@@ -3,7 +3,10 @@
 //! matching rule in `scope.rs` (`spec_*`). Random sequences of inserts, clones and drops are
 //! applied to both tables in lock step; after every step every observable answer must agree:
 //! `insert` outcome, `lookup` (exact, folded, ambiguous, missing), `by_sik`, `iter`, `len`,
-//! `is_empty`, equality between any two live tables, and the `Debug` text.
+//! `is_empty`, equality between any two live tables, and the `Debug` text. The shadowing front
+//! layer (LM-25, `NameTable::layered`) is checked the same way: `layered(front, back)` must
+//! answer like the old table filled with `front`'s entries and then `back`'s, before and after
+//! further inserts and clones, also when `back` is itself layered.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -192,6 +195,20 @@ fn check(new: &NameTable<E>, old: &old::NameTable<E>) {
     }
     assert_eq!(format!("{new:?}"), format!("{old:?}"));
     assert_eq!(format!("{new:#?}"), format!("{old:#?}"));
+    // LM-26: every entry of one folded name, duplicates included, in order.
+    for name in NAMES.iter().copied().chain(["zz"]) {
+        let key = fold_key(name);
+        let want: Vec<&E> = entries
+            .iter()
+            .copied()
+            .filter(|e| fold_key(&e.name) == key)
+            .collect();
+        assert_eq!(
+            new.with_folded_key(&key).collect::<Vec<_>>(),
+            want,
+            "{key:?}"
+        );
+    }
 }
 
 proptest! {
@@ -238,6 +255,103 @@ proptest! {
                     prop_assert_eq!(a == b, oa == ob);
                 }
             }
+        }
+    }
+}
+
+/// Builds a table pair from inserts and clones (the clones share a base, as a project scope
+/// and its per-file copies do); returns the last table.
+fn build(ops: &[(usize, usize, u8, bool)], serial: &mut u32) -> (NameTable<E>, old::NameTable<E>) {
+    let mut tables: Vec<(NameTable<E>, old::NameTable<E>)> =
+        vec![(NameTable::new(), old::NameTable::default())];
+    for &(h, n, s, clone) in ops {
+        let i = h % tables.len();
+        if clone {
+            let (new, old) = &tables[i];
+            let pair = (new.clone(), old.clone());
+            tables.push(pair);
+            continue;
+        }
+        let (new, old) = &mut tables[i];
+        let e = E {
+            name: NAMES[n].to_owned(),
+            sik: (s < 4).then(|| sik(s)),
+            serial: *serial,
+        };
+        *serial += 1;
+        let o = old.insert(e.clone());
+        assert_eq!(new.insert(e), o);
+    }
+    tables.pop().unwrap()
+}
+
+fn build_ops() -> impl Strategy<Value = Vec<(usize, usize, u8, bool)>> {
+    proptest::collection::vec(
+        (
+            any::<usize>(),
+            0..NAMES.len(),
+            0u8..5,
+            prop::bool::weighted(0.15),
+        ),
+        0..14,
+    )
+}
+
+/// The old table filled with `a`'s entries, then `b`'s.
+fn flat_of(a: &old::NameTable<E>, b: &old::NameTable<E>) -> old::NameTable<E> {
+    let mut t = old::NameTable::default();
+    for e in a.iter().chain(b.iter()) {
+        t.insert(e.clone());
+    }
+    t
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 512, ..ProptestConfig::default() })]
+
+    #[test]
+    fn a_front_layer_answers_like_one(
+        back_ops in build_ops(),
+        mid_ops in build_ops(),
+        front_ops in build_ops(),
+        nested in any::<bool>(),
+        after in proptest::collection::vec((0..NAMES.len(), 0u8..5, prop::bool::weighted(0.2)), 0..8),
+    ) {
+        let mut serial = 0;
+        let (back, back_old) = build(&back_ops, &mut serial);
+        let back_before = format!("{back:?}");
+        // `back` may itself be a layered table (a front over a shared base).
+        let (back, back_old) = if nested {
+            let (mid, mid_old) = build(&mid_ops, &mut serial);
+            (NameTable::layered(mid, &back), flat_of(&mid_old, &back_old))
+        } else {
+            (back, back_old)
+        };
+        check(&back, &back_old);
+        let (front, front_old) = build(&front_ops, &mut serial);
+        let mut t = NameTable::layered(front, &back);
+        let mut t_old = flat_of(&front_old, &back_old);
+        check(&t, &t_old);
+        prop_assert_eq!(t == back, t_old == back_old);
+        // Later inserts and clones answer like the flat table too; `back` never changes.
+        let mut copies = Vec::new();
+        for (n, s, clone) in after {
+            if clone {
+                copies.push((t.clone(), t_old.clone()));
+                continue;
+            }
+            let e = E { name: NAMES[n].to_owned(), sik: (s < 4).then(|| sik(s)), serial };
+            serial += 1;
+            let o = t_old.insert(e.clone());
+            prop_assert_eq!(t.insert(e), o);
+            check(&t, &t_old);
+        }
+        for (c, c_old) in &copies {
+            check(c, c_old);
+        }
+        check(&back, &back_old);
+        if !nested {
+            prop_assert_eq!(format!("{back:?}"), back_before);
         }
     }
 }

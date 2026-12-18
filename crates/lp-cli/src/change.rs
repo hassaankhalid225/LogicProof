@@ -401,7 +401,7 @@ fn impact_outcome(
         a.rules.then_some(hints),
     ) {
         Ok(r) => r,
-        Err(e) => return internal(cmd, e),
+        Err(e) => return i18n::pipeline_error(cmd, &e),
     };
     let scope: Option<RevalidationScope> = a.revalidation.then(|| run.revalidation());
     let findings = run.has_findings(scope.as_ref());

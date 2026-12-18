@@ -37,21 +37,53 @@ use lp_slice::SliceMode;
 /// prints it).
 pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// An internal error of the pipeline (a graph or diff that cannot be built, an inconsistent
-/// binding). Input errors are reported by the callers before the pipeline runs.
+/// An error of the pipeline: an internal one (a graph or diff that cannot be built, an
+/// inconsistent binding) or a graph over the size limit (ADR-0059). Input errors are reported
+/// by the callers before the pipeline runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PipelineError(pub String);
+pub struct PipelineError {
+    /// What went wrong.
+    pub message: String,
+    /// Set when a graph was refused because it would exceed `analysis.max_counted_nodes`
+    /// (ADR-0059): the input is too large for the mode, not an internal error.
+    pub too_large: Option<lp_graph::GraphError>,
+}
+
+impl PipelineError {
+    /// An internal error with this message.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            too_large: None,
+        }
+    }
+}
 
 impl std::fmt::Display for PipelineError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 
 impl std::error::Error for PipelineError {}
 
 fn err(e: impl std::fmt::Display) -> PipelineError {
-    PipelineError(e.to_string())
+    PipelineError::new(e.to_string())
+}
+
+/// An impact error, with a refused graph kept apart from internal errors (ADR-0059).
+fn impact_err(e: &lp_impact::ImpactError) -> PipelineError {
+    let too_large = match e {
+        lp_impact::ImpactError::Graph {
+            error: g @ lp_graph::GraphError::TooLarge { .. },
+            ..
+        } => Some(g.clone()),
+        _ => None,
+    };
+    PipelineError {
+        message: e.to_string(),
+        too_large,
+    }
 }
 
 /// The analysis options a record binds (`binding.options`).
@@ -139,8 +171,8 @@ impl Pair {
     /// A hash cannot be computed (an internal error).
     pub fn project_sems(&self) -> Result<(Sha256Digest, Sha256Digest), PipelineError> {
         Ok((
-            self.old.project_sem().map_err(PipelineError)?,
-            self.new.project_sem().map_err(PipelineError)?,
+            self.old.project_sem().map_err(PipelineError::new)?,
+            self.new.project_sem().map_err(PipelineError::new)?,
         ))
     }
 
@@ -256,7 +288,7 @@ pub fn analyse_with_rules(
         catalog,
         &opts,
     )
-    .map_err(err)?;
+    .map_err(|e| impact_err(&e))?;
     Ok(Analysis {
         pair,
         register,
@@ -271,12 +303,12 @@ pub fn analyse_with_rules(
 
 fn input_version(i: &Ingested) -> Result<InputVersion, PipelineError> {
     let snapshot_id = i.inventory.snapshot_id.ok_or_else(|| {
-        PipelineError("a folder has no snapshot id (see `logicproof inventory`)".to_owned())
+        PipelineError::new("a folder has no snapshot id (see `logicproof inventory`)".to_owned())
     })?;
     Ok(InputVersion {
         files: files_of(i),
         snapshot_id,
-        project_sem: i.project_sem().map_err(PipelineError)?,
+        project_sem: i.project_sem().map_err(PipelineError::new)?,
         blocking: i.has_blocking(),
     })
 }
@@ -292,7 +324,7 @@ pub fn files_of(i: &Ingested) -> Vec<(String, Sha256Digest)> {
 
 fn digest(s: &str) -> Result<Sha256Digest, PipelineError> {
     s.parse()
-        .map_err(|_| PipelineError(format!("not a SHA-256 hex digest: {s:?}")))
+        .map_err(|_| PipelineError::new(format!("not a SHA-256 hex digest: {s:?}")))
 }
 
 impl Analysis {
@@ -409,7 +441,7 @@ impl Analysis {
     pub fn binding(&self, files: &BoundFiles<'_>) -> Result<Binding, PipelineError> {
         let (old, new) = (&self.pair.old, &self.pair.new);
         if old.tool_versions != new.tool_versions {
-            return Err(PipelineError(
+            return Err(PipelineError::new(
                 "the two versions were read with different tool versions".to_owned(),
             ));
         }
@@ -421,7 +453,7 @@ impl Analysis {
                 typed_by: typed_by.to_owned(),
             }),
             _ => {
-                return Err(PipelineError(
+                return Err(PipelineError::new(
                     "the vendor-compare list must be given to both the analysis and the binding"
                         .to_owned(),
                 ));
@@ -483,7 +515,7 @@ impl Analysis {
         };
         binding
             .check()
-            .map_err(|e| PipelineError(format!("binding: {}", e.join("; "))))?;
+            .map_err(|e| PipelineError::new(format!("binding: {}", e.join("; "))))?;
         Ok(binding)
     }
 }

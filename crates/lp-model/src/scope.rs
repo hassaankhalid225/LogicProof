@@ -17,9 +17,9 @@
 //! [`Lookup::Ambiguous`]. Folding is ASCII-only, so it does not depend on a Unicode version
 //! (`ANALYSIS_SPEC.md` D-07); non-ASCII letters must match exactly.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use lp_ir::{Attributes, Declaration, Scope, Sik, Type, Unit, UnitKind};
 
@@ -82,7 +82,20 @@ pub trait Named {
 /// - the folded candidates of a key are `base.folded[key] ++ top.folded[key]`;
 /// - a new entry goes into the base whenever this table owns the base alone (the top is moved
 ///   into it first, keeping the order); otherwise it goes into the top.
+///
+/// # Shadowing front layer (`DESIGN_NOTES.md` LM-25)
+///
+/// [`NameTable::layered`] puts a private `front` layer *before* a shared table: the sequence is
+/// `front ++ base ++ top`, as if the front's entries had been inserted first and the shared
+/// table's entries after them (`lp-sd` SD-20: a file's own symbols ahead of the project's).
+/// The front is a complete single layer of its own (indices from 0); the base and top keep
+/// their indices, which are shifted by the front's length when read. An exact spelling or SIK
+/// in the front hides the same spelling or SIK in the base and top (those entries are the
+/// flat table's duplicates), and a base or top spelling the front has is left out of the
+/// folded candidates. `insert` into a table with a front first rebuilds it as one flat layer
+/// (copy on write; no caller inserts into such a table today).
 pub struct NameTable<T> {
+    front: Layer<T>,
     base: Arc<Layer<T>>,
     top: Layer<T>,
 }
@@ -97,6 +110,9 @@ struct Layer<T> {
     folded: BTreeMap<String, Vec<usize>>,
     /// First entry with each SIK (a function of the entries, so equality is unaffected).
     siks: BTreeMap<Sik, usize>,
+    /// Every entry (duplicates included) by folded name, as positions in `entries`; built on
+    /// first use, cleared by every change (LM-26).
+    all_folded: OnceLock<BTreeMap<String, Vec<usize>>>,
 }
 
 impl<T> Default for Layer<T> {
@@ -106,6 +122,7 @@ impl<T> Default for Layer<T> {
             exact: BTreeMap::new(),
             folded: BTreeMap::new(),
             siks: BTreeMap::new(),
+            all_folded: OnceLock::new(),
         }
     }
 }
@@ -114,6 +131,7 @@ impl<T: Named> Layer<T> {
     /// Adds an entry on top of `below` (`None` for a base layer): the flat rule of the whole
     /// sequence `below ++ self`.
     fn insert(&mut self, entry: T, below: Option<&Self>) -> InsertOutcome {
+        self.all_folded = OnceLock::new();
         let index = below.map_or(0, |b| b.entries.len()) + self.entries.len();
         let name = entry.name().to_owned();
         if let Some(sik) = entry.sik()
@@ -139,10 +157,27 @@ impl<T: Named> Layer<T> {
     }
 }
 
+impl<T: Named> Layer<T> {
+    /// Positions of every entry whose folded name is `key` (LM-26).
+    fn all_folded(&self, key: &str) -> &[usize] {
+        self.all_folded
+            .get_or_init(|| {
+                let mut m: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+                for (i, e) in self.entries.iter().enumerate() {
+                    m.entry(fold_key(e.name())).or_default().push(i);
+                }
+                m
+            })
+            .get(key)
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
 impl<T> Layer<T> {
     /// Appends `top`, a layer that was built on top of this one: afterwards this layer alone
     /// is the sequence `self ++ top` with the same indices.
     fn absorb(&mut self, top: Self) {
+        self.all_folded = OnceLock::new();
         self.entries.extend(top.entries);
         for (name, i) in top.exact {
             self.exact.entry(name).or_insert(i);
@@ -163,6 +198,7 @@ impl<T> Layer<T> {
 impl<T> Default for NameTable<T> {
     fn default() -> Self {
         Self {
+            front: Layer::default(),
             base: Arc::new(Layer::default()),
             top: Layer::default(),
         }
@@ -170,9 +206,10 @@ impl<T> Default for NameTable<T> {
 }
 
 impl<T: Clone> Clone for NameTable<T> {
-    /// Shares the base layer and copies the top layer.
+    /// Shares the base layer and copies the front and top layers.
     fn clone(&self) -> Self {
         Self {
+            front: self.front.clone(),
             base: Arc::clone(&self.base),
             top: self.top.clone(),
         }
@@ -191,22 +228,46 @@ impl<T: Eq> Eq for NameTable<T> {}
 impl<T: fmt::Debug> fmt::Debug for NameTable<T> {
     /// The flat table, as the derived `Debug` of the single-layer table printed it.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let layers = [&*self.base, &self.top];
+        let shift = self.front.entries.len();
         let entries: Vec<&T> = self.iter().collect();
-        let exact: BTreeMap<&str, usize> = layers
+        // Base and top indices whose spelling or SIK the front already has (flat duplicates).
+        let mut exact: BTreeMap<&str, usize> = self
+            .front
+            .exact
             .iter()
-            .flat_map(|l| l.exact.iter().map(|(k, &i)| (k.as_str(), i)))
+            .map(|(k, &i)| (k.as_str(), i))
             .collect();
-        let mut folded: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-        for l in layers {
-            for (k, v) in &l.folded {
-                folded.entry(k.as_str()).or_default().extend(v);
+        let mut hidden: BTreeSet<usize> = BTreeSet::new();
+        for l in [&*self.base, &self.top] {
+            for (k, &i) in &l.exact {
+                if self.front.exact.contains_key(k) {
+                    hidden.insert(i);
+                } else {
+                    exact.insert(k.as_str(), shift + i);
+                }
             }
         }
-        let siks: BTreeMap<&Sik, usize> = layers
-            .iter()
-            .flat_map(|l| l.siks.iter().map(|(k, &i)| (k, i)))
-            .collect();
+        let mut folded: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (k, v) in &self.front.folded {
+            folded.entry(k.as_str()).or_default().extend(v);
+        }
+        for l in [&*self.base, &self.top] {
+            for (k, v) in &l.folded {
+                folded
+                    .entry(k.as_str())
+                    .or_default()
+                    .extend(v.iter().filter(|i| !hidden.contains(i)).map(|i| shift + i));
+            }
+        }
+        let mut siks: BTreeMap<&Sik, usize> = BTreeMap::new();
+        for (k, &i) in &self.front.siks {
+            siks.insert(k, i);
+        }
+        for l in [&*self.base, &self.top] {
+            for (k, &i) in &l.siks {
+                siks.entry(k).or_insert(shift + i);
+            }
+        }
         f.debug_struct("NameTable")
             .field("entries", &entries)
             .field("exact", &exact)
@@ -230,6 +291,11 @@ pub enum InsertOutcome {
 impl<T> NameTable<T> {
     /// The entry at `index` of the whole sequence.
     fn get(&self, index: usize) -> Option<&T> {
+        let f = self.front.entries.len();
+        if index < f {
+            return self.front.entries.get(index);
+        }
+        let index = index - f;
         let n = self.base.entries.len();
         if index < n {
             self.base.entries.get(index)
@@ -240,12 +306,16 @@ impl<T> NameTable<T> {
 
     /// Entries in insertion order (duplicates included).
     pub fn iter(&self) -> impl Iterator<Item = &T> {
-        self.base.entries.iter().chain(self.top.entries.iter())
+        self.front
+            .entries
+            .iter()
+            .chain(self.base.entries.iter())
+            .chain(self.top.entries.iter())
     }
 
     /// Number of entries (duplicates included).
     pub fn len(&self) -> usize {
-        self.base.entries.len() + self.top.entries.len()
+        self.front.entries.len() + self.base.entries.len() + self.top.entries.len()
     }
 
     /// `true` if empty.
@@ -253,32 +323,17 @@ impl<T> NameTable<T> {
         self.len() == 0
     }
 
-    /// Looks up a name (exact, then ASCII case-folded).
-    pub fn lookup(&self, name: &str) -> Lookup<'_, T> {
-        if let Some(&i) = self
-            .base
-            .exact
-            .get(name)
-            .or_else(|| self.top.exact.get(name))
-        {
-            return self.get(i).map_or(Lookup::Missing, Lookup::Exact);
-        }
-        let key = fold_key(name);
-        match (self.base.folded(&key), self.top.folded(&key)) {
-            ([i], []) | ([], [i]) => self.get(*i).map_or(Lookup::Missing, Lookup::Folded),
-            (b, t) if b.len() + t.len() > 1 => Lookup::Ambiguous,
-            _ => Lookup::Missing,
-        }
-    }
-
     /// The first entry (in insertion order, duplicates included) with this SIK: the same
     /// entry as `iter().find(|e| e.sik() == Some(sik))`, without the linear scan.
     pub fn by_sik(&self, sik: &Sik) -> Option<&T> {
+        if let Some(&i) = self.front.siks.get(sik) {
+            return self.front.entries.get(i);
+        }
         self.base
             .siks
             .get(sik)
             .or_else(|| self.top.siks.get(sik))
-            .and_then(|&i| self.get(i))
+            .and_then(|&i| self.get(self.front.entries.len() + i))
     }
 }
 
@@ -288,8 +343,126 @@ impl<T: Named> NameTable<T> {
         Self::default()
     }
 
+    /// Looks up a name (exact, then ASCII case-folded).
+    pub fn lookup(&self, name: &str) -> Lookup<'_, T> {
+        if let Some(&i) = self.front.exact.get(name) {
+            return self
+                .front
+                .entries
+                .get(i)
+                .map_or(Lookup::Missing, Lookup::Exact);
+        }
+        let shift = self.front.entries.len();
+        if let Some(&i) = self
+            .base
+            .exact
+            .get(name)
+            .or_else(|| self.top.exact.get(name))
+        {
+            return self.get(shift + i).map_or(Lookup::Missing, Lookup::Exact);
+        }
+        let key = fold_key(name);
+        if shift == 0 {
+            return match (self.base.folded(&key), self.top.folded(&key)) {
+                ([i], []) | ([], [i]) => self.get(*i).map_or(Lookup::Missing, Lookup::Folded),
+                (b, t) if b.len() + t.len() > 1 => Lookup::Ambiguous,
+                _ => Lookup::Missing,
+            };
+        }
+        // With a front: its candidates, then those of the base and top whose spelling the
+        // front does not have (a spelling the front has is a flat duplicate there).
+        let in_front = self.front.folded(&key);
+        let mut first = in_front.first().copied();
+        let mut count = in_front.len();
+        for &i in self.base.folded(&key).iter().chain(self.top.folded(&key)) {
+            let i = shift + i;
+            if self
+                .get(i)
+                .is_some_and(|e| !self.front.exact.contains_key(e.name()))
+            {
+                count += 1;
+                first = first.or(Some(i));
+            }
+        }
+        match (count, first) {
+            (1, Some(i)) => self.get(i).map_or(Lookup::Missing, Lookup::Folded),
+            (0, _) => Lookup::Missing,
+            _ => Lookup::Ambiguous,
+        }
+    }
+}
+
+impl<T: Named> NameTable<T> {
+    /// Every entry (duplicates included) whose name equals `key` after ASCII folding
+    /// ([`fold_key`]), in insertion order: the same entries as
+    /// `iter().filter(|e| fold_key(e.name()) == key)`, from an index each layer builds on first
+    /// use, so a shared base is indexed once for all its copies (`DESIGN_NOTES.md` LM-26).
+    pub fn with_folded_key<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a T> + 'a {
+        [&self.front, &*self.base, &self.top]
+            .into_iter()
+            .flat_map(move |l| l.all_folded(key).iter().filter_map(|&i| l.entries.get(i)))
+    }
+}
+
+impl<T: Named + Clone> NameTable<T> {
+    /// The table `front ++ back`: every entry of `front` and then every entry of `back`, in
+    /// order, answering exactly as a flat table built by inserting them in that order (so
+    /// `front`'s entries shadow `back`'s; `DESIGN_NOTES.md` LM-25). `back`'s shared base is
+    /// shared, not copied: the cost is the size of `front` plus `back`'s private layers.
+    pub fn layered(front: Self, back: &Self) -> Self {
+        let mut layer = Layer::default();
+        let flat = front.front.entries.is_empty() && front.top.entries.is_empty();
+        match Arc::try_unwrap(front.base) {
+            Ok(base) if flat => layer = base,
+            Ok(base) => {
+                for e in front.front.entries.into_iter().chain(base.entries) {
+                    layer.insert(e, None);
+                }
+                for e in front.top.entries {
+                    layer.insert(e, None);
+                }
+            }
+            Err(base) => {
+                for e in front
+                    .front
+                    .entries
+                    .into_iter()
+                    .chain(base.entries.iter().cloned())
+                {
+                    layer.insert(e, None);
+                }
+                for e in front.top.entries {
+                    layer.insert(e, None);
+                }
+            }
+        }
+        for e in back.front.entries.iter().cloned() {
+            layer.insert(e, None);
+        }
+        if layer.entries.is_empty() {
+            return back.clone();
+        }
+        Self {
+            front: layer,
+            base: Arc::clone(&back.base),
+            top: back.top.clone(),
+        }
+    }
+
     /// Adds an entry.
     pub fn insert(&mut self, entry: T) -> InsertOutcome {
+        if !self.front.entries.is_empty() {
+            // Copy on write: one flat layer with the same sequence.
+            let mut flat = Layer::default();
+            for e in self.iter().cloned() {
+                flat.insert(e, None);
+            }
+            *self = Self {
+                front: Layer::default(),
+                base: Arc::new(flat),
+                top: Layer::default(),
+            };
+        }
         if let Some(base) = Arc::get_mut(&mut self.base) {
             // Sole owner of the base: keep everything in one layer.
             if !self.top.entries.is_empty() {

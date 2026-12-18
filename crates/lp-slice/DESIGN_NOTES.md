@@ -164,6 +164,16 @@ every edge of the graph per call; lp-impact calls it per function and version (V
 `of_nodes_in_equals_the_scan_of_every_edge` compares it with the all-edges loop on 64 node
 sets per mode of a SYNTHETIC program.
 
+**S-13 `ci+refine` with an `is` graph over the size limit (2026-12-18; ADR-0059).** The
+`Slicer` remembers a refused `is` graph (`GraphError::TooLarge`) and does not build it again.
+A criterion that needs refinement then keeps its `ci` slice, with `refine.triggered = true`,
+`is_ops = 0` and `refine.is_refused = true` (JSON key `is_refused` written only when true, so
+outputs below the limit are unchanged; text "is graph over the size limit
+(analysis.max_counted_nodes), ci slice kept"); `logicproof slice` counts it as a finding (exit
+1), like an AN-03 fallback. `is` mode returns the error. Tests: `tests/size_limit.rs`, property
+`size_limit_refuses_or_changes_nothing` (the limited `ci+refine` result is the refined one or
+exactly the `ci` slice).
+
 ## Deviations (summary)
 
 | Spec | Here | Why |
