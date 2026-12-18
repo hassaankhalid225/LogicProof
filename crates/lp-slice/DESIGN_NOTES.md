@@ -174,6 +174,10 @@ outputs below the limit are unchanged; text "is graph over the size limit
 `size_limit_refuses_or_changes_nothing` (the limited `ci+refine` result is the refined one or
 exactly the `ci` slice).
 
+Since ADR-0060 the limit (and the AN-04 clone budget) is set by the caller; `logicproof
+slice` names values other than the defaults in its output (lp-cli CLI-09). The slicer itself
+is unchanged.
+
 ## Deviations (summary)
 
 | Spec | Here | Why |

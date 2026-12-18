@@ -69,6 +69,8 @@ model hints below `input_root`; the "New change analysis" form takes paths relat
 | `analyzer.max_output_mib` | Size cap per analyzer output file, default 512. |
 | `analyzer.sandbox` | `required` (default) or `best-effort`: the analyzer's in-process OS sandbox (Linux: Landlock, seccomp, rlimits). `required` refuses to start without it. |
 | `analyzer.cache_mib` | Size limit of each project's analysis result cache in `data_dir/cache/<project id>/`, default 2048; 0 = off. An exact repeat of an analysis is answered from it; the re-run at approval never is (ADR-0042, `docs/user-guide/result-cache.md`). |
+| `analysis.max_counted_nodes` | Graph size limit (ANALYSIS_SPEC AN-04a), default 5000000, 1000 to 100000000. A project whose graph would be larger fails with `analysis.too-large`. Server-wide; a value other than the default is named in the impact report, the signed record (`record-binding/4`) and the `import` audit entry, and approving an analysis made with another value fails with `409 inputs.changed` (ADR-0060, `docs/user-guide/large-projects.md`). |
+| `analysis.is_clone_budget` | Budget of cloned ops in the instance-sensitive mode (AN-04), default 5000000, 1000 to 100000000; recorded like `analysis.max_counted_nodes`. |
 
 Analyses run as jobs in `data_dir/spool/<job>/` (inputs copied there, deleted after the job).
 The analyzer confines itself on Linux (Landlock, seccomp, resource limits; check with

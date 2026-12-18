@@ -279,7 +279,7 @@ Failure codes in the job (`JobError.code`, Fluent `error-<code>`): input errors 
 analyzer (`input.register-invalid`, `input.hints-invalid`, `input.vendor-compare-invalid`,
 `input.folder`), `input.too-large` (capture over the intake ceilings), `analysis.timeout`,
 `analysis.memory`, `analysis.crashed`, `analysis.output-too-large`,
-`analysis.output-invalid`, `analysis.internal`, `job.invalid`, `job.version`,
+`analysis.output-invalid`, `analysis.internal`, `analysis.too-large` (API-24, 422), `job.invalid`, `job.version`,
 `sandbox.unavailable` (M8 part B: the required analyzer sandbox could not be enforced). The analyzer's
 stderr goes only to the server's stderr log (first 2 KiB, control characters blanked), never to the client: it could name
 host paths.
@@ -716,6 +716,31 @@ unshared object store were closed by ADR-0051 (API-22). User guide:
   only open jobs, and the import is skipped when the job is no longer open, so a late result
   is dropped. Not audited (jobs are not). Test: `tests/multiprocess.rs`
   `a_job_of_a_killed_process_fails_after_its_lease` (SIGKILL, lease 2 s).
+
+## API-24 Graph size settings, server-wide (ADR-0060)
+
+Config section `analysis` (`AnalysisConfig`: `max_counted_nodes`, `is_clone_budget`;
+`deny_unknown_fields`, serde defaults 5,000,000; `Config::check` refuses values outside
+1,000 to 100,000,000 with the key's name, so the server does not start). Server-wide only:
+a per-project override would fit the data model (the project document) but needs an admin
+route, an audit action, a web form and rules for what a change does to queued jobs, cached
+results and pending approvals; deferred (ADR-0060 open question).
+
+- `run_analysis` passes `config.analysis.limits()` to the job (lp-analyzer AZ-13). The result
+  (`impact.limits`) and the record binding (`record-binding/4`) name values other than the
+  defaults; the `import` audit entry gets a `limits` detail then. Default settings: every
+  stored byte as before.
+- Approval: `settings_unchanged` compares the stored result's `impact.limits` (default when
+  absent) with the current settings before the re-run; a difference is `409 inputs.changed`
+  with a detail naming both values. The re-run would give another record hash anyway; the
+  check gives the reason. Approvals already given are not withdrawn at start-up (unlike a
+  rule-set change, FR-054): the signed record names the settings it ran with.
+- `analysis.too-large` is an input-class job error (422), in the OpenAPI catalogue and the
+  decisions operation (a re-run can hit it), with an EN/DE web message naming the setting.
+
+Test: `tests/api.rs` `graph_size_settings_are_recorded_and_a_too_large_graph_is_refused`
+(refusal without hints, nothing stored or audited; with hints: result, audit, 409 after a
+restart with the defaults, approval and schema 4 after a restart with the original values).
 
 ## API-12 Tests
 

@@ -48,6 +48,15 @@ cache key, and analyse that same inventory, so the key covers exactly the bytes 
 `incr::key` lists every version that shapes a result (including the executable's SHA-256);
 see `crates/lp-incr/DESIGN_NOTES.md` IN-02. Output is unchanged.
 
+## Graph size settings (2026-12-18, ADR-0060)
+
+`Options::limits` (`AnalysisLimits`, re-exported from lp-evidence) feeds
+`GraphOptions::max_counted_nodes` and `is_clone_budget` through `Options::graph()` /
+`graph_options(kills, limits)`, the one place every caller (CLI, analyzer) builds its graph
+options. The binding records `limits.non_default()`, so a default run is byte-identical.
+`PipelineError::too_large` keeps a size refusal apart from internal errors (ADR-0059); the
+analyzer maps it to `analysis.too-large`.
+
 ## Not here
 
 Analysis behaviour itself (lp-diff, lp-impact, lp-slice, lp-graph, lp-lower, lp-model):

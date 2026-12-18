@@ -26,7 +26,7 @@ outside the job folder, apart from its project's result cache when the server pa
 ## AZ-02 Job folder format (lp-spool)
 
 ```text
-<job>/job.json          logicproof.analyzer-job/1, canonical JSON, at most 64 MiB
+<job>/job.json          logicproof.analyzer-job/1 (/2 with graph limits, AZ-13), canonical JSON, at most 64 MiB
 <job>/blobs/<sha256>    every input file, named by its SHA-256 (lower-case hex)
 <job>/out.tmp/ → out/   written by lp-analyzer, published with one rename
     result.json         canonical result (as `logicproof impact --json --revalidation`)
@@ -38,7 +38,8 @@ outside the job folder, apart from its project's result cache when the server pa
 
 `job.json` (`lp_spool::Job`): `schema`, `tool_version` (the analyzer refuses another one with
 `job.version`), `old` and `new` trees, blob ids of `register` and optional `hints`, optional
-`vendor_compare {list, typed_by}`. A tree is the root listing plus a flat node list
+`vendor_compare {list, typed_by}`, and in schema /2 only `limits {max_counted_nodes,
+is_clone_budget}` (AZ-13). A tree is the root listing plus a flat node list
 (`parent`, `name`, `bad_name`, `entry`): `dir` (with its listing: listed, not listed, or the
 listing error message), `file` (`size` and `content`: blob id and length, not read, or the
 read failure: I/O message, too large, changed while read), `symlink`, `other`. Parsing is
@@ -46,7 +47,7 @@ strict: canonical bytes only, unknown members refused, parents before children, 
 unique names per folder, blob ids well-formed. Refusal codes
 (`lp_spool::output::REFUSAL_CODES`): `input.register-invalid`, `input.hints-invalid`,
 `input.vendor-compare-invalid`, `input.folder`, `job.invalid`, `job.version`,
-`analysis.internal`, `sandbox.unavailable`, and `render.failed` and `render.too-large` for
+`analysis.internal`, `analysis.too-large` (AZ-13), `sandbox.unavailable`, and `render.failed` and `render.too-large` for
 drawing jobs (AZ-12).
 
 **Not ARCHITECTURE §4.2 yet.** §4.2 describes a shared spool with `incoming/`, `running/`,
@@ -361,6 +362,22 @@ Trust: an entry is only as trustworthy as the processes that can write the folde
 service account and this project's earlier jobs. lp-server's approval re-run (FR-054) passes
 no `--cache`, so a signed record never comes from the cache; ADR-0042 "Security" lists the
 residual risk.
+
+## AZ-13 Graph size settings and `analysis.too-large` (ADR-0060)
+
+lp-server writes the server's `analysis` settings into the job only when they are not the
+defaults: member `limits {max_counted_nodes, is_clone_budget}` with job schema
+`logicproof.analyzer-job/2` (lp-spool `Job::schema_for`). A job with the defaults is
+`analyzer-job/1` byte for byte; `Job::check` refuses `/2` without limits, `/1` with them, a
+default value and a value outside 1,000 to 100,000,000 (`job.invalid`). The analyzer passes
+the values to `lp_pipeline::Options::limits`; the result cache key gets an extra `limits`
+input only when the job has them (AZ-11 keys of default jobs are unchanged). A graph over
+`analysis.max_counted_nodes` (`PipelineError::too_large`) ends the job with exit 3 and the
+refusal code `analysis.too-large` (lp-spool `REFUSAL_CODES`, now 11), with the CLI's message
+text as detail; every other pipeline error stays `analysis.internal`. `read_output` refuses a
+binding whose limits are not the job's. lp-server maps `analysis.too-large` to 422 (the
+project, not the server). Test: `tests/spool.rs`
+`graph_limits_travel_in_the_job_and_a_too_large_graph_has_its_own_code`.
 
 ## Tests
 

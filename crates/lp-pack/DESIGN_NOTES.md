@@ -62,6 +62,11 @@ User guide: `docs/user-guide/release-pack.md`.
     of an old release rebuilds the pack and shows the new id; that was already so whenever
     serial numbers were added (see residual risks).
 
+- **Graph size settings (ADR-0060).** The EP-06 summary of a change carries `limits` only
+  when the impact report has it (lp-impact IM-29), i.e. when the analysis ran with settings
+  other than the defaults; additive and absent in every earlier pack, so packs of default
+  analyses rebuild byte for byte.
+
 ## Residual risks
 
 - Tamper tests sample positions; they do not flip every byte. The verifier's logic is

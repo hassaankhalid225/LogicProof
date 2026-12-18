@@ -237,6 +237,15 @@ limit the graph is unchanged (the check only reads). A refused `is` graph of p15
 and 9 s (frames and op steps of 70,876 clones) instead of an abort. The count is deterministic
 (D-03): no time, no memory reading.
 
+**G-25 The size settings are inputs (2026-12-18; ADR-0060).** `max_counted_nodes` (G-24) and
+`is_clone_budget` (AN-04) are set by the caller (CLI `--max-graph-nodes`, `--is-clone-budget`;
+server section `analysis`). `GraphOptions::non_default_limits()` gives `Some(GraphLimits)`
+only when one of them differs from `DEFAULT_MAX_COUNTED_NODES` / `DEFAULT_IS_CLONE_BUDGET`;
+callers name exactly those in their output (lp-impact IM-29, lp-slice/lp-cli, lp-evidence
+EV-28), so the defaults keep every byte. The bounds (1,000 to 100,000,000) are checked by the
+callers (`lp_evidence::AnalysisLimits::check`), not here: lp-graph accepts any value, and
+`max_counted_nodes = 0` stays a valid test value (it refuses every graph).
+
 ## Deviations from ANALYSIS_SPEC (summary)
 
 | Spec | Here | Why |

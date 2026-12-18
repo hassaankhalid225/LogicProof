@@ -5,7 +5,9 @@
 //!
 //! ```text
 //! <job>/job.json          canonical JSON (`Job`): the two input trees as listed, blob ids of
-//!                         the register, hints and vendor-compare list, tool version
+//!                         the register, hints and vendor-compare list, tool version, and
+//!                         graph size settings other than the defaults (schema /2,
+//!                         ADR-0060)
 //! <job>/blobs/<sha256>    every input file, content-addressed (written by lp-server)
 //! <job>/out/              written by lp-analyzer through `out.tmp/` and one rename:
 //!     result.json         canonical result document (`logicproof impact --json --revalidation`)
