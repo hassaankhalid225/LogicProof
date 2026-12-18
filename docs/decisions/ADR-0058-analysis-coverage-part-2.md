@@ -1,6 +1,6 @@
 # ADR-0058: analysis coverage part 2 — SQR, MUX and ENO from vendor pages; one unprovable index write (F-1)
 
-- **Status:** Proposed (wave-4 analysis-coverage agent, 2026-12-18; for the lead)
+- **Status:** Accepted with one change (lead, 2026-12-18; proposed by the wave-4 analysis-coverage agent)
 - **Date:** 2026-12-18
 - **Deciders:** lead; proposed by the analysis-coverage agent
 - **Related:** ADR-0054 (catalogue 2026.12.4, `lp-analysis/5`); ADR-0057 (holdout3 fixes,
@@ -235,3 +235,36 @@ written only to `laneFree[0]`); node numbers in traces (the `Pre`/`Post` nodes o
 that only the dropped keep uses needed are gone); slice node sets; RC-01 findings on F-1
 paths (SRT base `SF-02 "Hmi".mode` is no longer reported, the evaluator's deviation).
 
+
+## Lead decisions (2026-12-18)
+
+1. **Accepted**, including `lp-analysis/7`, catalogue 2026.12.5 and the F-1 change (G-23).
+   The vendor facts were re-read from the pages by the lead's fetch on 2026-12-18: the MUX
+   SCL parameter list (`K`, `IN0`, `IN1`, `INn`, `INELSE`, function value; at most 32 inputs),
+   the negative-`K` sentence verbatim, the SQR parameters, and the `EN`/`ENO` rows on the LAD
+   page. The SCL MUX page has no `EN`/`ENO` rows; the LAD page names the else input `ELSE`
+   and the result `OUT`. The two pages are not interchangeable.
+2. **Change: `MUX` without `INELSE` stays an unresolved call.** The SCL page says: "If the
+   input at the K parameter is located outside the available inputs and the INELSE input is
+   not used, the function value is invalid." It does not say what the target then holds. A
+   pure value kills the target's old value, so a change to an earlier write of the target
+   could be missed. The lowering now refuses the pure form without a named `INELSE`
+   (`lower.pure-call-unresolved` says why). Tests, the `catalogue_ids` golden (fixture now
+   passes `INELSE`), INSTRUCTION_SEMANTICS §5, L-09 notes and the user guide are updated. No
+   eval pair uses `MUX` without `INELSE` with a provable selector (holdout3's `MUX` has a
+   signed `K` and was already unresolved).
+3. **Lead adversarial tests for F-1** (`crates/lp-impact/tests/variable_index_lead.rs`,
+   written without reading the agent's route tests): a precise kill followed by an unprovable
+   write, the reverse order, a changed index computation, an unprovable read of a precise
+   write, 2-D arrays with one and two unprovable indices, an array-of-struct member, a loop
+   with an unknown bound, an element passed to an FC parameter, an `IN_OUT` callee writing
+   with an unprovable index, an FB static array with two instances, and one precision case.
+   All 12 pass: no "not affected" where some index value lets the change reach the output.
+4. **Performance (S-03, 2,000 POUs, `impact --json --no-cache --rules --revalidation`, twice
+   each):** pre-merge 77.5 / 76.4 s CPU, 2,201 MiB; merged 75.7 / 79.9 s, 2,170 MiB. Verdicts
+   identical (49 unknown, 1 affected). **The JSON grows 18.9 → 24.7 MB**: the
+   `incompleteness.contributors` list now has one entry per expanded element (`"ARR".a[0]`,
+   `a[1]`, …) of the same unprovable write instead of one `a[*]` entry (counts unchanged).
+   Follow-up: collapse those entries per op in the report; not a soundness issue.
+5. **Not done, as proposed:** `DEMUX`, F-2, F-3, MUX using the index-range facts for an `Int`
+   selector.
