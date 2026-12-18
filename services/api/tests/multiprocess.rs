@@ -183,7 +183,9 @@ impl Server {
         }
     }
 
-    /// SIGKILL: the process dies without any clean-up (ADR-0056 §3).
+    /// SIGKILL: the process dies without any clean-up (ADR-0056 §3). Used by the Unix-only
+    /// lease test.
+    #[cfg(unix)]
     fn kill(mut self) {
         self.child.kill().unwrap();
         self.child.wait().unwrap();
