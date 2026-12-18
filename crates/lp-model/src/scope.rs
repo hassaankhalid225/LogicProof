@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use lp_ir::{Attributes, Declaration, Scope, Sik, Type, Unit, UnitKind};
 
@@ -110,6 +110,9 @@ struct Layer<T> {
     folded: BTreeMap<String, Vec<usize>>,
     /// First entry with each SIK (a function of the entries, so equality is unaffected).
     siks: BTreeMap<Sik, usize>,
+    /// Every entry (duplicates included) by folded name, as positions in `entries`; built on
+    /// first use, cleared by every change (LM-26).
+    all_folded: OnceLock<BTreeMap<String, Vec<usize>>>,
 }
 
 impl<T> Default for Layer<T> {
@@ -119,6 +122,7 @@ impl<T> Default for Layer<T> {
             exact: BTreeMap::new(),
             folded: BTreeMap::new(),
             siks: BTreeMap::new(),
+            all_folded: OnceLock::new(),
         }
     }
 }
@@ -127,6 +131,7 @@ impl<T: Named> Layer<T> {
     /// Adds an entry on top of `below` (`None` for a base layer): the flat rule of the whole
     /// sequence `below ++ self`.
     fn insert(&mut self, entry: T, below: Option<&Self>) -> InsertOutcome {
+        self.all_folded = OnceLock::new();
         let index = below.map_or(0, |b| b.entries.len()) + self.entries.len();
         let name = entry.name().to_owned();
         if let Some(sik) = entry.sik()
@@ -152,10 +157,27 @@ impl<T: Named> Layer<T> {
     }
 }
 
+impl<T: Named> Layer<T> {
+    /// Positions of every entry whose folded name is `key` (LM-26).
+    fn all_folded(&self, key: &str) -> &[usize] {
+        self.all_folded
+            .get_or_init(|| {
+                let mut m: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+                for (i, e) in self.entries.iter().enumerate() {
+                    m.entry(fold_key(e.name())).or_default().push(i);
+                }
+                m
+            })
+            .get(key)
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
 impl<T> Layer<T> {
     /// Appends `top`, a layer that was built on top of this one: afterwards this layer alone
     /// is the sequence `self ++ top` with the same indices.
     fn absorb(&mut self, top: Self) {
+        self.all_folded = OnceLock::new();
         self.entries.extend(top.entries);
         for (name, i) in top.exact {
             self.exact.entry(name).or_insert(i);
@@ -367,6 +389,18 @@ impl<T: Named> NameTable<T> {
             (0, _) => Lookup::Missing,
             _ => Lookup::Ambiguous,
         }
+    }
+}
+
+impl<T: Named> NameTable<T> {
+    /// Every entry (duplicates included) whose name equals `key` after ASCII folding
+    /// ([`fold_key`]), in insertion order: the same entries as
+    /// `iter().filter(|e| fold_key(e.name()) == key)`, from an index each layer builds on first
+    /// use, so a shared base is indexed once for all its copies (`DESIGN_NOTES.md` LM-26).
+    pub fn with_folded_key<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a T> + 'a {
+        [&self.front, &*self.base, &self.top]
+            .into_iter()
+            .flat_map(move |l| l.all_folded(key).iter().filter_map(|&i| l.entries.get(i)))
     }
 }
 

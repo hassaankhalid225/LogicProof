@@ -195,6 +195,20 @@ fn check(new: &NameTable<E>, old: &old::NameTable<E>) {
     }
     assert_eq!(format!("{new:?}"), format!("{old:?}"));
     assert_eq!(format!("{new:#?}"), format!("{old:#?}"));
+    // LM-26: every entry of one folded name, duplicates included, in order.
+    for name in NAMES.iter().copied().chain(["zz"]) {
+        let key = fold_key(name);
+        let want: Vec<&E> = entries
+            .iter()
+            .copied()
+            .filter(|e| fold_key(&e.name) == key)
+            .collect();
+        assert_eq!(
+            new.with_folded_key(&key).collect::<Vec<_>>(),
+            want,
+            "{key:?}"
+        );
+    }
 }
 
 proptest! {

@@ -7,12 +7,14 @@ DB members, a coil on its output) and an SCL network that calls the FB four bloc
 its instance DB; the instance DB of that FB; a FUNCTION with an SCL network (reads and writes
 global DB members, one of them spelled in another letter case in every other FC, and calls the
 FC four blocks back) and with a UDT-typed temp; and a global DATA_BLOCK typed by members and a
-UDT. Every 16th block sits in a NAMESPACE. Plus an OB `Main` that calls every FC.
+UDT. Every <ns_every>th block (default 16) sits in a NAMESPACE (1: every block). Plus an OB
+`Main` that calls every FC.
 
-usage: python3 -I bench/ingest/gen_sd.py <out folder> <blocks>"""
+usage: python3 -I bench/ingest/gen_sd.py <out folder> <blocks> [ns_every]"""
 import os, sys
 
 out, blocks = sys.argv[1], int(sys.argv[2])
+ns_every = int(sys.argv[3]) if len(sys.argv) > 3 else 16
 os.makedirs(out, exist_ok=True)
 HEAD = "// SYNTHETIC LogicProof scale fixture (lp-sd SD-20).\n"
 
@@ -76,7 +78,7 @@ def gdb_and_udt(b):
 for b in range(blocks):
     kind = b % 4
     text = [fb, idb, fc, gdb_and_udt][kind](b - 1 if kind == 1 else b)
-    if b % 16 == 5:
+    if b % ns_every == 5 % ns_every:
         text = f"NAMESPACE Area{b % 3}\n" + text + "END_NAMESPACE\n"
     write(f"B_{b}.s7dcl", text)
 

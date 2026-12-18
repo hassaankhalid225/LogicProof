@@ -20,10 +20,7 @@
 //!   namespace `A`), the lookup is ambiguous;
 //! - global variables (tags) have no namespace: a tag is found only from the root side.
 
-use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
-
-use lp_ir::{Sik, Unit};
+use lp_ir::Unit;
 use lp_model::scope::{GlobalScope, GlobalSymbol, InsertOutcome, Lookup, NameTable, fold_key};
 
 /// Separator between namespace segments and between a namespace and a name.
@@ -86,9 +83,6 @@ enum Side {
 pub struct NamespacedScope<'s> {
     scopes: Vec<&'s GlobalScope>,
     namespace: String,
-    /// Case-folded dotted names registered for two or more different SIKs (computed on first
-    /// use; only dotted names can clash through namespaces).
-    clashes: OnceCell<BTreeSet<String>>,
 }
 
 impl<'s> NamespacedScope<'s> {
@@ -97,7 +91,6 @@ impl<'s> NamespacedScope<'s> {
         Self {
             scopes,
             namespace: namespace.to_owned(),
-            clashes: OnceCell::new(),
         }
     }
 
@@ -156,7 +149,7 @@ impl<'s> NamespacedScope<'s> {
     /// Plain lookup in one table: first scope that knows the name; a clashing dotted name is
     /// ambiguous.
     fn raw(&self, t: Table, name: &str) -> Lookup<'s, GlobalSymbol> {
-        if name.contains(SEPARATOR) && self.clashes().contains(&fold_key(name)) {
+        if name.contains(SEPARATOR) && self.clashes(name) {
             return Lookup::Ambiguous;
         }
         for scope in &self.scopes {
@@ -168,30 +161,36 @@ impl<'s> NamespacedScope<'s> {
         Lookup::Missing
     }
 
-    fn clashes(&self) -> &BTreeSet<String> {
-        self.clashes.get_or_init(|| {
-            let mut siks: BTreeMap<String, BTreeSet<&Sik>> = BTreeMap::new();
-            for scope in &self.scopes {
-                for t in [Table::Blocks, Table::Types, Table::Tags] {
-                    for s in table(scope, t).iter() {
-                        if s.name.contains(SEPARATOR) {
-                            siks.entry(fold_key(&s.name)).or_default().insert(&s.sik);
-                        }
+    /// `true` if `name` (a dotted name), case-folded, is registered for two or more different
+    /// SIKs in any table of any scope (only dotted names can clash through namespaces). Reads
+    /// only the entries of that folded name (LM-26 index), not every entry (L-20).
+    fn clashes(&self, name: &str) -> bool {
+        let key = fold_key(name);
+        let mut first = None;
+        for scope in &self.scopes {
+            for t in [Table::Blocks, Table::Types, Table::Tags] {
+                for s in table(scope, t).with_folded_key(&key) {
+                    match first {
+                        None => first = Some(&s.sik),
+                        Some(f) if f != &s.sik => return true,
+                        Some(_) => {}
                     }
                 }
             }
-            siks.into_iter()
-                .filter(|(_, s)| s.len() > 1)
-                .map(|(n, _)| n)
-                .collect()
-        })
+        }
+        false
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use lp_ir::{Sik, UnitKind};
+    use lp_model::scope::GlobalKind;
+    use proptest::prelude::*;
+
     use super::*;
-    use lp_ir::UnitKind;
 
     fn unit(ns: &str, name: &str, kind: UnitKind) -> Unit {
         let mut u = Unit::new(Sik::siemens_unit(&Sik::device("d"), ns, name), kind, name);
@@ -293,5 +292,85 @@ mod tests {
         assert_eq!(sik(root.block("fb")).as_deref(), Some("dev:d/unit:::Fb"));
         let n = NamespacedScope::new(vec![&g], "N");
         assert_eq!(sik(n.block("Fb")).as_deref(), Some("dev:d/unit:::Fb"));
+    }
+
+    /// The clash set before L-20 (computed from every entry of every table), the oracle.
+    fn old_clashes(scopes: &[&GlobalScope]) -> BTreeSet<String> {
+        let mut siks: BTreeMap<String, BTreeSet<&Sik>> = BTreeMap::new();
+        for scope in scopes {
+            for t in [Table::Blocks, Table::Types, Table::Tags] {
+                for s in table(scope, t).iter() {
+                    if s.name.contains(SEPARATOR) {
+                        siks.entry(fold_key(&s.name)).or_default().insert(&s.sik);
+                    }
+                }
+            }
+        }
+        siks.into_iter()
+            .filter(|(_, s)| s.len() > 1)
+            .map(|(n, _)| n)
+            .collect()
+    }
+
+    const NAMES: [&str; 8] = ["A.B", "a.b", "A.b", "C.D", "B", "A.B.C", "c.d", "X"];
+
+    fn sym(n: usize, s: u8) -> GlobalSymbol {
+        GlobalSymbol {
+            name: NAMES[n].to_owned(),
+            sik: Sik::siemens_unit(&Sik::device("d"), "", &format!("s{s}")),
+            kind: GlobalKind::Block {
+                kind: UnitKind::Fb,
+                members: Vec::new(),
+            },
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 512, ..ProptestConfig::default() })]
+
+        /// L-20: the per-name clash test answers like the old clash set, for every dotted
+        /// name, with scopes that share a base (a project scope and its per-file copies).
+        #[test]
+        fn clash_test_equals_the_old_clash_set(
+            base in proptest::collection::vec((0..3_usize, 0..NAMES.len(), 0u8..3), 0..10),
+            file in proptest::collection::vec((0..3_usize, 0..NAMES.len(), 0u8..3), 0..6),
+            front in any::<bool>(),
+        ) {
+            let fill = |g: &mut GlobalScope, items: &[(usize, usize, u8)]| {
+                for &(t, n, s) in items {
+                    let table = match t {
+                        0 => &mut g.blocks,
+                        1 => &mut g.types,
+                        _ => &mut g.tags,
+                    };
+                    table.insert(sym(n, s));
+                }
+            };
+            let mut ext = GlobalScope::new();
+            fill(&mut ext, &base);
+            let mut own = GlobalScope::new();
+            fill(&mut own, &file);
+            // The file's view: its own symbols on top of a shared copy, or as a front layer.
+            let per_file = if front {
+                GlobalScope {
+                    blocks: NameTable::layered(own.blocks.clone(), &ext.blocks),
+                    types: NameTable::layered(own.types.clone(), &ext.types),
+                    tags: NameTable::layered(own.tags.clone(), &ext.tags),
+                }
+            } else {
+                let mut c = ext.clone();
+                fill(&mut c, &file);
+                c
+            };
+            for scopes in [vec![&per_file], vec![&own, &ext], vec![&per_file, &ext, &own]] {
+                let old = old_clashes(&scopes);
+                let v = NamespacedScope::new(scopes.clone(), "");
+                for n in NAMES.iter().filter(|n| n.contains(SEPARATOR)) {
+                    for name in [n.to_string(), n.to_ascii_uppercase()] {
+                        prop_assert_eq!(v.clashes(&name), old.contains(&fold_key(&name)), "{}", name);
+                    }
+                }
+            }
+        }
     }
 }
