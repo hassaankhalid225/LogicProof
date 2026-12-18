@@ -143,3 +143,37 @@ fn a_ci_graph_over_the_limit_is_refused_in_every_mode() {
         );
     }
 }
+
+/// ADR-0060: the report names graph size settings other than the defaults (member `limits`,
+/// text line); with the defaults it has neither, so its bytes are those of earlier builds.
+#[test]
+fn only_settings_other_than_the_defaults_are_named_in_the_report() {
+    let default = run(SliceMode::CiRefine, lp_graph::DEFAULT_MAX_COUNTED_NODES).expect("impact");
+    assert_eq!(default.limits, None);
+    let json = lp_canon::to_canonical_string(&default.to_value());
+    assert!(!json.contains("\"limits\""), "{json}");
+    assert!(!default.render_text().contains("Graph size settings"));
+    let raised = run(SliceMode::CiRefine, 7_000_000).expect("impact");
+    assert_eq!(
+        raised.limits,
+        Some(lp_graph::GraphLimits {
+            max_counted_nodes: 7_000_000,
+            is_clone_budget: lp_graph::DEFAULT_IS_CLONE_BUDGET,
+        })
+    );
+    let json = lp_canon::to_canonical_string(&raised.to_value());
+    assert!(
+        json.contains("\"limits\":{\"is_clone_budget\":5000000,\"max_counted_nodes\":7000000}"),
+        "{json}"
+    );
+    assert!(
+        raised.render_text().contains(
+            "Graph size settings (not the defaults): analysis.max_counted_nodes 7000000, \
+             analysis.is_clone_budget 5000000."
+        ),
+        "{}",
+        raised.render_text()
+    );
+    // The verdicts do not depend on the recorded settings.
+    assert_eq!(default.functions, raised.functions);
+}

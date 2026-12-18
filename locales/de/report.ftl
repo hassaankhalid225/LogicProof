@@ -34,6 +34,7 @@ report-sec-repro = Anhang 2: Reproduzierbarkeit
 report-a-intro = Die analysierten Versionen sind durch Hashwerte identifiziert, die LogicProof berechnet. Herstellersignaturen (F-Signaturen, Gesamtsignaturen) sind nicht in den Exportdateien enthalten (Grenze L7): bestätigen Sie sie anhand des Sicherheitsausdrucks.
 report-field-analysis-version = Analyseversion
 report-field-mode = Analysemodus
+report-field-limits = Graph-Größeneinstellungen (nicht die Standardwerte)
 report-field-old-sem = Alte Version (Projekt-Hash)
 report-field-new-sem = Neue Version (Projekt-Hash)
 report-field-register-hash = Register der Sicherheitsfunktionen (Hash)

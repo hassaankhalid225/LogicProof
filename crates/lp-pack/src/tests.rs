@@ -63,6 +63,7 @@ fn version(r: &ResultInput, v: u8, sem_key: &str) -> InputVersion {
 fn binding(r: &ResultInput, from: u8) -> Binding {
     Binding {
         rules: None,
+        limits: None,
         tool_version: "0.0.0-test".to_owned(),
         tool_versions: lp_ir::ToolVersions::current("2026.12.1", "attr/1"),
         catalogue_version: "2026.12.1".to_owned(),

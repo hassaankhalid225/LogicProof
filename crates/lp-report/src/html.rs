@@ -347,6 +347,17 @@ fn section_a(p: &mut Page<'_>, r: &Report) {
         &code(text(imp, "analysis_version")),
     );
     p.kv("report-field-mode", &code(text(imp, "mode")));
+    // Graph size settings other than the defaults (ADR-0060): only then in the report.
+    if let Some(l) = field(imp, "limits") {
+        p.kv(
+            "report-field-limits",
+            &code(&format!(
+                "analysis.max_counted_nodes {}, analysis.is_clone_budget {}",
+                int(l, "max_counted_nodes"),
+                int(l, "is_clone_budget")
+            )),
+        );
+    }
     for (k, f) in [
         ("old_project_sem", "report-field-old-sem"),
         ("new_project_sem", "report-field-new-sem"),

@@ -34,6 +34,7 @@ report-sec-repro = Annex 2: Reproducibility
 report-a-intro = The analysed versions are identified by hashes computed by LogicProof. Vendor signatures (F-signatures, collective signatures) are not in the export files (limitation L7): confirm them from the safety printout.
 report-field-analysis-version = Analysis version
 report-field-mode = Analysis mode
+report-field-limits = Graph size settings (not the defaults)
 report-field-old-sem = Old version (project hash)
 report-field-new-sem = New version (project hash)
 report-field-register-hash = Safety-function register (hash)

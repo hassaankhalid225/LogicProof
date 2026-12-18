@@ -61,6 +61,7 @@ fn binding_for(r: &ResultInput) -> Binding {
     };
     Binding {
         rules: None,
+        limits: None,
         tool_version: "0.0.0-test".to_owned(),
         tool_versions: lp_ir::ToolVersions::current("2026.12.1", "attr/1"),
         catalogue_version: "2026.12.1".to_owned(),
@@ -988,4 +989,57 @@ fn published_schema_matches_the_document() {
             assert!(o.get(k.as_str().unwrap()).is_some(), "document lacks {k}");
         }
     }
+}
+
+/// Graph size settings other than the defaults (ADR-0060) are shown in section A and in the
+/// record summary; with the defaults neither has them (the golden outputs above).
+#[test]
+fn non_default_graph_limits_are_shown() {
+    let plain = html(&report(), Lang::En);
+    assert!(!plain.contains("Graph size settings"), "{plain}");
+    let mut v = result().doc;
+    let mut l = Object::new();
+    l.insert("max_counted_nodes", 6_000_000_u32);
+    l.insert("is_clone_budget", 5_000_000_u32);
+    set(&mut v, &["impact", "limits"], Value::Object(l));
+    let r = ResultInput::from_value(rehash(v), sha256(b"")).unwrap();
+    let rep = Report::new("0.0.0-test", r.clone());
+    for (lang, label) in [
+        (Lang::En, "Graph size settings (not the defaults)"),
+        (
+            Lang::De,
+            "Graph-Größeneinstellungen (nicht die Standardwerte)",
+        ),
+    ] {
+        let h = html(&rep, lang);
+        assert!(h.contains(label), "{h}");
+        assert!(
+            h.contains("analysis.max_counted_nodes 6000000, analysis.is_clone_budget 5000000"),
+            "{h}"
+        );
+    }
+    // The record summary of a schema-4 binding names the limits.
+    let mut b = binding_for(&r);
+    b.limits = Some(lp_evidence::AnalysisLimits {
+        max_counted_nodes: 6_000_000,
+        is_clone_budget: 5_000_000,
+    });
+    let rec = ChangeRecord {
+        binding: b,
+        decision: Decision {
+            reviewer: "p-1".to_owned(),
+            decision: DecisionKind::Approved,
+            reason: "ok".to_owned(),
+            at: "2026-12-18T09:00:00Z".to_owned(),
+        },
+    };
+    let rb = rec.sign(&signer()).unwrap();
+    let rep = Report::new("0.0.0-test", r)
+        .with_record(RecordInput::read(&rb, None).unwrap())
+        .unwrap();
+    let j = String::from_utf8(rep.render(Format::Json, Lang::En).unwrap()).unwrap();
+    assert!(
+        j.contains("\"limits\":{\"is_clone_budget\":5000000,\"max_counted_nodes\":6000000}"),
+        "{j}"
+    );
 }

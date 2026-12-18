@@ -18,6 +18,7 @@
 pub mod incr;
 pub mod snapshot;
 
+pub use lp_evidence::AnalysisLimits;
 pub use snapshot::{Reuse, SNAPSHOT_META_SCHEMA, SnapshotMeta};
 
 use lp_canon::{HashKind, Object, Sha256Digest, Value, semantic_hash, sha256, to_canonical_bytes};
@@ -93,6 +94,10 @@ pub struct Options {
     pub mode: SliceMode,
     /// Analysis option `analysis.kills` (default on).
     pub kills: bool,
+    /// The graph size settings `analysis.max_counted_nodes` and `analysis.is_clone_budget`
+    /// (ADR-0059, ADR-0060; default [`AnalysisLimits::DEFAULT`]). Outputs and the record
+    /// binding name them only when they are not the defaults.
+    pub limits: AnalysisLimits,
 }
 
 impl Default for Options {
@@ -100,7 +105,27 @@ impl Default for Options {
         Self {
             mode: SliceMode::CiRefine,
             kills: true,
+            limits: AnalysisLimits::DEFAULT,
         }
+    }
+}
+
+impl Options {
+    /// The graph construction options of these analysis options (the mode is set per graph).
+    pub fn graph(&self) -> lp_graph::GraphOptions {
+        graph_options(self.kills, self.limits)
+    }
+}
+
+/// Graph construction options with `analysis.kills` and the size settings (ADR-0060): the one
+/// place that turns [`AnalysisLimits`] into [`lp_graph::GraphOptions`], so every caller (CLI
+/// `impact`, `record`, `verify`, `slice`, `rules check`; the analyzer) builds the same graphs.
+pub fn graph_options(kills: bool, limits: AnalysisLimits) -> lp_graph::GraphOptions {
+    lp_graph::GraphOptions {
+        kills,
+        is_clone_budget: limits.is_clone_budget,
+        max_counted_nodes: limits.max_counted_nodes,
+        ..lp_graph::GraphOptions::default()
     }
 }
 
@@ -267,10 +292,7 @@ pub fn analyse_with_rules(
     });
     let opts = ImpactOptions {
         mode: options.mode,
-        graph: lp_graph::GraphOptions {
-            kills: options.kills,
-            ..lp_graph::GraphOptions::default()
-        },
+        graph: options.graph(),
         unchanged_evidence: reconciliation
             .as_ref()
             .map(Reconciliation::established_unchanged)
@@ -512,6 +534,7 @@ impl Analysis {
             unresolved_calls: u64::try_from(self.report.unresolved_calls()).unwrap_or(u64::MAX),
             vendor_compare,
             rules,
+            limits: self.options.limits.non_default(),
         };
         binding
             .check()
@@ -537,5 +560,38 @@ mod tests {
         let o = Options::default();
         assert_eq!(o.mode, SliceMode::CiRefine);
         assert!(o.kills);
+        assert!(o.limits.is_default());
+        assert_eq!(o.graph(), lp_graph::GraphOptions::default());
+    }
+
+    #[test]
+    fn the_recorded_default_limits_are_the_graph_defaults() {
+        assert_eq!(
+            AnalysisLimits::DEFAULT_MAX_COUNTED_NODES,
+            lp_graph::DEFAULT_MAX_COUNTED_NODES
+        );
+        assert_eq!(
+            AnalysisLimits::DEFAULT_IS_CLONE_BUDGET,
+            lp_graph::DEFAULT_IS_CLONE_BUDGET
+        );
+        let g = lp_graph::GraphOptions::default();
+        assert_eq!(g.non_default_limits(), None);
+        let l = AnalysisLimits {
+            max_counted_nodes: 6_000_000,
+            ..AnalysisLimits::DEFAULT
+        };
+        let g = graph_options(true, l);
+        assert_eq!(
+            g.non_default_limits(),
+            Some(lp_graph::GraphLimits {
+                max_counted_nodes: 6_000_000,
+                is_clone_budget: AnalysisLimits::DEFAULT_IS_CLONE_BUDGET,
+            })
+        );
+        // The impact report and the record write the same JSON object for the limits.
+        assert_eq!(
+            g.non_default_limits().map(|x| x.to_value()),
+            Some(l.to_value())
+        );
     }
 }

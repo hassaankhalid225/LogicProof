@@ -247,6 +247,16 @@ fn stated_inputs(v: &mut Verification, binding: &crate::Binding) {
             ),
         );
     }
+    if let Some(l) = &binding.limits {
+        v.ok(
+            "limits",
+            format!(
+                "the analysis ran with graph size settings other than the defaults: \
+                 analysis.max_counted_nodes {} and analysis.is_clone_budget {} (ADR-0060)",
+                l.max_counted_nodes, l.is_clone_budget
+            ),
+        );
+    }
 }
 
 /// Compares the files of one version as recorded with the files found now (path, plain

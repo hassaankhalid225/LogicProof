@@ -420,6 +420,9 @@ impl RecordInput {
         o.insert("catalogue_hash", b.catalogue_hash.to_hex());
         o.insert("mode", b.mode.as_str());
         o.insert("kills", b.kills);
+        if let Some(l) = &b.limits {
+            o.insert("limits", l.to_value());
+        }
         for (name, iv) in [("old", &b.old), ("new", &b.new)] {
             let mut x = Object::new();
             x.insert("snapshot_id", iv.snapshot_id.to_hex());

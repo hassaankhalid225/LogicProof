@@ -28,6 +28,11 @@ pub const BINDING_SCHEMA_V2: &str = "logicproof.record-binding/2";
 /// EV-24): schema 1 plus the member `rules`, and `vendor_compare` when a list was used.
 /// Records without rule checks keep schema 1 or 2, so their bytes and hashes do not change.
 pub const BINDING_SCHEMA_V3: &str = "logicproof.record-binding/3";
+/// `schema` of the binding document when the analysis ran with graph limits other than the
+/// defaults (ADR-0060, EV-28): schema 3 with `rules` optional, plus the members
+/// `options.max_counted_nodes` and `options.is_clone_budget`. Records with the default limits
+/// keep schema 1, 2 or 3, so their bytes and hashes do not change.
+pub const BINDING_SCHEMA_V4: &str = "logicproof.record-binding/4";
 /// `schema` of the vendor-compare list format bound by a schema-2 binding (a LogicProof file a
 /// person types from the vendor compare; not a vendor format).
 pub const VENDOR_COMPARE_SCHEMA: &str = "logicproof.vendor-compare/1";
@@ -43,6 +48,104 @@ pub const SUBJECT_REPORT: &str = "impact-report";
 /// What a valid signature on a record shows and what it does not (EV-12). Part of every
 /// signed record and of the `verify` output.
 pub const NOTICE: &str = "This record is evidence for a review by a qualified person. A valid signature shows that the record has not changed since it was signed and that it was signed with the named key. It does not show that the analysis is correct or complete, and it does not replace the vendor compare, the safety printout or the functional tests. LogicProof flags and suggests; people decide.";
+
+/// The graph limits of an analysis (`analysis.max_counted_nodes`, ADR-0059 AN-04a, and
+/// `analysis.is_clone_budget`, AN-04; settable since ADR-0060, EV-28). A binding records them
+/// only when they differ from [`AnalysisLimits::default`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AnalysisLimits {
+    /// `analysis.max_counted_nodes`: the most counted nodes a graph may have.
+    pub max_counted_nodes: u64,
+    /// `analysis.is_clone_budget`: the most cloned ops in `is` mode.
+    pub is_clone_budget: u64,
+}
+
+impl AnalysisLimits {
+    /// Default of `analysis.max_counted_nodes` (the value of `lp_graph::DEFAULT_MAX_COUNTED_NODES`;
+    /// a test in `lp-pipeline` keeps them equal).
+    pub const DEFAULT_MAX_COUNTED_NODES: u64 = 5_000_000;
+    /// Default of `analysis.is_clone_budget` (as `lp_graph::DEFAULT_IS_CLONE_BUDGET`).
+    pub const DEFAULT_IS_CLONE_BUDGET: u64 = 5_000_000;
+    /// Smallest value a setting accepts (ADR-0060): below it even small projects are refused,
+    /// so a smaller value is taken for a typing error.
+    pub const MIN: u64 = 1_000;
+    /// Largest value a setting accepts (ADR-0060): 20 times the default. At the 1.1 to 5 KiB
+    /// per counted node ADR-0059 measured, a graph of this size needs 110 GB or more, far
+    /// beyond the 8 GB of NFR-003.
+    pub const MAX: u64 = 100_000_000;
+
+    /// The defaults.
+    pub const DEFAULT: Self = Self {
+        max_counted_nodes: Self::DEFAULT_MAX_COUNTED_NODES,
+        is_clone_budget: Self::DEFAULT_IS_CLONE_BUDGET,
+    };
+
+    /// Both settings are the defaults.
+    pub fn is_default(&self) -> bool {
+        *self == Self::DEFAULT
+    }
+
+    /// `None` for the defaults, else the limits: what a binding, a job or a report records.
+    pub fn non_default(self) -> Option<Self> {
+        (!self.is_default()).then_some(self)
+    }
+
+    /// Checks both settings against [`Self::MIN`] and [`Self::MAX`].
+    ///
+    /// # Errors
+    /// One message per setting out of range, naming it.
+    pub fn check(&self) -> Result<(), Vec<String>> {
+        let mut errors = Vec::new();
+        for (name, v) in [
+            ("analysis.max_counted_nodes", self.max_counted_nodes),
+            ("analysis.is_clone_budget", self.is_clone_budget),
+        ] {
+            if !(Self::MIN..=Self::MAX).contains(&v) {
+                errors.push(format!(
+                    "{name}: {v} is outside {} to {}",
+                    Self::MIN,
+                    Self::MAX
+                ));
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+
+    /// The canonical JSON object `{is_clone_budget, max_counted_nodes}` (impact report, slice
+    /// output, server views).
+    pub fn to_value(&self) -> Value {
+        let mut o = Object::new();
+        o.insert("max_counted_nodes", count(self.max_counted_nodes));
+        o.insert("is_clone_budget", count(self.is_clone_budget));
+        Value::Object(o)
+    }
+
+    /// Reads [`Self::to_value`]'s form strictly (both members, non-negative integers, no
+    /// other member). The range is not checked here: a verifier reads what an older or newer
+    /// tool recorded.
+    ///
+    /// # Errors
+    /// [`EvidenceError::Format`] naming the problem.
+    pub fn from_value(v: &Value, ctx: &str) -> Result<Self, EvidenceError> {
+        let mut f = Fields::new(v, ctx)?;
+        let l = Self {
+            max_counted_nodes: f.uint("max_counted_nodes")?,
+            is_clone_budget: f.uint("is_clone_budget")?,
+        };
+        f.done()?;
+        Ok(l)
+    }
+}
+
+impl Default for AnalysisLimits {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
 
 /// Maximum length of the reviewer field, in characters.
 pub const MAX_REVIEWER_CHARS: usize = 200;
@@ -158,8 +261,12 @@ pub struct Binding {
     /// The vendor-compare list, if the analysis used one (then the binding is schema 2, or 3
     /// with rule checks).
     pub vendor_compare: Option<VendorCompareBinding>,
-    /// The safety rule checks, if the analysis ran them (then the binding is schema 3).
+    /// The safety rule checks, if the analysis ran them (then the binding is schema 3, or 4
+    /// with limits).
     pub rules: Option<RulesBinding>,
+    /// The graph limits, when they are not the defaults (then the binding is schema 4,
+    /// ADR-0060 EV-28). `None`: the defaults of the recorded tool version.
+    pub limits: Option<AnalysisLimits>,
 }
 
 /// The human decision on the record (EV-04). Supplied by the caller; the CLI does not
@@ -328,10 +435,13 @@ fn version_value(v: &InputVersion) -> Value {
 }
 
 impl Binding {
-    /// The binding schema: [`BINDING_SCHEMA_V3`] with rule checks, else [`BINDING_SCHEMA_V2`]
-    /// with a vendor-compare list, else [`BINDING_SCHEMA`].
+    /// The binding schema: [`BINDING_SCHEMA_V4`] with graph limits other than the defaults,
+    /// else [`BINDING_SCHEMA_V3`] with rule checks, else [`BINDING_SCHEMA_V2`] with a
+    /// vendor-compare list, else [`BINDING_SCHEMA`].
     pub const fn schema(&self) -> &'static str {
-        if self.rules.is_some() {
+        if self.limits.is_some() {
+            BINDING_SCHEMA_V4
+        } else if self.rules.is_some() {
             BINDING_SCHEMA_V3
         } else if self.vendor_compare.is_some() {
             BINDING_SCHEMA_V2
@@ -357,6 +467,10 @@ impl Binding {
         let mut opts = Object::new();
         opts.insert("mode", self.mode.as_str());
         opts.insert("kills", self.kills);
+        if let Some(l) = &self.limits {
+            opts.insert("max_counted_nodes", count(l.max_counted_nodes));
+            opts.insert("is_clone_budget", count(l.is_clone_budget));
+        }
         o.insert("options", Value::Object(opts));
         let mut inputs = Object::new();
         inputs.insert("old", version_value(&self.old));
@@ -448,6 +562,17 @@ impl Binding {
                 MAX_TYPED_BY_CHARS,
                 false,
             );
+        }
+        if let Some(l) = &self.limits {
+            if l.is_default() {
+                errors.push(
+                    "options: the graph limits are the defaults; a binding records only other values"
+                        .to_owned(),
+                );
+            }
+            if let Err(e) = l.check() {
+                errors.extend(e.into_iter().map(|m| format!("options: {m}")));
+            }
         }
         if let Some(r) = &self.rules {
             if lp_canon::Int::try_from(r.not_fully_checked).is_err() {
@@ -859,10 +984,11 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
         BINDING_SCHEMA => 1,
         BINDING_SCHEMA_V2 => 2,
         BINDING_SCHEMA_V3 => 3,
+        BINDING_SCHEMA_V4 => 4,
         _ => {
             return Err(fmt(format!(
-                "binding.schema {schema:?}, expected {BINDING_SCHEMA:?}, {BINDING_SCHEMA_V2:?} \
-                 or {BINDING_SCHEMA_V3:?}"
+                "binding.schema {schema:?}, expected {BINDING_SCHEMA:?}, {BINDING_SCHEMA_V2:?}, \
+                 {BINDING_SCHEMA_V3:?} or {BINDING_SCHEMA_V4:?}"
             )));
         }
     };
@@ -885,6 +1011,15 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
     let mut opts = Fields::new(f.get("options")?, "binding.options")?;
     let mode = opts.str("mode")?.to_owned();
     let kills = opts.bool("kills")?;
+    // Only schema 4 has the graph limits, and needs both (EV-28).
+    let limits = if version == 4 {
+        Some(AnalysisLimits {
+            max_counted_nodes: opts.uint("max_counted_nodes")?,
+            is_clone_budget: opts.uint("is_clone_budget")?,
+        })
+    } else {
+        None
+    };
     opts.done()?;
     let mut inputs = Fields::new(f.get("inputs")?, "binding.inputs")?;
     let old = parse_version(inputs.get("old")?, "old", subjects)?;
@@ -902,20 +1037,20 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
     };
     hints.done()?;
     // Schema 1 has no `vendor_compare` member (`done` refuses one); schema 2 needs it;
-    // schema 3 may have it.
+    // schemas 3 and 4 may have it.
     let vendor_compare = match version {
         2 => Some(parse_vendor_compare(f.get("vendor_compare")?)?),
-        3 => f
+        3 | 4 => f
             .opt("vendor_compare")
             .map(parse_vendor_compare)
             .transpose()?,
         _ => None,
     };
-    // Only schema 3 has `rules`, and needs it.
-    let rules = if version == 3 {
-        Some(parse_rules(f.get("rules")?)?)
-    } else {
-        None
+    // Schema 3 has `rules` and needs it; schema 4 may have it.
+    let rules = match version {
+        3 => Some(parse_rules(f.get("rules")?)?),
+        4 => f.opt("rules").map(parse_rules).transpose()?,
+        _ => None,
     };
     let diff_hash = f.digest("diff_hash")?;
     let (impact_schema, impact_sha256, impact_hash, unresolved_calls, functions) =
@@ -956,5 +1091,6 @@ fn parse_binding(v: &Value, subjects: &[Subject]) -> Result<Binding, EvidenceErr
         unresolved_calls,
         vendor_compare,
         rules,
+        limits,
     })
 }

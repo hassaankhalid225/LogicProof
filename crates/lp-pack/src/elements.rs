@@ -722,6 +722,10 @@ fn ep06(cx: &Ctx<'_>, f: &mut Files) -> Result<(), PackError> {
         for k in ["functions", "unchanged_affected", "summary", "mode"] {
             x.insert(k, field(imp, k).cloned());
         }
+        // Graph size settings other than the defaults (ADR-0060): only then in the pack.
+        if let Some(l) = field(imp, "limits") {
+            x.insert("limits", l.clone());
+        }
         let report_path = format!("changes/{id}.report.json");
         x.insert("report_file", report_path.as_str());
         changes.push(Value::Object(x));

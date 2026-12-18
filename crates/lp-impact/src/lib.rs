@@ -275,6 +275,9 @@ pub struct ImpactReport {
     /// derived from the verdicts' slices and paths: not part of [`ImpactReport::to_value`] or
     /// its hash; its own JSON is [`ImpactReport::trace_value`].
     pub trace: trace::TraceSet,
+    /// The graph size settings, when they are not the defaults (ADR-0060, IM-29); then the
+    /// JSON has `limits`.
+    pub limits: Option<lp_graph::GraphLimits>,
 }
 
 /// Output locations (or the resolution error) per function id.
@@ -1484,6 +1487,7 @@ pub fn impact(
         unchanged_status: status.into_values().collect(),
         rules,
         trace,
+        limits: opts.graph.non_default_limits(),
     })
 }
 
@@ -1742,6 +1746,11 @@ impl ImpactReport {
         o.insert("schema", SCHEMA);
         o.insert("analysis_version", lp_ir::ANALYSIS_VERSION);
         o.insert("mode", self.mode.as_str());
+        // Only present when a size setting is not the default (ADR-0060, IM-29), so the report
+        // form with the defaults is unchanged.
+        if let Some(l) = &self.limits {
+            o.insert("limits", l.to_value());
+        }
         o.insert("diff", self.changes.to_value());
         o.insert("diff_hash", self.changes.hash());
         let fs: Vec<Value> = self
@@ -1886,6 +1895,9 @@ impl ImpactReport {
             self.mode.as_str(),
             self.changes.hash()
         );
+        if let Some(l) = &self.limits {
+            let _ = writeln!(s, "Graph size settings (not the defaults): {}.", l.text());
+        }
         if !self.incomplete.is_empty() {
             let _ = writeln!(
                 s,
