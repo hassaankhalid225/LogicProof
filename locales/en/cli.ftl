@@ -39,8 +39,9 @@ cli-cannot-read = cannot read { $path }: { $reason }
 cli-cannot-write-output = cannot write the output: { $reason }
 cli-exists-already = { $path }: already exists; give a new path (existing files are never overwritten)
 cli-internal-error = internal error: { $error }
-cli-graph-too-large = the { $mode } graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed copies of blocks; analysis.max_counted_nodes); nothing was analysed. Use the default mode ci+refine, which keeps the ci results when the is graph is too large, or analyse a smaller folder
-cli-graph-too-large-ci = the ci graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed blocks; analysis.max_counted_nodes); nothing was analysed. Analyse a smaller folder, for example only the PLC programs that belong together
+cli-graph-too-large = the { $mode } graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed copies of blocks; analysis.max_counted_nodes); nothing was analysed. Use the default mode ci+refine, which keeps the ci results when the is graph is too large, or analyse a smaller folder. If this computer has the memory for a larger graph, the limit can be raised with --max-graph-nodes
+cli-graph-too-large-ci = the ci graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed blocks; analysis.max_counted_nodes); nothing was analysed. Analyse a smaller folder, for example only the PLC programs that belong together. If this computer has the memory for a larger graph, the limit can be raised with --max-graph-nodes
+cli-limit-invalid = { $option } needs a whole number from { $min } to { $max } (digits only), not "{ $value }"
 
 ## Input and output errors (the reason after "<path>: ")
 
@@ -125,6 +126,7 @@ cli-record-done =
     analysis    { $analysis } (impact hash { $impact_hash })
     decision    { $decision } by { $reviewer } at { $at }
 cli-record-vendor-compare = vendor list { $sha256 } (typed by { $typed_by }; bound into the record, schema { $schema })
+cli-record-limits = graph limits analysis.max_counted_nodes { $max_counted_nodes }, analysis.is_clone_budget { $is_clone_budget } (not the defaults; bound into the record, schema { $schema })
 cli-record-rules =
     rules       { $set } { $version }: { $findings ->
         [one] 1 finding

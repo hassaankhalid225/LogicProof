@@ -31,6 +31,8 @@ struct Args {
     rules: bool,
     json: bool,
     cache: crate::cache::Flags,
+    /// `--max-graph-nodes`, `--is-clone-budget` (`impact` only; ADR-0060).
+    limits: crate::limits::Flags,
     folders: Vec<String>,
 }
 
@@ -51,6 +53,13 @@ fn parse_args(cmd: &str, args: &[String]) -> Result<Args, Outcome> {
             Ok(true) => continue,
             Ok(false) => {}
             Err(m) => return Err(usage(cmd, &m)),
+        }
+        if cmd == "impact" {
+            match a.limits.take(arg, &mut flag_value) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(m) => return Err(usage(cmd, &m)),
+            }
         }
         let mut value = |name: &str| {
             it.next()
@@ -303,8 +312,13 @@ fn render_impact(
         return Ok(to_canonical_string(&run.result_value(scope)?));
     }
     let report = &run.report;
+    // The graph size settings, when they are not the defaults (ADR-0060).
+    let limits = report
+        .limits
+        .map(|l| format!("graph limits {}\n", l.text()))
+        .unwrap_or_default();
     let mut t = format!(
-        "old project.sem {sem_old}\nnew project.sem {sem_new}\nanalysis {}\nregister {}\nimpact hash {}\n\n{}",
+        "old project.sem {sem_old}\nnew project.sem {sem_new}\nanalysis {}\n{limits}register {}\nimpact hash {}\n\n{}",
         lp_ir::ANALYSIS_VERSION,
         run.register.hash().to_hex(),
         report.hash(),
@@ -348,22 +362,21 @@ pub(crate) fn impact(args: &[String], io: &Io<'_>) -> Outcome {
         Err(o) => return o,
     };
     let cache = crate::cache::open(&a.cache);
-    let key = crate::cache::pair_key(
-        cache.as_ref(),
-        "cli.impact/1",
-        &w.old,
-        &w.new,
-        vec![
-            ("hints", file_input(w.hints_bytes.as_deref())),
-            ("register", file_input(Some(&inputs.register_bytes))),
-            ("vendor_compare", file_input(inputs.vendor_bytes.as_deref())),
-            ("mode", Value::from(mode.as_str())),
-            ("kills", Value::from(!a.no_kills)),
-            ("rules", Value::from(a.rules)),
-            ("revalidation", Value::from(a.revalidation)),
-            ("json", Value::from(a.json)),
-        ],
-    );
+    let mut key_inputs = vec![
+        ("hints", file_input(w.hints_bytes.as_deref())),
+        ("register", file_input(Some(&inputs.register_bytes))),
+        ("vendor_compare", file_input(inputs.vendor_bytes.as_deref())),
+        ("mode", Value::from(mode.as_str())),
+        ("kills", Value::from(!a.no_kills)),
+        ("rules", Value::from(a.rules)),
+        ("revalidation", Value::from(a.revalidation)),
+        ("json", Value::from(a.json)),
+    ];
+    // Only when not the defaults, so the keys of earlier runs stay valid (ADR-0060).
+    if let Some(l) = a.limits.limits().non_default() {
+        key_inputs.push(("limits", l.to_value()));
+    }
+    let key = crate::cache::pair_key(cache.as_ref(), "cli.impact/1", &w.old, &w.new, key_inputs);
     let Walked {
         hints, old, new, ..
     } = w;
@@ -392,6 +405,7 @@ fn impact_outcome(
     let options = lp_pipeline::Options {
         mode,
         kills: !a.no_kills,
+        limits: a.limits.limits(),
     };
     let run = match lp_pipeline::analyse_with_rules(
         p,

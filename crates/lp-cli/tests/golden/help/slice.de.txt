@@ -23,6 +23,14 @@ OPTIONEN:
     --feeders           Zusätzlich die Spur von Standard- zu Sicherheitsdaten ausgeben
     --witness           Zeugenpfade ausgeben
     --no-kills          Analyseoption analysis.kills = off (A-08)
+    --max-graph-nodes <n>
+                        Grenze der Graphgröße analysis.max_counted_nodes: Operations- und
+                        Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis 100000000;
+                        ADR-0060). Ein anderer Wert als der Standard wird in der Ausgabe
+                        genannt
+    --is-clone-budget <n>
+                        Budget analysierter Bausteinkopien im is-Modus,
+                        analysis.is_clone_budget (Standard 5000000, von 1000 bis 100000000)
     --json              Kanonisches JSON statt Text
 
 EXIT-CODES:
@@ -30,5 +38,6 @@ EXIT-CODES:
     1  fertig, mit Befunden zur Prüfung: eine Kriteriumsstelle ohne Knoten, eine
        Verfeinerung, die auf ci zurückfiel, eine unvollständige Grenze (AN-02) oder
        blockierende Projektdiagnosen
-    2  Aufruf- oder E/A-Fehler, ungültige Hinweise oder ungültiges Register oder ein
-       interner Graphfehler (vor dem Fehler geschriebene Ausgabe ist unvollständig)
+    2  Aufruf- oder E/A-Fehler, ungültige Hinweise oder ungültiges Register, ein Graph über
+       analysis.max_counted_nodes oder ein interner Graphfehler (vor dem Fehler geschriebene
+       Ausgabe ist unvollständig)

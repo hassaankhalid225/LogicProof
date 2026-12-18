@@ -61,6 +61,8 @@ struct Args {
     register: Option<String>,
     hints: Option<String>,
     json: bool,
+    /// `--max-graph-nodes`, `--is-clone-budget` (ADR-0060).
+    limits: crate::limits::Flags,
     folders: Vec<String>,
 }
 
@@ -68,6 +70,16 @@ fn parse(args: &[String]) -> Result<Args, Outcome> {
     let mut a = Args::default();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
+        let mut flag_value = |name: &str| {
+            it.next()
+                .cloned()
+                .ok_or_else(|| tr!("cli-needs-value", option = name))
+        };
+        match a.limits.take(arg, &mut flag_value) {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(m) => return Err(usage(&m)),
+        }
         match arg.as_str() {
             "--register" | "--hints" => {
                 let Some(v) = it.next() else {
@@ -162,11 +174,14 @@ fn check(args: &[String], io: &Io<'_>) -> Outcome {
             pair,
             register,
             None,
-            lp_pipeline::Options::default(),
+            lp_pipeline::Options {
+                limits: opts.limits.limits(),
+                ..lp_pipeline::Options::default()
+            },
             Some(&hints),
         ) {
             Ok(r) => r,
-            Err(e) => return internal(e),
+            Err(e) => return i18n::pipeline_error("rules", &e),
         };
         let Some(report) = run.report.rules else {
             return internal(tr!("cli-rules-did-not-run"));
@@ -195,14 +210,15 @@ fn check(args: &[String], io: &Io<'_>) -> Outcome {
             catalog,
             &register,
             &hints,
-            &lp_graph::GraphOptions::default(),
+            &lp_pipeline::graph_options(true, opts.limits.limits()),
         ) {
             Ok(r) => r,
-            Err(e) => return internal(e),
+            Err(e) => return i18n::graph_error("rules", &e),
         };
         (report, ing.has_blocking(), vec![("project_sem", sem)])
     };
-    let text = render(&report, &sems, opts.json);
+    let limits = lp_pipeline::graph_options(true, opts.limits.limits()).non_default_limits();
+    let text = render(&report, &sems, limits.as_ref(), opts.json);
     if blocking || report.needs_review() {
         Outcome::Findings(text)
     } else {
@@ -210,13 +226,22 @@ fn check(args: &[String], io: &Io<'_>) -> Outcome {
     }
 }
 
-fn render(report: &RuleReport, sems: &[(&str, String)], json: bool) -> String {
+fn render(
+    report: &RuleReport,
+    sems: &[(&str, String)],
+    limits: Option<&lp_graph::GraphLimits>,
+    json: bool,
+) -> String {
     if json {
         let mut o = Object::new();
         for (k, v) in sems {
             o.insert(*k, v.as_str());
         }
         o.insert("analysis_version", lp_ir::ANALYSIS_VERSION);
+        // Only when a graph size setting is not the default (ADR-0060).
+        if let Some(l) = limits {
+            o.insert("limits", l.to_value());
+        }
         o.insert("rules", report.to_value());
         o.insert("rules_hash", report.hash());
         return to_canonical_string(&Value::Object(o));
@@ -229,9 +254,12 @@ fn render(report: &RuleReport, sems: &[(&str, String)], json: bool) -> String {
             k.replace('_', " ").replace("project sem", "project.sem")
         );
     }
+    let limits = limits
+        .map(|l| format!("graph limits {}\n", l.text()))
+        .unwrap_or_default();
     let _ = write!(
         t,
-        "analysis {}\nrules hash {}\n\n{}",
+        "analysis {}\n{limits}rules hash {}\n\n{}",
         lp_ir::ANALYSIS_VERSION,
         report.hash(),
         report.render_text()

@@ -198,14 +198,22 @@ cli-help-slice =
         --feeders           Also print the standard-to-safety feeder trace
         --witness           Print witness paths
         --no-kills          Analysis option analysis.kills = off (A-08)
+        --max-graph-nodes <n>
+                            Graph size limit analysis.max_counted_nodes: op and call-linkage
+                            nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                            other than the default is named in the output
+        --is-clone-budget <n>
+                            Budget of analysed block copies in the is mode,
+                            analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
         --json              Canonical JSON instead of text
 
     EXIT CODES:
         0  done
         1  done, with findings to review: a criterion location without node, a refinement that
            fell back to ci, an incomplete boundary (AN-02) or blocking project diagnostics
-        2  usage or I/O error, invalid hints or register, or an internal graph error (output
-           written before the error is incomplete)
+        2  usage or I/O error, invalid hints or register, a graph over
+           analysis.max_counted_nodes, or an internal graph error (output written before the
+           error is incomplete)
 
 cli-help-diff =
     USAGE:
@@ -272,6 +280,13 @@ cli-help-impact =
         --hints <file>            Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
         --mode <mode>             ci, is or ci+refine (default ci+refine)
         --no-kills                Analysis option analysis.kills = off (A-08)
+        --max-graph-nodes <n>     Graph size limit analysis.max_counted_nodes: op and
+                                  call-linkage nodes (default 5000000, from 1000 to 100000000;
+                                  ADR-0060). A value other than the default is named in the
+                                  output
+        --is-clone-budget <n>     Budget of analysed block copies in the is mode,
+                                  analysis.is_clone_budget (default 5000000, from 1000 to
+                                  100000000)
         --revalidation            Also suggest the revalidation scope (tests of the register)
         --vendor-compare <file>   Also reconcile with a typed vendor-compare list (JSON)
         --rules                   Also run the safety rule checks (rule set logicproof.safety-rules)
@@ -290,8 +305,8 @@ cli-help-impact =
            incomplete (calls of unknown code), a version has blocking diagnostics, a test or
            check is suggested or a function flagged, the reconciliation has a finding, or a
            rule has a finding or was not fully checked
-        2  usage or I/O error, invalid hints, register or vendor-compare list, or an internal
-           graph error
+        2  usage or I/O error, invalid hints, register or vendor-compare list, a graph over
+           analysis.max_counted_nodes, or an internal graph error
 
 cli-help-cache =
     USAGE:
@@ -350,12 +365,20 @@ cli-help-rules =
         --register <file>   Safety-function register (JSON); only confirmed functions are used
         --hints <file>      Model hints, with optional external_access (HMI writability)
         --json              Canonical JSON instead of text
+        --max-graph-nodes <n>
+                            Graph size limit analysis.max_counted_nodes: op and call-linkage
+                            nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                            other than the default is named in the output
+        --is-clone-budget <n>
+                            Budget of analysed block copies in the is mode,
+                            analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
 
     EXIT CODES:
         0  done (list); check: every rule was checked and nothing was flagged
         1  check: a rule flagged something, a rule was not fully checked, or a version has
            blocking project diagnostics
-        2  usage or I/O error, an invalid hints or register file, or an internal error
+        2  usage or I/O error, an invalid hints or register file, a graph over
+           analysis.max_counted_nodes, or an internal error
 
 cli-help-keygen =
     USAGE:
@@ -388,6 +411,13 @@ cli-help-record =
         --hints <file>       Model hints, both versions
         --mode <mode>        ci, is or ci+refine (default ci+refine)
         --no-kills           Analysis option analysis.kills = off
+        --max-graph-nodes <n>
+                             Graph size limit analysis.max_counted_nodes: op and call-linkage
+                             nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                             other than the default is named in the output
+        --is-clone-budget <n>
+                             Budget of analysed block copies in the is mode,
+                             analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
         --reviewer <id>      Who reviewed (a pseudonymous person id is recommended)
         --decision <d>       approved, rejected or needs-analysis
         --reason <text>      Why (required, not empty)
@@ -406,9 +436,14 @@ cli-help-record =
                              bind the rule set and its finding ids into the record (binding
                              schema 3); rule findings flag for review and change no verdict
 
+    With --max-graph-nodes or --is-clone-budget other than the defaults, the values are bound into
+    the record (binding schema 4) and into the impact report; the defaults give the same record
+    as without the options.
+
     EXIT CODES:
         0  record written
-        2  usage or I/O error, invalid inputs or key, or an internal error
+        2  usage or I/O error, invalid inputs or key, a graph over analysis.max_counted_nodes,
+           or an internal error
 
 cli-help-verify =
     USAGE:
@@ -418,9 +453,10 @@ cli-help-verify =
     skipped (with why it could not be run): the envelope form, the Ed25519 signature against the
     trusted public key, the record hash, and every hash that can be recomputed from the files
     given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
-    analysis with the recorded options and compares project.sem, the change-set hash and the
-    impact-report hash (with --vendor-compare too if the record used a vendor-compare list; with
-    the safety rule checks if the record ran them, which needs the same rule set).
+    analysis with the recorded options (and the graph size settings of a binding schema 4
+    record, ADR-0060) and compares project.sem, the change-set hash and the impact-report hash
+    (with --vendor-compare too if the record used a vendor-compare list; with the safety rule
+    checks if the record ran them, which needs the same rule set).
     With --approval it also checks an approval statement (approval/v3, /v2 or /v1, from
     lp-server) against the record: signature, the record file it names, the record hash and the
     decision; for approval/v3 with a re-run, also that every finding of the re-run analysis has

@@ -25,10 +25,18 @@ OPTIONEN:
     --hints <Datei>     Modellhinweise, optional mit external_access (Beschreibbarkeit von
                         der HMI)
     --json              Kanonisches JSON statt Text
+    --max-graph-nodes <n>
+                        Grenze der Graphgröße analysis.max_counted_nodes: Operations- und
+                        Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis 100000000;
+                        ADR-0060). Ein anderer Wert als der Standard wird in der Ausgabe
+                        genannt
+    --is-clone-budget <n>
+                        Budget analysierter Bausteinkopien im is-Modus,
+                        analysis.is_clone_budget (Standard 5000000, von 1000 bis 100000000)
 
 EXIT-CODES:
     0  fertig (list); check: jede Regel wurde geprüft, und nichts wurde markiert
     1  check: eine Regel hat etwas markiert, eine Regel wurde nicht vollständig geprüft,
        oder eine Version hat blockierende Projektdiagnosen
-    2  Aufruf- oder E/A-Fehler, eine ungültige Hinweis- oder Registerdatei oder ein interner
-       Fehler
+    2  Aufruf- oder E/A-Fehler, eine ungültige Hinweis- oder Registerdatei, ein Graph über
+       analysis.max_counted_nodes oder ein interner Fehler

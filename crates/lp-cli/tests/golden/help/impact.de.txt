@@ -44,6 +44,13 @@ OPTIONEN:
                               F-Peripheriekanäle), für beide Versionen
     --mode <Modus>            ci, is oder ci+refine (Standard ci+refine)
     --no-kills                Analyseoption analysis.kills = off (A-08)
+    --max-graph-nodes <n>     Grenze der Graphgröße analysis.max_counted_nodes: Operations-
+                              und Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis
+                              100000000; ADR-0060). Ein anderer Wert als der Standard wird
+                              in der Ausgabe genannt
+    --is-clone-budget <n>     Budget analysierter Bausteinkopien im is-Modus,
+                              analysis.is_clone_budget (Standard 5000000, von 1000 bis
+                              100000000)
     --revalidation            Zusätzlich den Revalidierungsumfang vorschlagen (Tests des
                               Registers)
     --vendor-compare <Datei>  Zusätzlich mit einer abgetippten Liste aus dem
@@ -68,4 +75,5 @@ EXIT-CODES:
        Funktion markiert, der Abgleich hat einen Befund, oder eine Regel hat einen Befund
        oder wurde nicht vollständig geprüft
     2  Aufruf- oder E/A-Fehler, ungültige Hinweise, ungültiges Register oder ungültige Liste
-       aus dem Herstellervergleich oder ein interner Graphfehler
+       aus dem Herstellervergleich, ein Graph über analysis.max_counted_nodes oder ein
+       interner Graphfehler
