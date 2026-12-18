@@ -1,6 +1,6 @@
 # ADR-0053: Release-pack drawings against the analyzer output limit (measured; `render.too-large`)
 
-- **Status:** Proposed (wave-3 security agent, 2026-12-17; lead to accept)
+- **Status:** Accepted (lead, 2026-12-17; proposed by the wave-3 security agent)
 - **Date:** 2026-12-17
 - **Deciders:** lead; proposed by the wave-3 security agent
 - **Related:** ADR-0047 (drawings in server-built packs; open question 2 and its lead
@@ -149,3 +149,20 @@ analyzer.max_output_mib in the lp-server configuration and build the release aga
 1. Finding 3 (quadratic `globals` clone in `lp_simaticml::read`): to the analysis/intake owner.
 2. Should the server check the expected drawing size before starting the job (e.g. from the
    last analysis's network count) to fail faster? Not needed while the analyzer refuses early.
+
+## Lead decisions (2026-12-17)
+
+1. **Accepted as proposed.** `render.too-large` is an additive refusal code (now 10); old
+   verifiers fail closed, which is the right direction, and server and analyzer ship in one
+   bundle. No `ANALYSIS_VERSION` or pack-version change: the bytes under the limit are
+   unchanged (the four SHA-256 prefixes above).
+2. **Default stays at 512 MiB.** Memory binds first; raising the cap would only move the
+   failure from a clear refusal to an out-of-memory kill.
+3. **Open question 1 (quadratic `globals` clone in `lp_simaticml::read`) is assigned** to a
+   wave-4 agent (ADR-0055 reserved): near-linear ingest with byte-identical results, proven
+   with `just refeq` over every eval pair and a 500/1,500/3,000-block benchmark.
+4. **OIDC internal review leftovers** (R-02 residual, R-08, R-09) are assigned to a wave-4
+   server-hardening agent (ADR-0056 reserved). SSO stays out of any pilot until they are
+   closed **and** the external lp-oidc review is done (ADR-0041 unchanged).
+5. **Open question 2** (server-side size pre-check): not needed while the analyzer refuses
+   early; revisit only if a pilot shows long waits before the refusal.

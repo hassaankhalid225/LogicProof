@@ -494,6 +494,7 @@ export function AdminUsersPage({
       <section className="lp-card" aria-labelledby={`${id}-reset-title`}>
         <h3 id={`${id}-reset-title`}>{t("user-reset-heading")}</h3>
         <p className="lp-prose">{t("user-reset-intro")}</p>
+        {provider !== null && <p className="lp-note">{t("users-sso-reset")}</p>}
         {resetError !== null && (
           <Banner kind="danger" title={resetError} live id={`${id}-reset-error`} />
         )}

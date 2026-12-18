@@ -4,7 +4,7 @@ unit FB GuardLogic (dev:cpu0/unit:::GuardLogic)
   attr S7_Version = 0.1 (presentation)
   var input Door: Bool
   var output Ok: Bool
-  var static fb: sys[siemens.fsys.fdback@?(not-recorded)]
+  var static fb: sys[siemens.fsys.fdback:FDBACK@?(not-recorded)]
   network 1 graph
     op0: opaque sd-graphical-provisional (visible) reads[#Door, #Ok, #fb] writes[#Door, #Ok, #fb] state=<state:sd-graphical:d5dddadd5dc0170c> {sd-graphical-provisional} @13:5
   diag warning sd.safety-inferred @2:1 no S7_Safety pragma, but F-system evidence was found (instruction FDBACK); the unit is flagged as safety (inferred)
@@ -18,4 +18,4 @@ sd-network dev:cpu0/unit:::GuardLogic 1 graphical lang=FBD digest=d5dddadd5dc017
   wire r1.1 -> r1.0.ON
   wire r1.0.Q -> r1.2
 # unit.sem
-cb11c3db1cde9048f6f43e8c56150304924d9a4e455171f7f00fdd49a8fa8bd0  dev:cpu0/unit:::GuardLogic
+bdb8bfbe2c402434b73c2a634ff4beb15cfcb5419cb2f3ff89718952f6b4305e  dev:cpu0/unit:::GuardLogic

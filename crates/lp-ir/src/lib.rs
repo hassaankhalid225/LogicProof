@@ -81,7 +81,9 @@ pub use provenance::{ArtefactFormat, Diagnostic, Severity, SourceRef, Span, Vend
 pub use snapshot::{
     Artefact, ArtefactPath, ExportMethod, Snapshot, check_distinct_paths, snapshot_id,
 };
-pub use types::{ArrayDim, ElementaryKind, PinDir, PointerKind, StructField, SysMember, Type};
+pub use types::{
+    ArrayDim, ElementaryKind, PinDir, PointerKind, StructField, SysMember, Type, sys_entry_id,
+};
 pub use unit::{Protection, Unit, UnitKind};
 pub use version::{
     ANALYSIS_VERSION, CANON_VERSION, ELEMENTARY_KIND_TABLE, HASH_ALG, LPIR_SCHEMA, ToolVersions,

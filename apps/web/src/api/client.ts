@@ -10,6 +10,7 @@ import type {
   DecisionRequest,
   DispositionRequest,
   KeyInfo,
+  LinkedIdentities,
   LogoutInfo,
   NotificationList,
   ProjectDetail,
@@ -144,6 +145,13 @@ export const api = {
     request<UserInfo>("POST", `${base}/sso/requests/${enc(id)}/account`, body),
   dismissSsoRequest: (id: string) => request<void>("DELETE", `${base}/sso/requests/${enc(id)}`),
   unlinkSso: (username: string) => request<void>("DELETE", `${base}/users/${enc(username)}/sso`),
+  /** The identities linked to the signed-in account (ADR-0056). */
+  ownSsoLinks: () => request<LinkedIdentities>("GET", `${base}/session/sso`),
+  /** The password as proof before a link starts; then navigate to `ssoStartUrl("link")`. */
+  proveForSsoLink: (password: string) =>
+    request<void>("POST", `${base}/session/sso/link`, { password }),
+  /** Removes the signed-in account's own link. */
+  unlinkOwnSso: () => request<void>("DELETE", `${base}/session/sso`),
   projects: () => request<ProjectSummary[]>("GET", `${base}/projects`),
   /** `input_folder`: the folder under the input root the project reads from (empty: the root). */
   createProject: (name: string, input_folder = "") =>

@@ -261,6 +261,17 @@ interfaces or the type table: `AliasCx` borrows the model, the units and the typ
 `instance_storage`, `resolve` and `local`. Same model JSON, dumps and hashes; S-03 2,000 POUs
 peak RSS 3,041 → 2,369 MiB with this entry alone (ADR-0050).
 
+## LM-22 Known reach and task classes (holdout3 F-4, ADR-0057)
+A context that may call unknown code reaches every code unit (LM-10), so `reach` alone cannot
+say whether a unit runs there through known calls or only if some unknown callee calls it.
+`Context::known_reach` keeps the units reached through known calls (roots included; computed
+with the same call graph and the same group-entry cut as `reach`). Task classes (§4.5) use it:
+a task whose known reach contains safety-class code is a safety task; otherwise a task that may
+call unknown code has class unknown (`may-call-unknown-code`), never "Safety (inferred)" from a
+possibility (before: an unresolved `SQR` in standard code made `Main` a safety task). lp-diff
+DF-26 uses `known_reach` to tell definite from possible execution contexts. `reach`, the
+contexts and the graph are unchanged.
+
 ## LM-24 Name tables with a shared base layer (2026-12-17; lp-simaticml SM-17)
 `NameTable` (and so `GlobalScope`) stores its one logical entry sequence in two layers: a
 read-only base behind an `Arc` and a private top. `clone` shares the base and copies the top

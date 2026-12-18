@@ -1,0 +1,22 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine HST. Hand-written; not a TIA Portal export; names invented.
+{ S7_Optimized := "TRUE"; S7_PreferredLanguage := "SCL"; S7_Safety := "TRUE" }
+FUNCTION_BLOCK "F_Hoist"
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // safely limited speed
+        "sls_ok" := "estop_a" AND "estop_b" AND "spd_act" <= "Std2F".v_lim; // LP:F-SLS
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // hoist enable: load plausible and below the limit, no sway, brake warm
+        "ena_hoist" := "estop_a" AND "estop_b" AND "Std2F".load_ok AND "Std2F".sway_ok AND "Std2F".brake_ok; // LP:F-HST
+    END_NETWORK
+
+    { S7_Language := "SCL" }
+    NETWORK
+        // travel enable below the travel speed limit
+        "ena_trav" := "estop_a" AND "trav_req" AND "spd_act" <= "Std2F".t_lim; // LP:F-TRV
+    END_NETWORK
+END_FUNCTION_BLOCK

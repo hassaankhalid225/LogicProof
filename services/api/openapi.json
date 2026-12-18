@@ -2489,7 +2489,7 @@
     "/api/v1/session/password": {
       "put": {
         "operationId": "changePassword",
-        "summary": "Change the caller's own password (ends the other sessions).",
+        "summary": "Change the caller's own password (ends the other sessions and the account's single sign-on link, ADR-0056).",
         "tags": [
           "session"
         ],
@@ -2601,6 +2601,179 @@
         ]
       }
     },
+    "/api/v1/session/sso": {
+      "get": {
+        "operationId": "getOwnSsoLinks",
+        "summary": "The single sign-on identities linked to the caller's own account (ADR-0056).",
+        "tags": [
+          "sso"
+        ],
+        "responses": {
+          "200": {
+            "description": "Linked identities (none or one).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedIdentities"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "host.not-allowed",
+          "server.internal",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "sessionTls": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "unlinkOwnSso",
+        "summary": "Remove the caller's own single sign-on link (audited `sso.unlink`). Refused when it is the account's only way to sign in. The account's other sessions end; a single sign-on session ends too and its cookie is cleared (ADR-0056).",
+        "tags": [
+          "sso"
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "server.internal",
+          "sso.not-linked",
+          "sso.unlink-last-credential",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session/sso/link": {
+      "post": {
+        "operationId": "proveForSsoLink",
+        "summary": "The caller's password as proof before linking a single sign-on identity (ADR-0056). Checked like a login (lockout). Held with the session for 5 minutes; serves one `GET /api/v1/sso/login?purpose=link`, which without it redirects with `sso_error=sso.link-proof`.",
+        "tags": [
+          "sso"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkProof"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Proof recorded for this session."
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "421": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-problem-codes": [
+          "auth.expired",
+          "auth.locked",
+          "auth.required",
+          "csrf.invalid",
+          "host.not-allowed",
+          "reauth.failed",
+          "server.busy",
+          "server.internal",
+          "sso.already-linked",
+          "sso.link-needs-password",
+          "sso.not-configured",
+          "store.unavailable"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "sessionTls": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/sso": {
       "get": {
         "operationId": "getSso",
@@ -2687,6 +2860,9 @@
           "421": {
             "$ref": "#/components/responses/Problem"
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
           "500": {
             "$ref": "#/components/responses/Problem"
           },
@@ -2698,6 +2874,7 @@
           "host.not-allowed",
           "server.internal",
           "sso.not-configured",
+          "sso.rate-limited",
           "store.unavailable"
         ],
         "security": []
@@ -2751,6 +2928,9 @@
           "421": {
             "$ref": "#/components/responses/Problem"
           },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
           "500": {
             "$ref": "#/components/responses/Problem"
           },
@@ -2765,6 +2945,7 @@
           "input.purpose",
           "server.internal",
           "sso.not-configured",
+          "sso.rate-limited",
           "sso.reauth-not-sso",
           "store.unavailable"
         ],
@@ -3196,7 +3377,7 @@
     "/api/v1/users/{username}/password": {
       "put": {
         "operationId": "resetPassword",
-        "summary": "Set another account's password (administrator).",
+        "summary": "Set another account's password (administrator); ends the account's sessions and its single sign-on link (ADR-0056).",
         "tags": [
           "users"
         ],
@@ -3483,7 +3664,7 @@
       },
       "AnalysisDetail": {
         "type": "object",
-        "description": "`GET …/analyses/{aid}`. `result` is the analysis result document (as `logicproof impact --json --revalidation --rules`); its own schemas are published with the analysis (not repeated here).",
+        "description": "`GET \u2026/analyses/{aid}`. `result` is the analysis result document (as `logicproof impact --json --revalidation --rules`); its own schemas are published with the analysis (not repeated here).",
         "properties": {
           "summary": {
             "$ref": "#/components/schemas/AnalysisSummary"
@@ -3688,7 +3869,7 @@
       },
       "AnalysisJob": {
         "type": "object",
-        "description": "An analysis job (in memory; lost on restart).",
+        "description": "An analysis job. Kept by the server process that runs it (file store) or in the database for every process (PostgreSQL store, ADR-0051); a job whose process stops renewing its lease is marked failed with `job.lease-expired` (ADR-0056).",
         "properties": {
           "id": {
             "type": "string"
@@ -3925,7 +4106,7 @@
       },
       "ArchiveRequest": {
         "type": "object",
-        "description": "`POST …/releases/{rid}/archive` (administrator).",
+        "description": "`POST \u2026/releases/{rid}/archive` (administrator).",
         "properties": {
           "reason": {
             "type": "string"
@@ -3961,7 +4142,7 @@
       },
       "AssignSerialsRequest": {
         "type": "object",
-        "description": "`POST …/releases/{rid}/serials`: a list or a range, a date `YYYY-MM-DD`, a reason to move serials of another release.",
+        "description": "`POST \u2026/releases/{rid}/serials`: a list or a range, a date `YYYY-MM-DD`, a reason to move serials of another release.",
         "properties": {
           "serials": {
             "type": "string"
@@ -4170,7 +4351,7 @@
       },
       "CommentRequest": {
         "type": "object",
-        "description": "`POST …/findings/{fid}/comments`: plain text, 1 to 2000 characters.",
+        "description": "`POST \u2026/findings/{fid}/comments`: plain text, 1 to 2000 characters.",
         "properties": {
           "text": {
             "type": "string"
@@ -4216,7 +4397,7 @@
       },
       "CreateAnalysis": {
         "type": "object",
-        "description": "`POST …/analyses`: paths relative to the input root (and the project's input folder). `vendor_compare_typed_by` is refused when given (`input.vendor-compare-typed-by`).",
+        "description": "`POST \u2026/analyses`: paths relative to the input root (and the project's input folder). `vendor_compare_typed_by` is refused when given (`input.vendor-compare-typed-by`).",
         "properties": {
           "title": {
             "type": "string"
@@ -4294,7 +4475,7 @@
       },
       "CreateReleaseRequest": {
         "type": "object",
-        "description": "`POST …/releases` (release manager).",
+        "description": "`POST \u2026/releases` (release manager).",
         "properties": {
           "label": {
             "type": "string"
@@ -4442,7 +4623,7 @@
       },
       "DecisionRequest": {
         "type": "object",
-        "description": "`POST …/decisions`.",
+        "description": "`POST \u2026/decisions`.",
         "properties": {
           "action": {
             "$ref": "#/components/schemas/Action"
@@ -4537,7 +4718,7 @@
       },
       "DispositionRequest": {
         "type": "object",
-        "description": "`PUT …/findings/{fid}/disposition`.",
+        "description": "`PUT \u2026/findings/{fid}/disposition`.",
         "properties": {
           "kind": {
             "$ref": "#/components/schemas/DispositionKind"
@@ -4864,7 +5045,7 @@
       },
       "JobError": {
         "type": "object",
-        "description": "Why an analysis job failed: a stable code and an English detail.",
+        "description": "Why an analysis job failed: a stable code and an English detail. Codes: the analysis codes of `x-problem-codes` (`analysis.*`, `job.*`), `rbac.role` (the author lost the role while the job ran) and `job.lease-expired` (the server process that ran the job stopped renewing its lease; ADR-0056).",
         "properties": {
           "code": {
             "type": "string"
@@ -4902,6 +5083,74 @@
         "required": [
           "key_id",
           "public_key_pem"
+        ],
+        "additionalProperties": false
+      },
+      "LinkProof": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "additionalProperties": false
+      },
+      "LinkedIdentities": {
+        "type": "object",
+        "description": "`GET /api/v1/session/sso` (ADR-0056).",
+        "properties": {
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedIdentity"
+            }
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "The account has a local password: it can unlink, and link with the password as proof."
+          }
+        },
+        "required": [
+          "identities",
+          "has_password"
+        ],
+        "additionalProperties": false
+      },
+      "LinkedIdentity": {
+        "type": "object",
+        "description": "One linked identity, as its holder sees it.",
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string",
+            "description": "The provider's subject identifier (the holder's own)."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The configured provider name, when the issuer is the configured one."
+          },
+          "linked_at": {
+            "type": "string"
+          },
+          "linked_by": {
+            "type": "string",
+            "enum": [
+              "self",
+              "administrator",
+              "just-in-time"
+            ]
+          }
+        },
+        "required": [
+          "issuer",
+          "subject",
+          "linked_at",
+          "linked_by"
         ],
         "additionalProperties": false
       },
@@ -5310,7 +5559,7 @@
       },
       "RecordTestsRequest": {
         "type": "object",
-        "description": "`PUT …/analyses/{aid}/tests`.",
+        "description": "`PUT \u2026/analyses/{aid}/tests`.",
         "properties": {
           "acceptance_confirmed": {
             "type": "boolean"
@@ -5408,7 +5657,7 @@
       },
       "ReleasesView": {
         "type": "object",
-        "description": "`GET …/releases`.",
+        "description": "`GET \u2026/releases`.",
         "properties": {
           "releases": {
             "type": "array",
@@ -5628,7 +5877,7 @@
       },
       "SetMemberRoles": {
         "type": "object",
-        "description": "`PUT …/members/{username}` (administrator); an empty list removes the member.",
+        "description": "`PUT \u2026/members/{username}` (administrator); an empty list removes the member.",
         "properties": {
           "roles": {
             "type": "array",
@@ -6236,6 +6485,25 @@
             }
           }
         }
+      },
+      "RateLimited": {
+        "description": "Too many anonymous single sign-on requests from this client address, or from all clients of this server process together (ADR-0056): counted are sign-in starts (`purpose=login`) and callbacks that match no pending flow. Link and re-authentication starts and callbacks of a pending flow are not limited. `Retry-After` gives the seconds after which a retry can succeed; a refused request uses up nothing.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait (at least 1).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -6789,6 +7057,18 @@
       ],
       "description": "Internal error (details in the server log only)."
     },
+    "sso.already-linked": {
+      "status": [
+        409
+      ],
+      "description": "The account is already linked to a single sign-on identity; unlink it first."
+    },
+    "sso.link-needs-password": {
+      "status": [
+        409
+      ],
+      "description": "Linking needs the account's password as proof; the account has none."
+    },
     "sso.link-taken": {
       "status": [
         409
@@ -6807,6 +7087,12 @@
       ],
       "description": "No identity is linked to the account."
     },
+    "sso.rate-limited": {
+      "status": [
+        429
+      ],
+      "description": "Too many single sign-on requests from this client address or on this server; retry after the `Retry-After` seconds (ADR-0056)."
+    },
     "sso.reauth-not-sso": {
       "status": [
         409
@@ -6818,6 +7104,12 @@
         404
       ],
       "description": "No such sign-in request."
+    },
+    "sso.unlink-last-credential": {
+      "status": [
+        409
+      ],
+      "description": "The link is the account's only way to sign in; an administrator can set a password first."
     },
     "statement.unconfirmed": {
       "status": [

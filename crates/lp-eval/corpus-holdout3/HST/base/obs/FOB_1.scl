@@ -1,0 +1,7 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine HST. Hand-written; not a TIA Portal export; names invented.
+ORGANIZATION_BLOCK "FOB_1"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"F_Hoist_DB"(); // LP:K-FOB
+END_ORGANIZATION_BLOCK

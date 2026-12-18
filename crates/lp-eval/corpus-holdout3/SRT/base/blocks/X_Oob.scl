@@ -1,0 +1,13 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lanes 6..9 (array has 0..7: out of bounds)
+FUNCTION "X_Oob" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+   END_VAR
+BEGIN
+	FOR #i := 6 TO 9 DO
+		"Lane".clear[#i] := "pe_14"; // LP:XU-OOB
+	END_FOR;
+END_FUNCTION

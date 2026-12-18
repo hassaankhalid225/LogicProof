@@ -933,6 +933,9 @@ struct SessionDoc {
     last_seen: u64,
     method: String,
     reauth_at: Option<u64>,
+    /// A pending link proof (ADR-0056 §2); absent in rows written before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link_proof_at: Option<u64>,
     /// The ID token of a single sign-on session, kept only as the logout hint.
     id_token: Option<String>,
 }
@@ -946,6 +949,7 @@ impl SessionDoc {
             last_seen: s.last_seen,
             method: s.method.as_str().to_owned(),
             reauth_at: s.reauth_at,
+            link_proof_at: s.link_proof_at,
             id_token: s.id_token.as_ref().map(|h| h.0.to_string()),
         }
     }
@@ -963,6 +967,7 @@ impl SessionDoc {
             last_seen: self.last_seen,
             method,
             reauth_at: self.reauth_at,
+            link_proof_at: self.link_proof_at,
             id_token: self
                 .id_token
                 .map(|t| lp_auth::Hidden(zeroize::Zeroizing::new(t))),

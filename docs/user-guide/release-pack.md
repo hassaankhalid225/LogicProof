@@ -309,7 +309,11 @@ The test `verify_md_openssl_commands_check_the_signature` in `crates/lp-pack` ru
 commands from the generated `VERIFY.md` on the golden pack. They must pass, and a wrong key,
 a changed byte and an added file must each fail. The test is skipped, with the reason
 printed, when a tool is missing. It was checked with OpenSSL 3.0.13, jq and GNU coreutils
-on Linux. On macOS, the system `base64` and `sha256sum` differ (UNVERIFIED there).
+on Linux. On macOS, the system `base64` and `sha256sum` differ (UNVERIFIED there). On
+Windows, run the commands in WSL (a Linux shell): in Git Bash, `jq` for Windows ends its
+lines with CR LF, so step 5 lists every file as different even for a correct pack (seen on
+the GitHub Windows runner, 2026-12-17; the signature and checksum steps passed there). The
+test is skipped on Windows for this reason.
 
 A valid signature shows that the pack is unchanged since the holder of the key made it. It
 does not show that the analysis, the dispositions or the tests are correct or complete.

@@ -1,0 +1,14 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine HST. Hand-written; not a TIA Portal export; names invented.
+// standard data read by the safety program
+DATA_BLOCK "Std2F"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      v_lim : Int;
+      load_ok : Bool;
+      sway_ok : Bool;
+      brake_ok : Bool;
+      t_lim : Int;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented. -->
+<Document>
+  <Engineering version="V19" />
+  <SW.Tags.PlcTagTable ID="0">
+    <AttributeList><Name>IO</Name></AttributeList>
+    <ObjectList>
+      <SW.Tags.PlcTag ID="1" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.0</LogicalAddress><Name>estop_a</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="2" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.1</LogicalAddress><Name>estop_b</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="3" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.2</LogicalAddress><Name>jam_a</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="4" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.3</LogicalAddress><Name>jam_b</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="5" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.0</LogicalAddress><Name>pe_01</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="6" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.1</LogicalAddress><Name>pe_02</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="7" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.2</LogicalAddress><Name>pe_03</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="8" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.3</LogicalAddress><Name>pe_04</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="9" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.4</LogicalAddress><Name>pe_05</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="10" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.5</LogicalAddress><Name>pe_06</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="11" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.6</LogicalAddress><Name>pe_07</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="12" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I1.7</LogicalAddress><Name>pe_08</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="13" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.0</LogicalAddress><Name>pe_09</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="14" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.1</LogicalAddress><Name>pe_10</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="15" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.2</LogicalAddress><Name>pe_11</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="16" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.3</LogicalAddress><Name>pe_12</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="17" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.4</LogicalAddress><Name>pe_13</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="18" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.5</LogicalAddress><Name>pe_14</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="19" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.6</LogicalAddress><Name>pe_15</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="20" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.7</LogicalAddress><Name>pe_16</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="21" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I3.0</LogicalAddress><Name>pe_17</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="22" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I3.1</LogicalAddress><Name>pe_18</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="23" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I3.2</LogicalAddress><Name>pe_19</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="24" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I3.3</LogicalAddress><Name>pe_20</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="25" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I3.4</LogicalAddress><Name>pe_21</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="26" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I3.5</LogicalAddress><Name>pe_22</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="27" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I3.6</LogicalAddress><Name>pe_23</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="28" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I3.7</LogicalAddress><Name>pe_24</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="29" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I4.0</LogicalAddress><Name>pe_25</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="30" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I4.1</LogicalAddress><Name>pe_26</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="31" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I4.2</LogicalAddress><Name>pe_27</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="32" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I4.3</LogicalAddress><Name>pe_28</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="33" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I4.4</LogicalAddress><Name>pe_29</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="34" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I4.5</LogicalAddress><Name>pe_30</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="35" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I4.6</LogicalAddress><Name>pe_31</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="36" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I4.7</LogicalAddress><Name>pe_32</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="37" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I5.0</LogicalAddress><Name>pe_33</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="38" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I5.1</LogicalAddress><Name>pe_34</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="39" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.0</LogicalAddress><Name>ena_g5</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="40" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.1</LogicalAddress><Name>ena_g1</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="41" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.2</LogicalAddress><Name>ena_inf</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="42" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.3</LogicalAddress><Name>ena_rej</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="43" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q0.0</LogicalAddress><Name>lamp_lane</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="44" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q0.1</LogicalAddress><Name>lamp_x</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="45" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q0.2</LogicalAddress><Name>lamp_neg</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="46" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q0.3</LogicalAddress><Name>lamp_jam</Name></AttributeList></SW.Tags.PlcTag>
+    </ObjectList>
+  </SW.Tags.PlcTagTable>
+</Document>

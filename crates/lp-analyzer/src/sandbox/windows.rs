@@ -371,10 +371,16 @@ fn label_low(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Labels the job folder and `out.tmp` low, then lowers this process to low integrity.
+/// Labels the job folder, `out.tmp` and the result cache's objects folder (ADR-0042) low,
+/// then lowers this process to low integrity. Without the cache label every cache write was
+/// refused ("no write up") and the cache never filled on Windows. The folders' DACLs are
+/// unchanged, so other accounts still cannot write there.
 /// When labelling fails the process stays at its level (it could not write its output).
 fn low_integrity(policy: &Policy<'_>) -> Result<(), String> {
-    for d in [policy.job_dir, policy.write_dir].into_iter().flatten() {
+    for d in [policy.job_dir, policy.write_dir, policy.cache_dir]
+        .into_iter()
+        .flatten()
+    {
         label_low(d)?;
     }
     let token = open_token(TOKEN_ADJUST_DEFAULT | TOKEN_QUERY)?;

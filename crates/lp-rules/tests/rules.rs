@@ -267,6 +267,42 @@ fn rc01_a_complete_list_decides_every_location() {
 }
 
 #[test]
+fn rc01_a_declared_writer_hop_does_not_say_writability_unknown() {
+    // holdout3 O-1 (ADR-0057): the export states nothing about "hmi_btn" (a memory tag), the
+    // hints file declares it writable; the first hop of the path said "(writability unknown)"
+    // while the evidence said "hints external_access".
+    let r = scl_with(
+        SCL_REGISTER,
+        &hints(
+            r#"{"schema":"logicproof.model-hints/2","external_access":{"entries":[{"ref":"\"hmi_btn\"","channel":"hmi"}]}}"#,
+        ),
+    );
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.rule == "RC-01" && f.location == "\"hmi_btn\"")
+        .unwrap_or_else(|| panic!("{}", r.render_text()));
+    assert!(f.evidence["writable"].contains("hints"), "{f:?}");
+    assert_eq!(
+        f.path[0], "Ext [\"hmi_btn\"] (writable: hints external_access)",
+        "{:?}",
+        f.path
+    );
+    assert!(
+        f.path.iter().all(|h| !h.contains("writability unknown")),
+        "{:?}",
+        f.path
+    );
+    // Not declared: the hop keeps the graph's own words (negative).
+    let r = scl_with(SCL_REGISTER, &Hints::none());
+    assert!(
+        r.findings.iter().all(|f| f.rule != "RC-01"),
+        "{}",
+        r.render_text()
+    );
+}
+
+#[test]
 fn rc01_an_incomplete_list_keeps_the_rest_not_checked() {
     let r = scl_with(
         SCL_REGISTER,

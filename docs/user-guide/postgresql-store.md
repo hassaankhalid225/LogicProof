@@ -303,14 +303,24 @@ What is shared through the database: sign-in sessions (a load balancer does not 
 sessions; a sign-out on one process ends the session on all), the failed-login lockout (failed
 attempts on all processes count together) and the status of analysis jobs (a job started on
 one process can be followed on another; its result is read from the shared object store). The
-analysis itself runs on the process that accepted it. If that process stops, its unfinished
-jobs are dropped when it starts again (its job folder is cleared); start the analysis again.
+analysis itself runs on the process that accepted it. While a job is queued or running, that
+process writes a sign of life (heartbeat) to the job row every quarter of the lease
+(ADR-0056). If the process stops or is killed, the other processes mark its open jobs as
+**failed** with `job.lease-expired` once there has been no sign of life for longer than
+`analyzer.job_lease_secs` (default 120 s, range 2 to 3600); the job then no longer counts
+against the queue limit. Start the analysis again. A result that arrives after its job
+expired is not imported. When the process starts again, its job folder is cleared. The
+expiry is not in the audit log (jobs are not audited; the analysis that is imported is).
+Keep `job_lease_secs` at least twice `lock_timeout_secs` (the server logs a warning
+otherwise): a process that waits for the store lock cannot write its heartbeat. The lease is
+measured with the servers' clocks; processes on several hosts need synchronised clocks (NTP).
 
 Tested with two `lp-server serve` processes on one host (`services/api/tests/multiprocess.rs`,
 part of `just test-pg`): sign-in on one and use on the other, sign-out across, interleaved
 writes from both (one linear audit chain, unique ids), lockout counted across both, a job
 followed and its result read on the other process, four-eyes across processes, a third process
-on a data folder in use refused; after both stop, `lp-server verify-store` passes for each and
+on a data folder in use refused, a job of a process killed with SIGKILL marked failed
+(`job.lease-expired`) by the other process after its lease; after both stop, `lp-server verify-store` passes for each and
 the audit log verifies against the shared checkpoint. Output of `verify-store` after such a run:
 
 ```
@@ -339,6 +349,8 @@ The file store stays one process per data folder: a second server, an offline co
 | `the database schema is at version N, newer than this lp-server knows` | The database was migrated by a newer version. Run that version, or restore the backup. |
 | `lp_audit_log is append-only: UPDATE refused` (from `psql`) | Expected: the audit table cannot be changed. |
 | `lp_audit_log … checkpoint` or `first broken entry` at start | The audit table was changed outside the server. Restore from the backup. |
+| Job failed with `job.lease-expired` | The process that ran it stopped answering for longer than `analyzer.job_lease_secs` (stopped, killed, or blocked). Start the analysis again; check that process's log. |
+| `analyzer.job_lease_secs (N) is less than twice store.lock_timeout_secs (M)` (warning at start) | Raise `analyzer.job_lease_secs`, or jobs of a process that waits for the store lock may be marked failed although they are still running. |
 | `another lp-server process … is using this data folder` | Each process needs its own `data_dir`; stop the other process or give this one its own folder. |
 | `… names a database server on another host without sslmode=verify-full` | Add `sslmode=verify-full` (and `sslrootcert=` for a private CA) to the connection string. |
 | `TLS with the PostgreSQL server failed: …` | Certificate not from the CA in `sslrootcert`, not valid for the host name, or the server has no TLS; the message names which. |

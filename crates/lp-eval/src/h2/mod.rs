@@ -299,6 +299,9 @@ pub(crate) struct Hand {
     pub why: String,
     pub qual: Option<&'static str>,
     pub hop: Option<&'static str>,
+    /// `holdout3`: expected RC-01 findings in the mutant, `(SF, location, must)`: `must` = the
+    /// finding is required, otherwise it must be absent (empty for `holdout2`).
+    pub rc01: Vec<(&'static str, &'static str, bool)>,
 }
 
 /// Hand-written mutation constructor.
@@ -321,6 +324,7 @@ pub(crate) fn hand(
         why: why.into(),
         qual: None,
         hop: None,
+        rc01: Vec::new(),
     }
 }
 
@@ -331,6 +335,11 @@ impl Hand {
     }
     pub(crate) fn hop(mut self, h: &'static str) -> Self {
         self.hop = Some(h);
+        self
+    }
+    /// `holdout3`: an RC-01 finding for `sf` on `location` is required (`must`) or forbidden.
+    pub(crate) fn rc01(mut self, sf: &'static str, location: &'static str, must: bool) -> Self {
+        self.rc01.push((sf, location, must));
         self
     }
 }
@@ -419,6 +428,19 @@ pub(crate) struct Mut {
     pub zero: bool,
     pub qual: Option<&'static str>,
     pub hop: Option<&'static str>,
+    pub rc01: Vec<(&'static str, &'static str, bool)>,
+}
+
+/// Expected safety-rule results of a machine (`holdout3`: run with `impact --rules`).
+#[derive(Clone, Debug)]
+pub(crate) struct RulesExp {
+    /// Expected RC-01 status on base vs identical copy (`checked`, `partial`, `not-checked`).
+    pub rc01_status: &'static str,
+    /// `(SF, location, must, why)`: an RC-01 finding is required (`must`) or forbidden.
+    pub rc01: Vec<(&'static str, &'static str, bool, &'static str)>,
+    /// The machine's bypass operand (MO-08) is declared externally writable in the hints, so
+    /// every MO-08 mutation must raise RC-01 for each SF it is safety-relevant for.
+    pub bypass_writable: bool,
 }
 
 /// A machine.
@@ -439,6 +461,10 @@ pub(crate) struct Machine {
     pub sanity: Vec<(&'static str, V, &'static str)>,
     /// Task/OB and F-runtime-group mapping, as text for the manifest.
     pub tasks: Vec<&'static str>,
+    /// Generator seed (automatic operator streams are keyed by machine and element id).
+    pub seed: u64,
+    /// `holdout3`: expected safety-rule results (None: `impact` runs without `--rules`).
+    pub rules: Option<RulesExp>,
 }
 
 impl Machine {
@@ -465,8 +491,14 @@ impl Machine {
         }
         panic!("{}: no network {el}", self.id)
     }
-    /// Register (`logicproof.sf-register/1`).
+    /// Register (`logicproof.sf-register/1`). Machines with rule expectations belong to
+    /// `holdout3` and name that evaluator; `holdout2` registers stay byte-identical.
     pub(crate) fn register(&self) -> String {
+        let (who, when) = if self.rules.is_some() {
+            ("SYNTHETIC holdout3 evaluator", "2026-12-17")
+        } else {
+            ("SYNTHETIC holdout2 evaluator", "2026-12-16")
+        };
         let fns: Vec<Value> = self
             .sfs
             .iter()
@@ -477,10 +509,10 @@ impl Machine {
                     "inputs": s.inputs.iter().map(|o| json!({"ref": o})).collect::<Vec<_>>(),
                     "outputs": s.outputs.iter().map(|o| json!({"ref": o})).collect::<Vec<_>>(),
                     "tests": [{"id": format!("VT-{}", s.id), "text": format!("Validate: {}", s.name)}],
-                    "owner": "SYNTHETIC holdout2 evaluator",
+                    "owner": who,
                     "status": "confirmed",
-                    "confirmed_by": "SYNTHETIC holdout2 evaluator",
-                    "confirmed_at": "2026-12-16"
+                    "confirmed_by": who,
+                    "confirmed_at": when
                 })
             })
             .collect();
@@ -1027,7 +1059,7 @@ pub(crate) fn generate(m: &Machine) -> Vec<Mut> {
             by_op.entry(h.op).or_default().push(h);
         }
         for (op, mut v) in by_op {
-            let mut rng = Rng::new(SEED2, &format!("{}/{}/{op}", m.id, e.id));
+            let mut rng = Rng::new(m.seed, &format!("{}/{}/{op}", m.id, e.id));
             rng.shuffle(&mut v);
             v.truncate(CAP);
             cands.extend(v);
@@ -1073,13 +1105,39 @@ pub(crate) fn generate(m: &Machine) -> Vec<Mut> {
             zero: matches!(h.truth, Truth::Noise),
             qual: h.qual,
             hop: h.hop,
+            rc01: h.rc01.clone(),
         });
     }
     out
 }
 
+/// Set metadata written into a ground-truth manifest.
+pub(crate) struct Meta {
+    pub set: &'static str,
+    pub author: &'static str,
+    pub created: &'static str,
+    pub tool: &'static str,
+    pub reviewer: &'static str,
+}
+
+/// `holdout2` manifest metadata.
+pub(crate) const META2: Meta = Meta {
+    set: "holdout2",
+    author: "holdout2 evaluator (independent agent session; did not read lp-diff, lp-impact, lp-slice, lp-graph, lp-lower, lp-model, lp-l5x or lp-pipeline code, their design notes, or earlier lp-eval results)",
+    created: "2026-12-16",
+    tool: "lp-eval holdout2 generator",
+    reviewer: "holdout2 evaluator",
+};
+
 /// The ground-truth manifest of a machine (frozen with the corpus).
 pub(crate) fn manifest(m: &Machine, muts: &[Mut]) -> Value {
+    manifest_with(m, muts, &META2)
+}
+
+/// The ground-truth manifest of a machine for a set (frozen with the corpus). Fields that only
+/// `holdout3` uses (RC-01 expectations) are written only when the machine has rule
+/// expectations, so that the `holdout2` manifests stay byte-identical.
+pub(crate) fn manifest_with(m: &Machine, muts: &[Mut], meta: &Meta) -> Value {
     let base = base_files(m);
     let artefacts: Vec<Value> = base
         .iter()
@@ -1107,7 +1165,7 @@ pub(crate) fn manifest(m: &Machine, muts: &[Mut]) -> Value {
     let ms: Vec<Value> = muts
         .iter()
         .map(|x| {
-            json!({
+            let mut v = json!({
                 "id": x.id,
                 "operator": x.op,
                 "variant": x.variant,
@@ -1123,12 +1181,16 @@ pub(crate) fn manifest(m: &Machine, muts: &[Mut]) -> Value {
                 })).collect::<Vec<_>>(),
                 "expected_qualifier": x.qual,
                 "expected_hop": x.hop
-            })
+            });
+            if m.rules.is_some() {
+                v["expected_rc01"] = json!(x.rc01.iter().map(|(sf, loc, must)| json!({"sf": sf, "location": loc, "finding": if *must { "required" } else { "forbidden" }})).collect::<Vec<_>>());
+            }
+            v
         })
         .collect();
-    json!({
+    let mut out = json!({
         "schema_version": "1.0.0",
-        "set": "holdout2",
+        "set": meta.set,
         "project": {
             "id": m.id,
             "title": m.title,
@@ -1136,21 +1198,28 @@ pub(crate) fn manifest(m: &Machine, muts: &[Mut]) -> Value {
             "vendor": m.vendor,
             "holdout": true,
             "provenance": {
-                "authors": ["holdout2 evaluator (independent agent session; did not read lp-diff, lp-impact, lp-slice, lp-graph, lp-lower, lp-model, lp-l5x or lp-pipeline code, their design notes, or earlier lp-eval results)"],
-                "created": "2026-12-16",
+                "authors": [meta.author],
+                "created": meta.created,
                 "method": "hand_written",
-                "tool": "lp-eval holdout2 generator",
+                "tool": meta.tool,
                 "no_vendor_code_statement": "SYNTHETIC. Written from scratch from PLC semantics. No vendor sample, library block, manual text or earlier corpus logic copied; only the input syntax of the repository's own self-authored fixtures was followed."
             },
             "licence": "LicenseRef-LogicProof-Internal"
         },
-        "generator": {"seed": format!("{SEED2:#x}"), "cap_per_element_and_operator": CAP},
+        "generator": {"seed": format!("{:#x}", m.seed), "cap_per_element_and_operator": CAP},
         "versions": [{"id": "BASE", "artefacts": artefacts}],
         "tasks": m.tasks,
         "sanity": m.sanity.iter().map(|(sf, v, why)| json!({"sf": sf, "verdict": v.file(), "rationale": why})).collect::<Vec<_>>(),
         "safety_functions": sfs,
         "elements": els,
         "mutations": ms,
-        "reviews": [{"by": "holdout2 evaluator", "role": "author", "date": "2026-12-16", "scope": "full", "result": "approved (single author: no second review yet)"}]
-    })
+        "reviews": [{"by": meta.reviewer, "role": "author", "date": meta.created, "scope": "full", "result": "approved (single author: no second review yet)"}]
+    });
+    if let Some(r) = &m.rules {
+        out["expected_rules"] = json!({
+            "rc01_status": r.rc01_status,
+            "rc01": r.rc01.iter().map(|(sf, loc, must, why)| json!({"sf": sf, "location": loc, "finding": if *must { "required" } else { "forbidden" }, "rationale": why})).collect::<Vec<_>>()
+        });
+    }
+    out
 }

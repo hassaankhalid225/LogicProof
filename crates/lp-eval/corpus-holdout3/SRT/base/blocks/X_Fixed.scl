@@ -1,0 +1,9 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// constant indices
+FUNCTION "X_Fixed" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+	"Lane".clear[3] := "pe_28"; // LP:XP-FIX3
+	"Lane".clear[5] := "pe_29" AND "jam_b"; // LP:XP-FIX5
+END_FUNCTION

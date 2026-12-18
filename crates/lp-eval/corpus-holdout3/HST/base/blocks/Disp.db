@@ -1,0 +1,15 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine HST. Hand-written; not a TIA Portal export; names invented.
+// display values
+DATA_BLOCK "Disp"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      v_show : Int;
+      dim : Int;
+      dev_show : Int;
+      sway_show : Real;
+      dim_ok : Bool;
+      lim_ok : Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

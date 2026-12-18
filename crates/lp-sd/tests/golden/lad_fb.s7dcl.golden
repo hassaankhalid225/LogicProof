@@ -13,7 +13,7 @@ unit FB ConveyorCtl (dev:cpu0/unit:::ConveyorCtl)
   var output Run: Bool
   var output Alarm: Bool
   var static state: opaque[unresolved-type:UDT_State]
-  var static tmr: sys[siemens.ton@?(not-recorded)]
+  var static tmr: sys[siemens.ton:TON_TIME@?(not-recorded)]
   var static edge: Bool
   var static count: Int
   var static helper: opaque[unresolved-type:"HelperFb"]
@@ -97,4 +97,4 @@ sd-network dev:cpu0/unit:::ConveyorCtl 5 scl lang=SCL digest=-
   title[x-mlc] MLC_n3
 # texts applied: 3
 # unit.sem
-f715082e23c682506283d487fd777b3ed565525fad9e4391e87c097bbf2e13a6  dev:cpu0/unit:::ConveyorCtl
+0b76237c8d8e0dd19e87499502f051c5c69fea57975f38d12a217355dad9e648  dev:cpu0/unit:::ConveyorCtl

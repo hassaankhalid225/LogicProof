@@ -1,0 +1,13 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lanes 0..n, n from a communication partner
+FUNCTION "X_VarB" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+   END_VAR
+BEGIN
+	FOR #i := 0 TO "Hmi".n DO
+		"Lane".clear[#i] := "pe_25"; // LP:XU-VARB
+	END_FOR;
+END_FUNCTION

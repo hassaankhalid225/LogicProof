@@ -32,9 +32,10 @@ clippy:
 # All linters: Rust and web.
 lint: fmt-check clippy web-lint web-typecheck
 
-# Rust tests (unit, property, malicious-input, doc tests).
+# Rust tests (unit, property, malicious-input, doc tests). --no-fail-fast: one run lists every
+# failing test binary (CI on Windows cannot be reproduced locally).
 test-rust:
-    cargo test --workspace --locked
+    cargo test --workspace --locked --no-fail-fast
 
 # All tests: Rust and web.
 test: test-rust web-test
@@ -91,7 +92,7 @@ refeq-ref rev:
     cd target/refeq/src-{{rev}} && cargo build --locked --release -p lp-cli --bin logicproof --target-dir ../target
     cp target/refeq/target/release/logicproof target/refeq/logicproof-{{rev}}
 
-# Pairs go to target/lp-eval/{ci,open,holdout,holdout2} (several minutes; runs the evaluations too).
+# Pairs go to target/lp-eval/{ci,open,holdout,holdout2,holdout3} (several minutes; runs the evaluations too).
 # Write every lp-eval mutation pair (inputs of `just refeq`).
 refeq-corpora:
     cargo build --locked --release -p lp-cli --bin logicproof

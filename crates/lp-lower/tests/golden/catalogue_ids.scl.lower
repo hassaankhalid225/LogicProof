@@ -11,15 +11,15 @@ unit FB FB_CatalogueIds (dev:cpu0/unit:::FB_CatalogueIds)
   var output r: Real
   var output cq: Bool
   var output cv: Int
-  var static t1: sys[siemens.ton@?(not-recorded)]
-  var static t2: sys[siemens.tof.iec-instance@?(not-recorded)]
-  var static re: sys[siemens.r_trig@?(not-recorded)]
-  var static fe: sys[siemens.f_trig@?(not-recorded)]
-  var static es: sys[siemens.fsys.estop1@?(not-recorded)]
-  var static door: sys[siemens.fsys.sfdoor@?(not-recorded)]
-  var static c: sys[siemens.ctu@?(not-recorded)]
-  var static d: sys[siemens.ctud@?(not-recorded)]
-  var static acc: sys[siemens.tonr@?(not-recorded)]
+  var static t1: sys[siemens.ton:TON_TIME@?(not-recorded)]
+  var static t2: sys[siemens.tof.iec-instance:TOF_TIME@?(not-recorded)]
+  var static re: sys[siemens.r_trig:R_TRIG@?(not-recorded)]
+  var static fe: sys[siemens.f_trig:F_TRIG@?(not-recorded)]
+  var static es: sys[siemens.fsys.estop1:ESTOP1@?(not-recorded)]
+  var static door: sys[siemens.fsys.sfdoor:SFDOOR@?(not-recorded)]
+  var static c: sys[siemens.ctu:CTU_INT@?(not-recorded)]
+  var static d: sys[siemens.ctud:CTUD_INT@?(not-recorded)]
+  var static acc: sys[siemens.tonr:TONR_TIME@?(not-recorded)]
   network 1 text
     entry B0
     B0 -> []
@@ -49,5 +49,5 @@ unit GLOBAL_DB CntDb (dev:cpu0/unit:::CntDb)
   attr lp.db.based_on = IEC_COUNTER (semantic)
 lossless true
 # unit.sem
-40caaeff6b11e59f353aa05faade6fae2083a7b2bba71649679fcff61a1d66d4  dev:cpu0/unit:::FB_CatalogueIds
+1e267d5ddc10512c1fd4a38491fd04bfc58bbe54afd73b4e2d0299b7c9582342  dev:cpu0/unit:::FB_CatalogueIds
 e3c1c5bd31ae53453a01db3769949eafde90f918d527b2560429d0e1f07ff100  dev:cpu0/unit:::CntDb

@@ -1,0 +1,35 @@
+{
+  "schema": "logicproof.model-hints/2",
+  "source": "user",
+  "tasks": [
+    { "ob": "Main", "kind": "program-cycle" },
+    { "ob": "FOB_1", "kind": "cyclic", "priority": 12 }
+  ],
+  "runtime_groups": [
+    { "id": "RTG1", "main_block": "F_Hoist", "calling_ob": "FOB_1" }
+  ],
+  "f_io": [
+    { "tag": "estop_a", "direction": "in", "module": "F-DI 8x24VDC", "channel": "0" },
+    { "tag": "estop_b", "direction": "in", "module": "F-DI 8x24VDC", "channel": "1" },
+    { "tag": "trav_req", "direction": "in", "module": "F-DI 8x24VDC", "channel": "2" },
+    { "tag": "sls_ok", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "0" },
+    { "tag": "ena_hoist", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "1" },
+    { "tag": "ena_trav", "direction": "out", "module": "F-DQ 4x24VDC", "channel": "2" }
+  ],
+  "standard_io": ["load_a", "load_b", "spare_int", "spare_int2", "sway_x", "sway_y", "sway_z", "brake_heat", "motor_on", "spare_in", "spare_in2", "lamp_service"],
+  "external_access": {
+    "entries": [
+      { "ref": "\"Cfg\".v_max_req", "channel": "opc-ua", "source": "SYNTHETIC OPC UA server configuration HST 2026-12-17" },
+      { "ref": "\"Cfg\".v_mode", "channel": "hmi", "source": "SYNTHETIC HMI tag list HST 2026-12-17" },
+      { "ref": "\"Cfg\".setup", "channel": "hmi", "source": "SYNTHETIC HMI tag list HST 2026-12-17" },
+      { "ref": "\"Cfg\".load_max", "channel": "hmi", "source": "SYNTHETIC HMI tag list HST 2026-12-17" },
+      { "ref": "\"Cfg\".brake_reset", "channel": "communication", "source": "SYNTHETIC PLC-to-PLC exchange list 2026-12-17" },
+      { "ref": "\"Cfg\".t_fast", "channel": "communication" },
+      { "ref": "\"Cfg\".lamp_dim", "channel": "hmi" },
+      { "ref": "\"Cfg\".hours_rst", "channel": "other", "source": "SYNTHETIC maintenance web page configuration 2026-12-17" },
+      { "ref": "\"Cfg\".bypass", "channel": "hmi", "source": "SYNTHETIC HMI tag list HST 2026-12-17" }
+    ],
+    "complete": true,
+    "note": "SYNTHETIC: every externally writable location stated by the holdout3 evaluator"
+  }
+}

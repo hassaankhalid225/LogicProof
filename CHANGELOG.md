@@ -57,6 +57,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a cold run (differential tests); the approval re-run, `record` and `verify` never use it.
 
 ### Changed
+- holdout3 fixes (ADR-0057, analysis version `lp-analysis/6`): a changed width of a declared
+  IEC counter/timer instance type (`CTU_INT` -> `CTU_SINT`) or counter/timer data block type
+  (`IEC_COUNTER` -> `IEC_SCOUNTER`) is now a change that reaches the functions reading the
+  instance or block (before: no change, or an unmapped seed, and *not affected*); a semantic
+  change that cannot be placed in the graph gives *unknown* (rule `unmapped`), never *not
+  affected*; code that may run only through an unresolved call is no longer seeded as a whole
+  and no longer makes the task "Safety (inferred)" (class *unknown*, `may-call-unknown-code`);
+  the RC-01 hop text for a tag declared in the hints says `(writable: hints external_access)`.
+  Analyses made before `/6` and still waiting for approval answer `409 inputs.changed`.
 - A standard function called with an output argument (`MAX(…, ENO => x)`) is lowered as an
   unresolved call (widened) instead of a pure call that dropped the write to `x` (ADR-0054).
 - `lp-catalog` 2026.12.1: `F_TRIG` is E-OBS / S-RES and precise (Part, pins `CLK`/`Q` and system

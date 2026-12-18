@@ -477,6 +477,50 @@ impl Drop for Reserved {
     }
 }
 
+/// Checks the signed-in person's own password like a login (lockout reservation, M8 review
+/// F-02) and answers the caller. `403 reauth.failed` for a wrong password, `429 auth.locked`
+/// while the name is locked. Used before an identity link starts (ADR-0056 §2).
+pub(crate) async fn prove_password(
+    s: &Shared,
+    headers: &HeaderMap,
+    password: String,
+) -> ApiResult<Caller> {
+    let password = zeroize::Zeroizing::new(password);
+    let (c, stored, ticket) = {
+        let mut inner = s.lock();
+        let c = caller(s, &mut inner, headers, true)?;
+        let Some(t) = inner.lockout.begin(&c.username, s.now()) else {
+            return Err(locked_error("password checks"));
+        };
+        let stored = inner
+            .state
+            .users
+            .get(&c.actor_id)
+            .map(|u| u.password_hash.clone())
+            .unwrap_or_default();
+        (c, stored, t)
+    };
+    let attempt = Reserved {
+        s: Arc::clone(s),
+        ticket: Some(ticket),
+    };
+    let stored = if stored.is_empty() {
+        s.dummy_hash.clone()
+    } else {
+        stored
+    };
+    let ok = verify_password(s, password.to_string(), stored).await?;
+    attempt.settle(ok);
+    if !ok {
+        return Err(problem(
+            StatusCode::FORBIDDEN,
+            "reauth.failed",
+            "the current password is wrong",
+        ));
+    }
+    Ok(c)
+}
+
 fn locked_error(what: &str) -> ApiError {
     problem(
         StatusCode::TOO_MANY_REQUESTS,
@@ -1196,6 +1240,7 @@ async fn reset_password(
         u.password_hash = password_hash;
         u.password_set_by = Some(c.actor_id.clone());
     }
+    crate::sso::unlink_on_password(&s, &mut inner, &c.actor_id, &target, "password-reset")?;
     inner.sessions.remove_user(&target);
     save(&s, &mut inner)?;
     Ok(StatusCode::NO_CONTENT)
@@ -1268,6 +1313,8 @@ async fn change_password(
         u.password_hash = password_hash;
         u.password_set_by = Some(c.actor_id.clone());
     }
+    // A link made with a stolen session must not outlive the password change (ADR-0056 §2).
+    crate::sso::unlink_on_password(&s, &mut inner, &c.actor_id, &c.actor_id, "password-change")?;
     inner.sessions.remove_user_except(&c.actor_id, &c.token);
     save(&s, &mut inner)?;
     Ok(StatusCode::NO_CONTENT)
@@ -1754,10 +1801,38 @@ pub(crate) fn new_job_id() -> Result<String, AnalysisError> {
     Ok(format!("job-{}", t.get(..24).unwrap_or(&t)))
 }
 
+/// Changes an open job. A job that already ended is left alone: another server process may
+/// have marked it failed when its lease expired (ADR-0056 §3).
 fn set_job(s: &AppState, job_id: &str, f: impl FnOnce(&mut JobEntry)) {
     let mut inner = s.lock();
-    if let Some(j) = inner.jobs.get_mut(job_id) {
+    if let Some(j) = inner.jobs.get_mut(job_id).filter(|j| j.is_open()) {
         f(j);
+    }
+}
+
+/// How often the process that runs a job renews its lease: four times per lease (ADR-0056 §3).
+fn heartbeat_every(s: &AppState) -> std::time::Duration {
+    std::time::Duration::from_millis(s.config.analyzer.job_lease_secs.saturating_mul(250))
+        .max(std::time::Duration::from_millis(250))
+}
+
+/// Marks the open jobs of other server processes whose lease expired as failed (ADR-0056 §3).
+/// Called wherever jobs are read or counted, inside the critical section, so the change is
+/// written with it (PostgreSQL: `lp_jobs`). Not audited: jobs are runtime bookkeeping, not
+/// audit events (ADR-0051); the analysis itself was never imported.
+fn expire_jobs(s: &AppState, inner: &mut Inner) {
+    let n = crate::expire_jobs(
+        &mut inner.jobs,
+        &s.instance,
+        s.now(),
+        s.config.analyzer.job_lease_secs,
+    );
+    if n > 0 {
+        crate::log_line(&format!(
+            "{n} analysis job(s) of another server process marked failed: lease of {} s expired ({})",
+            s.config.analyzer.job_lease_secs,
+            crate::JOB_LEASE_EXPIRED
+        ));
     }
 }
 
@@ -1811,7 +1886,7 @@ const MAX_OPEN_JOBS: usize = 32;
 /// Refuses a new job when the author or the server has too many open jobs (`429 job.limit`):
 /// each holds its captured inputs in memory and in the spool folder.
 fn queue_room(inner: &Inner, author: &str) -> ApiResult<()> {
-    let open = |j: &&JobEntry| matches!(j.state, JobState::Queued | JobState::Running);
+    let open = |j: &&JobEntry| j.is_open();
     let all = inner.jobs.values().filter(open).count();
     let mine = inner
         .jobs
@@ -1858,6 +1933,7 @@ async fn get_job(
     let mut inner = s.lock();
     let c = caller(&s, &mut inner, &headers, false)?;
     read_roles(&inner, &c, &pid)?;
+    expire_jobs(&s, &mut inner);
     let j = inner
         .jobs
         .get(&jid)
@@ -2059,6 +2135,7 @@ async fn create_analysis(
                 "the Author role is needed to create a change analysis",
             ));
         }
+        expire_jobs(&s, &mut inner);
         queue_room(&inner, &c.actor_id)?;
         c
     };
@@ -2098,6 +2175,7 @@ async fn create_analysis(
     let job_id = new_job_id().map_err(|e| analysis_problem(&e))?;
     let view = {
         let mut inner = s.lock();
+        expire_jobs(&s, &mut inner);
         queue_room(&inner, &author.actor_id)?;
         prune_jobs(&mut inner);
         let now = s.now();
@@ -2110,6 +2188,7 @@ async fn create_analysis(
             state: JobState::Queued,
             analysis_id: None,
             error: None,
+            heartbeat: now,
         };
         let v = job_view(&job_id, &j);
         inner.jobs.insert(job_id.clone(), j);
@@ -2118,9 +2197,34 @@ async fn create_analysis(
     let st = Arc::clone(&s);
     let id = job_id.clone();
     tokio::spawn(async move {
-        let outcome = match run_analysis(&st, &id, r, Some(pid.clone())).await {
+        // The job's lease is renewed while it waits for a slot and while it runs (ADR-0056
+        // §3); the renewal stops with this task, or with the process.
+        let work = run_analysis(&st, &id, r, Some(pid.clone()));
+        tokio::pin!(work);
+        let mut beat = tokio::time::interval(heartbeat_every(&st));
+        beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let ran = loop {
+            tokio::select! {
+                out = &mut work => break out,
+                _ = beat.tick() => {
+                    let now = st.now();
+                    set_job(&st, &id, |j| j.heartbeat = j.heartbeat.max(now));
+                }
+            }
+        };
+        let outcome = match ran {
             Ok(out) => {
                 let mut inner = st.lock();
+                // Another server process may have given the job up (lease expired while this
+                // process was stalled): its result is not imported, so no analysis appears
+                // behind a job that reads "failed".
+                if !inner.jobs.get(&id).is_some_and(JobEntry::is_open) {
+                    crate::log_line(&format!(
+                        "analysis job {id} finished after another server process had marked it failed ({}); result not imported",
+                        crate::JOB_LEASE_EXPIRED
+                    ));
+                    return;
+                }
                 // The author may have lost the role while the job ran.
                 let still_author = lp_auth::permits(
                     &inner.state.roles(&pid, &author.actor_id),

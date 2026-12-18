@@ -461,15 +461,31 @@ fn f5_moving_a_program_into_a_task_seeds_only_the_moved_program() {
 
 #[test]
 fn f5_moving_the_feeder_program_still_affects() {
-    // The moved program writes the feeder: its own seed reaches the function.
+    // The moved program writes the feeder in a second rung: its own seed reaches the
+    // function.
     let p = |moved: bool| {
+        tasks_project(moved).replace(
+            "XIC(Btn)OTE(Lamp);]]></Text></Rung>\n",
+            "XIC(Btn)OTE(Lamp);]]></Text></Rung>\n<Rung Number=\"1\" Type=\"N\"><Text><![CDATA[XIC(Lamp)OTE(Feed);]]></Text></Rung>\n",
+        )
+    };
+    let r = l5x_impact(&p(false), &p(true));
+    expect(&r, "SF-0", Verdict::Affected, &[]);
+    assert_eq!(r.unresolved_calls(), 0, "{}", r.render_text());
+    // Until `lp-analysis/6` the fixture put both rungs into one rung text, which does not
+    // parse (opaque, writes `Top`); it was `affected` only because every unit that the
+    // moved program's unknown code might call was seeded as a whole (holdout3 F-4). The
+    // moved program's own path goes through its opaque rung: widened, so unknown.
+    let q = |moved: bool| {
         tasks_project(moved).replace(
             "XIC(Btn)OTE(Lamp);",
             "XIC(Btn)OTE(Lamp);XIC(Lamp)OTE(Feed);",
         )
     };
-    let r = l5x_impact(&p(false), &p(true));
-    expect(&r, "SF-0", Verdict::Affected, &[]);
+    let r = l5x_impact(&q(false), &q(true));
+    let f = r.function("SF-0").unwrap();
+    assert_eq!(f.verdict, Verdict::Unknown, "{}", r.render_text());
+    assert_eq!(f.rule, "V3 incomplete-project");
 }
 
 // F-1: equal SignatureID and equal encoded content establish unchanged protected content.

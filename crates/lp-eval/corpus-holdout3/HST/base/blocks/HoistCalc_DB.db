@@ -1,0 +1,6 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine HST. Hand-written; not a TIA Portal export; names invented.
+DATA_BLOCK "HoistCalc_DB"
+VERSION : 0.1
+"HoistCalc"
+BEGIN
+END_DATA_BLOCK

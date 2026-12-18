@@ -79,7 +79,7 @@ docs/                         STATUS, research, product, architecture, decisions
 Prereqs: rustup, Node 22+, pnpm 10, `cargo install just cargo-deny --locked`, `just secrets-install` (pinned gitleaks).
 - `just ci` runs everything CI runs: fmt-check, clippy, test-rust, determinism, deny, web-*.
 - `just fmt` / `just fmt-check`; `just clippy` (= `cargo clippy --workspace --all-targets --locked -- -D warnings`).
-- `just test` (= `cargo test --workspace --locked` + `pnpm --filter @logicproof/web test`).
+- `just test` (= `cargo test --workspace --locked --no-fail-fast` + `pnpm --filter @logicproof/web test`).
 - `just determinism`: canonical vectors twice + compare with `tests/determinism/canon-vectors.txt`.
   Changing canonical form or hashing: `just determinism-bless` + bump `canon` (IR-35).
 - `just deny`, `just web-licenses`: licence/advisory gates. `just sbom`: cargo-cyclonedx.

@@ -1,0 +1,12 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lane flags written by standard code, read by the safety program
+DATA_BLOCK "Lane"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      clear : Array[0..7] of Bool;
+      jam : Array[0..7] of Bool;
+      rej : Array[0..7] of Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK

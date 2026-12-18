@@ -1,6 +1,7 @@
 import { LocalizationProvider } from "@fluent/react";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { matchCommands, pageCommands } from "../commands";
 import { createLocalization } from "../i18n";
 import { analysisDetail, fetchStub } from "../test/fixtures";
 import { AnalysisPage } from "./AnalysisPage";
@@ -10,7 +11,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(detail = analysisDetail()) {
+function setup(detail = analysisDetail(), lang: "en" | "de" = "en") {
   const stub = fetchStub({
     "GET /api/v1/projects/P-0001/analyses/CA-0001": { status: 200, body: detail },
     "GET /api/v1/projects/P-0001": {
@@ -28,7 +29,7 @@ function setup(detail = analysisDetail()) {
   });
   vi.stubGlobal("fetch", vi.fn(stub.impl));
   render(
-    <LocalizationProvider l10n={createLocalization("en")}>
+    <LocalizationProvider l10n={createLocalization(lang)}>
       <AnalysisPage pid="P-0001" aid="CA-0001" />
     </LocalizationProvider>,
   );
@@ -125,5 +126,60 @@ describe("AnalysisPage", () => {
     expect(cmd).toContain("--vendor-compare <press/vc.json>");
     expect(cmd).toContain("--approval CA-0001.approval.json");
     expect(screen.getByText("typed by Erik Engineer", { exact: false })).toBeDefined();
+  });
+});
+
+describe("command palette: traceability graphs (ADR-0056 §4)", () => {
+  afterEach(() => {
+    window.location.hash = "";
+  });
+
+  async function traceCommands(query: string) {
+    await screen.findByRole("heading", { name: "Safety functions" });
+    // The functions arrive with the analysis; the page registers their commands then.
+    await waitFor(() => expect(pageCommands().some((c) => c.id === "trace-SF-03")).toBe(true));
+    return matchCommands(pageCommands(), query);
+  }
+
+  it("typing 'trace' finds one command per safety function and the current one", async () => {
+    setup();
+    const found = await traceCommands("trace");
+    expect(found.map((c) => c.label)).toEqual([
+      "Traceability graph of the current safety function",
+      "Traceability graph of SF-05 Function SF-05",
+      "Traceability graph of SF-09 Function SF-09",
+      "Traceability graph of SF-03 Function SF-03",
+      "Traceability graph of SF-01 Function SF-01",
+    ]);
+    // A function id narrows it to that function; running it opens its graph.
+    const [one, ...rest] = await traceCommands("trace sf-03");
+    expect(rest).toEqual([]);
+    act(() => {
+      one?.run();
+    });
+    expect(window.location.hash).toBe("#/projects/P-0001/analyses/CA-0001/trace/SF-03");
+  });
+
+  it("the current-function command follows focus and does nothing without one", async () => {
+    setup();
+    const current = (await traceCommands("trace current"))[0];
+    expect(current?.id).toBe("trace-current");
+    expect(current?.run()).toBe(false);
+    const card = screen.getByRole("heading", { name: "SF-01 Function SF-01" }).closest("article");
+    act(() => (card as HTMLElement).focus());
+    act(() => {
+      expect(current?.run()).toBe(true);
+    });
+    expect(window.location.hash).toBe("#/projects/P-0001/analyses/CA-0001/trace/SF-01");
+  });
+
+  it("works in German, and 'trace' still finds the graphs", async () => {
+    setup(analysisDetail(), "de");
+    await screen.findByRole("heading", { name: "Sicherheitsfunktionen" });
+    await waitFor(() => expect(pageCommands().some((c) => c.id === "trace-SF-03")).toBe(true));
+    for (const q of ["trace", "rückverfolgung", "ruckverfolgungsgraph sf-05"]) {
+      const labels = matchCommands(pageCommands(), q).map((c) => c.label);
+      expect(labels).toContain("Rückverfolgungsgraph von SF-05 Function SF-05");
+    }
   });
 });

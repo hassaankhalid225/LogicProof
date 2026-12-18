@@ -142,6 +142,11 @@ settings and HMI parameterisation. LogicProof heuristic.
 3. `external_access.complete: true`: not writable;
 4. otherwise unknown: listed under `not_checked` as "… (writability unknown)".
 
+The rendered path of a finding starts with the external-writer hop. For a location the export
+does not classify but the hints declare (case 1), that hop reads `Ext [l] (writable: hints
+external_access)` (`lp-analysis/6`, holdout3 O-1); before, it read `(writability unknown)`, which
+contradicted the finding's evidence.
+
 A listed location that the export calls not writable is checked from its reads.
 
 **Status.** `not-checked` when there is no confirmed function with resolvable outputs, or

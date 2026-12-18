@@ -200,6 +200,7 @@ Type = Elementary { name: String, kind: bool|int|uint|real|time|date|string|char
 
 - System types (`TON_TIME`, `TOF_TIME`, `R_TRIG`, `ESTOP1`, `FDBACK`…) appear as `Datatype` with optional `Version` and optional nested `Sections` [08 §1.2, §1.5]. **IR-09.** When nested sections are present, the parser MUST use them as the member list. When absent, it MUST use the catalogue member list. If the catalogue has none (`UNVERIFIED` entry), member names are collected from uses in the program (`#inst.ERROR` [08 §1.5]) and wiring (§7.2), and the type is marked *member-list-incomplete*.
 - Struct field order is kept (it matters for absolute layout in non-optimised blocks; `MemoryLayout` [08 §1.1]).
+- **SysInstance `catalogue_id` (`lp-analysis/6`, ADR-0057).** For a declared system type the value is `<catalogue entry id>:<TYPE NAME>` with the name in upper case (`siemens.ctu:CTU_INT`, `siemens.ton:TON_TIME`), the pattern of `PureCall` ids (`siemens.convert:INT_TO_REAL`). One catalogue entry covers a family of sized types, so the name keeps a width change visible in `unit.sem` and the diff. Consumers that need the entry use `lp_ir::sys_entry_id` (the part before the first `:`); graph ops keep the bare entry id. An id without `:` (older IR, other vendors) is the entry id itself.
 - **IR-10.** Elementary type names are stored as written (`Bool`, `DInt`, `Time`…) and mapped to *kind* through a versioned table. An unknown type name maps to kind `other`; it never fails the parse.
 
 ### 4.9 Instances and the instance tree

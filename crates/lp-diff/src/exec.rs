@@ -19,14 +19,26 @@ use crate::engine::unit_name;
 use crate::norm::Renames;
 use crate::{ChangeSet, UnitMatch};
 
+/// Suffix of the label of a context that executes a unit only if some unknown callee calls
+/// it (the unit is in the context's `reach` but not in its `known_reach`; ADR-0057, F-4).
+const THROUGH_UNKNOWN: &str = " (only through unknown code)";
+
 /// The contexts that execute `unit`, as version-independent labels: a task by its OB (old OB
-/// SIKs mapped through `renames`), a group by its SIK, `$unscheduled` by name. `None` when the
-/// unit is not called (LM-18).
+/// SIKs mapped through `renames`), a group by its SIK, `$unscheduled` by name; a context that
+/// reaches the unit only through unknown code carries the suffix [`THROUGH_UNKNOWN`]. `None`
+/// when the unit is not called (LM-18).
 fn labels(m: &ProjectModel, unit: &Sik, renames: Option<&Renames>) -> Option<BTreeSet<String>> {
     if m.tasks.not_called.contains(unit) {
         return None;
     }
     let mut out = BTreeSet::new();
+    let add = |out: &mut BTreeSet<String>, label: String, known: bool| {
+        out.insert(if known {
+            label
+        } else {
+            format!("{label}{THROUGH_UNKNOWN}")
+        });
+    };
     let units = m.project.devices.get(&m.device).map(|d| &d.units);
     let is_ob = |r: &Sik| {
         units
@@ -38,25 +50,31 @@ fn labels(m: &ProjectModel, unit: &Sik, renames: Option<&Renames>) -> Option<BTr
             out.insert(c.as_str().to_owned());
             continue;
         };
+        let known = ctx.known_reach.contains(unit);
         match ctx.kind {
             // A task declared by the export (L5X `Tasks`, LM-19) is named by its task SIK,
             // not by its roots: a program moving into the task does not change the context of
             // the programs already in it (holdout2 F-5, DF-22).
             ContextKind::Task if !ctx.roots.iter().any(is_ob) => {
-                out.insert(c.as_str().to_owned());
+                add(&mut out, c.as_str().to_owned(), known);
             }
             ContextKind::Task => {
                 for r in &ctx.roots {
                     let r = renames.map_or_else(|| r.clone(), |x| x.unit(r));
-                    out.insert(format!("task of {}", r.as_str()));
+                    add(&mut out, format!("task of {}", r.as_str()), known);
                 }
             }
             ContextKind::RuntimeGroup | ContextKind::Unscheduled => {
-                out.insert(c.as_str().to_owned());
+                add(&mut out, c.as_str().to_owned(), known);
             }
         }
     }
     Some(out)
+}
+
+/// The labels of contexts that execute the unit through known calls.
+fn definite(l: Option<&BTreeSet<String>>) -> Option<BTreeSet<&String>> {
+    l.map(|s| s.iter().filter(|x| !x.ends_with(THROUGH_UNKNOWN)).collect())
 }
 
 fn text(l: Option<&BTreeSet<String>>) -> String {
@@ -109,6 +127,21 @@ pub(crate) fn execution_changes(old: &ProjectModel, new: &ProjectModel, cs: &mut
             old: Some(text(lo.as_ref())),
             new: Some(text(ln.as_ref())),
         });
+        if definite(lo.as_ref()) == definite(ln.as_ref()) {
+            // Only contexts that may run the unit through unknown code changed (an unknown
+            // call was added or removed in their reach). That call has its own record, and
+            // paths through it are widened (unknown code reads and writes `Top`); seeding the
+            // whole unit here gave unwidened one-hop paths, i.e. "affected" for every
+            // function of an F-block (holdout3 F-4). Informational, no seeds (DF-26).
+            r.semantic = false;
+            r.note = Some(
+                "only the tasks that may execute this unit through unknown code changed; the \
+                 unknown call is its own change, and paths through it are widened"
+                    .to_owned(),
+            );
+            added.push(r.seal());
+            continue;
+        }
         r.note = Some(
             "the tasks or F-runtime groups that execute this unit changed (derived from the \
              call graph); the unit is seeded in every version in which it executes"

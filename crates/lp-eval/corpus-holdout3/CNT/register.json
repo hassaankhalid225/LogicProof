@@ -1,0 +1,126 @@
+{
+  "project": "SYNTHETIC pallet stacker with turntable and robot zone (counters, timers, flip-flops) (CNT)",
+  "safety_functions": [
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-01",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"estop_b\""
+        },
+        {
+          "ref": "\"layer_pe\""
+        }
+      ],
+      "name": "Lift: drive enable only with both E-stop channels, stack below the layer limit and stack space",
+      "outputs": [
+        {
+          "ref": "\"ena_lift\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-01",
+          "text": "Validate: Lift: drive enable only with both E-stop channels, stack below the layer limit and stack space"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-02",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"door_a\""
+        },
+        {
+          "ref": "\"door_b\""
+        }
+      ],
+      "name": "Turntable: enable only with E-stop channel A, door closed for 1 s, run permit and no turn block",
+      "outputs": [
+        {
+          "ref": "\"ena_turn\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-02",
+          "text": "Validate: Turntable: enable only with E-stop channel A, door closed for 1 s, run permit and no turn block"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-03",
+      "inputs": [
+        {
+          "ref": "\"unlock_req\""
+        },
+        {
+          "ref": "\"turn_moving\""
+        }
+      ],
+      "name": "Gate unlock only on request after 3 s standstill and while not held",
+      "outputs": [
+        {
+          "ref": "\"unlock\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-03",
+          "text": "Validate: Gate unlock only on request after 3 s standstill and while not held"
+        }
+      ]
+    },
+    {
+      "confirmed_at": "2026-12-17",
+      "confirmed_by": "SYNTHETIC holdout3 evaluator",
+      "id": "SF-04",
+      "inputs": [
+        {
+          "ref": "\"estop_a\""
+        },
+        {
+          "ref": "\"estop_b\""
+        },
+        {
+          "ref": "\"pe_enter\""
+        },
+        {
+          "ref": "\"pe_leave\""
+        }
+      ],
+      "name": "Robot: enable only with both E-stop channels and nobody in the robot zone",
+      "outputs": [
+        {
+          "ref": "\"ena_robot\""
+        }
+      ],
+      "owner": "SYNTHETIC holdout3 evaluator",
+      "status": "confirmed",
+      "tests": [
+        {
+          "id": "VT-SF-04",
+          "text": "Validate: Robot: enable only with both E-stop channels and nobody in the robot zone"
+        }
+      ]
+    }
+  ],
+  "schema": "logicproof.sf-register/1"
+}

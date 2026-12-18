@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC: lp-eval holdout3 corpus, machine HST. Hand-written; not a TIA Portal export; names invented. -->
+<Document>
+  <Engineering version="V19" />
+  <SW.Tags.PlcTagTable ID="0">
+    <AttributeList><Name>IO</Name></AttributeList>
+    <ObjectList>
+      <SW.Tags.PlcTag ID="1" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.0</LogicalAddress><Name>estop_a</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="2" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.1</LogicalAddress><Name>estop_b</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="3" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I0.2</LogicalAddress><Name>trav_req</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="4" CompositionName="Tags"><AttributeList><DataTypeName>Int</DataTypeName><LogicalAddress>%IW64</LogicalAddress><Name>spd_act</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="5" CompositionName="Tags"><AttributeList><DataTypeName>Int</DataTypeName><LogicalAddress>%IW70</LogicalAddress><Name>load_a</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="6" CompositionName="Tags"><AttributeList><DataTypeName>Int</DataTypeName><LogicalAddress>%IW72</LogicalAddress><Name>load_b</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="7" CompositionName="Tags"><AttributeList><DataTypeName>Int</DataTypeName><LogicalAddress>%IW74</LogicalAddress><Name>spare_int</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="8" CompositionName="Tags"><AttributeList><DataTypeName>Int</DataTypeName><LogicalAddress>%IW76</LogicalAddress><Name>spare_int2</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="9" CompositionName="Tags"><AttributeList><DataTypeName>Real</DataTypeName><LogicalAddress>%ID80</LogicalAddress><Name>sway_x</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="10" CompositionName="Tags"><AttributeList><DataTypeName>Real</DataTypeName><LogicalAddress>%ID84</LogicalAddress><Name>sway_y</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="11" CompositionName="Tags"><AttributeList><DataTypeName>Real</DataTypeName><LogicalAddress>%ID88</LogicalAddress><Name>sway_z</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="12" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.0</LogicalAddress><Name>brake_heat</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="13" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.1</LogicalAddress><Name>motor_on</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="14" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.2</LogicalAddress><Name>spare_in</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="15" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%I2.3</LogicalAddress><Name>spare_in2</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="16" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.0</LogicalAddress><Name>sls_ok</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="17" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.1</LogicalAddress><Name>ena_hoist</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="18" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q4.2</LogicalAddress><Name>ena_trav</Name></AttributeList></SW.Tags.PlcTag>
+      <SW.Tags.PlcTag ID="19" CompositionName="Tags"><AttributeList><DataTypeName>Bool</DataTypeName><LogicalAddress>%Q0.0</LogicalAddress><Name>lamp_service</Name></AttributeList></SW.Tags.PlcTag>
+    </ObjectList>
+  </SW.Tags.PlcTagTable>
+</Document>

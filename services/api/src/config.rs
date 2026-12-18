@@ -84,6 +84,10 @@ pub struct Config {
     /// (ADR-0051).
     #[serde(default)]
     pub store: StoreConfig,
+    /// Limits for the anonymous single sign-on routes (ADR-0056 §1); every field has a
+    /// default, so the section can be left out.
+    #[serde(default)]
+    pub rate_limit: crate::limit::RateLimitConfig,
 }
 
 /// The `store` section.
@@ -284,6 +288,14 @@ pub struct AnalyzerConfig {
     /// before each job; 0 switches the cache off. The re-run at approval never uses it.
     #[serde(default = "default_cache")]
     pub cache_mib: u64,
+    /// Lease of an analysis job in seconds (ADR-0056 §3; default 120, 2 to 3600). The process
+    /// that runs a job renews it about four times per lease; with the PostgreSQL store another
+    /// server process marks a job failed (`job.lease-expired`) when it was not renewed for
+    /// longer than this, so the job of a process that died does not stay "queued" or
+    /// "running". Keep it well above `store.lock_timeout_secs` and the clock difference
+    /// between hosts.
+    #[serde(default = "default_job_lease")]
+    pub job_lease_secs: u64,
 }
 
 /// `analyzer.sandbox`.
@@ -322,6 +334,9 @@ const fn default_output() -> u64 {
 const fn default_cache() -> u64 {
     2048
 }
+const fn default_job_lease() -> u64 {
+    120
+}
 
 impl Default for AnalyzerConfig {
     fn default() -> Self {
@@ -334,6 +349,7 @@ impl Default for AnalyzerConfig {
             max_output_mib: default_output(),
             sandbox: SandboxMode::Required,
             cache_mib: default_cache(),
+            job_lease_secs: default_job_lease(),
         }
     }
 }
@@ -358,6 +374,9 @@ impl AnalyzerConfig {
         }
         if self.cache_mib > 1024 * 1024 {
             return Err("analyzer.cache_mib: at most 1048576 (0 = off)".to_owned());
+        }
+        if !(2..=3600).contains(&self.job_lease_secs) {
+            return Err("analyzer.job_lease_secs: 2 to 3600".to_owned());
         }
         if self
             .launcher
@@ -506,6 +525,7 @@ impl Config {
         if let Some(s) = &self.sso {
             s.check(crate::sso::CALLBACK_PATH)?;
         }
+        self.rate_limit.check()?;
         if let StoreConfig::Postgres(pg) = &self.store {
             pg.check()?;
         }
@@ -573,6 +593,7 @@ mod tests {
             two_admin_rule: false,
             approver_may_disposition: false,
             clear_drafts_on_sign_out: false,
+            rate_limit: crate::limit::RateLimitConfig::default(),
             allowed_hosts: Vec::new(),
             sso: None,
             store: StoreConfig::file(),
@@ -641,19 +662,31 @@ mod tests {
     /// ADR-0051: `store.cas_dir` for both kinds; checked at start-up.
     #[test]
     fn cas_dir_is_checked() {
-        let c: Config = serde_json::from_str(
-            r#"{"data_dir":"/srv/lp/a","input_root":"i","signing_key":"k","store":{"kind":"file","cas_dir":"/srv/lp/cas"}}"#,
-        )
+        // An absolute path on this system (`/srv/…` is relative on Windows).
+        let a = |s: &str| {
+            if cfg!(windows) {
+                format!("C:{s}")
+            } else {
+                s.to_owned()
+            }
+        };
+        let c: Config = serde_json::from_str(&format!(
+            r#"{{"data_dir":"{}","input_root":"i","signing_key":"k","store":{{"kind":"file","cas_dir":"{}"}}}}"#,
+            a("/srv/lp/a"),
+            a("/srv/lp/cas")
+        ))
         .unwrap();
-        assert_eq!(c.cas_root(), Path::new("/srv/lp/cas"));
-        assert_eq!(c.checkpoint_dir(), Path::new("/srv/lp/a"), "file store");
+        assert_eq!(c.cas_root(), Path::new(&a("/srv/lp/cas")));
+        assert_eq!(c.checkpoint_dir(), Path::new(&a("/srv/lp/a")), "file store");
         assert!(c.check().is_ok());
-        let c: Config = serde_json::from_str(
-            r#"{"data_dir":"/srv/lp/a","input_root":"i","signing_key":"k","store":{"kind":"postgres","url_file":"f","cas_dir":"/srv/lp/cas"}}"#,
-        )
+        let c: Config = serde_json::from_str(&format!(
+            r#"{{"data_dir":"{}","input_root":"i","signing_key":"k","store":{{"kind":"postgres","url_file":"f","cas_dir":"{}"}}}}"#,
+            a("/srv/lp/a"),
+            a("/srv/lp/cas")
+        ))
         .unwrap();
-        assert_eq!(c.cas_root(), Path::new("/srv/lp/cas"));
-        assert_eq!(c.checkpoint_dir(), Path::new("/srv/lp/cas"), "shared");
+        assert_eq!(c.cas_root(), Path::new(&a("/srv/lp/cas")));
+        assert_eq!(c.checkpoint_dir(), Path::new(&a("/srv/lp/cas")), "shared");
         assert!(c.check().is_ok());
         let r: Result<Config, _> = serde_json::from_str(
             r#"{"data_dir":"d","input_root":"i","signing_key":"k","store":{"kind":"file","cas":"/x"}}"#,
@@ -661,9 +694,16 @@ mod tests {
         assert!(r.is_err(), "unknown field");
         let with = |data: &str, cas: &str| {
             let mut c = cfg("127.0.0.1:8080", false);
-            c.data_dir = data.into();
+            c.data_dir = a(data).into();
             c.store = StoreConfig::File(FileStoreConfig {
-                cas_dir: Some(cas.into()),
+                cas_dir: Some(
+                    if cas.starts_with('/') {
+                        a(cas)
+                    } else {
+                        cas.to_owned()
+                    }
+                    .into(),
+                ),
             });
             c.check()
         };

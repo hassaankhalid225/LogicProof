@@ -2,9 +2,9 @@
 """End-to-end analysis determinism (FR-042, NFR-010, ADR-0014 "Determinism", ADR-0037).
 
 Runs the `logicproof` CLI over the repository's SYNTHETIC fixtures (lp-safety press project,
-lp-eval corpus and corpus-holdout2, lp-l5x fixtures) --runs times and checks that every
-command's output (stdout bytes and exit code) has the same SHA-256 in every run. Each run
-copies the fixtures into a fresh temporary folder, creating the files in a different
+lp-eval corpus, corpus-holdout2 and corpus-holdout3, lp-l5x fixtures) --runs times and checks
+that every command's output (stdout bytes and exit code) has the same SHA-256 in every run.
+Each run copies the fixtures into a fresh temporary folder, creating the files in a different
 (seeded, shuffled) order so that directory-listing order changes between runs, and varies
 RAYON_NUM_THREADS / thread-related environment between 1 and 4 (the analysis is single-threaded
 today; this keeps the check meaningful if that changes).
@@ -48,6 +48,9 @@ PROJECTS = [
     *[(f"holdout2-{p}", f"crates/lp-eval/corpus-holdout2/{p}/base",
        f"crates/lp-eval/corpus-holdout2/{p}/register.json",
        f"crates/lp-eval/corpus-holdout2/{p}/hints.json") for p in ("DUO", "GLX", "MIX", "PAL", "PRT")],
+    *[(f"holdout3-{p}", f"crates/lp-eval/corpus-holdout3/{p}/base",
+       f"crates/lp-eval/corpus-holdout3/{p}/register.json",
+       f"crates/lp-eval/corpus-holdout3/{p}/hints.json") for p in ("CNT", "HST", "SRT")],
     ("l5x-isolation", "crates/lp-l5x/tests/fixtures/isolation",
      "crates/lp-safety/tests/data/isolation-register.json", None),
     ("l5x-cell", "crates/lp-l5x/tests/fixtures/cell", None, None),

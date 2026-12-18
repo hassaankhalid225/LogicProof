@@ -160,7 +160,10 @@ fn instance_type(types: &TypeTable, ty: &Type) -> Option<(InstanceType, bool)> {
                 return Some((t, array));
             }
             Type::SysInstance { catalogue_id, .. } => {
-                return Some((InstanceType::System(catalogue_id.clone()), array));
+                return Some((
+                    InstanceType::System(lp_ir::sys_entry_id(catalogue_id).to_owned()),
+                    array,
+                ));
             }
             Type::Array { elem, .. } => {
                 array = true;

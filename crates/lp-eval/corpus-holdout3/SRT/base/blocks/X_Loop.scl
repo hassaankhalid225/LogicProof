@@ -1,0 +1,16 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// lanes 1 and 5 (index updated in the loop)
+FUNCTION "X_Loop" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+      n : Int;
+   END_VAR
+BEGIN
+	#i := 1;
+	FOR #n := 0 TO 1 DO
+		"Lane".clear[#i] := "pe_16"; // LP:XU-LOOP
+		#i := #i + 4;
+	END_FOR;
+END_FUNCTION

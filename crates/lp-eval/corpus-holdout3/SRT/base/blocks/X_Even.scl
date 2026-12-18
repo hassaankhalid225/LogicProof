@@ -1,0 +1,15 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine SRT. Hand-written; not a TIA Portal export; names invented.
+// even lanes 2, 4, 6 clear (index = 2 * loop variable)
+FUNCTION "X_Even" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      i : Int;
+      j : Int;
+   END_VAR
+BEGIN
+	FOR #i := 1 TO 3 DO
+		#j := #i * 2;
+		"Lane".clear[#j] := "pe_08"; // LP:XP-EVEN
+	END_FOR;
+END_FUNCTION

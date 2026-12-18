@@ -75,7 +75,12 @@ fn sandbox_mode(analyzer: &Path) -> &'static str {
         .unwrap()
         .status
         .success();
-    if ok { "required" } else { "best-effort" }
+    // lp-server refuses `required` on Windows (no network layer there), whatever the probe says.
+    if ok && !cfg!(windows) {
+        "required"
+    } else {
+        "best-effort"
+    }
 }
 
 fn copy_dir(from: &Path, to: &Path) {
@@ -176,6 +181,15 @@ impl Server {
             assert!(Instant::now() < until, "not healthy: {}", s.log_text());
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// SIGKILL: the process dies without any clean-up (ADR-0056 §3). Used by the Unix-only
+    /// lease test.
+    #[cfg(unix)]
+    fn kill(mut self) {
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+        std::mem::forget(self);
     }
 
     fn log_text(&self) -> String {
@@ -708,4 +722,187 @@ fn two_server_processes_on_one_postgresql_store() {
             .join(lp_server::integrity::CHECKPOINT_FILE)
             .exists()
     );
+}
+
+/// ADR-0056 §3 (ADR-0051 lead decision 4): a job owned by a process that died does not stay
+/// open for the others. Two processes on one PostgreSQL store with a 2-second job lease and an
+/// analyzer launcher that only sleeps, so the job stays running. While A lives, B sees the job
+/// open well past the lease (A renews it); after A is killed with SIGKILL, B reports the job
+/// failed with `job.lease-expired` once the lease ran out, counts it no longer against the
+/// queue, and A, started again, shows the same failed job.
+#[cfg(unix)]
+#[test]
+fn a_job_of_a_killed_process_fails_after_its_lease() {
+    const LEASE: u64 = 2;
+    let Some(url) = std::env::var("LP_TEST_PG_URL")
+        .ok()
+        .filter(|u| !u.is_empty())
+    else {
+        return;
+    };
+    let dir = fresh("lease");
+    let (root, key) = inputs(&dir);
+    let pg = lp_server::testing::test_store(&url, "lp-mp-lease", &dir.join("pg")).unwrap();
+    let cas = dir.join("cas");
+    std::fs::create_dir_all(&cas).unwrap();
+    let analyzer = analyzer_bin();
+    let config = |data: &str, port: u16| {
+        json!({
+            "bind": format!("127.0.0.1:{port}"),
+            "data_dir": dir.join(data),
+            "input_root": root,
+            "signing_key": key,
+            "analyzer": {
+                "program": analyzer,
+                "sandbox": sandbox_mode(&analyzer),
+                // The analysis never starts: the launcher sleeps in its place.
+                "launcher": ["/bin/sh", "-c", "exec sleep 20"],
+                "job_lease_secs": LEASE,
+            },
+            "store": {
+                "kind": "postgres",
+                "url_file": pg.url_file,
+                "migration_url_file": pg.migration_url_file,
+                "app_role": pg.app_role,
+                "cas_dir": cas,
+            },
+        })
+    };
+    let (cfg_a, cfg_b) = (dir.join("a.json"), dir.join("b.json"));
+    write_config(&cfg_a, &config("a", free_port()));
+    write_config(&cfg_b, &config("b", free_port()));
+    add_users(&cfg_a);
+    let srv_a = Server::start(&cfg_a, &dir.join("a.log"));
+    let srv_b = Server::start(&cfg_b, &dir.join("b.log"));
+    // The configuration warns that the lease is shorter than twice the lock timeout.
+    assert!(
+        srv_a.log_text().contains("job_lease_secs (2)"),
+        "{}",
+        srv_a.log_text()
+    );
+
+    let admin = srv_a.login("admin");
+    let pid = srv_a.ok(
+        "POST",
+        "/api/v1/projects",
+        &admin,
+        Some(json!({"name": "Press line"})),
+        201,
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = srv_a.call(
+        "PUT",
+        &format!("/api/v1/projects/{pid}/members/alice"),
+        Some(&admin),
+        Some(json!({ "roles": ["author"] })),
+    );
+    assert_eq!(r.status, 204, "{}", r.text());
+    let alice = srv_a.login("alice");
+    let start = json!({
+        "title": "Release logic edit",
+        "old_path": "press/old",
+        "new_path": "press/new",
+        "register_path": "press/register.json",
+        "hints_path": "press/hints.json"
+    });
+    let r = srv_a.call(
+        "POST",
+        &format!("/api/v1/projects/{pid}/analyses"),
+        Some(&alice),
+        Some(start.clone()),
+    );
+    assert_eq!(r.status, 202, "{}", r.text());
+    let jid = r.json()["id"].as_str().unwrap().to_owned();
+    let job = format!("/api/v1/projects/{pid}/jobs/{jid}");
+
+    // A is alive: B sees the job open for more than twice the lease.
+    let alive_until = Instant::now() + Duration::from_secs(2 * LEASE + 2);
+    let mut seen = std::collections::BTreeSet::new();
+    while Instant::now() < alive_until {
+        let j = srv_b.ok("GET", &job, &alice, None, 200);
+        let state = j["state"].as_str().unwrap().to_owned();
+        assert!(state == "queued" || state == "running", "{j}");
+        seen.insert(state);
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(seen.contains("running"), "{seen:?}");
+
+    // A dies without clean-up.
+    srv_a.kill();
+    let killed = Instant::now();
+    let failed = loop {
+        let j = srv_b.ok("GET", &job, &alice, None, 200);
+        if j["state"] != "queued" && j["state"] != "running" {
+            break j;
+        }
+        assert!(
+            killed.elapsed() < Duration::from_secs(LEASE + 15),
+            "still open {:?} after SIGKILL: {j}",
+            killed.elapsed()
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let waited = killed.elapsed();
+    assert_eq!(failed["state"], "failed", "{failed}");
+    assert_eq!(failed["error"]["code"], "job.lease-expired", "{failed}");
+    assert!(
+        failed["error"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("start the analysis again"),
+        "{failed}"
+    );
+    assert!(failed["analysis_id"].is_null(), "{failed}");
+    // Not before the lease could have run out (the last renewal was at most a quarter of the
+    // lease before the kill; times are whole seconds).
+    assert!(waited >= Duration::from_secs(LEASE - 1), "{waited:?}");
+    assert!(
+        srv_b
+            .log_text()
+            .contains("lease of 2 s expired (job.lease-expired)"),
+        "{}",
+        srv_b.log_text()
+    );
+    // The failed job no longer counts against the author's open jobs: four more are accepted
+    // on B (the limit is four open jobs per author).
+    let mut more = Vec::new();
+    for _ in 0..4 {
+        let r = srv_b.call(
+            "POST",
+            &format!("/api/v1/projects/{pid}/analyses"),
+            Some(&alice),
+            Some(start.clone()),
+        );
+        assert_eq!(r.status, 202, "{}", r.text());
+        more.push(r.json()["id"].as_str().unwrap().to_owned());
+    }
+    let r = srv_b.call(
+        "POST",
+        &format!("/api/v1/projects/{pid}/analyses"),
+        Some(&alice),
+        Some(start),
+    );
+    assert_eq!((r.status, r.code().as_str()), (429, "job.limit"));
+
+    // A starts again: the job stays failed there too; B's own jobs are not touched by A.
+    let srv_a = Server::start(&cfg_a, &dir.join("a2.log"));
+    let j = srv_a.ok("GET", &job, &alice, None, 200);
+    assert_eq!(j["error"]["code"], "job.lease-expired", "{j}");
+    for id in &more {
+        let j = srv_a.ok(
+            "GET",
+            &format!("/api/v1/projects/{pid}/jobs/{id}"),
+            &alice,
+            None,
+            200,
+        );
+        assert!(j["state"] == "queued" || j["state"] == "running", "{j}");
+    }
+    // Nothing was imported and nothing about jobs was audited.
+    let d = srv_a.ok("GET", &format!("/api/v1/projects/{pid}"), &alice, None, 200);
+    assert_eq!(d["analyses"], json!([]), "{d}");
+    drop(srv_a);
+    drop(srv_b);
 }

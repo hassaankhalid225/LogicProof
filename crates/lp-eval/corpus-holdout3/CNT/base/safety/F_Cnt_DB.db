@@ -1,0 +1,6 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine CNT. Hand-written; not a TIA Portal export; names invented.
+DATA_BLOCK "F_Cnt_DB"
+VERSION : 0.1
+"F_Cnt"
+BEGIN
+END_DATA_BLOCK

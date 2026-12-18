@@ -83,7 +83,7 @@ fn local_sys_type<'a>(u: &'a Unit, loc: &Location) -> Option<&'a str> {
     };
     u.interface.iter().find(|d| &d.name == name).and_then(|d| {
         if let Type::SysInstance { catalogue_id, .. } = &d.ty {
-            Some(catalogue_id.as_str())
+            Some(lp_ir::sys_entry_id(catalogue_id))
         } else {
             None
         }

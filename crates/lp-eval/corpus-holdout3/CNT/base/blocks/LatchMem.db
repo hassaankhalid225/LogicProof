@@ -1,0 +1,13 @@
+// SYNTHETIC: lp-eval holdout3 corpus, machine CNT. Hand-written; not a TIA Portal export; names invented.
+// flip-flop memory bits
+DATA_BLOCK "LatchMem"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      zr : Bool;
+      tb : Bool;
+      jm : Bool;
+      hold : Bool;
+   END_VAR
+BEGIN
+END_DATA_BLOCK
