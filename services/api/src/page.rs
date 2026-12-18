@@ -82,16 +82,12 @@ fn weight(params: &str) -> Option<u16> {
         if frac.len() > 3 || !frac.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
-        let mut thousandths: u16 = 0;
-        for (i, b) in frac
+        // At most three digits, each checked above: at most 999.
+        let thousandths: u16 = frac
             .bytes()
-            .chain(std::iter::repeat(b'0'))
-            .take(3)
-            .enumerate()
-        {
-            let scale = [100, 10, 1][i];
-            thousandths += u16::from(b - b'0') * scale;
-        }
+            .zip([100, 10, 1])
+            .map(|(b, scale)| u16::from(b - b'0') * scale)
+            .sum();
         w = match int {
             "0" => thousandths,
             "1" if thousandths == 0 => 1000,
