@@ -157,6 +157,7 @@ describe("i18n", () => {
       "analysis.output-invalid",
       "analysis.output-too-large",
       "analysis.timeout",
+      "analysis.too-large",
       "four-eyes.author",
       "four-eyes.disposition",
       "four-eyes.reviewer",
