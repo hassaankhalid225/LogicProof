@@ -171,6 +171,10 @@ async fn serve(config: lp_server::Config) -> Result<(), String> {
         "listening on http://{addr} (signing key {})",
         state.key_id()
     ));
+    // Configuration that works but probably not as meant (ADR-0062); never refused.
+    for w in state.config().start_warnings() {
+        log(&w);
+    }
     // The peer address is the client address of the single sign-on rate limits (ADR-0056).
     let r = axum::serve(
         listener,

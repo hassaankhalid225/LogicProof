@@ -229,8 +229,11 @@ pub fn client_address(
     forwarded_for: &[&str],
     trusted: &[IpAddr],
 ) -> Option<IpAddr> {
-    let peer = peer?;
-    if !trusted.contains(&peer) {
+    // A dual-stack listener (`bind` `[::]:…`) reports IPv4 peers as IPv4-mapped IPv6
+    // addresses: compare canonical forms so that a listed `127.0.0.1` still matches.
+    let peer = peer?.to_canonical();
+    let listed = |ip: IpAddr| trusted.iter().any(|t| t.to_canonical() == ip);
+    if !listed(peer) {
         return Some(peer);
     }
     let entries: Vec<&str> = forwarded_for
@@ -239,13 +242,73 @@ pub fn client_address(
         .map(str::trim)
         .collect();
     for e in entries.iter().rev() {
-        match e.parse::<IpAddr>() {
-            Ok(ip) if trusted.contains(&ip) => {}
+        match e.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
+            Ok(ip) if listed(ip) => {}
             Ok(ip) => return Some(ip),
             Err(_) => return Some(peer),
         }
     }
     Some(peer)
+}
+
+/// Whether a connection to a listener bound to `bind` can come from `peer` (both canonical):
+/// a loopback listener only from loopback addresses of its family (IPv4 `127.0.0.0/8`, IPv6
+/// `::1`); a listener on one other address never from loopback; an IPv4 wildcard only from
+/// IPv4; an IPv6 wildcard (dual-stack) from anywhere.
+fn can_connect(bind: IpAddr, peer: IpAddr) -> bool {
+    if bind.is_unspecified() {
+        return bind.is_ipv6() || peer.is_ipv4();
+    }
+    if bind.is_loopback() {
+        return peer.is_loopback() && bind.is_ipv4() == peer.is_ipv4();
+    }
+    !peer.is_loopback()
+}
+
+/// Start-up warnings about how the single sign-on rate limits see client addresses
+/// (ADR-0062, ADR-0056 open question Q-56-1). Nothing is refused; each warning is one log
+/// line naming the configuration keys. Only with single sign-on configured (`sso`): nothing
+/// else uses the client address, so the warnings would be noise on every other site.
+///
+/// 1. `trusted_proxies` is empty although a reverse proxy is in front (`behind_tls`, which a
+///    non-loopback `bind` requires): every request then counts for the proxy's address, and
+///    all clients share one per-source bucket.
+/// 2. `trusted_proxies` lists an address that can never connect to the bind address (for
+///    example `192.0.2.10` with a loopback `bind`): the entry has no effect. A loopback
+///    proxy listed with a loopback `bind` (nginx on the same host) is the documented set-up
+///    and is not warned about.
+pub fn address_warnings(
+    bind: std::net::SocketAddr,
+    behind_tls: bool,
+    sso: bool,
+    c: &RateLimitConfig,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    if !sso {
+        return out;
+    }
+    let ip = bind.ip().to_canonical();
+    if c.trusted_proxies.is_empty() && (behind_tls || !ip.is_loopback()) {
+        let r = c.sso_start_per_source;
+        out.push(format!(
+            "warning: rate_limit.trusted_proxies is empty although a reverse proxy is in front (behind_tls: {behind_tls}, bind {bind}): the single sign-on rate limits count the TCP peer address, so every client behind the proxy shares one bucket (rate_limit.sso_start_per_source: {} at once, {} per minute); list the proxy's address in rate_limit.trusted_proxies (ADR-0062)",
+            r.burst, r.per_minute
+        ));
+    }
+    let unreachable: Vec<String> = c
+        .trusted_proxies
+        .iter()
+        .map(IpAddr::to_canonical)
+        .filter(|t| !can_connect(ip, *t))
+        .map(|t| t.to_string())
+        .collect();
+    if !unreachable.is_empty() {
+        out.push(format!(
+            "warning: rate_limit.trusted_proxies lists {} that cannot connect to bind {bind}; those entries have no effect (list the address the proxy connects from, ADR-0062)",
+            unreachable.join(", ")
+        ));
+    }
+    out
 }
 
 /// Which bucket refused a request.
@@ -542,6 +605,101 @@ mod tests {
         );
         assert_eq!(client_address(Some(proxy), &[], &[proxy]), Some(proxy));
         assert_eq!(client_address(None, &[], &[proxy]), None);
+    }
+
+    #[test]
+    fn mapped_ipv4_peers_match_listed_proxies() {
+        // A dual-stack listener reports the IPv4 proxy as ::ffff:127.0.0.1.
+        let mapped: IpAddr = "::ffff:127.0.0.1".parse().unwrap();
+        let proxy: IpAddr = "127.0.0.1".parse().unwrap();
+        let client: IpAddr = "192.0.2.10".parse().unwrap();
+        assert_eq!(
+            client_address(Some(mapped), &["192.0.2.10"], &[proxy]),
+            Some(client)
+        );
+        // And the other way round: a mapped entry in the list matches an IPv4 peer.
+        assert_eq!(
+            client_address(Some(proxy), &["::ffff:192.0.2.10"], &[mapped]),
+            Some(client)
+        );
+        // Without the proxy listed the mapped peer counts as its IPv4 address.
+        assert_eq!(
+            client_address(Some(mapped), &["192.0.2.10"], &[]),
+            Some(proxy)
+        );
+    }
+
+    fn cfg(proxies: &[&str]) -> RateLimitConfig {
+        RateLimitConfig {
+            trusted_proxies: proxies.iter().map(|p| p.parse().unwrap()).collect(),
+            ..RateLimitConfig::default()
+        }
+    }
+
+    #[test]
+    fn no_proxy_listed_behind_a_proxy_is_warned_about() {
+        let addr = |s: &str| s.parse::<std::net::SocketAddr>().unwrap();
+        // Non-loopback bind (needs behind_tls) and loopback bind behind a local TLS proxy.
+        for (bind, tls) in [
+            ("0.0.0.0:8080", true),
+            ("192.0.2.5:8080", true),
+            ("127.0.0.1:8080", true),
+        ] {
+            let w = address_warnings(addr(bind), tls, true, &cfg(&[]));
+            assert_eq!(w.len(), 1, "{bind}: {w:?}");
+            let line = &w[0];
+            assert!(!line.contains('\n'), "one line: {line}");
+            for key in [
+                "rate_limit.trusted_proxies",
+                "behind_tls",
+                "rate_limit.sso_start_per_source",
+                bind,
+            ] {
+                assert!(line.contains(key), "{key} missing: {line}");
+            }
+        }
+        // A non-loopback bind is warned about even without behind_tls (Config::check refuses
+        // that combination, but the rule does not depend on it).
+        assert_eq!(
+            address_warnings(addr("192.0.2.5:8080"), false, true, &cfg(&[])).len(),
+            1
+        );
+        // Loopback without a proxy (a single workstation): nothing to warn about.
+        assert!(address_warnings(addr("127.0.0.1:8080"), false, true, &cfg(&[])).is_empty());
+        assert!(address_warnings(addr("[::1]:8080"), false, true, &cfg(&[])).is_empty());
+        // Without single sign-on nothing uses the client address.
+        assert!(address_warnings(addr("0.0.0.0:8080"), true, false, &cfg(&[])).is_empty());
+        assert!(
+            address_warnings(addr("127.0.0.1:8080"), true, false, &cfg(&["192.0.2.10"])).is_empty()
+        );
+    }
+
+    #[test]
+    fn listed_proxies_that_cannot_connect_are_warned_about() {
+        let addr = |s: &str| s.parse::<std::net::SocketAddr>().unwrap();
+        let warn =
+            |bind: &str, proxies: &[&str]| address_warnings(addr(bind), true, true, &cfg(proxies));
+        // The documented set-ups: no warning.
+        assert!(warn("127.0.0.1:8080", &["127.0.0.1"]).is_empty());
+        assert!(warn("127.0.0.1:8080", &["::ffff:127.0.0.1"]).is_empty());
+        assert!(warn("[::1]:8080", &["::1"]).is_empty());
+        assert!(warn("192.0.2.5:8080", &["192.0.2.10"]).is_empty());
+        assert!(warn("0.0.0.0:8080", &["192.0.2.10", "127.0.0.1"]).is_empty());
+        assert!(warn("[::]:8080", &["192.0.2.10", "::1", "2001:db8::1"]).is_empty());
+        // Entries that can never be the peer.
+        let w = warn("127.0.0.1:8080", &["127.0.0.1", "192.0.2.10"]);
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(
+            w[0].contains("192.0.2.10") && !w[0].contains("127.0.0.1,"),
+            "{w:?}"
+        );
+        assert!(
+            w[0].contains("rate_limit.trusted_proxies") && w[0].contains("bind 127.0.0.1:8080")
+        );
+        assert_eq!(warn("127.0.0.1:8080", &["::1"]).len(), 1);
+        assert_eq!(warn("[::1]:8080", &["127.0.0.1"]).len(), 1);
+        assert_eq!(warn("192.0.2.5:8080", &["127.0.0.1"]).len(), 1);
+        assert_eq!(warn("0.0.0.0:8080", &["2001:db8::1"]).len(), 1);
     }
 
     /// The default sign-in start limit keeps the flow table from filling within one flow

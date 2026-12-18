@@ -539,6 +539,23 @@ impl Config {
             .map_err(|e| format!("bind {:?}: {e}", self.bind))
     }
 
+    /// Start-up warnings about the configuration that do not stop the server: how the single
+    /// sign-on rate limits see client addresses behind a proxy (ADR-0062,
+    /// [`crate::limit::address_warnings`]). Each is one log line.
+    pub fn start_warnings(&self) -> Vec<String> {
+        self.bind_addr().map_or_else(
+            |_| Vec::new(),
+            |bind| {
+                crate::limit::address_warnings(
+                    bind,
+                    self.behind_tls,
+                    self.sso.is_some(),
+                    &self.rate_limit,
+                )
+            },
+        )
+    }
+
     /// The host names the server answers to (lower case, no port): `allowed_hosts`, or the
     /// loopback names and the bind address.
     pub fn host_names(&self) -> Vec<String> {

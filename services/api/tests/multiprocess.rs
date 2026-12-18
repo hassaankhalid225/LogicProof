@@ -10,6 +10,9 @@
 //!
 //! Without it: the file store stays one process per data folder; a second server and an
 //! offline command are refused while the first runs.
+//!
+//! Also with one real process (ADR-0062): the start-up warnings about `rate_limit.trusted_proxies`
+//! in the server log, and the browser page of `429 sso.rate-limited` over a real connection.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -231,6 +234,18 @@ impl Server {
         who: Option<&Who>,
         body: Option<&Value>,
     ) -> Option<Res> {
+        self.try_call_with(method, path, who, body, &[])
+    }
+
+    /// [`Server::try_call`] with extra request headers.
+    fn try_call_with(
+        &self,
+        method: &str,
+        path: &str,
+        who: Option<&Who>,
+        body: Option<&Value>,
+        extra: &[(&str, &str)],
+    ) -> Option<Res> {
         let mut s = TcpStream::connect(("127.0.0.1", self.port)).ok()?;
         s.set_read_timeout(Some(Duration::from_mins(2))).ok()?;
         let body = body.map(|v| serde_json::to_vec(v).unwrap());
@@ -240,6 +255,9 @@ impl Server {
         );
         if let Some(w) = who {
             let _ = write!(req, "Cookie: {}\r\nX-CSRF-Token: {}\r\n", w.cookie, w.csrf);
+        }
+        for (k, v) in extra {
+            let _ = write!(req, "{k}: {v}\r\n");
         }
         if let Some(b) = &body {
             let _ = write!(
@@ -467,6 +485,114 @@ fn the_file_store_refuses_a_second_process() {
     assert!(cfg!(windows) || st.success(), "{st}");
     let (ok, out) = run("verify-store", &second);
     assert!(ok, "{out}");
+}
+
+/// ADR-0062 (ADR-0056 Q-56-1): with single sign-on behind a reverse proxy, the server log
+/// says at start-up when `rate_limit.trusted_proxies` is empty (every client would share the
+/// proxy's bucket) or lists an address that cannot connect; the documented set-up (nginx on
+/// the same host, `127.0.0.1` listed) starts without a warning. The server starts in every
+/// case. Over a real connection a browser navigation over the limit gets the HTML page.
+#[test]
+fn start_up_warns_about_proxy_addresses_and_429_is_a_page_for_browsers() {
+    let dir = fresh("proxy-warning");
+    let (root, key) = inputs(&dir);
+    let port = free_port();
+    let config = |proxies: Value| {
+        let mut c = json!({
+            "bind": format!("127.0.0.1:{port}"),
+            "behind_tls": true,
+            "data_dir": dir.join("data"),
+            "input_root": root,
+            "signing_key": key,
+            "rate_limit": {"trusted_proxies": proxies},
+            // Static endpoints: a sign-in start needs no network call.
+            "sso": {
+                "display_name": "Example IdP",
+                "issuer": "https://idp.example.invalid",
+                "client_id": "logicproof",
+                "client_auth": "none",
+                "redirect_uri": "https://logicproof.example.invalid/api/v1/sso/callback",
+                "endpoints": {
+                    "authorization_endpoint": "https://idp.example.invalid/authorize",
+                    "token_endpoint": "https://idp.example.invalid/token",
+                    "jwks_uri": "https://idp.example.invalid/jwks"
+                }
+            },
+        });
+        if cfg!(windows) {
+            c["analyzer"] = json!({"sandbox": "best-effort"});
+        }
+        c
+    };
+    let path = dir.join("server.json");
+    let warned = |proxies: Value, name: &str| {
+        write_config(&path, &config(proxies));
+        let s = Server::start(&path, &dir.join(format!("{name}.log")));
+        let log = s.log_text();
+        let st = s.stop();
+        assert!(cfg!(windows) || st.success(), "{st}");
+        log.lines()
+            .filter(|l| l.contains("warning: rate_limit."))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let w = warned(json!([]), "empty");
+    assert_eq!(w.len(), 1, "{w:?}");
+    for key in [
+        "rate_limit.trusted_proxies is empty",
+        "behind_tls: true",
+        "rate_limit.sso_start_per_source",
+        &format!("bind 127.0.0.1:{port}"),
+    ] {
+        assert!(w[0].contains(key), "{key} missing: {}", w[0]);
+    }
+    assert!(warned(json!(["127.0.0.1"]), "listed").is_empty());
+    let w = warned(json!(["127.0.0.1", "192.0.2.10"]), "unreachable");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(
+        w[0].contains("rate_limit.trusted_proxies lists 192.0.2.10 that cannot connect"),
+        "{}",
+        w[0]
+    );
+
+    // The page over a real connection (the peer address comes from the socket).
+    write_config(&path, &config(json!([])));
+    let s = Server::start(&path, &dir.join("page.log"));
+    let nav = [
+        ("Sec-Fetch-Mode", "navigate"),
+        ("Accept", "text/html,application/xhtml+xml,*/*;q=0.8"),
+        ("Accept-Language", "de-DE,de;q=0.9,en;q=0.8"),
+    ];
+    let get = |extra: &[(&str, &str)]| {
+        s.try_call_with("GET", "/api/v1/sso/login", None, None, extra)
+            .unwrap()
+    };
+    for _ in 0..10 {
+        let r = get(&nav);
+        assert_eq!(r.status, 303, "{}", r.text());
+    }
+    let r = get(&nav);
+    assert_eq!(r.status, 429, "{}", r.text());
+    assert_eq!(r.header("content-type"), Some("text/html; charset=utf-8"));
+    assert_eq!(r.header("content-language"), Some("de"));
+    let retry: u64 = r.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=6).contains(&retry), "{retry}");
+    assert!(
+        r.header("content-security-policy")
+            .unwrap()
+            .starts_with("default-src 'none'; style-src 'sha256-")
+    );
+    assert!(
+        r.text().contains("<h1>Zu viele Anmeldeversuche</h1>"),
+        "{}",
+        r.text()
+    );
+    let r = get(&[]);
+    assert_eq!(r.status, 429);
+    assert_eq!(r.header("content-type"), Some("application/problem+json"));
+    assert_eq!(r.code(), "sso.rate-limited");
+    assert_eq!(r.header("retry-after").map(str::len), Some(1));
+    drop(s);
 }
 
 /// ADR-0051 F-3: two server processes on one PostgreSQL store.
