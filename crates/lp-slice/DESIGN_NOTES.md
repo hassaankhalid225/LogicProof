@@ -18,7 +18,11 @@ impl Slicer<'_> {
 }
 pub fn seeds(&ScanDg, &Criterion) -> Seeds;  pub fn direction(CriterionKind) -> Direction;
 pub fn op_tiers(&ScanDg, &Criterion) -> BTreeMap<OpRef, Tier>;
-pub mod feeder { pub fn trace(&ScanDg) -> FeederTrace; }
+pub mod feeder { pub fn trace(&ScanDg) -> FeederTrace;
+    impl Feeders { pub fn new(&ScanDg) -> Self; pub fn incomplete(&self) -> &[String];  // S-14
+        pub fn len(&self) -> usize; pub fn entries(&self, &ScanDg) -> impl Iterator<Item = FeederEntry>; }
+    pub fn render_text_head(usize, &[String]) -> String;  // FeederEntry::{to_value, render_text}
+}
 impl WitnessTree { pub fn new(..) -> Self; pub fn new_for(.., targets: &BTreeSet<u32>) -> Self; }
 // S-10, for M5 reports (lp-diff / lp-impact):
 pub struct Incompleteness { pub top: bool, pub contributors: Vec<Contributor> /* sorted */ }
@@ -178,6 +182,21 @@ Since ADR-0060 the limit (and the AN-04 clone budget) is set by the caller; `log
 slice` names values other than the defaults in its output (lp-cli CLI-09). The slicer itself
 is unchanged.
 
+**S-14 Feeder trace written entry by entry (2026-12-18; ADR-0061).** `slice --feeders`
+built the whole `FeederTrace` (every upstream writer of every boundary location with its
+witness path), then its `Value` tree, then one output string: about six times the output in
+memory. The trace grows with the project (SYNTHETIC S-03 `LP_BENCH_REPS=4`: 105 entries,
+5.5 GB of JSON), so the command aborted at 7.7 GB under an 8 GB limit (ADR-0059 lead decision
+7). `Feeders::new(g)` now computes only the AN-02 reasons and the boundary list;
+`Feeders::entries(g)` yields the entries in trace order, each computed when asked, and
+`lp-cli` writes each one (canonical JSON of `FeederEntry::to_value`, or its text) and drops it
+before the next. `trace(g)` is `Feeders::new(g)` collected, so the trace, its JSON and its text
+are unchanged; the streamed CLI output is byte-equal to the collected document
+(`streamed_json_equals_the_collected_document`, `streamed_feeder_text_equals_the_collected_trace`
+in lp-cli) and to the binary before the change on the inputs where that one completes
+(ADR-0061 table). Peak memory is the graph plus the largest entry. The size of the output
+itself is not changed (open question 4).
+
 ## Deviations (summary)
 
 | Spec | Here | Why |
@@ -204,3 +223,8 @@ scope (§h), vendor reconciliation (§i). The S-03 evaluation therefore uses the
    neutral element "unknown" in the generated projects. Mitigation needs facts (user- or
    agent-confirmed interface-only behaviour of a missing/opaque block, S-04); not decided here.
    Reports now name the cause once (S-10); the flood itself is unchanged (sound by design).
+4. The feeder trace gives a full witness path per upstream writer, so its size is about
+   entries × writers × path length (S-03 `LP_BENCH_REPS=4`: 5.5 GB of JSON, 105 entries of
+   about 50 MB). S-14 bounds the memory, not the output. A bounded form (for example one
+   witness per writer unit, or witnesses only on request) changes results and needs its own
+   decision (ADR-0061 open question).
