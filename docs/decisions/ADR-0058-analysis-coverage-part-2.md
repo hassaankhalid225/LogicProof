@@ -78,7 +78,7 @@ accesses are linked only at the sites that bind them, by path prefix, which a pi
 does not have). Its *pieces* are the plain (wildcard-free) locations `C` of the same group
 whose path starts with `P`, has an `Elem` at position `|P|`, and overlaps `W` (`paths_overlap`
 is `Some`). The *rest* of `W` is `W` itself. If `W` has no piece or more than 64 pieces it is
-not expanded (the old construction, fail-safe).
+not expanded (the old construction, which is conservative).
 
 1. After step extraction and the interning of extra locations, and before REF/MOD, linkage
    and overlap computation, every use of an expanded `W` in every step of every frame gets
@@ -198,3 +198,40 @@ approved after the upgrade: the approval re-runs the analysis, the record hash b
 analysis version, and the server answers `409 inputs.changed` ("create a new change
 analysis"). Approved records stay valid and verifiable (verification checks the record's own
 bindings and signature, not the running version).
+
+## Evidence
+
+Base `5b97f82` (`lp-analysis/6`, catalogue 2026.12.4). "Before" = reference binary
+`just refeq-ref 5b97f82`; "after" = this change (release build). All lp-eval tests pass before
+and after (`LP_EVAL_BIN=… cargo test --release -p lp-eval -- --include-ignored`).
+
+| Set | Recall | Unknown, all pairs | Widening-induced pairs answered unknown | Other metrics |
+|---|---|---|---|---|
+| open | 403/403 = | 10 → 5 / 1412 | 10 → 5 / 33 | unchanged |
+| holdout | 102/102 = | 3 → 1 / 352 | 3 → 1 / 8 | unchanged |
+| holdout2 | 547/547 = | = | = | output identical |
+| ci | 51/51 = | 2 → 1 / 222 | 2 → 1 / 8 | unchanged |
+| holdout3 | 226/226 = (strict 98.2 % =) | 217 → 125 / 1460 (14.9 → 8.6 %) | 118/120 in acceptable set = | unexpected unknown **99 → 7 / 1340 (7.4 → 0.5 %, target ≤ 5 %)**; critical 2 = (E-1 SRT-176, known); Q-07 5.7 % =; pair FP 5/1043 =; noise 0/16 =; equivalence 8 → 7 / 12; affected with path 235/235 → 234/234; RC-01 expectations 20/21 → 21/21 |
+
+Verdict transitions (all 2,026 pairs, `impact --json` of both binaries): holdout3 SRT 82 ×
+unknown (V3 widened) → not affected (truth not affected; F-1); HST 10 × unknown → not affected
+(truth not affected; HST-054…057, item 1; HST-053 SF-01/02 stay unknown: `K` is the signed
+`"Cfg".v_mode`); HST-057 SF-01 affected → not affected (class `equivalent_on_path`, in its acceptable
+set); PK (ci 1, open 5, holdout 2) unknown → not affected
+(element PK-X03, label `not_affected:widening_induced`). No other verdict changed; no pair left
+its acceptable set; no new *not affected* where the truth is affected.
+
+`just refeq target/refeq/logicproof-5b97f82` exits 1, as expected for a version bump (every
+output carries `analysis_version` or hashes bound to it). Re-run as in ADR-0057 with maskings
+(`lp-analysis/6` → `/7`, `2026.12.4` → `2026.12.5`, hex strings of 12 or more characters;
+`record` left out, its bytes are covered by the lp-pack/lp-report goldens): 9,879
+comparisons, **1,477 differences, all in machines with a variable-index array write or in
+HST-053…057**: PK (ci 100, open 590, holdout 158), holdout3 SRT 609, holdout3 HST 20 (the
+four commands of HST-053…057, plus `diff-json` and `ir` of the new lowering). holdout2, CNT,
+PR and RC: no difference. Kinds of difference: the verdicts above; trace `via` lists that no
+longer name an element only reached through the join (ci PK-MO01-G01: `"ToSafetyB".laneFree[*]`
+and `"spare_pk"` leave the inputs of `F_Guard`, which reads `laneFree[2]`; `spare_pk` is
+written only to `laneFree[0]`); node numbers in traces (the `Pre`/`Post` nodes of `arr[*]`
+that only the dropped keep uses needed are gone); slice node sets; RC-01 findings on F-1
+paths (SRT base `SF-02 "Hmi".mode` is no longer reported, the evaluator's deviation).
+
