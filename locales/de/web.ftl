@@ -251,6 +251,11 @@ sf-input-removed = Entfernt:
 sf-incomplete-title = Unvollständiger Nachweis
 sf-incomplete-version = In der Version { $version }:
 sf-incomplete-top = Die Ausgänge der Sicherheitsfunktion selbst sind betroffen.
+# Ein Eintrag für einen variablen Array-Index nennt die erreichten Array-Elemente (ADR-0061).
+sf-incomplete-elements = { $n ->
+    [one] { $n } Element erreicht
+   *[other] { $n } Elemente erreicht
+}
 evidence-path-label = Nachweispfad für { $sf }
 evidence-path-unit-label = Nachweispfad für { $unit }
 path-version = Pfad in der Version { $version }

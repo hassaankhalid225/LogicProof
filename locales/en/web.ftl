@@ -249,6 +249,11 @@ sf-input-removed = Removed:
 sf-incomplete-title = Incomplete evidence
 sf-incomplete-version = In the { $version } version:
 sf-incomplete-top = The safety function's own outputs are affected.
+# A contributor for a variable array index lists the array elements it reaches (ADR-0061).
+sf-incomplete-elements = { $n ->
+    [one] { $n } element reached
+   *[other] { $n } elements reached
+}
 evidence-path-label = Evidence path for { $sf }
 evidence-path-unit-label = Evidence path for { $unit }
 path-version = Path in the { $version } version

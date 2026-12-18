@@ -17,8 +17,14 @@
 //! Edges at the `Top` hubs are not listed one by one (every read of the project would be a
 //! contributor): [`Incompleteness::top`] says the hubs are in the set, and contributors that
 //! write `Top` are marked [`Contributor::writes_top`].
+//!
+//! An access of a variable-index location `W` also accesses each element location of `W` the
+//! program uses (its *pieces*, lp-graph G-23), and every edge of a piece is flagged
+//! `W(variable-index)`. The pieces an op reaches through its own access of `W` are listed in
+//! one contributor for `W` ([`Contributor::elements`]) instead of one contributor per element
+//! (`DESIGN_NOTES.md` S-15, ADR-0061).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use lp_canon::{Object, Value};
@@ -128,7 +134,9 @@ pub struct Contributor {
     /// The op.
     pub op: OpRef,
     /// The location concerned, for variable-index and unknown-address overlaps (display
-    /// form); empty otherwise.
+    /// form); empty otherwise. For element locations reached through the op's own access of
+    /// a variable-index location `W`, this is `W` and the elements are in
+    /// [`Contributor::elements`].
     pub location: String,
     /// Unit name of the op.
     pub unit_name: String,
@@ -136,6 +144,56 @@ pub struct Contributor {
     pub source: Vec<String>,
     /// The op writes `Top`: its unknown effects may reach every read of the project.
     pub writes_top: bool,
+    /// The element locations (pieces, lp-graph G-23) of the variable-index location
+    /// [`Contributor::location`] whose flagged edges are in the set, in location order
+    /// (display form); empty for every other contributor.
+    pub elements: Vec<String>,
+}
+
+impl Contributor {
+    /// One line of text: `[kind] unit nN/opM reason location (N elements: …) (writes Top)
+    /// @source`.
+    pub fn render_line(&self) -> String {
+        let mut s = format!(
+            "[{}] {} n{}/op{} {}",
+            self.kind.as_str(),
+            self.unit_name,
+            self.op.net,
+            self.op.op,
+            self.reason
+        );
+        if !self.location.is_empty() {
+            let _ = write!(s, " {}", self.location);
+        }
+        if !self.elements.is_empty() {
+            let _ = write!(
+                s,
+                " ({} element{}: {})",
+                self.elements.len(),
+                if self.elements.len() == 1 { "" } else { "s" },
+                self.elements.join(", ")
+            );
+        }
+        if self.writes_top {
+            s.push_str(" (writes Top)");
+        }
+        if !self.source.is_empty() {
+            let _ = write!(s, " @{}", self.source.join(";"));
+        }
+        s
+    }
+}
+
+/// A contributor without its elements: the key the collector groups elements under.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Key {
+    kind: ContributorKind,
+    reason: String,
+    op: OpRef,
+    location: String,
+    unit_name: String,
+    source: Vec<String>,
+    writes_top: bool,
 }
 
 /// Why elements are reached only through missing information. Deterministic: contributors
@@ -158,11 +216,20 @@ struct Collector<'g> {
     top_in: Option<u32>,
     top_out: Option<u32>,
     top_writers: BitSet,
-    out: BTreeSet<Contributor>,
+    /// Piece → the expanded variable-index locations it is a piece of (lp-graph G-23); empty
+    /// when elements are not grouped (the per-element form, a test oracle).
+    owners: BTreeMap<u32, Vec<u32>>,
+    /// Contributors with the pieces grouped under each.
+    out: BTreeMap<Key, BTreeSet<u32>>,
 }
 
 impl<'g> Collector<'g> {
     fn new(g: &'g ScanDg) -> Self {
+        Self::with_grouping(g, true)
+    }
+
+    /// `group = false`: one contributor per element location, as before S-15.
+    fn with_grouping(g: &'g ScanDg, group: bool) -> Self {
         let top_in = g.find(&NodeKind::TopIn);
         let top_out = g.find(&NodeKind::TopOut);
         let mut top_writers = BitSet::new(g.node_count());
@@ -173,13 +240,58 @@ impl<'g> Collector<'g> {
                 }
             }
         }
+        let mut owners: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for (&w, cs) in g.pieces().iter().filter(|_| group) {
+            for &c in cs {
+                owners.entry(c).or_default().push(w);
+            }
+        }
+        // Several owners: the one with the smallest display form is taken first (mode-free).
+        for ws in owners.values_mut() {
+            ws.sort_by(|a, b| {
+                g.locs()
+                    .display(*a)
+                    .cmp(g.locs().display(*b))
+                    .then(a.cmp(b))
+            });
+        }
         Self {
             g,
             top_in,
             top_out,
             top_writers,
-            out: BTreeSet::new(),
+            owners,
+            out: BTreeMap::new(),
         }
+    }
+
+    /// The variable-index location whose expansion at node `at` gave the access of piece `c`
+    /// (lp-graph G-23): an owner of `c` that `at` itself accesses (the same step node for an
+    /// op, branch or parameter node; the linkage node of the owner at the same call for a
+    /// linkage node). `None` if `c` is no piece or `at` accesses no owner of it: then `c` is
+    /// an element the op accesses by itself.
+    fn owner_at(&self, at: u32, c: u32) -> Option<u32> {
+        let g = self.g;
+        let ws = self.owners.get(&c)?;
+        let kind = &g.node(at)?.kind;
+        ws.iter().copied().find(|&w| match kind {
+            NodeKind::Link {
+                frame,
+                net,
+                op,
+                input,
+                ..
+            } => g
+                .find(&NodeKind::Link {
+                    frame: *frame,
+                    net: *net,
+                    op: *op,
+                    loc: w,
+                    input: *input,
+                })
+                .is_some(),
+            _ => g.defs_of(w).binary_search(&at).is_ok() || g.uses_of(w).binary_search(&at).is_ok(),
+        })
     }
 
     fn hub(&self, n: u32) -> bool {
@@ -214,7 +326,14 @@ impl<'g> Collector<'g> {
         .unwrap_or_default()
     }
 
-    fn add(&mut self, n: u32, kind: ContributorKind, reason: String, location: String) {
+    fn add(
+        &mut self,
+        n: u32,
+        kind: ContributorKind,
+        reason: String,
+        location: String,
+        element: Option<u32>,
+    ) {
         let g = self.g;
         let Some(op) = g.op_ref(n) else { return };
         let unit_name = g
@@ -232,15 +351,21 @@ impl<'g> Collector<'g> {
         let writes_top = self.top_writers.contains(n as usize)
             || primary.is_some_and(|p| self.top_writers.contains(p as usize));
         let source = self.source(n);
-        self.out.insert(Contributor {
-            kind,
-            reason,
-            op,
-            location,
-            unit_name,
-            source,
-            writes_top,
-        });
+        let elements = self
+            .out
+            .entry(Key {
+                kind,
+                reason,
+                op,
+                location,
+                unit_name,
+                source,
+                writes_top,
+            })
+            .or_default();
+        if let Some(c) = element {
+            elements.insert(c);
+        }
     }
 
     fn node(&mut self, n: u32) {
@@ -251,7 +376,7 @@ impl<'g> Collector<'g> {
         }
         for r in info.widen_reasons() {
             if let Some(kind) = ContributorKind::of_widen_reason(r) {
-                self.add(n, kind, r.clone(), String::new());
+                self.add(n, kind, r.clone(), String::new(), None);
             }
         }
     }
@@ -283,20 +408,58 @@ impl<'g> Collector<'g> {
             {
                 continue;
             }
-            let location = if w_with_location(r) && edge.loc != u32::MAX {
-                g.locs().display(edge.loc).to_owned()
+            let (location, element) = if w_with_location(r) && edge.loc != u32::MAX {
+                // S-15: an element reached through the op's own access of `W` is listed
+                // under `W`.
+                let owner = if r == WReason::VariableIndex {
+                    self.owner_at(at, edge.loc)
+                } else {
+                    None
+                };
+                match owner {
+                    Some(w) => (g.locs().display(w).to_owned(), Some(edge.loc)),
+                    None => (g.locs().display(edge.loc).to_owned(), None),
+                }
             } else {
-                String::new()
+                (String::new(), None)
             };
-            self.add(at, kind, r.as_str().to_owned(), location);
+            self.add(at, kind, r.as_str().to_owned(), location, element);
         }
     }
 
     fn finish(self, top: bool) -> Incompleteness {
-        Incompleteness {
-            top,
-            contributors: self.out.into_iter().collect(),
-        }
+        let g = self.g;
+        // Elements in location order (frame-free, so `ci` and `is` agree), then display form.
+        let order = |a: &u32, b: &u32| {
+            let key = |l: u32| g.locs().key(l).map(|k| &k.loc);
+            key(*a)
+                .cmp(&key(*b))
+                .then_with(|| g.locs().display(*a).cmp(g.locs().display(*b)))
+        };
+        let contributors = self
+            .out
+            .into_iter()
+            .map(|(k, els)| {
+                let mut els: Vec<u32> = els.into_iter().collect();
+                els.sort_by(order);
+                let mut elements: Vec<String> = els
+                    .iter()
+                    .map(|&l| g.locs().display(l).to_owned())
+                    .collect();
+                elements.dedup();
+                Contributor {
+                    kind: k.kind,
+                    reason: k.reason,
+                    op: k.op,
+                    location: k.location,
+                    unit_name: k.unit_name,
+                    source: k.source,
+                    writes_top: k.writes_top,
+                    elements,
+                }
+            })
+            .collect();
+        Incompleteness { top, contributors }
     }
 }
 
@@ -428,6 +591,15 @@ impl Incompleteness {
                             ),
                         );
                         x.insert("writes_top", c.writes_top);
+                        // Only on grouped contributors (S-15), so the others keep their form.
+                        if !c.elements.is_empty() {
+                            x.insert(
+                                "elements",
+                                Value::Array(
+                                    c.elements.iter().map(|s| Value::from(s.as_str())).collect(),
+                                ),
+                            );
+                        }
                         Value::Object(x)
                     })
                     .collect(),
@@ -436,31 +608,13 @@ impl Incompleteness {
         Value::Object(o)
     }
 
-    /// Text: the headline, then one line per contributor, indented by `indent`.
+    /// Text: the headline, then one line per contributor ([`Contributor::render_line`]),
+    /// indented by `indent`.
     pub fn render_text(&self, indent: &str) -> String {
         let mut s = String::new();
         let _ = writeln!(s, "{indent}{}", self.headline());
         for c in &self.contributors {
-            let _ = writeln!(
-                s,
-                "{indent}  [{}] {} n{}/op{} {}{}{}{}",
-                c.kind.as_str(),
-                c.unit_name,
-                c.op.net,
-                c.op.op,
-                c.reason,
-                if c.location.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {}", c.location)
-                },
-                if c.writes_top { " (writes Top)" } else { "" },
-                if c.source.is_empty() {
-                    String::new()
-                } else {
-                    format!(" @{}", c.source.join(";"))
-                },
-            );
+            let _ = writeln!(s, "{indent}  {}", c.render_line());
         }
         s
     }
@@ -473,7 +627,9 @@ mod tests {
     use lp_graph::{BitSet, GraphOptions, Mode, ScanDg};
     use lp_intake::{IngestOptions, MemSource};
 
-    use super::{Collector, Incompleteness};
+    use std::collections::BTreeSet;
+
+    use super::{Collector, Contributor, Incompleteness};
 
     /// The first version of `Incompleteness::of_nodes`: every edge of the graph looked at.
     fn of_nodes_all_edges(g: &ScanDg, nodes: &BitSet) -> Incompleteness {
@@ -494,6 +650,72 @@ mod tests {
             .flatten()
             .any(|h| nodes.contains(h as usize));
         c.finish(top)
+    }
+
+    /// The per-element form (before S-15) of `of_nodes`.
+    fn per_element(g: &ScanDg, nodes: &BitSet) -> Incompleteness {
+        let mut c = Collector::with_grouping(g, false);
+        for n in nodes.iter() {
+            c.node(u32::try_from(n).unwrap_or(u32::MAX));
+        }
+        for i in Incompleteness::w_edges(g) {
+            let Some(e) = g.edge(i) else { continue };
+            if nodes.contains(e.src as usize) && nodes.contains(e.dst as usize) {
+                c.edge(i);
+            }
+        }
+        let top = [c.top_in, c.top_out]
+            .into_iter()
+            .flatten()
+            .any(|h| nodes.contains(h as usize));
+        c.finish(top)
+    }
+
+    fn same_except_location(a: &Contributor, b: &Contributor) -> bool {
+        a.kind == b.kind
+            && a.reason == b.reason
+            && a.op == b.op
+            && a.unit_name == b.unit_name
+            && a.source == b.source
+            && a.writes_top == b.writes_top
+    }
+
+    /// S-15: grouping loses and adds nothing. Every per-element contributor is in the grouped
+    /// list, as itself, as the location of a grouped contributor (the access of `W` itself),
+    /// or as one of its elements; every grouped contributor's location and elements come from
+    /// per-element contributors of the same op and reason, except the location `W` of a
+    /// group; `top`, counts and headline are equal.
+    fn assert_grouping_is_lossless(grouped: &Incompleteness, flat: &Incompleteness) {
+        assert_eq!(grouped.top, flat.top);
+        assert_eq!(grouped.counts(), flat.counts());
+        assert_eq!(grouped.headline(), flat.headline());
+        let sorted = grouped.contributors.windows(2).all(|w| w[0] < w[1]);
+        assert!(sorted, "sorted and unique");
+        for f in &flat.contributors {
+            let found = grouped.contributors.iter().any(|c| {
+                same_except_location(c, f)
+                    && (c.location == f.location || c.elements.contains(&f.location))
+            });
+            assert!(found, "lost: {}", f.render_line());
+        }
+        for c in &grouped.contributors {
+            let line = c.render_line();
+            if c.elements.is_empty() {
+                assert!(flat.contributors.contains(c), "added: {line}");
+                continue;
+            }
+            let mut els = c.elements.clone();
+            els.sort();
+            els.dedup();
+            assert_eq!(els.len(), c.elements.len(), "unique elements: {line}");
+            for e in &c.elements {
+                let from = flat
+                    .contributors
+                    .iter()
+                    .any(|f| same_except_location(c, f) && &f.location == e);
+                assert!(from, "element without a flat contributor: {line}");
+            }
+        }
     }
 
     // SYNTHETIC program: a missing block (unknown code) and a variable-index write.
@@ -537,6 +759,60 @@ mod tests {
                     of_nodes_all_edges(&g, &nodes)
                 );
             }
+        }
+    }
+
+    // SYNTHETIC program for S-15: variable-index writes and reads (in a block and in a called
+    // function, so linkage nodes carry pieces too), plain element accesses, a struct array.
+    const PIECES: &str = "ORGANIZATION_BLOCK \"Main\"\nBEGIN\n  \"ARR\".a[\"D\".idx] := \"D\".a;\n  \"ARR\".a[2] := \"D\".b;\n  \"D\".q := \"ARR\".a[2] AND \"ARR\".a[10] AND \"ARR\".a[\"D\".j];\n  \"Fill\"();\n  \"D\".c := \"ARR\".a[3] OR \"ARR\".s[1].x;\n  \"ARR\".s[\"D\".j].x := \"D\".c;\n  \"D\".m := \"ARR\".s[4].x AND \"ARR\".s[\"D\".idx].y;\n  \"Vendor_DB\"(inp := \"D\".q);\nEND_ORGANIZATION_BLOCK\nFUNCTION \"Fill\" : Void\nBEGIN\n  \"ARR\".a[\"D\".k] := \"D\".b;\nEND_FUNCTION\nDATA_BLOCK \"D\"\nVAR a : Bool; b : Bool; c : Bool; m : Bool; q : Bool; idx : Int; j : Int; k : Int; END_VAR\nBEGIN\nEND_DATA_BLOCK\nTYPE \"P\"\nSTRUCT x : Bool; y : Bool; END_STRUCT\nEND_TYPE\nDATA_BLOCK \"ARR\"\nVAR a : Array[0..15] of Bool; s : Array[0..7] of \"P\"; END_VAR\nBEGIN\nEND_DATA_BLOCK\n";
+
+    /// S-15 property: for many node sets in both modes, the grouped summary equals the
+    /// per-element one up to grouping (nothing lost, nothing added), and it groups something.
+    #[test]
+    fn grouping_elements_loses_nothing() {
+        let mut m = MemSource::new();
+        m.file("main.scl", PIECES.as_bytes().to_vec());
+        let ing = lp_intake::ingest(&m, &IngestOptions::default());
+        let cat = lp_catalog::Catalogue::builtin().unwrap();
+        for mode in [Mode::Ci, Mode::Is] {
+            let opts = GraphOptions {
+                mode,
+                ..GraphOptions::default()
+            };
+            let g = ScanDg::build(&ing.model, cat, &opts, &[]).unwrap();
+            assert!(!g.pieces().is_empty(), "the program has expanded locations");
+            let n = g.node_count();
+            let mut grouped_some = BTreeSet::new();
+            let mut seed = 0x2545_f491_u64;
+            for k in 0..64 {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                let nodes = match k {
+                    0 => BitSet::new(n),
+                    1 => {
+                        let mut b = BitSet::new(n);
+                        b.fill();
+                        b
+                    }
+                    _ => BitSet::from_fn(n, |i| (seed >> (i % 59)) & 1 == 1),
+                };
+                let grouped = Incompleteness::of_nodes(&g, &nodes);
+                assert_grouping_is_lossless(&grouped, &per_element(&g, &nodes));
+                for c in grouped
+                    .contributors
+                    .iter()
+                    .filter(|c| !c.elements.is_empty())
+                {
+                    grouped_some.insert(c.location.clone());
+                }
+            }
+            assert!(
+                grouped_some.len() >= 2,
+                "{mode:?}: grouped locations {grouped_some:?}"
+            );
+            let all = Incompleteness::of_graph(&g);
+            let mut full = BitSet::new(n);
+            full.fill();
+            assert_grouping_is_lossless(&all, &per_element(&g, &full));
         }
     }
 }

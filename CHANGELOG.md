@@ -57,6 +57,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a cold run (differential tests); the approval re-run, `record` and `verify` never use it.
 
 ### Changed
+- Smaller analysis output (ADR-0061, analysis version `lp-analysis/8`): the "why unknown" list
+  (`incompleteness` in the impact and slice JSON, the web app's "Incomplete evidence" box and
+  the text `why widened` block) names a write or read with a variable array index once, with
+  the array elements its paths reach (`"D".arr[*] (2 elements: "D".arr[1], "D".arr[4])`, JSON
+  member `elements`), instead of one entry per element. Verdicts and counts are unchanged; the
+  synthetic 2,000-block impact JSON shrinks from 24.7 to 18.1 MB. Analyses made before `/8`
+  and still waiting for approval answer `409 inputs.changed`. `slice --feeders` writes the
+  feeder trace entry by entry: the same bytes with memory for one entry instead of about six
+  times the whole trace (the synthetic 2,000-block benchmark completes at 1.2 GB instead of
+  aborting at 7.7 GB; its output is 5.5 GB).
 - Analysis coverage part 2 (ADR-0058, analysis version `lp-analysis/7`, catalogue
   `2026.12.5`): `SQR` and `MUX` from the vendor help pages (`MUX` precise only when its
   selector cannot be negative: the vendor help says a negative `K` changes an input tag), and

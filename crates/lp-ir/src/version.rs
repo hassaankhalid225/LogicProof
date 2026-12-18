@@ -52,8 +52,12 @@ pub const CANON_VERSION: &str = "lpir-canon/1";
 /// pure value plus a write of `x` that depends on every argument and the old `x` (was an
 /// unresolved call); one write with an unprovable index no longer joins the elements of its
 /// array (lp-graph G-23, holdout3 F-1: accesses of `arr[*]` are expanded to the element
-/// locations the program uses, with `W(variable-index)` on their edges).
-pub const ANALYSIS_VERSION: &str = "lp-analysis/7";
+/// locations the program uses, with `W(variable-index)` on their edges);
+/// `lp-analysis/8` (2026-12-18) = grouped incompleteness contributors (ADR-0061): the element
+/// locations an op reaches through its own access of a variable-index location `W` are listed
+/// in one contributor for `W` with their names in `elements`, instead of one contributor per
+/// element (lp-slice S-15). Verdicts, counts and the listed elements are unchanged.
+pub const ANALYSIS_VERSION: &str = "lp-analysis/8";
 
 /// Hash algorithm name, spelled as the manifest `alg` field (ADR-0005).
 pub const HASH_ALG: &str = "sha256";

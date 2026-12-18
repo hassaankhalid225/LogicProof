@@ -36,7 +36,9 @@ impl Incompleteness {
     pub fn to_value(&self) -> Value;  pub fn render_text(&self, indent: &str) -> String;
 }
 pub struct Contributor { pub kind: ContributorKind, pub reason: String, pub op: OpRef,
-    pub location: String, pub unit_name: String, pub source: Vec<String>, pub writes_top: bool }
+    pub location: String, pub unit_name: String, pub source: Vec<String>, pub writes_top: bool,
+    pub elements: Vec<String> /* S-15 */ }
+impl Contributor { pub fn render_line(&self) -> String; }   // one text line (slice, impact)
 pub enum ContributorKind { UnresolvedCall, VariableIndex, Opaque, UnknownTarget,
     UndefinedTemp, UnknownCaller, Other }   // as_str(): "unresolved-call", "variable-index", …
 ```
@@ -129,7 +131,8 @@ file order (`o35_*`), random programs (`deterministic`), CLI text and JSON twice
 
 **S-10 Incompleteness summary (ADR-0024 condition 3a, slice side).** A flooded slice must say
 *why* once, not mark every element "unknown" without a reason. `Incompleteness::of_nodes`
-lists, for a node set, one `Contributor` per op and reason, from:
+lists, for a node set, one `Contributor` per op, reason and location (elements of one
+variable-index access grouped, S-15), from:
 - widened code nodes (their widen reasons): calls of missing blocks / non-code units →
   `unresolved-call`; `opaque:pointer-target` → `unknown-target`; other opaque ops, bodies and
   unverified instructions → `opaque` (`top` and `undefined-temp` widenings are the hubs
@@ -196,6 +199,36 @@ are unchanged; the streamed CLI output is byte-equal to the collected document
 in lp-cli) and to the binary before the change on the inputs where that one completes
 (ADR-0061 table). Peak memory is the graph plus the largest entry. The size of the output
 itself is not changed (open question 4).
+
+**S-15 Elements of a variable-index access, one contributor (2026-12-18; ADR-0061,
+`lp-analysis/8`).** Since lp-graph G-23 an access of a variable-index location `W` also
+accesses each element location (*piece*) of `W` the program uses, and every edge of a piece
+carries `W(variable-index)` with the piece as its location. S-10 then listed one contributor
+per piece and op: on SYNTHETIC S-03 (`LP_BENCH_REPS=4`) 43,904 variable-index contributors in
+the impact JSON, which grew 18.9 → 24.7 MB with unchanged verdicts and counts (ADR-0058 lead
+decision 4). Now a contributor whose location is a piece `C` is listed under `W` when the op's
+own node accesses `W`: the same step node (op, branch or parameter node: `C` came from that
+step's expansion; `ScanDg::defs_of`/`uses_of(W)` contain it), or, for a linkage node
+`Ai/Ao(C)` of a call, a linkage node of `W` at the same call and direction. The contributor
+then has `location = W` and `elements` = every such piece whose flagged edge is in the set,
+in location order (`Location` order, frame-free, so `a[2]` before `a[10]`; then display form).
+A piece belongs to several `W` only for nested selectors (`a[*]` and `a[*].x` both own
+`a[3].x`); the owner is the first `W` the node accesses in display order. A piece the op
+accesses by itself (`"ARR".a[2] := …`, whose edge into a piece use is flagged at its source)
+keeps its own location and no elements. Contributors stay keyed by `(kind, reason, op,
+location, unit, source, writes_top)`, so `counts` (distinct ops per kind), `headline`, `top`
+and the verdicts are unchanged; JSON `elements` is written only when non-empty, so every other
+contributor keeps its bytes. Text: `[kind] unit nN/opM reason W (n elements: C1, C2) …`
+(`Contributor::render_line`, also used by lp-impact's `why widened` block). Measured on S-03:
+47,824 → 11,956 contributors, impact JSON 24.7 → 18.1 MB (ADR-0061). Tests: unit property
+`grouping_elements_loses_nothing` (64 node sets per mode on a SYNTHETIC program with block,
+callee, linkage and struct-array accesses: every per-element contributor is in the grouped
+list as itself, as a group's `W` or as one of its elements, and every element comes from a
+per-element contributor; counts, `top` and headline equal; at least two locations grouped),
+`tests/incomplete.rs` `elements_of_a_variable_index_access_are_one_contributor` (block write,
+callee write, the call's linkage, a plain element write; ci, is and ci+refine give the same
+text). Mutations caught: grouping off (property: nothing grouped), owner check removed (the
+plain write is grouped).
 
 ## Deviations (summary)
 

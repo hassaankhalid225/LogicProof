@@ -97,11 +97,11 @@ fn impact_json_and_hash_are_stable() {
 /// Re-pinned for ADR-0025 condition 8 (`analysis_version`) and IM-16 (`not_called`), and for
 /// `lp-analysis/2` (holdout2 fixes), `lp-analysis/3` (SD documented subset folded, SD-19) and
 /// `lp-analysis/4` (L5X aliases), `lp-analysis/5` (analysis coverage, ADR-0054) and
-/// `lp-analysis/6` (holdout3 fixes, ADR-0057) and `lp-analysis/7` (ADR-0058); each time only
-/// the `analysis_version` fields (and with them the embedded `diff_hash`) differ (checked for
-/// `/6` by recomputing the `/5` pin from the new JSON; for `/7` the `/6` pin still held with
-/// the version constant set back to `/6`).
-const PINNED: &str = "396b4665db11a83906662295e3f4ed17528c7f4ac18f10248d84d6e25a6837ac";
+/// `lp-analysis/6` (holdout3 fixes, ADR-0057), `lp-analysis/7` (ADR-0058) and `lp-analysis/8`
+/// (ADR-0061); each time only the `analysis_version` fields (and with them the embedded
+/// `diff_hash`) differ (checked for `/6` by recomputing the `/5` pin from the new JSON; for `/7`
+/// and `/8` the previous pin still held with the version constant set back).
+const PINNED: &str = "9cfcec11b6d88b3086b14ac325471ee54917af282371b600cbeb7a45664dada7";
 
 #[derive(Debug, Clone)]
 enum Stmt {

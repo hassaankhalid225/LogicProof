@@ -806,10 +806,10 @@ fn golden_pack() {
     );
 }
 
-// Re-pinned for `lp-analysis/5` (ADR-0054), `lp-analysis/6` (ADR-0057) and `lp-analysis/7`
-// (ADR-0058): the records bind the tool versions.
-const GOLDEN_PACK_ID: &str = "lp-pack-31258ebe03bf2b830a60";
-const GOLDEN_OWN_SHA256: &str = "b8e5dff3d40b039658d308855f3a0bbd234dfbd081eca35d7d96cf35a2b82a69";
+// Re-pinned for `lp-analysis/5` (ADR-0054), `lp-analysis/6` (ADR-0057), `lp-analysis/7`
+// (ADR-0058) and `lp-analysis/8` (ADR-0061): the records bind the tool versions.
+const GOLDEN_PACK_ID: &str = "lp-pack-e7760561d540b8fcc92f";
+const GOLDEN_OWN_SHA256: &str = "45eb4ce5d0d31f8ff1f64cc3d5495b43ef20e891042dfb5d49cdb0a8803fc52c";
 
 /// Packs that cover the variants of every element: the golden pack (first release, CLI
 /// drawings, English); a following release (EP-03 names the previous pack); a German server

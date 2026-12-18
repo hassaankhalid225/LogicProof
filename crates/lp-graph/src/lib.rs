@@ -325,6 +325,9 @@ pub struct ScanDg {
     hubs: BitSet,
     units: Vec<lp_ir::Sik>,
     frame_unit: Vec<u32>,
+    /// G-23: every expanded variable-index location with its pieces, ascending (derived, not
+    /// part of the dump or digest).
+    pieces: BTreeMap<u32, Vec<u32>>,
 }
 
 impl ScanDg {
@@ -364,6 +367,7 @@ impl ScanDg {
             hubs: BitSet::default(),
             units: Vec::new(),
             frame_unit: Vec::new(),
+            pieces: BTreeMap::new(),
         }
     }
 
@@ -454,6 +458,13 @@ impl ScanDg {
             .binary_search_by(|n| n.kind.cmp(kind))
             .ok()
             .and_then(|i| u32::try_from(i).ok())
+    }
+
+    /// The variable-index locations `W` expanded to pieces (G-23, ADR-0058), each with its
+    /// pieces (the element locations it also accesses), ids ascending. A piece can belong to
+    /// several `W`. Not part of the dump or digest: it is derived from the locations.
+    pub const fn pieces(&self) -> &BTreeMap<u32, Vec<u32>> {
+        &self.pieces
     }
 
     /// Code nodes (ops, parameter nodes) that define location `l` (linkage excluded).

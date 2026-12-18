@@ -158,3 +158,91 @@ fn project_summary_is_deterministic_and_mode_independent() {
     assert!(ga.top);
     assert_eq!(ga.of_kind(ContributorKind::UnresolvedCall).count(), 1);
 }
+
+// SYNTHETIC: a variable-index write in a block and in a called function, a plain element
+// write, and readers of elements 2, 3 and 10 (S-15).
+const ELEMENTS: &str = r#"
+ORGANIZATION_BLOCK "Main"
+BEGIN
+  "ARR".a["D".idx] := "i0"; // VARW
+  "ARR".a[2] := "i1"; // PLAIN
+  "Fill"(); // CALL
+  "Q_SF1" := "ARR".a[2] AND "ARR".a[3] AND "ARR".a[10];
+END_ORGANIZATION_BLOCK
+FUNCTION "Fill" : Void
+BEGIN
+  "ARR".a["D".k] := "i1"; // FILL
+END_FUNCTION
+DATA_BLOCK "D"
+VAR idx : Int; k : Int; END_VAR
+BEGIN
+END_DATA_BLOCK
+DATA_BLOCK "ARR"
+VAR a : Array[0..15] of Bool; END_VAR
+BEGIN
+END_DATA_BLOCK
+"#;
+
+fn elements_at(src: &str, marker: &str) -> String {
+    format!("main.scl:{}:", line_of(src, marker))
+}
+
+/// S-15 (ADR-0061): the elements an op reaches through its own variable-index access are one
+/// contributor for `W` with the elements in location order; a plain element access stays its
+/// own contributor; ci, is and ci+refine list the same contributors; counts are per op.
+#[test]
+fn elements_of_a_variable_index_access_are_one_contributor() {
+    let ing = ingest_scl(ELEMENTS, &TAGS);
+    let mut texts = Vec::new();
+    for mode in [SliceMode::Ci, SliceMode::Is, SliceMode::CiRefine] {
+        let r = slice(
+            &ing,
+            &crit(&ing, CriterionKind::SafetyOutput, &["\"Q_SF1\""]),
+            mode,
+        );
+        let inc = &r.incompleteness;
+        let text = inc.render_text("");
+        let at = |m: &str| {
+            let p = elements_at(ELEMENTS, m);
+            inc.of_kind(ContributorKind::VariableIndex)
+                .filter(|c| c.source.iter().any(|s| s.starts_with(&p)))
+                .collect::<Vec<_>>()
+        };
+        let w = at("// VARW");
+        assert_eq!(w.len(), 1, "{text}");
+        assert_eq!(w[0].location, "\"ARR\".a[*]", "{text}");
+        assert_eq!(w[0].elements, ["\"ARR\".a[3]", "\"ARR\".a[10]"], "{text}");
+        let fill = at("// FILL");
+        assert_eq!(fill.len(), 1, "{text}");
+        assert_eq!(fill[0].location, "\"ARR\".a[*]", "{text}");
+        assert_eq!(
+            fill[0].elements,
+            ["\"ARR\".a[2]", "\"ARR\".a[3]", "\"ARR\".a[10]"],
+            "{text}"
+        );
+        // The call links the callee's pieces: one contributor at the call too.
+        let call = at("// CALL");
+        assert_eq!(call.len(), 1, "{text}");
+        assert_eq!(call[0].location, "\"ARR\".a[*]", "{text}");
+        assert!(!call[0].elements.is_empty(), "{text}");
+        // A plain element write is not part of a group.
+        let plain = at("// PLAIN");
+        assert_eq!(plain.len(), 1, "{text}");
+        assert_eq!(plain[0].location, "\"ARR\".a[2]", "{text}");
+        assert!(plain[0].elements.is_empty(), "{text}");
+        // One contributor per op: the count per kind is the number of contributors.
+        let vi = inc.of_kind(ContributorKind::VariableIndex).count();
+        assert!(
+            inc.headline().contains(&format!("variable-index {vi}")),
+            "{text}"
+        );
+        assert!(
+            text.contains("\"ARR\".a[*] (2 elements: \"ARR\".a[3], \"ARR\".a[10])"),
+            "{text}"
+        );
+        let json = lp_canon::to_canonical_string(&inc.to_value());
+        assert_eq!(json.matches("\"elements\"").count(), 3, "{json}");
+        texts.push(text);
+    }
+    assert!(texts.windows(2).all(|w| w[0] == w[1]), "{texts:?}");
+}

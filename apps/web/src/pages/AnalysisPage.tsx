@@ -340,6 +340,18 @@ function IncompletenessView({ inc }: { inc: Record<string, Incompleteness> }) {
                     <code className="lp-code">{c.location}</code>
                   </>
                 )}
+                {c.elements !== undefined && c.elements.length > 0 && (
+                  <details>
+                    <summary>{t("sf-incomplete-elements", { n: c.elements.length })}</summary>
+                    <ul>
+                      {c.elements.map((e) => (
+                        <li key={e}>
+                          <code className="lp-code">{e}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </li>
             ))}
           </ul>
