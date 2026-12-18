@@ -70,6 +70,13 @@ Tests: `limits::tests`, `tests/evidence_cli.rs`
 `graph_size_settings_are_bound_and_a_too_large_graph_is_refused` (SYNTHETIC FC with 1,500
 statements: refused at 1,000, passing at 3,000 and 6,000,000, defaults byte-identical).
 
+**CLI-10 `slice --feeders` streams the trace (2026-12-18; ADR-0061).** `slice` computes the
+feeder trace's AN-02 reasons and boundary list before the output starts (the reasons decide
+the exit code) and writes each entry while it is computed (lp-slice S-14): JSON
+`"feeders":{"entries":[…],"incomplete":[…]}` member by member in canonical order, text the
+header line, then each entry. The bytes are those of the collected document (tests
+`streamed_json_equals_the_collected_document`, `streamed_feeder_text_equals_the_collected_trace`).
+
 ## Open points
 
 - The German texts are a draft awaiting native-speaker review (ADR-0048).

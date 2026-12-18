@@ -128,3 +128,10 @@ project needs per node has not been measured (UNVERIFIED). Raising the limit the
 a computer with matching memory; on the server, the administrator also raises the memory limit
 of each analysis (`analyzer.memory_mib`), or a large analysis is stopped for its memory instead
 of refused for its size.
+
+`logicproof slice --feeders` writes the standard-to-safety feeder trace one boundary entry at
+a time (since ADR-0061), so its memory is the graph plus one entry, not the whole trace. The
+trace itself can be very large, because every upstream writer comes with its full witness path:
+on the synthetic 2,000-block benchmark (`LP_BENCH_REPS=4`) the JSON output is 5.5 GB (about
+1.2 GB of memory, 2.7 minutes of CPU). Write it to a file on a disk with room for it, or slice
+individual criteria (`--criterion`, `--register`) instead.
