@@ -133,7 +133,7 @@ impl Lowerer<'_, '_, '_, '_> {
             if let Some(s) = found(self.u.scopes.ty(b)) {
                 return Some(Type::UserType { sik: s.sik.clone() });
             }
-            if let Some(id) = builtins::system_type(b) {
+            if let Some(id) = builtins::system_type_key(b) {
                 return Some(Type::SysInstance {
                     catalogue_id: id,
                     version: Fact::not_recorded(),
@@ -754,7 +754,9 @@ impl Lowerer<'_, '_, '_, '_> {
                         version,
                         ..
                     }) => Target::Sys {
-                        id: catalogue_id,
+                        // The op names the catalogue entry; the declared type name stays in
+                        // the declaration's type (ADR-0057).
+                        id: lp_ir::sys_entry_id(&catalogue_id).to_owned(),
                         version,
                         instance: p,
                     },
@@ -1111,7 +1113,8 @@ impl Lowerer<'_, '_, '_, '_> {
             ..
         }) = &p.ty
             && p.resolved
-            && let Some(id) = builtins::iec_instance_method(catalogue_id, &method)
+            && let Some(id) =
+                builtins::iec_instance_method(lp_ir::sys_entry_id(catalogue_id), &method)
         {
             return Some(Target::Sys {
                 id: id.to_owned(),

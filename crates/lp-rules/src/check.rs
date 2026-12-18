@@ -79,7 +79,14 @@ impl FnSlice {
 struct Pending {
     finding: Finding,
     path_from: Option<(usize, u32)>,
+    /// Writability text for the first hop when it is an `Ext` node whose writability the
+    /// export does not state but the hints file does (holdout3 O-1, ADR-0057): the graph
+    /// labels such a hop "(writability unknown)", which contradicted the finding's evidence.
+    ext_writable: Option<&'static str>,
 }
+
+/// The suffix lp-graph gives an `Ext` hop whose writability the export does not state.
+const EXT_UNKNOWN_SUFFIX: &str = "(writability unknown)";
 
 /// Lists entries, capped at [`MAX_NOT_CHECKED`] plus a count of the rest.
 fn capped(mut v: Vec<String>) -> Vec<String> {
@@ -380,6 +387,8 @@ impl<'a> Ctx<'a> {
                 out.push(Pending {
                     finding: f,
                     path_from: Some((fi, n)),
+                    ext_writable: (declared.is_some() && ext == ExtClass::Unknown)
+                        .then_some("(writable: hints external_access)"),
                 });
             }
         }
@@ -492,6 +501,7 @@ impl<'a> Ctx<'a> {
                     out.push(Pending {
                         finding: f,
                         path_from: Some((fi, w)),
+                        ext_writable: None,
                     });
                 }
             }
@@ -522,6 +532,7 @@ impl<'a> Ctx<'a> {
             out.push(Pending {
                 finding: f,
                 path_from: None,
+                ext_writable: None,
             });
         };
         for cf in &b.class_findings {
@@ -635,6 +646,7 @@ impl<'a> Ctx<'a> {
                 out.push(Pending {
                     finding: f,
                     path_from: Some((fi, n)),
+                    ext_writable: None,
                 });
             }
         }
@@ -665,6 +677,12 @@ impl<'a> Ctx<'a> {
                 }
                 if let Some(hops) = tree.path(g, n) {
                     p.finding.path = lp_slice::render(g, n, &hops);
+                    if let (Some(w), Some(first)) = (p.ext_writable, p.finding.path.first_mut())
+                        && first.starts_with("Ext [")
+                        && let Some(head) = first.strip_suffix(EXT_UNKNOWN_SUFFIX)
+                    {
+                        *first = format!("{head}{w}");
+                    }
                     p.finding.path_widened = tree.cost(n).is_some_and(|c| c[0] > 0)
                         || s.best.get(n as usize) == Some(&Some(Tier::All));
                 }

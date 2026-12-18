@@ -28,7 +28,7 @@ unit PROGRAM Plant (dev:cpu0/unit:::Plant)
   var global_tag gAlarm: BOOL {lp.section=VAR_EXTERNAL (semantic)}
   var static mean: REAL
   var static p: pointer[pointer] {lp.pointer.target={"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"real","name":"REAL"} (semantic)}
-  var static blink: sys[siemens.tof@?(not-recorded)]
+  var static blink: sys[siemens.tof:TOF@?(not-recorded)]
   var static s: STRING[8] := raw:'a$'b$N'
   var static d: TIME := TIME#-1500000000ns
   var static big: LREAL := real64:0x7fe1ccf385ebc8a0
@@ -50,4 +50,4 @@ diag warning lower.non-literal-initializer @8:5 initial value is not a literal; 
 lossless true
 # unit.sem
 7710bff0260d80a6e09983d841472e51561349fbf415b17ec8bc81249d4214c5  dev:cpu0/unit:::Avg
-8bb1523fa3bea3900cf7c7866718f183610c37b1a70bbae7f426976fcf5fb4fa  dev:cpu0/unit:::Plant
+4357ed49c1aac4bcc21f6babd11cdbecf7ec0d208a76b890a586498125b7eec3  dev:cpu0/unit:::Plant

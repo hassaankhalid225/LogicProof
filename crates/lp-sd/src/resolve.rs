@@ -285,7 +285,9 @@ impl<'a> Resolver<'a> {
                 .iter()
                 .find(|b| &b.sik == fb)
                 .map(|b| b.name.clone()),
-            Type::SysInstance { catalogue_id, .. } => Some(catalogue_id.clone()),
+            Type::SysInstance { catalogue_id, .. } => {
+                Some(lp_ir::sys_entry_id(catalogue_id).to_owned())
+            }
             Type::Opaque { reason } => reason
                 .strip_prefix("unresolved-type:")
                 .map(|s| s.trim_matches('"').to_owned()),

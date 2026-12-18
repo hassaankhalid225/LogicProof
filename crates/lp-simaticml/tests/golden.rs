@@ -382,8 +382,12 @@ fn scl_and_lad_timers_share_the_catalogue_id() {
             .iter()
             .find(|d| d.name == "t1")
             .unwrap();
+        // The type keeps the declared name next to the entry id (ADR-0057); the entry is the
+        // one the graph op names.
         assert!(
-            matches!(&t1.ty, lp_ir::Type::SysInstance { catalogue_id, .. } if catalogue_id == "siemens.ton"),
+            matches!(&t1.ty, lp_ir::Type::SysInstance { catalogue_id, .. }
+                if catalogue_id == "siemens.ton:TON_TIME"
+                    && lp_ir::sys_entry_id(catalogue_id) == "siemens.ton"),
             "{:?}",
             t1.ty
         );

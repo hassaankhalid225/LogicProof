@@ -109,6 +109,10 @@ pub struct Context {
     pub roots: BTreeSet<Sik>,
     /// Units it may execute (roots included; every code unit when `may_call_unknown`).
     pub reach: BTreeSet<Sik>,
+    /// Units it executes through known calls (roots included): `reach` without the every-code-
+    /// unit widening of `may_call_unknown`. A unit in `reach` but not here runs in this context
+    /// only if some unknown callee calls it (ADR-0057, holdout3 F-4).
+    pub known_reach: BTreeSet<Sik>,
     /// Some reached unit may call unknown code.
     pub may_call_unknown: bool,
 }
@@ -397,7 +401,14 @@ impl TaskModel {
             .iter()
             .map(|(t, task)| {
                 let c = &self.contexts[t];
-                let safety = c.reach.iter().filter_map(|s| units.get(s)).any(is_safety);
+                // Safety code reached only through unknown code does not make the task a
+                // safety task: the class is then unknown (below), never inferred from a
+                // possibility (ADR-0057, holdout3 F-4).
+                let safety = c
+                    .known_reach
+                    .iter()
+                    .filter_map(|s| units.get(s))
+                    .any(is_safety);
                 if let Fact::Known {
                     value,
                     source: FactSource::Export,
@@ -457,10 +468,12 @@ impl TaskModel {
                 continue;
             }
             let (mut reach, unknown) = calls.reach_until(c.roots.iter(), &mains);
+            let known_reach = reach.clone();
             if unknown {
                 // Unknown code may call anything, including a main block (LM-10).
                 reach.extend(all_code.iter().cloned());
             }
+            c.known_reach = known_reach;
             if reach != c.reach {
                 let entered: Vec<&str> = mains
                     .iter()
@@ -644,6 +657,7 @@ impl TaskModel {
         all_code: &BTreeSet<Sik>,
     ) {
         let (mut reach, unknown) = calls.reach(roots.iter());
+        let known_reach = reach.clone();
         if unknown {
             reach.extend(all_code.iter().cloned());
         }
@@ -653,6 +667,7 @@ impl TaskModel {
                 kind,
                 roots,
                 reach,
+                known_reach,
                 may_call_unknown: unknown,
             },
         );

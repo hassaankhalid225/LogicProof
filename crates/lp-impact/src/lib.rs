@@ -852,6 +852,30 @@ pub fn impact(
         &signature,
     )?;
 
+    // IM-27 (ADR-0057, holdout3 C-2): semantic changes with a unit, entry or op seed that
+    // maps to no graph node in a version where the unit is not known to be uncalled
+    // (IM-16). Such a change is real but cannot be placed, so no function may end as not
+    // affected because of it. (A location seed with no node is different: no analysed
+    // code reads or writes that location, so nothing can depend on it.)
+    let gaps: BTreeSet<usize> = [&vo, &vn]
+        .into_iter()
+        .flat_map(|v| {
+            changes
+                .records
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.semantic)
+                .filter(|(_, r)| {
+                    let seeds = match v.side {
+                        Side::Old => &r.seeds_old,
+                        Side::New => &r.seeds_new,
+                    };
+                    seeds.iter().any(|sd| is_gap(v, sd))
+                })
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>()
+        })
+        .collect();
     let mut functions = Vec::new();
     let mut done: BTreeMap<(String, Side), Done> = BTreeMap::new();
     // The forward closure of the changes at every tier and the W-flagged edges, once per
@@ -1077,6 +1101,14 @@ pub fn impact(
                         modelled",
             );
             recs.extend(device);
+        } else if !gaps.is_empty() {
+            f.verdict = Verdict::Unknown;
+            f.rule = String::from("unmapped");
+            f.reason = String::from(
+                "a change could not be placed in the analysis graph (listed under \
+                 \"unmapped seeds\"), so its effect on the function is not known",
+            );
+            recs.extend(gaps.iter().copied());
         } else {
             let invisible: BTreeSet<&Sik> =
                 dold.r.invisible.iter().chain(&dnew.r.invisible).collect();
@@ -1605,6 +1637,16 @@ fn incompleteness_value(inc: &BTreeMap<Side, Incompleteness>) -> Value {
         i.insert(side.as_str(), x.to_value());
     }
     Value::Object(i)
+}
+
+/// `true` if seed `sd` of version `v` is a unit, entry or op seed that maps to no graph node
+/// although its unit is not known to be uncalled in that version (IM-27).
+fn is_gap(v: &Version<'_>, sd: &lp_diff::SeedRef) -> bool {
+    use lp_diff::SeedRef;
+    let (SeedRef::Op { unit, .. } | SeedRef::Unit { unit } | SeedRef::Entry { unit }) = sd else {
+        return false;
+    };
+    !v.model.tasks.not_called.contains(unit) && v.ci_seeds.unmapped.contains(&seed_text(sd))
 }
 
 /// The unit a seed lies in, if it is unit-local (IM-16).

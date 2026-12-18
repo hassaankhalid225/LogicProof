@@ -15,7 +15,7 @@ unit FB DocSubset (dev:cpu0/unit:::DocSubset)
   var output Done: Bool
   var output Ready: Bool
   var output Elapsed: Time
-  var static tmr: sys[siemens.ton@?(not-recorded)]
+  var static tmr: sys[siemens.ton:TON_TIME@?(not-recorded)]
   network 1 graph
     op0: #Lamp := and(#Guard, #Run, not(#Fault)) @38:13
     op1: #Motor := or(and(#Guard, #Jog), and(#Guard, #Hold)) @43:13
@@ -120,4 +120,4 @@ sd-network dev:cpu0/unit:::DocSubset 4 folded lang=FBD digest=8787f9793314700d
   wire r1.1.$out -> r1.4.$in
   wire r1.1.et -> open(r1.3)
 # unit.sem
-f10c15ae100077a2babf08b4445e5252aa1cd85db9e48148f4c1bcc5cd70e3f1  dev:cpu0/unit:::DocSubset
+7a134d0bf6e0573c53ea7bc799995dfbd1e029536587316118da84e59affa0fb  dev:cpu0/unit:::DocSubset
