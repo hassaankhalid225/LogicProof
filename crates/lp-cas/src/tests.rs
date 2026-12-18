@@ -129,6 +129,29 @@ fn corrupt_objects_are_never_returned_and_fsck_names_them() {
     assert!(s.fsck().unwrap().is_clean());
 }
 
+/// CAS-11: a `put` in one encoding removes a damaged copy in the other encoding (proven
+/// damaged: its content does not match the key), and keeps an intact one.
+#[test]
+fn put_removes_only_a_damaged_copy_in_the_other_encoding() {
+    let s = Store::open(&fresh("other-encoding")).unwrap();
+    let bytes = b"y".repeat(4000);
+    // A damaged raw copy, then a put as zstd: the raw copy goes.
+    let k = s.put(&bytes, Compression::None).unwrap();
+    let raw = s.object_path(&k, Encoding::Raw);
+    let mut bad = bytes.clone();
+    bad[0] = b'Y';
+    fs::write(&raw, &bad).unwrap();
+    s.put(&bytes, Compression::Zstd).unwrap();
+    assert!(!raw.exists(), "the damaged raw copy is removed");
+    assert_eq!(s.get(&k).unwrap(), bytes);
+    // An intact raw copy next to the zstd one stays (a harmless duplicate).
+    fs::write(&raw, &bytes).unwrap();
+    fs::remove_file(s.object_path(&k, Encoding::Zstd)).unwrap();
+    s.put(&bytes, Compression::Zstd).unwrap();
+    assert!(raw.exists(), "an intact copy in the other encoding is kept");
+    assert_eq!(s.get(&k).unwrap(), bytes);
+}
+
 #[test]
 fn trailing_bytes_after_a_frame_are_an_integrity_error() {
     let s = Store::open(&fresh("trail")).unwrap();

@@ -467,16 +467,19 @@ impl Store {
         };
         self.write_durable(&self.object_path(&key, encoding), &key, data)?;
         // A damaged copy in the other encoding would shadow or duplicate the good one. It is
-        // removed only if it is still damaged now: another process writing the same object
-        // in the other encoding at the same time leaves an intact copy, and removing it could
-        // remove the last copy (CAS-11; both intact is a harmless `duplicate`).
+        // removed only if it is proven damaged now (its content does not match the key):
+        // another process writing the same object in the other encoding at the same time
+        // leaves an intact copy, and removing it could remove the last copy (CAS-11; both
+        // intact is a harmless `duplicate`). Any other read failure (a transient race, an I/O
+        // error, a link) removes nothing: two writers that each removed the other's copy on
+        // such an error could leave no copy at all.
         let other = match encoding {
             Encoding::Raw => Encoding::Zstd,
             Encoding::Zstd => Encoding::Raw,
         };
         let other_path = self.object_path(&key, other);
         if fs::symlink_metadata(&other_path).is_ok()
-            && !matches!(self.read_form(&key, other), Ok(Some(_)))
+            && matches!(self.read_form(&key, other), Err(CasError::Integrity { .. }))
         {
             match fs::remove_file(&other_path) {
                 Ok(()) => sync_dir(&dir),
