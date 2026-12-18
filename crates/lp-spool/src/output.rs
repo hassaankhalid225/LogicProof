@@ -25,7 +25,7 @@ pub const SUMMARY_SCHEMA: &str = "logicproof.analyzer-summary/2";
 pub const REFUSAL_SCHEMA: &str = "logicproof.analyzer-refusal/1";
 
 /// Codes a refusal may carry; any other code is treated as invalid output.
-pub const REFUSAL_CODES: [&str; 10] = [
+pub const REFUSAL_CODES: [&str; 11] = [
     "input.register-invalid",
     "input.hints-invalid",
     "input.vendor-compare-invalid",
@@ -33,6 +33,9 @@ pub const REFUSAL_CODES: [&str; 10] = [
     "job.invalid",
     "job.version",
     "analysis.internal",
+    // A graph over `analysis.max_counted_nodes` (ADR-0059 AN-04a; own code since ADR-0060):
+    // the project is too large for the configured limit, not an internal error.
+    "analysis.too-large",
     "sandbox.unavailable",
     // A drawing job (`crate::render`): a network could not be drawn (ADR-0047).
     "render.failed",
@@ -454,6 +457,9 @@ fn check_binding(job: &Job, b: &Binding) -> Result<(), OutputError> {
         (None, None) => {}
         (Some(x), Some(y)) if x.sha256.to_hex() == y.list && x.typed_by == y.typed_by => {}
         _ => return Err(invalid("binding: another vendor-compare list or typist")),
+    }
+    if b.limits != job.limits.map(crate::JobLimits::analysis) {
+        return Err(invalid("binding: other graph size settings than the job's"));
     }
     for (side, version, tree) in [("old", &b.old, &job.old), ("new", &b.new, &job.new)] {
         let captured: std::collections::BTreeMap<String, &str> = tree.files().into_iter().collect();

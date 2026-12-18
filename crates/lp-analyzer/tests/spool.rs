@@ -88,10 +88,32 @@ fn spool(
     hints: Option<&[u8]>,
     vendor: Option<(&[u8], &str)>,
 ) -> (Job, String) {
+    spool_with(
+        job_dir,
+        old,
+        new,
+        register,
+        hints,
+        vendor,
+        lp_evidence::AnalysisLimits::DEFAULT,
+    )
+}
+
+/// [`spool`] with graph size settings (ADR-0060; the defaults are not written).
+fn spool_with(
+    job_dir: &Path,
+    old: &Path,
+    new: &Path,
+    register: &[u8],
+    hints: Option<&[u8]>,
+    vendor: Option<(&[u8], &str)>,
+    limits: lp_evidence::AnalysisLimits,
+) -> (Job, String) {
     let blobs = job_dir.join(BLOBS_DIR);
     std::fs::create_dir_all(&blobs).unwrap();
+    let limits = lp_spool::JobLimits::of(limits);
     let job = Job {
-        schema: lp_spool::job::JOB_SCHEMA.to_owned(),
+        schema: Job::schema_for(limits).to_owned(),
         tool_version: lp_pipeline::TOOL_VERSION.to_owned(),
         old: lp_spool::capture(old, &blobs, &Limits::DEFAULT).unwrap(),
         new: lp_spool::capture(new, &blobs, &Limits::DEFAULT).unwrap(),
@@ -101,6 +123,7 @@ fn spool(
             list: lp_spool::write_blob(&blobs, b).unwrap(),
             typed_by: by.to_owned(),
         }),
+        limits,
     };
     let bytes = job.to_bytes().unwrap();
     std::fs::write(job_dir.join(JOB_FILE), &bytes).unwrap();
@@ -162,6 +185,25 @@ fn direct(
     hints: Option<&[u8]>,
     vendor: Option<(&[u8], &str)>,
 ) -> (Vec<u8>, lp_evidence::Binding) {
+    direct_with(
+        old,
+        new,
+        register,
+        hints,
+        vendor,
+        lp_pipeline::Options::default(),
+    )
+}
+
+/// [`direct`] with other options (graph size settings, ADR-0060).
+fn direct_with(
+    old: &Path,
+    new: &Path,
+    register: &[u8],
+    hints: Option<&[u8]>,
+    vendor: Option<(&[u8], &str)>,
+    options: lp_pipeline::Options,
+) -> (Vec<u8>, lp_evidence::Binding) {
     let h = hints.map_or_else(Hints::none, |b| {
         Hints::parse(std::str::from_utf8(b).unwrap()).unwrap()
     });
@@ -172,9 +214,7 @@ fn direct(
     let o = lp_pipeline::ingest(&FsSource::new(old).unwrap(), &h);
     let n = lp_pipeline::ingest(&FsSource::new(new).unwrap(), &h);
     let pair = lp_pipeline::Pair::new(o, n).unwrap();
-    let run =
-        lp_pipeline::analyse_with_rules(pair, reg, vc, lp_pipeline::Options::default(), Some(&h))
-            .unwrap();
+    let run = lp_pipeline::analyse_with_rules(pair, reg, vc, options, Some(&h)).unwrap();
     let scope = run.revalidation();
     let result = run.result_bytes(Some(&scope)).unwrap();
     let binding = run
@@ -372,6 +412,106 @@ fn rockwell_l5x_folders_give_the_cli_bytes_too() {
     );
     assert_eq!(done.binding, binding);
     assert_eq!(done.summary.affected, 1, "SF-1 is flagged");
+}
+
+/// A SYNTHETIC uncalled FC of `n` assignments: about four counted graph nodes per statement
+/// in a folder without hints (each unscheduled unit is analysed, ADR-0059).
+fn bulk_fc(n: usize) -> String {
+    let mut t = String::from("FUNCTION \"Bulk\" : Void\nVAR_TEMP\n");
+    for i in 0..8 {
+        t.push_str(&format!("  t{i} : Bool;\n"));
+    }
+    t.push_str("END_VAR\nBEGIN\n");
+    for i in 0..n {
+        t.push_str(&format!(
+            "  #t{} := #t{} AND #t{};\n",
+            i % 8,
+            (i + 1) % 8,
+            (i + 3) % 8
+        ));
+    }
+    t.push_str("END_FUNCTION\n");
+    t
+}
+
+/// ADR-0060: graph size settings travel in the job (schema 2), give the bytes of the
+/// in-process pipeline with the same options and are bound into the record (schema 4); a
+/// graph over `analysis.max_counted_nodes` is refused with `analysis.too-large`, not
+/// `analysis.internal`.
+#[test]
+fn graph_limits_travel_in_the_job_and_a_too_large_graph_has_its_own_code() {
+    let d = scratch("limits");
+    let (old, new, register, _) = press(&d);
+    for dir in [&old, &new] {
+        std::fs::write(dir.join("Bulk.scl"), bulk_fc(1500)).unwrap();
+    }
+    let raised = lp_evidence::AnalysisLimits {
+        max_counted_nodes: 6_000_000,
+        is_clone_budget: 4_000_000,
+    };
+    let j = d.join("j-raised");
+    let (job, sha) = spool_with(&j, &old, &new, &register, None, None, raised);
+    assert_eq!(job.schema, lp_spool::job::JOB_SCHEMA_V2);
+    let out = run_bin(&j);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let (want, binding) = direct_with(
+        &old,
+        &new,
+        &register,
+        None,
+        None,
+        lp_pipeline::Options {
+            limits: raised,
+            ..lp_pipeline::Options::default()
+        },
+    );
+    let Produced::Done(done) = read_output(&j, &job, &sha, 64 << 20).unwrap() else {
+        panic!("refused")
+    };
+    assert_eq!(done.result, want);
+    assert_eq!(done.binding, binding);
+    assert_eq!(done.binding.limits, Some(raised));
+    assert_eq!(done.binding.schema(), lp_evidence::BINDING_SCHEMA_V4);
+    assert!(
+        String::from_utf8_lossy(&done.result)
+            .contains("\"limits\":{\"is_clone_budget\":4000000,\"max_counted_nodes\":6000000}")
+    );
+    // The server refuses an output whose binding names other settings than its job.
+    let mut other = job.clone();
+    other.limits = None;
+    other.schema = lp_spool::job::JOB_SCHEMA.to_owned();
+    assert!(read_output(&j, &other, &sha, 64 << 20).is_err());
+    // Below the graph's count: refused with its own code and the setting in the detail.
+    let low = lp_evidence::AnalysisLimits {
+        max_counted_nodes: 1_000,
+        ..lp_evidence::AnalysisLimits::DEFAULT
+    };
+    let j = d.join("j-low");
+    let (job, sha) = spool_with(&j, &old, &new, &register, None, None, low);
+    assert_eq!(run_bin(&j).status.code(), Some(3));
+    assert_eq!(refusal_code(&j), "analysis.too-large");
+    match read_output(&j, &job, &sha, 1 << 20).unwrap() {
+        Produced::Refused { code, detail } => {
+            assert_eq!(code, "analysis.too-large");
+            assert!(detail.contains("analysis.max_counted_nodes"), "{detail}");
+            assert!(detail.contains("more than 1000"), "{detail}");
+        }
+        Produced::Done(_) => panic!("done"),
+    }
+    // An out-of-range or default-valued limits member is an invalid job.
+    let j = d.join("j-bad");
+    let (mut job, _) = spool_with(&j, &old, &new, &register, None, None, low);
+    if let Some(l) = job.limits.as_mut() {
+        l.max_counted_nodes = 0;
+    }
+    std::fs::write(j.join(JOB_FILE), job.to_bytes().unwrap()).unwrap();
+    assert_eq!(run_bin(&j).status.code(), Some(3));
+    assert_eq!(refusal_code(&j), "job.invalid");
 }
 
 fn refusal_code(job_dir: &Path) -> String {

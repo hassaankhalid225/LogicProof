@@ -39,7 +39,9 @@ pub mod render;
 
 pub use beneath::{BeneathError, InputDir, InputRoot};
 pub use capture::{CaptureError, Limits, capture, capture_dir, write_blob};
-pub use job::{FileContent, Job, Listing, Node, NodeKind, ReadFailure, Tree, VendorCompareInput};
+pub use job::{
+    FileContent, Job, JobLimits, Listing, Node, NodeKind, ReadFailure, Tree, VendorCompareInput,
+};
 pub use remove::remove_tree;
 
 /// The job description file in a job folder.
