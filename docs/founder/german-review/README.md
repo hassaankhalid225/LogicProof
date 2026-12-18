@@ -13,12 +13,12 @@ safety engineer who has done acceptance of safety-program changes with TIA Porta
 Studio 5000). A professional translator without safety background is not enough for the
 terminology questions.
 
-**Time (ESTIMATE):** 1–2 working days for all 1,796 texts. If time is short, do them in the
+**Time (ESTIMATE):** 1–2 working days for all 1,797 texts. If time is short, do them in the
 priority order below; the first group alone is about 3–4 hours.
 
 | Priority | Files (column `file`) | Texts | Where they appear |
 |---|---|---|---|
-| 1 | `web.ftl`, `review.ftl`, `trace.ftl` | 735 + 122 + 101 | Web app: pages, findings, dispositions, approval, graph |
+| 1 | `web.ftl`, `review.ftl`, `trace.ftl` | 736 + 122 + 101 | Web app: pages, findings, dispositions, approval, graph |
 | 2 | `report.ftl`, `release.ftl`, `render.ftl`, `rules.ftl` | 219 + 281 + 52 + 27 | HTML/JSON reports, release evidence packs, LAD/FBD drawings, rule checks; these may end up in a customer's technical file |
 | 3 | `cli.ftl`, `cli-help.ftl`, `server.ftl`, `sso.ftl` | 139 + 19 + 26 + 75 | Command line help and messages, operator messages, single sign-on (incl. the server's "too many sign-in attempts" page, `server-page-*`) |
 

@@ -2779,6 +2779,11 @@ SPRACHE:
 "web.ftl";"sf-incomplete-title";"Analyseseite";"Incomplete evidence";"Unvollständiger Nachweis";"";"sha256:eac1278ed022c9ca";"";"";""
 "web.ftl";"sf-incomplete-version";"Analyseseite";"In the { $version } version:";"In der Version { $version }:";"";"sha256:0ef7a674fa1c5591";"";"";""
 "web.ftl";"sf-incomplete-top";"Analyseseite";"The safety function's own outputs are affected.";"Die Ausgänge der Sicherheitsfunktion selbst sind betroffen.";"";"sha256:4fdadfc58ee96e84";"";"";""
+"web.ftl";"sf-incomplete-elements";"Analyseseite";"{ $n ->
+ [one] { $n } element reached
+*[other] { $n } elements reached";"{ $n ->
+ [one] { $n } Element erreicht
+*[other] { $n } Elemente erreicht";"Ein Eintrag für einen variablen Array-Index nennt die erreichten Array-Elemente (ADR-0061).";"sha256:bbb9d3fe09d9f8d5";"";"";""
 "web.ftl";"evidence-path-label";"Analyseseite";"Evidence path for { $sf }";"Nachweispfad für { $sf }";"";"sha256:c4b88a8fb6951d8a";"";"";""
 "web.ftl";"evidence-path-unit-label";"Analyseseite";"Evidence path for { $unit }";"Nachweispfad für { $unit }";"";"sha256:1a733486156c080b";"";"";""
 "web.ftl";"path-version";"Analyseseite";"Path in the { $version } version";"Pfad in der Version { $version }";"";"sha256:c159df507262e472";"";"";""
