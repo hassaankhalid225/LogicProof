@@ -19,7 +19,7 @@ unit FB M2_Lad (dev:cpu0/unit:::M2_Lad)
   var output moved: Bool
   var output fc_result: Bool
   var output fc_done: Bool
-  var static pulse_t: sys[siemens.tp.iec-instance@1.0] {Version=1.0 (unknown)}
+  var static pulse_t: sys[siemens.tp.iec-instance:TP_TIME@1.0] {Version=1.0 (unknown)}
   network 1 graph
     op0: jumplist #k_sel [L_a, L_b] when #sel_on @56:454 uid[26,21,22,23,24,25]
   network 2 graph
@@ -35,4 +35,4 @@ unit FB M2_Lad (dev:cpu0/unit:::M2_Lad)
     order op1<op2
 lossless true
 # unit.sem
-842df19516a0346ff5431904bd0fb5a4adf5d0c00cc37127b1437e77f8f21dd8  dev:cpu0/unit:::M2_Lad
+1edc21ae26a84ae036b75ac36831990609b727ed81d9dde37243ef4d3e31d0c0  dev:cpu0/unit:::M2_Lad

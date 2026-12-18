@@ -418,7 +418,7 @@ impl T<'_, '_> {
             PathRoot::Local(n) => {
                 let ton = self.r.local_symbol(n).is_some_and(|s| {
                     s.scope != Scope::GlobalTag
-                        && matches!(&s.ty, Type::SysInstance { catalogue_id, .. } if catalogue_id == TON_ID)
+                        && matches!(&s.ty, Type::SysInstance { catalogue_id, .. } if lp_ir::sys_entry_id(catalogue_id) == TON_ID)
                 });
                 if !ton {
                     return Err(out(format!("TON instance #{n} is not a TON_TIME instance")));

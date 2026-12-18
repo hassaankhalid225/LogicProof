@@ -38,8 +38,15 @@ pub const CANON_VERSION: &str = "lpir-canon/1";
 /// `SR`/`RS`, and `ABS`/`SQRT`/`MIN`/`MAX`/`LIMIT`/`SEL` as pure functions; a pure function
 /// called with an output argument (`ENO => x`) is lowered as an unresolved call instead of
 /// dropping the write; variable array indices with a proven range are lowered as guarded
-/// element accesses instead of widening to every element (lp-lower L-19).
-pub const ANALYSIS_VERSION: &str = "lp-analysis/5";
+/// element accesses instead of widening to every element (lp-lower L-19);
+/// `lp-analysis/6` (2026-12-17) = holdout3 fixes (ADR-0057): a system instance type keeps its
+/// declared name (`siemens.ctu:CTU_SINT`), so a changed instance width (`CTU_INT` ->
+/// `CTU_SINT`) is a change; a unit-level change of a data block seeds every access of the
+/// block (was an unmapped unit seed), and a change that cannot be placed in the graph makes
+/// every function at least unknown (rule `unmapped`); a unit that only unknown code may run
+/// in a task no longer gets an execution-context seed (paths through the unknown call stay
+/// widened) and does not make that task a safety task.
+pub const ANALYSIS_VERSION: &str = "lp-analysis/6";
 
 /// Hash algorithm name, spelled as the manifest `alg` field (ADR-0005).
 pub const HASH_ALG: &str = "sha256";

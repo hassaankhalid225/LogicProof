@@ -82,7 +82,7 @@ impl TypeCx<'_> {
         let nested = el.and_then(|e| e.child("Sections"));
         // System instance types resolve through the catalogue (`lp_lower::builtins`), so the
         // type carries the same catalogue id as the graph op of the instruction.
-        if let Some(id) = builtins::system_type(t) {
+        if let Some(id) = builtins::system_type_key(t) {
             let members = nested.map_or_else(Vec::new, |s| self.sys_members(s, depth + 1));
             return Type::SysInstance {
                 catalogue_id: id,

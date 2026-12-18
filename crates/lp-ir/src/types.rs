@@ -154,6 +154,12 @@ impl PointerKind {
     }
 }
 
+/// The catalogue entry id of a [`Type::SysInstance`] `catalogue_id` value
+/// (`siemens.ctu:CTU_SINT` -> `siemens.ctu`). Catalogue ids contain no `:`.
+pub fn sys_entry_id(id: &str) -> &str {
+    id.split_once(':').map_or(id, |(entry, _)| entry)
+}
+
 /// A struct field. Field order is semantic (layout of non-optimised blocks).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StructField {
@@ -205,7 +211,12 @@ pub enum Type {
     },
     /// Instance of a system type (`TON_TIME`, `R_TRIG`, `ESTOP1` ...).
     SysInstance {
-        /// Catalogue id.
+        /// Catalogue id and declared type name: `<entry id>:<TYPE NAME>` (upper case, e.g.
+        /// `siemens.ctu:CTU_SINT`) since `lp-analysis/6` (ADR-0057, holdout3 C-1). One
+        /// catalogue entry covers a family of sized instance types (`CTU_SINT` .. `CTU_ULINT`),
+        /// and the declared type is part of the unit's semantics, so a change from `CTU_INT`
+        /// to `CTU_SINT` must stay a change. [`sys_entry_id`] gives the entry id. A value
+        /// without `:` is an entry id alone (IR written before `lp-analysis/6`).
         catalogue_id: String,
         /// Type version (`Version` attribute).
         version: Fact<String>,

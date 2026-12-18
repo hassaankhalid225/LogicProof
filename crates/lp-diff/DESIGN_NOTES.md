@@ -221,6 +221,31 @@ the keys name (key prefix `init:{"root":{"k":"local","name":<member>}`), or of e
 the unit when a key names none (unparsed text). Before, such a change seeded only
 `Unit { db }`, which has no graph node, so the change was lost (not affected).
 
+**DF-26 Contexts that reach a unit only through unknown code (holdout3 F-4, ADR-0057).** lp-model
+gives every context that may call unknown code every code unit in `reach` (LM-10); `known_reach`
+holds what known calls reach (LM-22). The execution labels of a unit mark a context outside
+`known_reach` with " (only through unknown code)". When only such labels differ between the
+versions (an unknown call was added or removed in their reach), the record is informational
+(no seeds): the unknown call is its own record, its op reads and writes `Top`, so every path
+through it is widened (V3), never one-hop *affected*. Before, the F-block that an unresolved
+`SQR` in a standard FB "might call" was seeded as a whole, and every safety function became
+*affected* through its own unchanged code. Soundness: if a context newly may call unknown code,
+either an unknown call op changed (seeded itself) or a unit containing one newly runs there
+through known calls (its definite labels changed: seeded as a whole, its unknown call op
+included); either seed reaches `Top`.
+
+**DF-27 Unit-level changes of data units (holdout3 C-2, ADR-0057).** A unit seed maps to the
+code and entry nodes of the unit's frames; a data block has none, so a change of its unit
+attributes (`lp.db.based_on` `IEC_COUNTER` -> `IEC_SCOUNTER`, the optimised-access flag, the
+safety class, protection) or of its body was lost (`unmapped_seeds`, then *not affected*).
+`unit_seeds` now seeds what such a change can alter: a global or instance DB -> every access of
+the whole block (`Access(db, [])`, which maps to every interned location under the block, its
+`Init`, `Ext`, `In` and `Out` nodes, §f.7 "type change -> every op that reads or writes l"); a
+UDT -> every declaration typed with it; a tag table -> nothing (its tags are compared one by
+one in `tags()`, the table has no storage of its own); any other unit -> the unit seed as
+before. Added and removed units use the same seeds plus their former ones. lp-impact answers at
+least *unknown* for a unit seed it cannot place (IM-27).
+
 ## Deviations from the specification
 
 | Spec | Deviation | Reason |

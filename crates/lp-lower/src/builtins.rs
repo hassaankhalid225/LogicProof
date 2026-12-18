@@ -109,6 +109,17 @@ pub fn system_type(name: &str) -> Option<String> {
     }
 }
 
+/// The `catalogue_id` value of a declared system instance type (`lp_ir::Type::SysInstance`):
+/// `<entry id>:<TYPE NAME>` with the name upper-cased (`CTU_SINT` -> `siemens.ctu:CTU_SINT`),
+/// if the catalogue knows the name (see [`system_type`]). The declared name is kept because one
+/// catalogue entry covers a family of sized types (`CTU_SINT` .. `CTU_ULINT`,
+/// `TOF_TIME`/`TOF_LTIME`, `IEC_COUNTER`/`IEC_SCOUNTER` …): a change of the declared type
+/// must stay a change (ADR-0057, holdout3 C-1). Consumers that need the entry use
+/// `lp_ir::sys_entry_id`.
+pub fn system_type_key(name: &str) -> Option<String> {
+    system_type(name).map(|id| format!("{id}:{}", name.to_ascii_uppercase()))
+}
+
 /// The id of a side-effect-free built-in function called from SCL (`INT_TO_REAL` …), if the
 /// catalogue lists the name in dialect `scl-instruction` with `lowers_to: pure-call`:
 /// `<catalogue id>:<NAME>` (e.g. `siemens.convert:INT_TO_REAL`). The upper-cased name is kept

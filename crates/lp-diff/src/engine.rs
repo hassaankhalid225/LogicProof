@@ -1244,7 +1244,7 @@ impl<'a> Engine<'a> {
                 unit: sik.clone(),
                 name: unit_name(u),
             };
-            let mut seeds = BTreeSet::from([SeedRef::Unit { unit: sik.clone() }]);
+            let mut seeds = Self::unit_seeds(side, sik);
             // Users of a removed/added type or FB type: their accesses change meaning.
             for l in side.typed.get(&side.type_key(u, sik)).into_iter().flatten() {
                 seeds.insert(SeedRef::Access(l.clone()));
@@ -1405,8 +1405,8 @@ impl<'a> Engine<'a> {
             let mut r = ChangeRecord::new(Some(el_o.clone()), Some(el_n.clone()));
             r.categories.extend(edits.iter().map(|e| e.category));
             r.edits = edits;
-            r.seeds_old.insert(SeedRef::Unit { unit: o.clone() });
-            r.seeds_new.insert(SeedRef::Unit { unit: n.clone() });
+            r.seeds_old = Self::unit_seeds(&self.old, o);
+            r.seeds_new = Self::unit_seeds(&self.new, n);
             r.source_old = srcs(&uo.provenance);
             r.source_new = srcs(&un.provenance);
             self.push(r);
@@ -1439,8 +1439,8 @@ impl<'a> Engine<'a> {
                     old: Some(show(bo.as_ref())),
                     new: Some(show(bn.as_ref())),
                 });
-                r.seeds_old.insert(SeedRef::Unit { unit: o.clone() });
-                r.seeds_new.insert(SeedRef::Unit { unit: n.clone() });
+                r.seeds_old = Self::unit_seeds(&self.old, o);
+                r.seeds_new = Self::unit_seeds(&self.new, n);
                 r.source_old = srcs(&uo.provenance);
                 r.source_new = srcs(&un.provenance);
                 self.push(r);
@@ -1457,6 +1457,35 @@ impl<'a> Engine<'a> {
                 (true, true) => UnitStatus::RenamedModified,
             },
         });
+    }
+
+    /// Seeds of a unit-level change (unit attributes, kind, protection, body) of unit `sik`
+    /// (ADR-0057, holdout3 C-2). A code unit: the unit (its code and entry nodes). A data
+    /// block has no code, so a unit seed maps to no graph node and the change was lost
+    /// (`unmapped_seeds`, e.g. `lp.db.based_on` `IEC_COUNTER` -> `IEC_SCOUNTER`): its
+    /// storage is what the change can alter, so every access of the whole block is seeded
+    /// (§f.7 "type change -> every op that reads or writes l"). A UDT: every declaration
+    /// typed with it. A tag table: nothing (it has no storage or code of its own; its tags
+    /// are compared one by one as tags). Any other unit keeps the unit seed; lp-impact
+    /// answers at least unknown for a unit seed it cannot place (IM-27).
+    fn unit_seeds(side: &Side<'_>, sik: &Sik) -> BTreeSet<SeedRef> {
+        let Some(u) = side.dev.units.get(sik) else {
+            return BTreeSet::from([SeedRef::Unit { unit: sik.clone() }]);
+        };
+        match u.kind {
+            UnitKind::GlobalDb | UnitKind::InstanceDb => BTreeSet::from([SeedRef::Access(
+                LocRef::Global(Location::db(sik.clone(), &[])),
+            )]),
+            UnitKind::Udt => side
+                .typed
+                .get(&side.type_key(u, sik))
+                .into_iter()
+                .flatten()
+                .map(|l| SeedRef::Access(l.clone()))
+                .collect(),
+            UnitKind::TagTable => BTreeSet::new(),
+            _ => BTreeSet::from([SeedRef::Unit { unit: sik.clone() }]),
+        }
     }
 
     /// Ops of unit `u` (in one version) that access local `name`.

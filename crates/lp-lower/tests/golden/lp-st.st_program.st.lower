@@ -30,7 +30,7 @@ unit FB Blinker (dev:cpu0/unit:::Blinker)
   language=ST protection=none
   var input run: BOOL
   var output out: BOOL
-  var static t: sys[siemens.ton@?(not-recorded)] := AGGREGATE#raw:{"fields":{"PT":{"k":"duration","ns":"500000000","ty":"TIME"}},"k":"struct"}
+  var static t: sys[siemens.ton:TON@?(not-recorded)] := AGGREGATE#raw:{"fields":{"PT":{"k":"duration","ns":"500000000","ty":"TIME"}},"k":"struct"}
   var static ptr: pointer[pointer] {lp.pointer.target={"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"int","name":"INT"} (semantic)}
   var static ref: pointer[ref_to] {lp.pointer.target={"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"int","name":"INT"} (semantic)}
   var static msg: WSTRING[20] := WSTRING#"hello"
@@ -79,5 +79,5 @@ aed35c512ac1d22d96d3b6267b314421f325f80d706ed1c79a49d48d842bbbf5  dev:cpu0/type:
 1eee8b12a4028657638d7cfb875cf8f50427d9c00f57fe9f4099c8fe80160d2f  dev:cpu0/type:Speed
 826f50a2308ab2e0166bb24126e2940c632fc8e3d3133c7b71852b528a92b108  dev:cpu0/type:Pair
 d43a1f2114b1a1cce798e69055655c5c7dd5b5416689385fe138f876141a66cb  dev:cpu0/unit:::Square
-47d6376a30428bda2321018a4d48365d67e5d5a7d0887cd7ee112583424b0f88  dev:cpu0/unit:::Blinker
+7f4c86c960ffe67168a1c6fd76b47058bc90729a4ebe7c56bf195f773b92ddf0  dev:cpu0/unit:::Blinker
 f93485c13a9d300448e3c68d9bb547b29478a282bca171cb7353ad1701ddc48b  dev:cpu0/unit:::Main

@@ -24,8 +24,8 @@ unit FB FB_Motor (dev:cpu0/unit:::FB_Motor)
   var input start: Bool
   var input stop: Bool
   var output run: Bool
-  var static edge: sys[siemens.r_trig@?(not-recorded)]
-  var static onDelay: sys[siemens.ton@?(not-recorded)]
+  var static edge: sys[siemens.r_trig:R_TRIG@?(not-recorded)]
+  var static onDelay: sys[siemens.ton:TON@?(not-recorded)]
   var static latched: Bool
   network 1 text
     entry B0
@@ -92,7 +92,7 @@ lossless true
 # unit.sem
 b89196136abec6c1544b4e2ee480faf08a1ddcdc10d881b2674193064c2a7795  dev:cpu0/type:UDT_Axis
 2111abea321e733127b8f6af237b4bd15e0b05e8729d1b81a6ee44637a572350  dev:cpu0/unit:::FC_Scale
-29e2b6cd5231384b143950c841cb58697ad1ff96b915319393015c019eeaaec0  dev:cpu0/unit:::FB_Motor
+ba67ae57b18c22bc553f525e76b82d3f71f092c0e7a3faa4224f08b11bf95af6  dev:cpu0/unit:::FB_Motor
 d91fb1038c5456b18fde26867180f2b407ed19ef6a894ef9f4bc5d3dbb0715e5  dev:cpu0/unit:::FB_Cell
 d23c2ec2301212ea2b850e9c525f046e905fc18ca4406d05aad6b79fe55b0518  dev:cpu0/unit:::DB_Cell
 4abb3971fb00312106cff6a0f946080c91be49dfbfb917bf867446ccdf103b36  dev:cpu0/unit:::OB_Main

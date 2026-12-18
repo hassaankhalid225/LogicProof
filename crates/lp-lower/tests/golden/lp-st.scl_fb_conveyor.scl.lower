@@ -12,7 +12,7 @@ unit FB FB_Conveyor (dev:cpu0/unit:::FB_Conveyor)
   var output fault: Bool
   var output status: Word := 0
   var inout counters: ARRAY[0..3] OF DInt
-  var static startDelay: sys[siemens.ton@1.0] {InstructionName=TON_TIME (unknown)} {LibVersion=1.0 (unknown)}
+  var static startDelay: sys[siemens.ton:TON_TIME@1.0] {InstructionName=TON_TIME (unknown)} {LibVersion=1.0 (unknown)}
   var static lastEnable: Bool
   var static state: Int
   var static history: ARRAY[1..8, 0..1] OF Bool
@@ -99,4 +99,4 @@ unit FB FB_Conveyor (dev:cpu0/unit:::FB_Conveyor)
   diag info lower.index-range @86:6 variable index narrowed to 8 element accesses: `#i` in 1..8 (FOR loop bounds of i, line 82)
 lossless true
 # unit.sem
-7437f69258d62670f20267ef28b76153f79f9992130aa2052c4f956935cc120f  dev:cpu0/unit:::FB_Conveyor
+1d5e169cdb6e80627430e84bd1a9bd49baca1fb1549d984cec66167d6d3d9735  dev:cpu0/unit:::FB_Conveyor

@@ -325,6 +325,19 @@ oracle compares: a change upstream of a coarse catalogue entry gives `[coarse]` 
 change in one of two instances of one FB gives `ci` `[context-merged]`. Dropping the K check in
 `reaches_not_coarse` escaped every other lp-impact test and is caught by the coarse test.
 
+**IM-27 A change that cannot be placed is never *not affected* (holdout3 C-2, ADR-0057).** A
+semantic record with a unit, entry or op seed that maps to no node of the `ci` graph, in a
+version where lp-model does not list the unit as not called (IM-16), is a mapping gap: the
+change is real, but no path can be computed. Every confirmed function that V1..V3 and the
+device rule do not already decide is then *unknown* with rule `unmapped` ("a change could not
+be placed in the analysis graph"), and the record is listed among its changes; the seeds stay
+listed under `unmapped_seeds`. Location seeds (`Access`, `Init`, `Ext`, `Io`) without a node
+are not gaps: the graph interns every location that analysed code reads or writes (and the
+seed locations themselves, `seed_locations`), so no node means no analysed code depends on the
+location. With DF-27 the diff no longer emits unit seeds for data blocks; the rule is the
+safety net for any other unit seed that has no frame. Placed between `device` and V4 (the same
+reasoning as IM-09).
+
 ## Revalidation-scope suggestion (§h; F-035, FR-038), module `scope`
 
 **RV-01 The plan comes from the register.** `ValidationPlan::from_register` collects every
@@ -458,6 +471,7 @@ candidates, `blocking: true`), `notes`. Entry order in the input does not change
 | Spec | Deviation | Reason |
 |---|---|---|
 | §g.3 | Rule `device` between V3 and V4 (IM-09) | §f.7 has no node for device-level changes; unknown is the only safe verdict |
+| §g.3 | Rule `unmapped` after `device` (IM-27) | A semantic change whose unit/op seed has no node cannot be traced; unknown is the only safe verdict (AN-08) |
 | §g.3 V3 | Split into three rule texts (IM-04) | Explains why the path is widened |
 | §g.3 V4 | Attestation (API only) and the vendor compare list (RC-07, only under its conditions) establish unchanged status; no L5X `SignatureID` | No L5X frontend; fail closed when the list or its scope is in doubt |
 | §m O-27 | "With the vendor compare → not affected" reachable when no change reaches the protected body; a change that reaches it gives V3 (IM-08) | The protected body reads `Top` |

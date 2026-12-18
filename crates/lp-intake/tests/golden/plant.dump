@@ -16,7 +16,7 @@ read          scl-source        safety/SafetyMain_DB.db
 read          scl-source        types/Recipe.udt
 counts not-supported=1 read=13 unrecognised=1
 snapshot 062886d0962d44787135257309c62826f7284fc6370e1e98d8536f7df48dfac7
-project.sem 9d21362edd534641a469833b3b970f6811618f8cfb82070eb45ca1ab0d88f85b
+project.sem da323e5cd8dd41bbb551c9a20ec34bd8b480429d7461e79f794da69e43846057
 # units
 tag dev:cpu0/tag:MAX_SPEED {"attributes":{},"constant":true,"hmi":{"readable":{"unknown":"not-recorded"},"writable":{"unknown":"not-recorded"}},"name":"MAX_SPEED","retentive":{"unknown":"not-recorded"},"safety":{"class":"unknown","reason":"not-recorded"},"scope":"global_tag","start":{"src":"export","v":{"k":"int","ty":"Int","v":"1500"}},"type":{"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"int","name":"Int"}}
 tag dev:cpu0/tag:estop_ch {"address":{"src":"export","v":{"area":"I","bit":0,"width":1}},"attributes":{},"constant":false,"hmi":{"readable":{"unknown":"not-recorded"},"writable":{"unknown":"not-recorded"}},"name":"estop_ch","retentive":{"unknown":"not-recorded"},"safety":{"class":"unknown","reason":"not-recorded"},"scope":"global_tag","type":{"bits":{"unknown":"not-recorded"},"k":"elementary","kind":"bool","name":"Bool"}}
@@ -86,7 +86,7 @@ unit FB Motor (dev:cpu0/unit:::Motor)
   var input start: Bool
   var input speed: Int
   var output on: Bool
-  var static t: sys[siemens.ton@?(not-recorded)]
+  var static t: sys[siemens.ton:TON@?(not-recorded)]
   var static sp: Int
   network 1 text
     entry B0
@@ -110,7 +110,7 @@ unit FB SafetyMain (dev:cpu0/unit:::SafetyMain)
   attr S7_Safety = TRUE (semantic)
   var input Ack: Bool
   var output Enable: Bool
-  var static es: sys[siemens.fsys.estop1@?(not-recorded)]
+  var static es: sys[siemens.fsys.estop1:ESTOP1@?(not-recorded)]
   network 1 graph
     op0: opaque sd-graphical-provisional (visible) reads[tag[dev:cpu0/tag:estop_ch], #Ack, #Enable, #es] writes[tag[dev:cpu0/tag:estop_ch], #Ack, #Enable, #es] state=<state:sd-graphical:33f8cc2fdbe9c05c> {sd-graphical-provisional} @13:5
   network 2 text
@@ -181,7 +181,7 @@ warning model.rtg-inferred: F-runtime group SafetyMain: main block dev:cpu0/unit
 info model.rtg-activation: calls of F-runtime group main blocks are group activations: the group runs as its own task (A-03), not inside the calling task: dev:cpu0/task:Cyclic -> dev:cpu0/unit:::SafetyMain
 # hashes
 062886d0962d44787135257309c62826f7284fc6370e1e98d8536f7df48dfac7  snapshot
-9d21362edd534641a469833b3b970f6811618f8cfb82070eb45ca1ab0d88f85b  project.sem
+da323e5cd8dd41bbb551c9a20ec34bd8b480429d7461e79f794da69e43846057  project.sem
 05af6c908cb1f1fc8991d98e384572071440c7afa5ff90edf8d7b262bea0d9b6  dev:cpu0/type:Recipe
 f5b33b402b780afd1242f1d6e0c9a5d65d6024fc3284ed00bad252617315f527  dev:cpu0/unit:::Cell
 011fdc08c6ebd8a63fe0403767dc3dd57670d876edaf2fa6be19c4ba5749a74f  dev:cpu0/unit:::Cyclic
@@ -189,8 +189,8 @@ b45fa8824480ead9ee2a5a351996fca11ee667cba48d5754c32a8c0259b8211d  dev:cpu0/unit:
 d20158c6842d2e486afb12ecf835e43e2821e43d1b2b62c641949dbcdf1dec34  dev:cpu0/unit:::Line
 10652e67a5f1c8f7402ac4c546bdfa3a7513d81866f8076839b50092904c2924  dev:cpu0/unit:::Line_DB
 96add692139a425d2985c90af09f610609d7ce030f5a8866fdd29d7204bfc413  dev:cpu0/unit:::Main
-54e3f79a6eb47721b14ef8a567eba036e5752e51f71df65757cde4576ba22551  dev:cpu0/unit:::Motor
+7ac96d4763efdb323a013502f7af19951cd2f1d80c6f4aa526b66b74c575280e  dev:cpu0/unit:::Motor
 eb61a37e7d3c741e543c1f814ec9251a5f507ce6e961fe66912a40879988ad0c  dev:cpu0/unit:::SafeData
-8d2877ec4d077f8e403444e07b42895fe5e35eb527530c2d7a3af61186b3e948  dev:cpu0/unit:::SafetyMain
+470ccf88f7692771dac58f7bae870cbcb3fb95a37381d31af2aec566ea5fdb65  dev:cpu0/unit:::SafetyMain
 3510e8a8bc01fc2ea7cf285967b0c780b8a172d4610c018c4dbd89e9e298dd85  dev:cpu0/unit:::SafetyMain_DB
 3388b88d0ebf949d77ebade6ff7e027a4e9cdab6e46602faa14bce6ae9f01d45  dev:cpu0/unit:::Scale
