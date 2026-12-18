@@ -1,6 +1,6 @@
 # ADR-0062: Server polish before pilots: a page for 429 on sign-in, proxy start-up warnings, German review export
 
-- **Status:** Proposed (server polish agent, 2026-12-18)
+- **Status:** Accepted with lead decisions (2026-12-18; see the end)
 - **Date:** 2026-12-18
 - **Deciders:** lead; proposed by the server polish agent
 - **Related:** ADR-0056 (SSO rate limits; lead decision 2 on Q-56-1 and lead decision 4 on
@@ -214,3 +214,25 @@ README's counts were updated (1,796 texts).
   client request header field with the `$remote_addr` variable appended to it, separated by
   a comma". https://nginx.org/en/docs/http/ngx_http_proxy_module.html
 - RFC 6585 §4 and RFC 9110 §10.2.3 (429, `Retry-After`): as cited in ADR-0056.
+
+## Lead decisions (2026-12-18)
+
+1. **Accepted.** The lead reviewed the CSP override: `page::OwnCsp` is `pub(crate)` and set only
+   by pages lp-server renders itself, so no other response can carry a policy other than the app
+   CSP; the page policy is narrower in every directive (no `'unsafe-inline'`). The page choice
+   by `Sec-Fetch-Mode: navigate` (or an HTML `Accept` without that header) keeps API clients and
+   `fetch()` on JSON, with the same status and `Retry-After`. The wider warning condition
+   (`behind_tls` or a non-loopback bind) is right: the bundle's own nginx set-up is a loopback
+   bind. The `::ffff:` mapped-address fix is a real bug fix.
+2. **Q-62-1: yes, but together with a proxy test run.** The bundled nginx example will send
+   `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` once `just tls-proxy-test` can
+   be re-run (it needs a running Docker daemon, which the lead's machine does not have, and it
+   is not part of GitHub CI). The line is harmless while `trusted_proxies` is empty (the server
+   ignores the header from untrusted peers), and it only matters with single sign-on, which stays
+   out of pilots until the external lp-oidc review. The tested file stays unchanged until then;
+   the operator guide names the line.
+3. **Q-62-2: not now.** A run-time "listed proxy sent no `X-Forwarded-For`" log would fire on
+   every health check from the proxy host; revisit with single sign-on in a pilot.
+4. **Lead verification at merge (`39775bf`):** `just ci` 1309 Rust (+16 ignored) + 154 web;
+   `just test-pg` 134/134; `just e2e` 45 passed, 5 skipped (screenshot journeys, need an
+   environment variable); `just e2e-pg` 45 passed, 5 skipped.
