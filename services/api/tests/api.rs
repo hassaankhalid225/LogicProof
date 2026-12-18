@@ -311,6 +311,7 @@ fn harness_users(
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
         rate_limit: lp_server::limit::RateLimitConfig::default(),
+        analysis: lp_server::config::AnalysisConfig::default(),
         allowed_hosts: Vec::new(),
         sso: None,
         analyzer: lp_server::config::AnalyzerConfig {
@@ -1940,6 +1941,7 @@ async fn offline_user_add_is_audited_and_refuses_a_broken_log() {
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
         rate_limit: lp_server::limit::RateLimitConfig::default(),
+        analysis: lp_server::config::AnalysisConfig::default(),
         allowed_hosts: Vec::new(),
         sso: None,
         store: h.state.config().store.clone(),
@@ -1996,6 +1998,7 @@ fn offline_config(h: &H) -> lp_server::Config {
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
         rate_limit: lp_server::limit::RateLimitConfig::default(),
+        analysis: lp_server::config::AnalysisConfig::default(),
         allowed_hosts: Vec::new(),
         sso: None,
         store: h.state.config().store.clone(),
@@ -3162,6 +3165,7 @@ async fn the_server_does_not_start_without_the_required_sandbox() {
         approver_may_disposition: false,
         clear_drafts_on_sign_out: false,
         rate_limit: lp_server::limit::RateLimitConfig::default(),
+        analysis: lp_server::config::AnalysisConfig::default(),
         allowed_hosts: Vec::new(),
         sso: None,
         store: h.state.config().store.clone(),
@@ -4688,4 +4692,156 @@ async fn a_rule_set_change_withdraws_approvals_at_start_up() {
     assert_eq!(x["from_rule_set"]["version"], "2025.9");
     assert_eq!(x["to_rule_set"], set);
     assert!(details_json(&invalidations[1].input.details)["from_rule_set"].is_null());
+}
+
+/// A SYNTHETIC uncalled FC with `n` assignments (self-authored SCL, not a vendor export):
+/// without a hints file it is analysed, which passes a low `analysis.max_counted_nodes`.
+fn bulk_fc(n: usize) -> String {
+    use std::fmt::Write as _;
+    let mut t = String::from("FUNCTION \"Bulk\" : Void\nVAR_TEMP\n");
+    for i in 0..8 {
+        writeln!(t, "  t{i} : Bool;").unwrap();
+    }
+    t.push_str("END_VAR\nBEGIN\n");
+    for i in 0..n {
+        writeln!(
+            t,
+            "  #t{} := #t{} AND #t{};",
+            i % 8,
+            (i + 1) % 8,
+            (i + 3) % 8
+        )
+        .unwrap();
+    }
+    t.push_str("END_FUNCTION\n");
+    t
+}
+
+/// ADR-0060: the server-wide `analysis` settings reach the analyzer; a graph over
+/// `analysis.max_counted_nodes` is a failed job with `analysis.too-large` (nothing stored or
+/// audited); a run with settings other than the defaults names them in the result, the record
+/// (binding schema 4) and the `import` audit entry; and an approval after the settings changed
+/// is refused with `inputs.changed`.
+#[tokio::test]
+async fn graph_size_settings_are_recorded_and_a_too_large_graph_is_refused() {
+    let h = harness_config("graph-limits", |c| {
+        c.analysis.max_counted_nodes = 1_000;
+        c.analysis.is_clone_budget = 2_000;
+    });
+    h.state.release_dir_lock();
+    std::fs::write(
+        h.dir.join("inputs/press/new/blocks/Bulk.scl"),
+        bulk_fc(1_500),
+    )
+    .unwrap();
+    let pid = h.setup_project().await;
+    let alice = h.login("alice").await;
+    let log = h.state.audit_log_bytes().unwrap();
+    // Without hints the Bulk FC is in the graph: refused with its own code, naming the setting.
+    let r = h
+        .analysis(
+            &pid,
+            &alice,
+            json!({"title": "Too large", "old_path": PRESS[0], "new_path": PRESS[1],
+                   "register_path": PRESS[2]}),
+        )
+        .await;
+    let e = r.json();
+    assert_eq!(e["code"], "analysis.too-large", "{e}");
+    let detail = e["detail"].as_str().unwrap_or_default();
+    assert!(detail.contains("analysis.max_counted_nodes"), "{e}");
+    assert!(detail.contains("more than 1000"), "{e}");
+    assert_eq!(h.state.audit_log_bytes().unwrap(), log);
+    assert!(spool_is_empty(&h));
+    // With the hints file the Bulk FC is not analysed: the graph fits, and the settings are
+    // named in the result, the record binding and the audit entry.
+    let aid = submitted(&h, &pid, &alice).await;
+    let d = h
+        .get(&format!("/api/v1/projects/{pid}/analyses/{aid}"), &alice)
+        .await
+        .json();
+    assert_eq!(
+        d["result"]["impact"]["limits"],
+        json!({"is_clone_budget": 2000, "max_counted_nodes": 1000}),
+        "{}",
+        d["result"]["impact"]
+    );
+    let entry = app_entries(&h.state.audit_log_bytes().unwrap())
+        .into_iter()
+        .rev()
+        .find(|x| x.input.action == "import")
+        .unwrap();
+    assert_eq!(
+        details_json(&entry.input.details)["limits"],
+        json!({"is_clone_budget": 2000, "max_counted_nodes": 1000})
+    );
+    // Restarted with the default settings: the approval would sign another analysis.
+    let config = offline_config(&h);
+    assert_eq!(
+        config.analysis,
+        lp_server::config::AnalysisConfig::default()
+    );
+    let clock = || Arc::new(FixedClock(AtomicU64::new(1_797_413_900)));
+    let state = lp_server::AppState::open(config.clone(), clock()).unwrap();
+    let h2 = H {
+        app: lp_server::app(Arc::clone(&state)),
+        dir: h.dir.clone(),
+        state,
+        key: h.key,
+    };
+    h2.state.release_dir_lock();
+    let bob2 = h2.login("bob").await;
+    let r = h2
+        .decide(&pid, &aid, &bob2, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        (r.status, r.code().as_str()),
+        (StatusCode::CONFLICT, "inputs.changed"),
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let detail = r.json()["detail"].as_str().unwrap_or_default().to_owned();
+    assert!(
+        detail.contains("analysis.max_counted_nodes 1000 then, 5000000 now"),
+        "{detail}"
+    );
+    drop(h2);
+    // Back on the settings it ran with, the approval goes through and signs schema 4.
+    let mut config = config;
+    config.analysis.max_counted_nodes = 1_000;
+    config.analysis.is_clone_budget = 2_000;
+    let state = lp_server::AppState::open(config, clock()).unwrap();
+    let h3 = H {
+        app: lp_server::app(Arc::clone(&state)),
+        dir: h.dir.clone(),
+        state,
+        key: h.key,
+    };
+    let bob3 = h3.login("bob").await;
+    let r = h3
+        .decide(&pid, &aid, &bob3, approve_body(REASON, PW, true))
+        .await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let r = h3
+        .get(
+            &format!("/api/v1/projects/{pid}/analyses/{aid}/record"),
+            &bob3,
+        )
+        .await;
+    let (checks, rec) = lp_evidence::verify_record(&r.body, &h3.key);
+    assert!(checks.passed(), "{}", checks.render_text());
+    let rec = rec.unwrap();
+    assert_eq!(rec.binding.schema(), lp_evidence::BINDING_SCHEMA_V4);
+    assert_eq!(
+        rec.binding.limits,
+        Some(lp_evidence::AnalysisLimits {
+            max_counted_nodes: 1_000,
+            is_clone_budget: 2_000,
+        })
+    );
 }

@@ -52,6 +52,24 @@ passes, and that no `cli-*` message is unused. `tests/help_golden.rs` pins every
 both languages (`LP_BLESS_HELP=1` rewrites the golden files; review the diff). Integration
 tests that check English text set `LOGICPROOF_LANG=en`.
 
+**CLI-09 Graph size options (2026-12-18; ADR-0060).** `src/limits.rs`: `--max-graph-nodes`
+and `--is-clone-budget` on `impact`, `record`, `slice` and `rules check` (every command that
+builds a graph; `diff`, `ir`, `inventory` and `safety` build none). A value is decimal digits
+only, at most 20 characters, from 1,000 to 100,000,000; anything else, and an option given
+twice, is a usage error (exit 2, `cli-limit-invalid` names the option, the value and the
+range). Bounds: below 1,000 even a small test project is refused (taken as a typing error);
+100,000,000 is 20× the default, past 100 GB at the 1.1–5 KiB per counted node ADR-0059
+measured, so a larger value is not a real setting. Values other than the defaults are named:
+impact report `limits` (lp-impact IM-29) and a text line; `slice` JSON member `limits`
+(between `incompleteness` and `mode`) and a "graph limits" text line; `rules check` likewise;
+`record` binds them (schema 4, EV-28) and prints a `cli-record-limits` line; the `impact`
+cache key gets a `limits` input only then. `verify` re-runs with the recorded values. The
+graph-too-large messages end with a pointer to `--max-graph-nodes`. `rules check` with two
+folders now reports a size refusal with the graph message instead of an internal error.
+Tests: `limits::tests`, `tests/evidence_cli.rs`
+`graph_size_settings_are_bound_and_a_too_large_graph_is_refused` (SYNTHETIC FC with 1,500
+statements: refused at 1,000, passing at 3,000 and 6,000,000, defaults byte-identical).
+
 ## Open points
 
 - The German texts are a draft awaiting native-speaker review (ADR-0048).

@@ -6,7 +6,8 @@ oder skipped (mit dem Grund, warum sie nicht laufen konnte): die Form des Umschl
 Ed25519-Signatur gegen den vertrauenswürdigen öffentlichen Schlüssel, den Nachweis-Hash und
 jeden Hash, der sich aus den angegebenen Dateien neu berechnen lässt. Mit --old, --new und
 --register (und --hints, wenn der Nachweis Hinweise verwendet hat) wiederholt es die Analyse
-mit den aufgezeichneten Optionen und vergleicht project.sem, den Hash der Änderungsliste und
+mit den aufgezeichneten Optionen (und den Graph-Größeneinstellungen eines Nachweises mit
+Bindungsschema 4, ADR-0060) und vergleicht project.sem, den Hash der Änderungsliste und
 den Hash des Auswirkungsberichts (auch mit --vendor-compare, wenn der Nachweis eine Liste aus
 dem Herstellervergleich verwendet hat; mit den Sicherheitsregelprüfungen, wenn der Nachweis
 sie ausgeführt hat, was denselben Regelsatz braucht).

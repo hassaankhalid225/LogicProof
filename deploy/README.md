@@ -335,6 +335,8 @@ here (accessed 2026-12-16); console steps are not reproduced.
 | `analyzer.job_lease_secs` | `120` | PostgreSQL store, several processes: a job of a process silent for this long is marked failed (`job.lease-expired`); keep at least twice `store.lock_timeout_secs` (ADR-0056) |
 | `analyzer.max_output_mib` | `512` | Per output file, including the LAD/FBD drawings of a release pack (too large: `500 release.drawings`, analyzer code `render.too-large`, ADR-0053) |
 | `analyzer.cache_mib` | `2048` | Result cache per project in `data_dir/cache/<project id>/`; `0` = off. Clear one with `logicproof cache clear --cache <that folder>` (ADR-0042, `docs/user-guide/result-cache.md`) |
+| `analysis.max_counted_nodes` | (not set: `5000000`) | Graph size limit, 1000 to 100000000 (ADR-0059, ADR-0060). A project whose graph would be larger fails with `analysis.too-large` (web: "The project is too large for the analysis graph size limit …"). See [Graph size settings](#graph-size-settings) before raising it |
+| `analysis.is_clone_budget` | (not set: `5000000`) | Budget of cloned ops in the instance-sensitive mode, 1000 to 100000000 (ANALYSIS_SPEC AN-04) |
 | `allowed_hosts` | (not set) | Host names to answer to; see [TLS reverse proxy](#tls-reverse-proxy) |
 | `audit_checkpoint_copy` | `null` (off) | A second folder for the signed audit checkpoint. It only helps where the service user can write new checkpoints but cannot put back an old one: another disk or share whose snapshots or retention the host owner controls (WORM, versioned share). Add it to the unit's `ReadWritePaths=` with a drop-in. Without it, use the journal head (see [Logs](#logs)). |
 | `two_admin_rule` | `false` | `true`: an approval is refused when one administrator, directly or through administrator accounts they set up, created, set the password of or granted the roles of both the author's and the approver's account; granting the administrator flag needs a second administrator's confirmation. Recommended wherever two or more people administer the server (it is not switched on automatically). Without it, one administrator can still create an account, log in as it and change its password so that it counts as self-set; the audit log shows these steps. |
@@ -349,6 +351,33 @@ change the limit with a drop-in (`systemctl edit logicproof`).
 Restart after changes: `sudo systemctl restart logicproof`. Engineers copy exported projects
 into the input share, for example `/srv/logicproof/inputs/<line>/<change>/old|new`. The
 service user needs read access (group `logicproof`).
+
+### Graph size settings
+
+The `analysis` section is optional; without it the server uses the defaults, and the records
+it signs are the same as those of a server without the section. Example:
+
+```json
+"analysis": { "max_counted_nodes": 8000000 }
+```
+
+- **When to raise `max_counted_nodes`.** Only when analyses fail with `analysis.too-large` and
+  the host has the memory for larger graphs. The limit is a count of graph nodes, not memory:
+  LogicProof's own SYNTHETIC test projects needed about 1.1 to 5 KiB per counted node
+  (ADR-0059), so 8,000,000 nodes may need from about 9 GB to about 40 GB for one analysis.
+  Raise `analyzer.memory_mib` and the unit's `MemoryMax=` with it, or the analysis is killed
+  (`analysis.memory`) instead of refused. Memory per node on real projects is UNVERIFIED.
+- **Range.** 1,000 to 100,000,000 for both keys; the server refuses to start with another
+  value, and names the key. Below 1,000 even a small test project is refused (a typing
+  error); above 100,000,000 (20 times the default) the memory needed is past any host this
+  guide covers.
+- **Server-wide.** Every project uses the same values; there is no per-project override yet.
+- **Evidence.** A value other than the default is named in each analysis result (`limits`),
+  the signed change record (binding schema `logicproof.record-binding/4`) and the `import`
+  audit entry. `logicproof verify` re-runs with the recorded values.
+- **Changing a value** makes approvals of analyses made before the change fail with
+  `409 inputs.changed`: the approval re-runs the analysis and would sign other settings. The
+  author creates a new analysis. Approvals already given stay valid.
 
 ## Sandbox status
 

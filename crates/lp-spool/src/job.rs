@@ -1,4 +1,5 @@
-//! The job description (`job.json`, schema `logicproof.analyzer-job/1`).
+//! The job description (`job.json`, schema `logicproof.analyzer-job/1`, or `/2` with graph
+//! size settings other than the defaults, ADR-0060).
 //!
 //! A job names the two input folders as [`Tree`]s (what a directory listing showed, entry by
 //! entry, with the files as blob ids), and the register, hints and vendor-compare list as blob
@@ -12,8 +13,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::is_blob_id;
 
-/// `schema` of a job.
+/// `schema` of a job with the default graph size settings (no `limits` member).
 pub const JOB_SCHEMA: &str = "logicproof.analyzer-job/1";
+/// `schema` of a job with graph size settings other than the defaults: schema 1 plus the
+/// member `limits` (ADR-0060). A job with the default settings keeps schema 1 and its bytes.
+pub const JOB_SCHEMA_V2: &str = "logicproof.analyzer-job/2";
 
 /// Maximum size of `job.json` the analyzer reads (bytes).
 pub const MAX_JOB_BYTES: u64 = 64 * 1024 * 1024;
@@ -37,6 +41,39 @@ pub struct Job {
     pub hints: Option<String>,
     /// The typed vendor-compare list, if any.
     pub vendor_compare: Option<VendorCompareInput>,
+    /// The graph size settings (`analysis.max_counted_nodes`, `analysis.is_clone_budget`) when
+    /// they are not the defaults; then the schema is [`JOB_SCHEMA_V2`] (ADR-0060). Absent:
+    /// the defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<JobLimits>,
+}
+
+/// The graph size settings of a job (ADR-0060).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobLimits {
+    /// `analysis.max_counted_nodes`.
+    pub max_counted_nodes: u64,
+    /// `analysis.is_clone_budget`.
+    pub is_clone_budget: u64,
+}
+
+impl JobLimits {
+    /// As the record binding names them.
+    pub const fn analysis(self) -> lp_evidence::AnalysisLimits {
+        lp_evidence::AnalysisLimits {
+            max_counted_nodes: self.max_counted_nodes,
+            is_clone_budget: self.is_clone_budget,
+        }
+    }
+
+    /// The job form of `l`: `None` for the defaults.
+    pub fn of(l: lp_evidence::AnalysisLimits) -> Option<Self> {
+        l.non_default().map(|l| Self {
+            max_counted_nodes: l.max_counted_nodes,
+            is_clone_budget: l.is_clone_budget,
+        })
+    }
 }
 
 /// A typed vendor-compare list and who typed it.
@@ -275,11 +312,21 @@ impl Job {
     /// # Errors
     /// What is wrong.
     pub fn check(&self) -> Result<(), JobError> {
-        if self.schema != JOB_SCHEMA {
-            return Err(bad(format!(
-                "schema {:?}, expected {JOB_SCHEMA:?}",
-                self.schema
-            )));
+        let want = if self.limits.is_some() {
+            JOB_SCHEMA_V2
+        } else {
+            JOB_SCHEMA
+        };
+        if self.schema != want {
+            return Err(bad(format!("schema {:?}, expected {want:?}", self.schema)));
+        }
+        if let Some(l) = self.limits {
+            let a = l.analysis();
+            if a.is_default() {
+                return Err(bad("limits: the defaults are written as no limits member"));
+            }
+            a.check()
+                .map_err(|e| bad(format!("limits: {}", e.join("; "))))?;
         }
         self.old.check("old")?;
         self.new.check("new")?;
@@ -298,6 +345,22 @@ impl Job {
             blob_ok(&v.list, "vendor_compare.list")?;
         }
         Ok(())
+    }
+
+    /// The schema a job with these `limits` has: [`JOB_SCHEMA_V2`] with limits, else
+    /// [`JOB_SCHEMA`].
+    pub const fn schema_for(limits: Option<JobLimits>) -> &'static str {
+        if limits.is_some() {
+            JOB_SCHEMA_V2
+        } else {
+            JOB_SCHEMA
+        }
+    }
+
+    /// The graph size settings of the job (the defaults when it has none).
+    pub fn analysis_limits(&self) -> lp_evidence::AnalysisLimits {
+        self.limits
+            .map_or(lp_evidence::AnalysisLimits::DEFAULT, JobLimits::analysis)
     }
 
     /// Every blob id the job names (with repetitions).
@@ -361,7 +424,60 @@ mod tests {
                 list: sha('c'),
                 typed_by: "p-1".to_owned(),
             }),
+            limits: None,
         }
+    }
+
+    #[test]
+    fn limits_need_schema_2_and_valid_values() {
+        let j = job();
+        let b = j.to_bytes().unwrap();
+        assert!(!String::from_utf8(b).unwrap().contains("limits"));
+        let mut j = job();
+        j.limits = Some(JobLimits {
+            max_counted_nodes: 6_000_000,
+            is_clone_budget: 5_000_000,
+        });
+        assert!(j.check().is_err(), "schema 1 with limits");
+        j.schema = Job::schema_for(j.limits).to_owned();
+        assert_eq!(j.schema, JOB_SCHEMA_V2);
+        let b = j.to_bytes().unwrap();
+        assert_eq!(Job::parse(&b).unwrap(), j);
+        assert_eq!(j.analysis_limits().max_counted_nodes, 6_000_000);
+        // Schema 2 without limits, default limits, out-of-range limits.
+        let mut k = j.clone();
+        k.limits = None;
+        assert!(k.check().is_err());
+        let mut k = j.clone();
+        k.limits = JobLimits::of(lp_evidence::AnalysisLimits::DEFAULT);
+        assert!(k.limits.is_none());
+        k.limits = Some(JobLimits {
+            max_counted_nodes: 5_000_000,
+            is_clone_budget: 5_000_000,
+        });
+        assert!(k.check().is_err());
+        for bad in [0, 999, 100_000_001] {
+            let mut k = j.clone();
+            k.limits = Some(JobLimits {
+                max_counted_nodes: bad,
+                is_clone_budget: 5_000_000,
+            });
+            assert!(k.check().is_err(), "{bad}");
+            k.limits = Some(JobLimits {
+                max_counted_nodes: 5_000_000,
+                is_clone_budget: bad,
+            });
+            assert!(k.check().is_err(), "{bad}");
+        }
+        // Unknown member inside limits.
+        let text = String::from_utf8(b).unwrap();
+        assert!(
+            Job::parse(
+                text.replace("\"is_clone_budget\"", "\"x\":1,\"is_clone_budget\"")
+                    .as_bytes()
+            )
+            .is_err()
+        );
     }
 
     #[test]

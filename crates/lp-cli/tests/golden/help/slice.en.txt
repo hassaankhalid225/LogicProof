@@ -22,11 +22,19 @@ OPTIONS:
     --feeders           Also print the standard-to-safety feeder trace
     --witness           Print witness paths
     --no-kills          Analysis option analysis.kills = off (A-08)
+    --max-graph-nodes <n>
+                        Graph size limit analysis.max_counted_nodes: op and call-linkage
+                        nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                        other than the default is named in the output
+    --is-clone-budget <n>
+                        Budget of analysed block copies in the is mode,
+                        analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
     --json              Canonical JSON instead of text
 
 EXIT CODES:
     0  done
     1  done, with findings to review: a criterion location without node, a refinement that
        fell back to ci, an incomplete boundary (AN-02) or blocking project diagnostics
-    2  usage or I/O error, invalid hints or register, or an internal graph error (output
-       written before the error is incomplete)
+    2  usage or I/O error, invalid hints or register, a graph over
+       analysis.max_counted_nodes, or an internal graph error (output written before the
+       error is incomplete)

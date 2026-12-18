@@ -13,9 +13,9 @@
 use lp_canon::{Object, Sha256Digest, Value, sha256, to_canonical_bytes};
 use lp_evidence::audit::{AuditEntry, EntryInput, sign_checkpoint, verify_chain, verify_log};
 use lp_evidence::{
-    Approval, Binding, ChangeRecord, Decision, DecisionKind, Envelope, FileSigner, FunctionVerdict,
-    InputVersion, Reviewer, RuleFindingBinding, RulesBinding, Signer, Statement, Status,
-    VendorCompareBinding, check_files, snapshot_of, verify_approval, verify_record,
+    AnalysisLimits, Approval, Binding, ChangeRecord, Decision, DecisionKind, Envelope, FileSigner,
+    FunctionVerdict, InputVersion, Reviewer, RuleFindingBinding, RulesBinding, Signer, Statement,
+    Status, VendorCompareBinding, check_files, snapshot_of, verify_approval, verify_record,
 };
 use proptest::prelude::*;
 
@@ -69,6 +69,7 @@ fn record() -> ChangeRecord {
             unresolved_calls: 0,
             vendor_compare: None,
             rules: None,
+            limits: None,
         },
         decision: Decision {
             reviewer: "person-7f3a".to_owned(),
@@ -523,6 +524,157 @@ fn schema_3_cannot_be_mixed_with_1_or_2_even_when_validly_signed() {
     {
         r.insert("blocking", 1_u32);
         b.insert("rules", Value::Object(r.clone()));
+        p.insert("binding", Value::Object(b.clone()));
+    }
+    assert!(!verify_record(&resign(&st), &k.public_key()).0.passed());
+}
+
+// ---------------------------------------------------------------- binding schema 4 (EV-28)
+
+/// A record whose analysis ran with graph size settings other than the defaults (ADR-0060),
+/// with or without rule checks and a vendor-compare list.
+fn record_v4(rules: bool, with_list: bool) -> ChangeRecord {
+    let mut r = if rules {
+        record_v3(with_list)
+    } else if with_list {
+        record_v2()
+    } else {
+        record()
+    };
+    r.binding.limits = Some(AnalysisLimits {
+        max_counted_nodes: 6_000_000,
+        is_clone_budget: 5_000_000,
+    });
+    r
+}
+
+#[test]
+fn schema_4_binds_non_default_graph_limits() {
+    let k = key(1);
+    for (rules, with_list) in [(false, false), (false, true), (true, false), (true, true)] {
+        let r = record_v4(rules, with_list);
+        assert_eq!(r.binding.schema(), lp_evidence::BINDING_SCHEMA_V4);
+        let bytes = r.sign(&k).unwrap();
+        let (v, back) = verify_record(&bytes, &k.public_key());
+        assert!(v.passed(), "{}", v.render_text());
+        assert_eq!(back.unwrap(), r);
+        let l = v.checks.iter().find(|c| c.name == "limits").unwrap();
+        assert!(
+            l.detail.contains("analysis.max_counted_nodes 6000000"),
+            "{l:?}"
+        );
+        assert_eq!(v.checks.iter().any(|c| c.name == "rules"), rules);
+        let h = r.binding.record_hash();
+        let mut o = record_v4(rules, with_list);
+        o.binding.limits = Some(AnalysisLimits {
+            max_counted_nodes: 6_000_001,
+            is_clone_budget: 5_000_000,
+        });
+        assert_ne!(o.binding.record_hash(), h);
+        let mut o = record_v4(rules, with_list);
+        o.binding.limits = Some(AnalysisLimits {
+            max_counted_nodes: 6_000_000,
+            is_clone_budget: 4_000_000,
+        });
+        assert_ne!(o.binding.record_hash(), h);
+        let t = r.binding.to_transfer_value();
+        assert_eq!(Binding::from_transfer_value(&t).unwrap(), r.binding);
+    }
+    // The defaults, or values out of range, are refused before signing: the defaults are
+    // written as schemas 1 to 3 (their bytes do not change).
+    for l in [
+        AnalysisLimits::DEFAULT,
+        AnalysisLimits {
+            max_counted_nodes: 0,
+            is_clone_budget: 5_000_000,
+        },
+        AnalysisLimits {
+            max_counted_nodes: 5_000_000,
+            is_clone_budget: AnalysisLimits::MAX + 1,
+        },
+    ] {
+        let mut o = record();
+        o.binding.limits = Some(l);
+        assert!(o.sign(&k).is_err(), "{l:?}");
+    }
+    assert_eq!(record().binding.schema(), lp_evidence::BINDING_SCHEMA);
+    assert_eq!(
+        record_v3(true).binding.schema(),
+        lp_evidence::BINDING_SCHEMA_V3
+    );
+}
+
+#[test]
+fn every_signed_field_of_a_schema_4_record_is_tamper_evident() {
+    let k = key(1);
+    for (rules, with_list) in [(false, false), (true, true)] {
+        let bytes = record_v4(rules, with_list).sign(&k).unwrap();
+        let env = Envelope::parse(&bytes).unwrap();
+        let doc = Statement::parse(&env.payload).unwrap().to_value();
+        let mut paths = Vec::new();
+        leaves(&doc, &mut Vec::new(), &mut paths);
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.iter().any(|x| x == "max_counted_nodes"))
+        );
+        for p in &paths {
+            let mut t = env.clone();
+            t.payload = to_canonical_bytes(&alter(&doc, p));
+            assert!(
+                !verify_record(&t.to_bytes(), &k.public_key()).0.passed(),
+                "change of {p:?} not detected"
+            );
+        }
+    }
+}
+
+#[test]
+fn schema_4_cannot_be_mixed_with_1_to_3_even_when_validly_signed() {
+    let k = key(1);
+    let resign = |st: &Statement| {
+        Envelope::sign(lp_evidence::PAYLOAD_TYPE_IN_TOTO, st.to_bytes(), &k)
+            .unwrap()
+            .to_bytes()
+    };
+    let set_schema = |from: &ChangeRecord, to: &str| {
+        let mut st = from.statement();
+        if let Value::Object(p) = &mut st.predicate
+            && let Some(Value::Object(b)) = p.get("binding").cloned().as_mut()
+        {
+            b.insert("schema", to);
+            p.insert("binding", Value::Object(b.clone()));
+        }
+        st
+    };
+    // Limits under an older schema, or schema 4 without limits.
+    for (from, to) in [
+        (record_v4(false, false), lp_evidence::BINDING_SCHEMA),
+        (record_v4(false, true), lp_evidence::BINDING_SCHEMA_V2),
+        (record_v4(true, false), lp_evidence::BINDING_SCHEMA_V3),
+        (record(), lp_evidence::BINDING_SCHEMA_V4),
+        (record_v3(true), lp_evidence::BINDING_SCHEMA_V4),
+    ] {
+        assert!(
+            !verify_record(&resign(&set_schema(&from, to)), &k.public_key())
+                .0
+                .passed(),
+            "{to}"
+        );
+    }
+    // Schema 4 with only one of the two limits is refused.
+    let mut st = record_v4(false, false).statement();
+    if let Value::Object(p) = &mut st.predicate
+        && let Some(Value::Object(b)) = p.get("binding").cloned().as_mut()
+        && let Some(Value::Object(o)) = b.get("options").cloned().as_mut()
+    {
+        let mut kept = Object::new();
+        for (name, v) in o.iter() {
+            if name != "is_clone_budget" {
+                kept.insert(name, v.clone());
+            }
+        }
+        b.insert("options", Value::Object(kept));
         p.insert("binding", Value::Object(b.clone()));
     }
     assert!(!verify_record(&resign(&st), &k.public_key()).0.passed());

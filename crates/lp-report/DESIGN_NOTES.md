@@ -193,6 +193,12 @@ titles, statuses and messages, `locales/*/rules.ftl` (shared with the web app). 
 wording lint (I18N-05) covers both files. The only exceptions are the PRD §8.3 H disclaimer
 and section H text, and verbatim regulation quotes; all of them state what the record is not.
 
+**RP-13 Graph size settings (2026-12-18; ADR-0060).** When the impact report has `limits`
+(lp-impact IM-29), section A of the HTML report gets the row `report-field-limits` ("Graph
+size settings (not the defaults)" / DE "Graph-Größeneinstellungen (nicht die Standardwerte)")
+with both values, and the JSON record summary gets `limits` from the binding (EV-28). Absent
+otherwise, so every golden report is unchanged. Test: `non_default_graph_limits_are_shown`.
+
 ## Tests
 
 `src/tests.rs`: 18 tests and 1 property test (48 cases). They cover:

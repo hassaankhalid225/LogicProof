@@ -5,7 +5,9 @@
 //!
 //! ```text
 //! <job>/job.json          canonical JSON (`Job`): the two input trees as listed, blob ids of
-//!                         the register, hints and vendor-compare list, tool version
+//!                         the register, hints and vendor-compare list, tool version, and
+//!                         graph size settings other than the defaults (schema /2,
+//!                         ADR-0060)
 //! <job>/blobs/<sha256>    every input file, content-addressed (written by lp-server)
 //! <job>/out/              written by lp-analyzer through `out.tmp/` and one rename:
 //!     result.json         canonical result document (`logicproof impact --json --revalidation`)
@@ -39,7 +41,9 @@ pub mod render;
 
 pub use beneath::{BeneathError, InputDir, InputRoot};
 pub use capture::{CaptureError, Limits, capture, capture_dir, write_blob};
-pub use job::{FileContent, Job, Listing, Node, NodeKind, ReadFailure, Tree, VendorCompareInput};
+pub use job::{
+    FileContent, Job, JobLimits, Listing, Node, NodeKind, ReadFailure, Tree, VendorCompareInput,
+};
 pub use remove::remove_tree;
 
 /// The job description file in a job folder.

@@ -298,6 +298,8 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
             "--report-out",
             "--vendor-compare",
             "--vendor-compare-typed-by",
+            crate::limits::MAX_GRAPH_NODES,
+            crate::limits::IS_CLONE_BUDGET,
         ],
         &["--no-kills", "--rules"],
     ) {
@@ -336,6 +338,21 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
         },
     };
     let kills = !o.flag("--no-kills");
+    // ADR-0060: the graph size settings; a value other than the default is bound into the
+    // record (`record-binding/4`).
+    let mut limits = crate::limits::Flags::default();
+    for name in [
+        crate::limits::MAX_GRAPH_NODES,
+        crate::limits::IS_CLONE_BUDGET,
+    ] {
+        if let Some(v) = o.get(name) {
+            let v = v.to_owned();
+            if let Err(e) = limits.take(name, &mut |_| Ok(v.clone())) {
+                return usage(cmd, &e);
+            }
+        }
+    }
+    let limits = limits.limits();
     let decision = Decision {
         reviewer: (*reviewer).to_owned(),
         decision,
@@ -429,7 +446,11 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
             vendor_compare: vendor_text,
             rules: o.flag("--rules"),
         },
-        lp_pipeline::Options { mode, kills },
+        lp_pipeline::Options {
+            mode,
+            kills,
+            limits,
+        },
     ) {
         Ok(r) => r,
         Err(e) => return e,
@@ -495,6 +516,18 @@ pub(crate) fn record(args: &[String], io: &Io<'_>) -> Outcome {
                 findings = r.findings.len(),
                 blocking = blocking,
                 not_checked = r.not_fully_checked,
+                schema = rec.binding.schema()
+            )
+        );
+    }
+    if let Some(l) = &rec.binding.limits {
+        let _ = writeln!(
+            s,
+            "{}",
+            tr!(
+                "cli-record-limits",
+                max_counted_nodes = l.max_counted_nodes.to_string(),
+                is_clone_budget = l.is_clone_budget.to_string(),
                 schema = rec.binding.schema()
             )
         );
@@ -796,6 +829,8 @@ fn rerun(
         lp_pipeline::Options {
             mode,
             kills: b.kills,
+            // The recorded graph size settings (ADR-0060); none recorded: the defaults.
+            limits: b.limits.unwrap_or_default(),
         },
     ) {
         Ok(r) => r,
@@ -816,10 +851,17 @@ fn rerun(
     }
     v.ok(
         name,
-        format!(
-            "re-ran the analysis with mode {} and kills {}",
-            b.mode, b.kills
-        ),
+        match &b.limits {
+            None => format!(
+                "re-ran the analysis with mode {} and kills {}",
+                b.mode, b.kills
+            ),
+            Some(l) => format!(
+                "re-ran the analysis with mode {}, kills {}, analysis.max_counted_nodes {} and \
+                 analysis.is_clone_budget {}",
+                b.mode, b.kills, l.max_counted_nodes, l.is_clone_budget
+            ),
+        },
     );
     for (side, i, recorded) in [
         ("old", &run.pair.old, &b.old),

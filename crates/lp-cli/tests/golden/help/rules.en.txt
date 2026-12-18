@@ -20,9 +20,17 @@ OPTIONS:
     --register <file>   Safety-function register (JSON); only confirmed functions are used
     --hints <file>      Model hints, with optional external_access (HMI writability)
     --json              Canonical JSON instead of text
+    --max-graph-nodes <n>
+                        Graph size limit analysis.max_counted_nodes: op and call-linkage
+                        nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                        other than the default is named in the output
+    --is-clone-budget <n>
+                        Budget of analysed block copies in the is mode,
+                        analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
 
 EXIT CODES:
     0  done (list); check: every rule was checked and nothing was flagged
     1  check: a rule flagged something, a rule was not fully checked, or a version has
        blocking project diagnostics
-    2  usage or I/O error, an invalid hints or register file, or an internal error
+    2  usage or I/O error, an invalid hints or register file, a graph over
+       analysis.max_counted_nodes, or an internal error

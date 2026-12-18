@@ -343,6 +343,37 @@ describe("ProjectPage members", () => {
     ).toBeDefined();
     expect(stub.calls.filter((c) => c.method === "POST")).toHaveLength(1);
   });
+
+  it("names the graph size setting when the project is too large (ADR-0060)", async () => {
+    const stub = fetchStub({
+      "GET /api/v1/projects/P-0001": {
+        status: 200,
+        body: project({ my_roles: ["author"], can_create_analysis: true }),
+      },
+      "POST /api/v1/projects/P-0001/analyses": { status: 202, body: job() },
+      "GET /api/v1/projects/P-0001/jobs/job-0123456789abcdef01234567": {
+        status: 200,
+        body: job({
+          state: "failed",
+          error: {
+            code: "analysis.too-large",
+            detail:
+              "the ci graph of this project would have more than 1000 op and call-linkage nodes",
+          },
+        }),
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(stub.impl));
+    wrap(<ProjectPage pid="P-0001" user={ENGINEER.user} />);
+    await screen.findByRole("rowheader", { name: "Erik Engineer" });
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Run analysis" }));
+    // An alert (announced, 4.1.3) that names the setting and what to do, not "internal".
+    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    expect(alert.textContent).toContain("analysis.max_counted_nodes");
+    expect(alert.textContent).toContain("Analyse a smaller folder");
+    expect(alert.textContent).not.toContain("server log");
+  });
 });
 
 describe("DashboardPage", () => {

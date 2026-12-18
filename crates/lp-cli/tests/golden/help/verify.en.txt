@@ -5,9 +5,10 @@ Checks a change record offline and lists each check as ok, FAILED (with the reas
 skipped (with why it could not be run): the envelope form, the Ed25519 signature against the
 trusted public key, the record hash, and every hash that can be recomputed from the files
 given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
-analysis with the recorded options and compares project.sem, the change-set hash and the
-impact-report hash (with --vendor-compare too if the record used a vendor-compare list; with
-the safety rule checks if the record ran them, which needs the same rule set).
+analysis with the recorded options (and the graph size settings of a binding schema 4
+record, ADR-0060) and compares project.sem, the change-set hash and the impact-report hash
+(with --vendor-compare too if the record used a vendor-compare list; with the safety rule
+checks if the record ran them, which needs the same rule set).
 With --approval it also checks an approval statement (approval/v3, /v2 or /v1, from
 lp-server) against the record: signature, the record file it names, the record hash and the
 decision; for approval/v3 with a re-run, also that every finding of the re-run analysis has

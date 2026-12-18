@@ -335,6 +335,21 @@ pub(crate) fn render(r: &Report, lang: Lang) -> Result<String, ReportError> {
     Ok(p.out)
 }
 
+/// The graph size settings, when they are not the defaults (ADR-0060, RP-13): only then in
+/// the report.
+fn kv_limits(p: &mut Page<'_>, imp: &Value) {
+    if let Some(l) = field(imp, "limits") {
+        p.kv(
+            "report-field-limits",
+            &code(&format!(
+                "analysis.max_counted_nodes {}, analysis.is_clone_budget {}",
+                int(l, "max_counted_nodes"),
+                int(l, "is_clone_budget")
+            )),
+        );
+    }
+}
+
 fn section_a(p: &mut Page<'_>, r: &Report) {
     let doc = &r.result.doc;
     let imp = r.result.impact();
@@ -347,6 +362,7 @@ fn section_a(p: &mut Page<'_>, r: &Report) {
         &code(text(imp, "analysis_version")),
     );
     p.kv("report-field-mode", &code(text(imp, "mode")));
+    kv_limits(p, imp);
     for (k, f) in [
         ("old_project_sem", "report-field-old-sem"),
         ("new_project_sem", "report-field-new-sem"),

@@ -1795,6 +1795,43 @@ fn analysis_problem(e: &AnalysisError) -> ApiError {
     problem(status, e.code(), e.detail())
 }
 
+/// The graph size settings an analysis ran with (ADR-0060): the `limits` member of its
+/// stored impact report, `None` for the defaults.
+fn limits_of(s: &AppState, a: &Analysis) -> ApiResult<Option<lp_evidence::AnalysisLimits>> {
+    let bytes = s.objects.get(&a.result_sha256).map_err(internal)?;
+    let json: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|e| internal(e.to_string()))?;
+    match json.get("impact").and_then(|i| i.get("limits")) {
+        None => Ok(None),
+        Some(l) => {
+            let v = lp_canon::to_value(l).map_err(|e| internal(e.to_string()))?;
+            lp_evidence::AnalysisLimits::from_value(&v, "impact.limits")
+                .map(Some)
+                .map_err(|e| internal(e.to_string()))
+        }
+    }
+}
+
+/// `409 inputs.changed` when the server's graph size settings (`analysis` section) are not
+/// the ones the analysis ran with (ADR-0060): the approval would sign another analysis.
+fn settings_unchanged(s: &AppState, a: &Analysis) -> ApiResult<()> {
+    let ran = limits_of(s, a)?.unwrap_or_default();
+    let now = s.config.analysis.limits();
+    if ran == now {
+        return Ok(());
+    }
+    Err(problem(
+        StatusCode::CONFLICT,
+        "inputs.changed",
+        format!(
+            "the analysis settings changed after the analysis was run (analysis.max_counted_nodes \
+             {} then, {} now; analysis.is_clone_budget {} then, {} now); create a new change \
+             analysis",
+            ran.max_counted_nodes, now.max_counted_nodes, ran.is_clone_budget, now.is_clone_budget
+        ),
+    ))
+}
+
 /// A new job id (random, not guessable; jobs are also checked against the project).
 pub(crate) fn new_job_id() -> Result<String, AnalysisError> {
     let t = lp_auth::random_token().map_err(|e| AnalysisError::Internal(e.to_string()))?;
@@ -1856,6 +1893,7 @@ async fn run_analysis(
         hints: r.hints,
         vendor_compare: r.vendor_compare,
         cache_project,
+        limits: s.config.analysis.limits(),
     };
     let st = Arc::clone(s);
     let id = job_id.to_owned();
@@ -2035,6 +2073,10 @@ fn store_analysis(
     }
     if let Some(r) = &out.binding.rules {
         d.insert("rule_set", crate::review::rules_import_object(r));
+    }
+    // ADR-0060: graph size settings other than the defaults are audited with the analysis.
+    if let Some(l) = &out.binding.limits {
+        d.insert("limits", l.to_value());
     }
     let sandbox = job_sandbox(s, &out.sandbox);
     d.insert("sandbox", Value::Object(sandbox_object(&sandbox)));
@@ -2443,6 +2485,10 @@ async fn decide(
                 return Err(workflow_error(&v, &open.list));
             }
             crate::review::check_seen_dispositions(a, req.dispositions_sha256.as_deref())?;
+            // ADR-0060: the re-run uses the server's current graph size settings; if they
+            // changed since the analysis ran, say so before the (slower) re-run (the record
+            // hash would differ anyway).
+            settings_unchanged(&s, a)?;
         }
         let r = resolve_inputs(&s, &inputs)
             .map_err(|e| problem(StatusCode::CONFLICT, "inputs.changed", e.detail))?;

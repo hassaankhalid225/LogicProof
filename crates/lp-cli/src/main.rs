@@ -20,6 +20,7 @@ mod cache;
 mod change;
 mod evidence;
 mod ir;
+mod limits;
 mod pack;
 mod project;
 mod render;

@@ -37,6 +37,13 @@ OPTIONS:
     --hints <file>            Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
     --mode <mode>             ci, is or ci+refine (default ci+refine)
     --no-kills                Analysis option analysis.kills = off (A-08)
+    --max-graph-nodes <n>     Graph size limit analysis.max_counted_nodes: op and
+                              call-linkage nodes (default 5000000, from 1000 to 100000000;
+                              ADR-0060). A value other than the default is named in the
+                              output
+    --is-clone-budget <n>     Budget of analysed block copies in the is mode,
+                              analysis.is_clone_budget (default 5000000, from 1000 to
+                              100000000)
     --revalidation            Also suggest the revalidation scope (tests of the register)
     --vendor-compare <file>   Also reconcile with a typed vendor-compare list (JSON)
     --rules                   Also run the safety rule checks (rule set logicproof.safety-rules)
@@ -55,5 +62,5 @@ EXIT CODES:
        incomplete (calls of unknown code), a version has blocking diagnostics, a test or
        check is suggested or a function flagged, the reconciliation has a finding, or a
        rule has a finding or was not fully checked
-    2  usage or I/O error, invalid hints, register or vendor-compare list, or an internal
-       graph error
+    2  usage or I/O error, invalid hints, register or vendor-compare list, a graph over
+       analysis.max_counted_nodes, or an internal graph error

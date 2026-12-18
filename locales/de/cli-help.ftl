@@ -215,6 +215,14 @@ cli-help-slice =
         --feeders           Zusätzlich die Spur von Standard- zu Sicherheitsdaten ausgeben
         --witness           Zeugenpfade ausgeben
         --no-kills          Analyseoption analysis.kills = off (A-08)
+        --max-graph-nodes <n>
+                            Grenze der Graphgröße analysis.max_counted_nodes: Operations- und
+                            Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis 100000000;
+                            ADR-0060). Ein anderer Wert als der Standard wird in der Ausgabe
+                            genannt
+        --is-clone-budget <n>
+                            Budget analysierter Bausteinkopien im is-Modus,
+                            analysis.is_clone_budget (Standard 5000000, von 1000 bis 100000000)
         --json              Kanonisches JSON statt Text
 
     EXIT-CODES:
@@ -222,8 +230,9 @@ cli-help-slice =
         1  fertig, mit Befunden zur Prüfung: eine Kriteriumsstelle ohne Knoten, eine
            Verfeinerung, die auf ci zurückfiel, eine unvollständige Grenze (AN-02) oder
            blockierende Projektdiagnosen
-        2  Aufruf- oder E/A-Fehler, ungültige Hinweise oder ungültiges Register oder ein
-           interner Graphfehler (vor dem Fehler geschriebene Ausgabe ist unvollständig)
+        2  Aufruf- oder E/A-Fehler, ungültige Hinweise oder ungültiges Register, ein Graph über
+           analysis.max_counted_nodes oder ein interner Graphfehler (vor dem Fehler geschriebene
+           Ausgabe ist unvollständig)
 
 cli-help-diff =
     AUFRUF:
@@ -300,6 +309,13 @@ cli-help-impact =
                                   F-Peripheriekanäle), für beide Versionen
         --mode <Modus>            ci, is oder ci+refine (Standard ci+refine)
         --no-kills                Analyseoption analysis.kills = off (A-08)
+        --max-graph-nodes <n>     Grenze der Graphgröße analysis.max_counted_nodes: Operations-
+                                  und Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis
+                                  100000000; ADR-0060). Ein anderer Wert als der Standard wird
+                                  in der Ausgabe genannt
+        --is-clone-budget <n>     Budget analysierter Bausteinkopien im is-Modus,
+                                  analysis.is_clone_budget (Standard 5000000, von 1000 bis
+                                  100000000)
         --revalidation            Zusätzlich den Revalidierungsumfang vorschlagen (Tests des
                                   Registers)
         --vendor-compare <Datei>  Zusätzlich mit einer abgetippten Liste aus dem
@@ -324,7 +340,8 @@ cli-help-impact =
            Funktion markiert, der Abgleich hat einen Befund, oder eine Regel hat einen Befund
            oder wurde nicht vollständig geprüft
         2  Aufruf- oder E/A-Fehler, ungültige Hinweise, ungültiges Register oder ungültige Liste
-           aus dem Herstellervergleich oder ein interner Graphfehler
+           aus dem Herstellervergleich, ein Graph über analysis.max_counted_nodes oder ein
+           interner Graphfehler
 
 cli-help-cache =
     AUFRUF:
@@ -393,13 +410,21 @@ cli-help-rules =
         --hints <Datei>     Modellhinweise, optional mit external_access (Beschreibbarkeit von
                             der HMI)
         --json              Kanonisches JSON statt Text
+        --max-graph-nodes <n>
+                            Grenze der Graphgröße analysis.max_counted_nodes: Operations- und
+                            Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis 100000000;
+                            ADR-0060). Ein anderer Wert als der Standard wird in der Ausgabe
+                            genannt
+        --is-clone-budget <n>
+                            Budget analysierter Bausteinkopien im is-Modus,
+                            analysis.is_clone_budget (Standard 5000000, von 1000 bis 100000000)
 
     EXIT-CODES:
         0  fertig (list); check: jede Regel wurde geprüft, und nichts wurde markiert
         1  check: eine Regel hat etwas markiert, eine Regel wurde nicht vollständig geprüft,
            oder eine Version hat blockierende Projektdiagnosen
-        2  Aufruf- oder E/A-Fehler, eine ungültige Hinweis- oder Registerdatei oder ein interner
-           Fehler
+        2  Aufruf- oder E/A-Fehler, eine ungültige Hinweis- oder Registerdatei, ein Graph über
+           analysis.max_counted_nodes oder ein interner Fehler
 
 cli-help-keygen =
     AUFRUF:
@@ -436,6 +461,14 @@ cli-help-record =
         --hints <Datei>      Modellhinweise, für beide Versionen
         --mode <Modus>       ci, is oder ci+refine (Standard ci+refine)
         --no-kills           Analyseoption analysis.kills = off
+        --max-graph-nodes <n>
+                             Grenze der Graphgröße analysis.max_counted_nodes: Operations- und
+                             Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis 100000000;
+                             ADR-0060). Ein anderer Wert als der Standard wird in der Ausgabe
+                             genannt
+        --is-clone-budget <n>
+                             Budget analysierter Bausteinkopien im is-Modus,
+                             analysis.is_clone_budget (Standard 5000000, von 1000 bis 100000000)
         --reviewer <ID>      Wer geprüft hat (eine pseudonyme Personen-ID wird empfohlen)
         --decision <E>       approved, rejected oder needs-analysis
         --reason <Text>      Warum (Pflicht, nicht leer)
@@ -458,10 +491,14 @@ cli-help-record =
                              Befunde in den Nachweis binden (Bindungsschema 3); Regelbefunde
                              markieren zur Prüfung und ändern kein Ergebnis
 
+    Mit --max-graph-nodes oder --is-clone-budget abweichend vom Standard werden die Werte in den
+    Nachweis (Bindungsschema 4) und in den Auswirkungsbericht gebunden; die Standardwerte ergeben
+    denselben Nachweis wie ohne die Optionen.
+
     EXIT-CODES:
         0  Nachweis geschrieben
-        2  Aufruf- oder E/A-Fehler, ungültige Eingaben oder ungültiger Schlüssel oder ein
-           interner Fehler
+        2  Aufruf- oder E/A-Fehler, ungültige Eingaben oder ungültiger Schlüssel, ein Graph über
+           analysis.max_counted_nodes oder ein interner Fehler
 
 cli-help-verify =
     AUFRUF:
@@ -472,7 +509,8 @@ cli-help-verify =
     Ed25519-Signatur gegen den vertrauenswürdigen öffentlichen Schlüssel, den Nachweis-Hash und
     jeden Hash, der sich aus den angegebenen Dateien neu berechnen lässt. Mit --old, --new und
     --register (und --hints, wenn der Nachweis Hinweise verwendet hat) wiederholt es die Analyse
-    mit den aufgezeichneten Optionen und vergleicht project.sem, den Hash der Änderungsliste und
+    mit den aufgezeichneten Optionen (und den Graph-Größeneinstellungen eines Nachweises mit
+    Bindungsschema 4, ADR-0060) und vergleicht project.sem, den Hash der Änderungsliste und
     den Hash des Auswirkungsberichts (auch mit --vendor-compare, wenn der Nachweis eine Liste aus
     dem Herstellervergleich verwendet hat; mit den Sicherheitsregelprüfungen, wenn der Nachweis
     sie ausgeführt hat, was denselben Regelsatz braucht).

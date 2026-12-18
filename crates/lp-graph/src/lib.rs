@@ -80,7 +80,7 @@ impl Default for GraphOptions {
         Self {
             mode: Mode::Ci,
             kills: true,
-            is_clone_budget: 5_000_000,
+            is_clone_budget: DEFAULT_IS_CLONE_BUDGET,
             max_counted_nodes: DEFAULT_MAX_COUNTED_NODES,
             temps_initialized: None,
         }
@@ -90,6 +90,56 @@ impl Default for GraphOptions {
 /// Default of [`GraphOptions::max_counted_nodes`] (ADR-0059): 4.7× the count of the largest
 /// benchmark graph (S-03, 159k ops: 1,066,174 in `is`).
 pub const DEFAULT_MAX_COUNTED_NODES: u64 = 5_000_000;
+
+/// Default of [`GraphOptions::is_clone_budget`] (AN-04).
+pub const DEFAULT_IS_CLONE_BUDGET: u64 = 5_000_000;
+
+/// The two size settings of a graph (`analysis.max_counted_nodes`, `analysis.is_clone_budget`),
+/// as outputs record them when they are not the defaults (ADR-0060).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GraphLimits {
+    /// [`GraphOptions::max_counted_nodes`].
+    pub max_counted_nodes: u64,
+    /// [`GraphOptions::is_clone_budget`].
+    pub is_clone_budget: u64,
+}
+
+impl GraphLimits {
+    /// The canonical JSON object `{is_clone_budget, max_counted_nodes}`.
+    pub fn to_value(&self) -> lp_canon::Value {
+        let int =
+            |n: u64| lp_canon::Int::try_from(n).map_or(lp_canon::Value::Null, lp_canon::Value::Int);
+        let mut o = lp_canon::Object::new();
+        o.insert("max_counted_nodes", int(self.max_counted_nodes));
+        o.insert("is_clone_budget", int(self.is_clone_budget));
+        lp_canon::Value::Object(o)
+    }
+
+    /// One line of text: `max_counted_nodes N, is_clone_budget M`.
+    pub fn text(&self) -> String {
+        format!(
+            "analysis.max_counted_nodes {}, analysis.is_clone_budget {}",
+            self.max_counted_nodes, self.is_clone_budget
+        )
+    }
+}
+
+impl GraphOptions {
+    /// The size settings, or `None` when both are the defaults: outputs record them only then
+    /// (ADR-0060), so output with the defaults is unchanged.
+    pub const fn non_default_limits(&self) -> Option<GraphLimits> {
+        if self.is_clone_budget == DEFAULT_IS_CLONE_BUDGET
+            && self.max_counted_nodes == DEFAULT_MAX_COUNTED_NODES
+        {
+            None
+        } else {
+            Some(GraphLimits {
+                max_counted_nodes: self.max_counted_nodes,
+                is_clone_budget: self.is_clone_budget,
+            })
+        }
+    }
+}
 
 /// Construction errors. The graph fails closed: an invariant violation is an internal error,
 /// never a smaller graph.

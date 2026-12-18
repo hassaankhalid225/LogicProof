@@ -837,3 +837,187 @@ fn record_with_rules_binds_schema_3_and_verify_re_runs_the_rules() {
     let v = d.verify_full("t.dsse.json", "k.pub");
     assert_eq!(v.status.code(), Some(1), "{}", stdout(&v));
 }
+
+/// A SYNTHETIC uncalled FC with `n` assignments: enough op nodes to pass a low
+/// `--max-graph-nodes` (ADR-0060). Self-authored SCL, not a vendor export.
+fn bulk_fc(n: usize) -> String {
+    use std::fmt::Write as _;
+    let mut t = String::from("FUNCTION \"Bulk\" : Void\nVAR_TEMP\n");
+    for i in 0..8 {
+        writeln!(t, "  t{i} : Bool;").unwrap();
+    }
+    t.push_str("END_VAR\nBEGIN\n");
+    for i in 0..n {
+        writeln!(
+            t,
+            "  #t{} := #t{} AND #t{};",
+            i % 8,
+            (i + 1) % 8,
+            (i + 3) % 8
+        )
+        .unwrap();
+    }
+    t.push_str("END_FUNCTION\n");
+    t
+}
+
+/// ADR-0060: `--max-graph-nodes` and `--is-clone-budget` are validated, a graph over the
+/// limit is refused with a message naming the option, a non-default value is bound into the
+/// record (schema 4) and the impact report, `verify` re-runs with the recorded values, and the
+/// default values give the bytes of a run without the options.
+#[test]
+fn graph_size_settings_are_bound_and_a_too_large_graph_is_refused() {
+    let d = Dir::project("limits");
+    d.write("new/Bulk.scl", &bulk_fc(1_500));
+    // Refused at a low limit: a usage-class refusal naming the setting, not an internal error.
+    let o = d.record("low.dsse.json", &["--max-graph-nodes", "1000"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stdout(&o));
+    let err = stderr(&o);
+    assert!(err.contains("more than 1000"), "{err}");
+    assert!(err.contains("--max-graph-nodes"), "{err}");
+    assert!(!err.contains("internal"), "{err}");
+    assert!(!Path::new(&d.p("low.dsse.json")).exists());
+    // Zero and absurd values are refused before anything is read.
+    for bad in ["0", "999", "100000001", "1e6", "-5", "1_000"] {
+        let o = d.record("bad.dsse.json", &["--is-clone-budget", bad]);
+        assert_eq!(o.status.code(), Some(2), "{bad}: {}", stdout(&o));
+        assert!(
+            stderr(&o).contains("--is-clone-budget needs a whole number from 1000 to 100000000"),
+            "{bad}: {}",
+            stderr(&o)
+        );
+    }
+    // The defaults, given or not, give the same bytes (schema 1, no limits member).
+    let o = d.record("plain.dsse.json", &["--report-out", &d.p("plain.json")]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(!stdout(&o).contains("graph limits"), "{}", stdout(&o));
+    let o = d.record(
+        "dflt.dsse.json",
+        &[
+            "--max-graph-nodes",
+            "5000000",
+            "--is-clone-budget",
+            "5000000",
+            "--report-out",
+            &d.p("dflt.json"),
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let read = |p: &str| std::fs::read(d.p(p)).unwrap();
+    assert_eq!(read("plain.dsse.json"), read("dflt.dsse.json"));
+    assert_eq!(read("plain.json"), read("dflt.json"));
+    assert!(
+        !String::from_utf8(read("plain.json"))
+            .unwrap()
+            .contains("\"limits\"")
+    );
+    // Passing at a higher limit: schema 4, the values in the binding and the report.
+    let o = d.record(
+        "big.dsse.json",
+        &[
+            "--max-graph-nodes",
+            "6000000",
+            "--is-clone-budget",
+            "4000000",
+            "--report-out",
+            &d.p("impact.json"),
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(
+        stdout(&o).contains("logicproof.record-binding/4"),
+        "{}",
+        stdout(&o)
+    );
+    let report = String::from_utf8(read("impact.json")).unwrap();
+    assert!(
+        report.contains("\"limits\":{\"is_clone_budget\":4000000,\"max_counted_nodes\":6000000}"),
+        "{report}"
+    );
+    let env = lp_evidence::Envelope::parse(&read("big.dsse.json")).unwrap();
+    let payload = String::from_utf8(env.payload).unwrap();
+    assert!(payload.contains("\"is_clone_budget\":4000000"), "{payload}");
+    assert!(
+        payload.contains("\"max_counted_nodes\":6000000"),
+        "{payload}"
+    );
+    // The verdicts are those of the default run: only the settings differ.
+    let plain = String::from_utf8(read("plain.json")).unwrap();
+    let functions = |r: &str| r[r.find("\"functions\":").unwrap()..].to_owned();
+    assert_eq!(
+        functions(&plain),
+        functions(&report).replace(
+            "\"limits\":{\"is_clone_budget\":4000000,\"max_counted_nodes\":6000000},",
+            ""
+        )
+    );
+    // verify re-runs with the recorded settings and names them.
+    let v = d.verify_full("big.dsse.json", "k.pub");
+    assert_eq!(v.status.code(), Some(0), "{}", stdout(&v));
+    let text = stdout(&v);
+    assert!(
+        check_line(&text, "limits").contains("analysis.max_counted_nodes 6000000"),
+        "{text}"
+    );
+    assert!(
+        check_line(&text, "analysis.rerun")
+            .contains("analysis.max_counted_nodes 6000000 and analysis.is_clone_budget 4000000"),
+        "{text}"
+    );
+    // impact: the same rule for the report on stdout.
+    let impact = |extra: &[&str]| {
+        let mut a = vec!["impact", "--json", "--register"];
+        let reg = d.p("register.json");
+        let (old, new) = (d.p("old"), d.p("new"));
+        a.push(&reg);
+        a.extend_from_slice(extra);
+        a.push(&old);
+        a.push(&new);
+        let o = run(&a);
+        assert!(matches!(o.status.code(), Some(0 | 1)), "{}", stderr(&o));
+        stdout(&o)
+    };
+    let base = impact(&[]);
+    assert!(!base.contains("\"limits\""), "{base}");
+    assert_eq!(base, impact(&["--max-graph-nodes", "5000000"]));
+    assert!(impact(&["--max-graph-nodes", "2000"]).contains("\"max_counted_nodes\":2000}"));
+    // slice and rules check: refused at the low limit, the value named at a higher one.
+    let (reg, new) = (d.p("register.json"), d.p("new"));
+    for cmd in [
+        &["slice", "--json", "--register", &reg][..],
+        &["rules", "check", "--json", "--register", &reg][..],
+    ] {
+        let with = |extra: &[&str]| {
+            let mut a = cmd.to_vec();
+            a.extend_from_slice(extra);
+            a.push(&new);
+            run(&a)
+        };
+        let o = with(&["--max-graph-nodes", "1000"]);
+        assert_eq!(o.status.code(), Some(2), "{cmd:?}: {}", stdout(&o));
+        assert!(
+            stderr(&o).contains("more than 1000"),
+            "{cmd:?}: {}",
+            stderr(&o)
+        );
+        let base = with(&[]);
+        assert!(
+            matches!(base.status.code(), Some(0 | 1)),
+            "{}",
+            stderr(&base)
+        );
+        assert!(!stdout(&base).contains("\"limits\""), "{cmd:?}");
+        assert_eq!(
+            stdout(&base),
+            stdout(&with(&["--is-clone-budget", "5000000"]))
+        );
+        let o = with(&["--max-graph-nodes", "3000"]);
+        assert!(matches!(o.status.code(), Some(0 | 1)), "{}", stderr(&o));
+        assert!(
+            stdout(&o)
+                .contains("\"limits\":{\"is_clone_budget\":5000000,\"max_counted_nodes\":3000}"),
+            "{cmd:?}: {}",
+            stdout(&o)
+        );
+    }
+}

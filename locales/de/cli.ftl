@@ -41,8 +41,9 @@ cli-cannot-read = { $path } kann nicht gelesen werden: { $reason }
 cli-cannot-write-output = die Ausgabe kann nicht geschrieben werden: { $reason }
 cli-exists-already = { $path }: existiert bereits; geben Sie einen neuen Pfad an (vorhandene Dateien werden nie überschrieben)
 cli-internal-error = interner Fehler: { $error }
-cli-graph-too-large = der { $mode }-Graph dieses Projekts hätte mehr als { $limit } Operations- und Aufrufverknüpfungsknoten (mindestens { $counted }; { $frames } analysierte Kopien von Bausteinen; analysis.max_counted_nodes); es wurde nichts analysiert. Verwenden Sie den Standardmodus ci+refine, der die ci-Ergebnisse behält, wenn der is-Graph zu groß ist, oder analysieren Sie einen kleineren Ordner
-cli-graph-too-large-ci = der ci-Graph dieses Projekts hätte mehr als { $limit } Operations- und Aufrufverknüpfungsknoten (mindestens { $counted }; { $frames } analysierte Bausteine; analysis.max_counted_nodes); es wurde nichts analysiert. Analysieren Sie einen kleineren Ordner, zum Beispiel nur die zusammengehörenden PLC-Programme
+cli-graph-too-large = der { $mode }-Graph dieses Projekts hätte mehr als { $limit } Operations- und Aufrufverknüpfungsknoten (mindestens { $counted }; { $frames } analysierte Kopien von Bausteinen; analysis.max_counted_nodes); es wurde nichts analysiert. Verwenden Sie den Standardmodus ci+refine, der die ci-Ergebnisse behält, wenn der is-Graph zu groß ist, oder analysieren Sie einen kleineren Ordner. Wenn dieser Rechner genug Speicher für einen größeren Graphen hat, kann die Grenze mit --max-graph-nodes erhöht werden
+cli-graph-too-large-ci = der ci-Graph dieses Projekts hätte mehr als { $limit } Operations- und Aufrufverknüpfungsknoten (mindestens { $counted }; { $frames } analysierte Bausteine; analysis.max_counted_nodes); es wurde nichts analysiert. Analysieren Sie einen kleineren Ordner, zum Beispiel nur die zusammengehörenden PLC-Programme. Wenn dieser Rechner genug Speicher für einen größeren Graphen hat, kann die Grenze mit --max-graph-nodes erhöht werden
+cli-limit-invalid = { $option } braucht eine ganze Zahl von { $min } bis { $max } (nur Ziffern), nicht „{ $value }“
 
 ## Ein- und Ausgabefehler (der Grund nach "<Pfad>: ")
 
@@ -127,6 +128,7 @@ cli-record-done =
     Analyse                 { $analysis } (Auswirkungs-Hash { $impact_hash })
     Entscheidung            { $decision } durch { $reviewer } am { $at }
 cli-record-vendor-compare = Herstellervergleich { $sha256 } (erfasst von { $typed_by }; in den Nachweis eingebunden, Schema { $schema })
+cli-record-limits = Graphgrenzen analysis.max_counted_nodes { $max_counted_nodes }, analysis.is_clone_budget { $is_clone_budget } (nicht die Standardwerte; in den Nachweis eingebunden, Schema { $schema })
 cli-record-rules =
     Regeln                  { $set } { $version }: { $findings ->
         [one] 1 Befund

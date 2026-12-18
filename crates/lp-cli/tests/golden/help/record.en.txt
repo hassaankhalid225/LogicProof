@@ -15,6 +15,13 @@ OPTIONS:
     --hints <file>       Model hints, both versions
     --mode <mode>        ci, is or ci+refine (default ci+refine)
     --no-kills           Analysis option analysis.kills = off
+    --max-graph-nodes <n>
+                         Graph size limit analysis.max_counted_nodes: op and call-linkage
+                         nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                         other than the default is named in the output
+    --is-clone-budget <n>
+                         Budget of analysed block copies in the is mode,
+                         analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
     --reviewer <id>      Who reviewed (a pseudonymous person id is recommended)
     --decision <d>       approved, rejected or needs-analysis
     --reason <text>      Why (required, not empty)
@@ -33,6 +40,11 @@ OPTIONS:
                          bind the rule set and its finding ids into the record (binding
                          schema 3); rule findings flag for review and change no verdict
 
+With --max-graph-nodes or --is-clone-budget other than the defaults, the values are bound into
+the record (binding schema 4) and into the impact report; the defaults give the same record
+as without the options.
+
 EXIT CODES:
     0  record written
-    2  usage or I/O error, invalid inputs or key, or an internal error
+    2  usage or I/O error, invalid inputs or key, a graph over analysis.max_counted_nodes,
+       or an internal error

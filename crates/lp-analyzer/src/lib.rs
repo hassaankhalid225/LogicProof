@@ -293,7 +293,7 @@ pub fn analyse_cached(
     let new = lp_pipeline::walk(&SpoolSource::new(&job.new, &blobs));
     let key = cache.and_then(|c| {
         use lp_pipeline::incr::{file_input, inventory_hash};
-        lp_pipeline::incr::key(JOB_QUERY, &c.build)
+        let k = lp_pipeline::incr::key(JOB_QUERY, &c.build)
             .ok()?
             .input("old", inventory_hash(&old).to_hex())
             .input("new", inventory_hash(&new).to_hex())
@@ -305,9 +305,14 @@ pub fn analyse_cached(
                 job.vendor_compare
                     .as_ref()
                     .map_or(lp_canon::Value::Null, |v| v.typed_by.as_str().into()),
-            )
-            .build()
-            .ok()
+            );
+        // The graph size settings only when they are not the defaults (ADR-0060), so the
+        // key of a job with the defaults is unchanged.
+        let k = match job.limits {
+            Some(l) => k.input("limits", l.analysis().to_value()),
+            None => k,
+        };
+        k.build().ok()
     });
     let compute = || -> Result<(Cached, lp_incr::Record), Refused> {
         let c = compute_job(
@@ -366,6 +371,14 @@ fn compute_job(
     job: &Job,
 ) -> Result<Cached, Refused> {
     let internal = |e: lp_pipeline::PipelineError| refused("analysis.internal", e.message);
+    // A graph over `analysis.max_counted_nodes` is refused with its own code (ADR-0060).
+    let failed = |e: lp_pipeline::PipelineError| {
+        if e.too_large.is_some() {
+            refused("analysis.too-large", e.message)
+        } else {
+            refused("analysis.internal", e.message)
+        }
+    };
     let old = lp_pipeline::ingest_inventory(old, hints);
     let new = lp_pipeline::ingest_inventory(new, hints);
     let pair = lp_pipeline::Pair::new(old, new).map_err(internal)?;
@@ -375,10 +388,13 @@ fn compute_job(
         pair,
         register,
         vendor,
-        lp_pipeline::Options::default(),
+        lp_pipeline::Options {
+            limits: job.analysis_limits(),
+            ..lp_pipeline::Options::default()
+        },
         Some(hints),
     )
-    .map_err(internal)?;
+    .map_err(failed)?;
     let scope = run.revalidation();
     let result = run.result_bytes(Some(&scope)).map_err(internal)?;
     let binding = run

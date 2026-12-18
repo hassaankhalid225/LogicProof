@@ -481,6 +481,17 @@ input and its hash (`HashKind::Analysis`; a user input, D-10), `matched` (name â
 reasons), `invisible_named`, `established_unchanged`, `findings[]` (kind, subject, text,
 candidates, `blocking: true`), `notes`. Entry order in the input does not change any output.
 
+**IM-29 Graph size settings in the report (2026-12-18; ADR-0060).** `ImpactReport::limits`
+is `opts.graph.non_default_limits()` (lp-graph G-25): `None` with the defaults, so the JSON
+has no `limits` member and the text no extra line, byte-identical to earlier builds. With
+another value the JSON gets `"limits": {"is_clone_budget", "max_counted_nodes"}` (after
+`incomplete`, sorted) and the text a line "Graph size settings (not the defaults): â€¦" after
+the mode line. The schema stays `logicproof.impact/1`: like `rules` and `unchanged_status`,
+the member is optional and absent in every report made with the defaults, and lp-report reads
+`impact/1` only. `max_counted_nodes` never changes a verdict it lets through (the size check
+only reads); `is_clone_budget` can (AN-04 fallback), so both are named. Test:
+`size_limit_tests::only_settings_other_than_the_defaults_are_named_in_the_report`.
+
 ## Deviations from the specification
 
 | Spec | Deviation | Reason |

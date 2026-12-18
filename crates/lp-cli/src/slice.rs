@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use std::io::Write;
 
 use lp_canon::{Value, to_canonical_string};
-use lp_graph::{GraphOptions, Mode};
+use lp_graph::Mode;
 use lp_intake::IngestOptions;
 use lp_safety::{Boundary, Hints, Register, Resolver};
 use lp_slice::feeder::FeederTrace;
@@ -30,6 +30,8 @@ struct Args {
     witness: bool,
     no_kills: bool,
     json: bool,
+    /// `--max-graph-nodes`, `--is-clone-budget` (ADR-0060).
+    limits: crate::limits::Flags,
     folder: Option<String>,
 }
 
@@ -41,6 +43,16 @@ fn parse_args(args: &[String]) -> Result<Args, Outcome> {
     let mut a = Args::default();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
+        let mut flag_value = |name: &str| {
+            it.next()
+                .cloned()
+                .ok_or_else(|| tr!("cli-needs-value", option = name))
+        };
+        match a.limits.take(arg, &mut flag_value) {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(m) => return Err(usage(&m)),
+        }
         let mut value = |name: &str| {
             it.next()
                 .cloned()
@@ -185,10 +197,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
         Ok(c) => c,
         Err(e) => return i18n::internal("slice", &e),
     };
-    let gopts = GraphOptions {
-        kills: !a.no_kills,
-        ..GraphOptions::default()
-    };
+    let gopts = lp_pipeline::graph_options(!a.no_kills, a.limits.limits());
     let mut slicer = Slicer::new(&p.model, catalog, mode, &gopts, &criteria);
     // Everything that is printed before the slices is computed first; then each slice is
     // written as soon as it is computed and dropped (no list of all reports in memory).
@@ -211,6 +220,7 @@ pub(crate) fn run(args: &[String], io: &Io<'_>, out: &mut dyn Write) -> Outcome 
     let head = Head {
         project_sem: &project_sem,
         mode,
+        limits: gopts.non_default_limits(),
         notes: &notes,
         feeders: feeders.as_ref(),
         project: &project,
@@ -255,6 +265,8 @@ impl From<std::io::Error> for Failure {
 struct Head<'a> {
     project_sem: &'a str,
     mode: SliceMode,
+    /// The graph size settings when they are not the defaults (ADR-0060).
+    limits: Option<lp_graph::GraphLimits>,
     notes: &'a [String],
     feeders: Option<&'a FeederTrace>,
     project: &'a Incompleteness,
@@ -279,9 +291,9 @@ fn each_slice(
 }
 
 /// Canonical JSON written piece by piece: the bytes equal `to_canonical_string` of the
-/// object `{analysis_version, feeders?, incompleteness, mode, notes, project_sem, slices}`
-/// (member names in
-/// canonical order, no whitespace), followed by a newline.
+/// object `{analysis_version, feeders?, incompleteness, limits?, mode, notes, project_sem,
+/// slices}` (member names in canonical order, no whitespace), followed by a newline.
+/// `limits` is there only when a graph size setting is not the default (ADR-0060).
 fn stream_json(
     h: &Head<'_>,
     slicer: &mut Slicer<'_>,
@@ -304,6 +316,9 @@ fn stream_json(
         member(out, "feeders", &t.to_value())?;
     }
     member(out, "incompleteness", &h.project.to_value())?;
+    if let Some(l) = &h.limits {
+        member(out, "limits", &l.to_value())?;
+    }
     member(out, "mode", &Value::from(h.mode.as_str()))?;
     member(
         out,
@@ -342,6 +357,9 @@ fn stream_text(
         h.coverage.widened_nodes.len(),
         h.project.headline()
     );
+    if let Some(l) = &h.limits {
+        let _ = writeln!(s, "graph limits {}", l.text());
+    }
     for n in h.notes {
         let _ = writeln!(s, "NOTE {n}");
     }
@@ -437,7 +455,7 @@ mod tests {
             &project.model,
             catalog,
             SliceMode::CiRefine,
-            &GraphOptions::default(),
+            &lp_graph::GraphOptions::default(),
             &criteria,
         );
         let reports: Vec<Value> = criteria

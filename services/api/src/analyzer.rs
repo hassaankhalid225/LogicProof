@@ -93,6 +93,9 @@ pub struct Request {
     /// The project whose result cache the job may use (ADR-0042); `None` computes afresh
     /// (the re-run at approval, FR-054).
     pub cache_project: Option<String>,
+    /// The graph size settings (`analysis` section of the configuration, ADR-0060); the
+    /// defaults are not written into the job.
+    pub limits: lp_evidence::AnalysisLimits,
 }
 
 /// A function the analysis did not find "not affected" (for the dashboard).
@@ -127,8 +130,9 @@ pub struct Output {
 /// Why an analysis did not give a result. [`AnalysisError::code`] is stable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnalysisError {
-    /// The analyzer refused the job (an input error such as `input.register-invalid`, or
-    /// `job.*` / `analysis.internal`).
+    /// The analyzer refused the job (an input error such as `input.register-invalid`, a
+    /// graph over `analysis.max_counted_nodes` (`analysis.too-large`, ADR-0060), or `job.*` /
+    /// `analysis.internal`).
     Refused {
         /// Code from `lp_spool::output::REFUSAL_CODES`.
         code: String,
@@ -184,9 +188,10 @@ impl AnalysisError {
         }
     }
 
-    /// The error is the caller's input, not the server's.
+    /// The error is the caller's input, not the server's: an input error, or a project too
+    /// large for the configured graph size limit (`analysis.too-large`, ADR-0060).
     pub fn is_input(&self) -> bool {
-        self.code().starts_with("input.")
+        self.code().starts_with("input.") || self.code() == "analysis.too-large"
     }
 }
 
@@ -435,8 +440,10 @@ impl Analyzer {
             CaptureError::Io(m) => AnalysisError::Internal(m),
         };
         let blob = |b: &[u8]| lp_spool::write_blob(&blobs, b).map_err(cap);
+        // ADR-0060: settings other than the defaults go into the job (schema 2).
+        let limits = lp_spool::JobLimits::of(req.limits);
         let job = Job {
-            schema: lp_spool::job::JOB_SCHEMA.to_owned(),
+            schema: Job::schema_for(limits).to_owned(),
             tool_version: env!("CARGO_PKG_VERSION").to_owned(),
             old: lp_spool::capture_dir(&req.old, &blobs, &Limits::DEFAULT).map_err(cap)?,
             new: lp_spool::capture_dir(&req.new, &blobs, &Limits::DEFAULT).map_err(cap)?,
@@ -452,6 +459,7 @@ impl Analyzer {
                     })
                 })
                 .transpose()?,
+            limits,
         };
         let bytes = job.to_bytes().map_err(|e| AnalysisError::TooLarge(e.0))?;
         let tmp = dir.join("job.json.tmp");

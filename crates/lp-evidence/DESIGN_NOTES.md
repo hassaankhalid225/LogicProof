@@ -380,6 +380,19 @@ verifier built before this change refuses an `oidc` statement with
 lead). Audit `ACTIONS` gain `sso.login`, `sso.link`, `sso.unlink`, `sso.reauth`,
 `sso.refused`, `sso.request`, `sso.request-dismiss` (22 + 7 = 29 codes).
 
+**EV-28 Graph size settings: binding schema 4 (2026-12-18; ADR-0060).** `AnalysisLimits`
+(`max_counted_nodes`, `is_clone_budget`; defaults 5,000,000 each; allowed 1,000 to
+100,000,000) is the analysis input that ADR-0060 made settable. `Binding::limits` is `None`
+with the defaults and the binding keeps schema 1, 2 or 3 byte for byte. With other values the
+binding is `logicproof.record-binding/4`: schema 3's members with `rules` optional, plus
+`options.max_counted_nodes` and `options.is_clone_budget` (both required in 4, refused in 1–3).
+`check()` refuses `Some(default)` (one value, one form) and out-of-range values; parsing does
+not range-check, so a record signed by a later build with a wider range still verifies.
+`verify_record` adds a `limits` check that names the values. Old verifiers refuse schema 4
+with "unknown schema" rather than misreading it; old records (1–3) verify unchanged. Tests:
+`tests/tamper.rs` (schema 4 round trip, every signed field tamper-evident, no mixing with 1–3,
+one member alone refused).
+
 **Audit action count.** `lp_evidence::audit::ACTIONS` currently has 31 codes: 19 after the
 review workflow (ADR-0034, EV-23), 22 after the release pack (ADR-0040), 29 after single
 sign-on (ADR-0041), 31 after `store-import` and `store-migration` (ADR-0047, ADR-0044 F-6). Counts stated elsewhere are as of their step; this sentence is checked
