@@ -6488,7 +6488,7 @@
         }
       },
       "RateLimited": {
-        "description": "Too many anonymous single sign-on requests from this client address, or from all clients of this server process together (ADR-0056): counted are sign-in starts (`purpose=login`) and callbacks that match no pending flow. Link and re-authentication starts and callbacks of a pending flow are not limited. `Retry-After` gives the seconds after which a retry can succeed; a refused request uses up nothing.",
+        "description": "Too many anonymous single sign-on requests from this client address, or from all clients of this server process together (ADR-0056): counted are sign-in starts (`purpose=login`) and callbacks that match no pending flow. Link and re-authentication starts and callbacks of a pending flow are not limited. `Retry-After` gives the seconds after which a retry can succeed; a refused request uses up nothing. A browser navigation (`Sec-Fetch-Mode: navigate`, or without that header an `Accept` naming `text/html`) gets the same status and `Retry-After` as a small self-contained HTML page in the language of `Accept-Language` (English or German), with its own Content-Security-Policy (ADR-0062); every other client gets the problem document.",
         "headers": {
           "Retry-After": {
             "description": "Seconds to wait (at least 1).",
@@ -6496,12 +6496,23 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          "Vary": {
+            "description": "`Accept, Accept-Language, Sec-Fetch-Mode`: the fields that chose the form.",
+            "schema": {
+              "type": "string"
+            }
           }
         },
         "content": {
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "type": "string"
             }
           }
         }

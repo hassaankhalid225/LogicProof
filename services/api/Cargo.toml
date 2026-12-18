@@ -18,6 +18,7 @@ path = "src/main.rs"
 
 [dependencies]
 axum = { workspace = true, features = ["http1", "json", "tokio", "query"] }
+base64ct = { workspace = true }
 lp-api-types = { workspace = true }
 lp-audit = { workspace = true }
 lp-auth = { workspace = true }

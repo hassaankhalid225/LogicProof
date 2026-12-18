@@ -742,6 +742,35 @@ Test: `tests/api.rs` `graph_size_settings_are_recorded_and_a_too_large_graph_is_
 (refusal without hints, nothing stored or audited; with hints: result, audit, 409 after a
 restart with the defaults, approval and schema 4 after a restart with the original values).
 
+## API-25 Server-rendered 429 page and proxy start-up warnings (ADR-0062)
+
+- **Page** (`src/page.rs`): `sso::rate_limit` answers a refused request with
+  `page::rate_limited` when `page::wants_html` holds, else with the problem JSON; both carry
+  the same status, `Retry-After` and `Vary: Accept, Accept-Language, Sec-Fetch-Mode`.
+  `wants_html`: `Sec-Fetch-Mode` decides when present (`navigate` only); without it an
+  `Accept` entry `text/html` with a weight above 0 (RFC 9110 §12.4.2 weights in thousandths,
+  integers only; a malformed weight drops the entry). `lang_of`: the highest-weighted
+  `Accept-Language` range with primary subtag `en` or `de`, the earlier on a tie, else `en`.
+  Texts: `locales/*/server.ftl` `server-page-*`, HTML-escaped. The response carries the
+  extension `page::OwnCsp`; `web::security_headers` then sets that policy instead of
+  `web::CSP`: `default-src 'none'; style-src 'sha256-<hash of page::STYLE>'; base-uri 'none';
+  form-action 'none'; frame-ancestors 'none'` (computed once; the unit test checks the hash
+  against the block in the page). Every other header of `security_headers` applies as before.
+- **Start-up warnings** (`limit::address_warnings`, `Config::start_warnings`, logged by
+  `main.rs` `serve` after "listening on"): only with `sso` set; (1) `trusted_proxies` empty
+  while `behind_tls` or a non-loopback bind; (2) entries that cannot connect to the bind
+  address (`limit::can_connect`: loopback bind → loopback of the same family; other specific
+  address → not loopback; IPv4 wildcard → IPv4; IPv6 wildcard → any). Never refused.
+- `limit::client_address` compares canonical addresses (`IpAddr::to_canonical`): with
+  `bind` `[::]:…` (dual stack) an IPv4 proxy connects as `::ffff:a.b.c.d` and still matches a
+  listed `a.b.c.d`.
+- Tests: `page.rs` 6 unit tests, `limit.rs` 3 more; `tests/sso.rs`
+  `a_browser_gets_a_page_and_an_api_client_the_problem_json` (EN, DE, Accept fallback, four
+  API-client forms, callback, global scope, CSP and app CSP elsewhere);
+  `tests/multiprocess.rs` `start_up_warns_about_proxy_addresses_and_429_is_a_page_for_browsers`
+  (real process: the log lines, and the page over a real TCP connection); e2e
+  `tests/e2e/sso.spec.ts` (Chromium, axe, keyboard, EN/DE).
+
 ## API-12 Tests
 
 `tests/api.rs` (real router, temp data folder, fixed clock): cookies and CSRF, Secure cookie

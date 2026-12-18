@@ -1445,6 +1445,7 @@ name = "lp-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64ct",
  "http-body-util",
  "lp-api-types",
  "lp-audit",

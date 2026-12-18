@@ -73,3 +73,23 @@ server-store-imported =
        *[other] { $added } Audit-Einträge
     } angehängt (store-import, store-migration). Führen Sie als Nächstes `lp-server verify-store --config <Datei>` aus.
 server-sealed = state.json versiegelt (sha256 { $sha256 })
+
+## Seiten, die lp-server selbst zeigt (ADR-0062)
+
+# Ein Browser, der eine Single-Sign-on-Route über ihrem Ratenlimit aufruft (429 sso.rate-limited),
+# erhält diese Seite statt des Problem-JSON. API-Clients erhalten weiter das JSON.
+# ENTWURF: wartet auf die Durchsicht durch eine deutsche Muttersprachlerin oder einen deutschen
+# Muttersprachler (ADR-0048).
+
+server-page-brand = LogicProof
+server-page-rate-limited-title = Zu viele Anmeldeversuche
+server-page-rate-limited-source = Von Ihrer Netzwerkadresse kamen in kurzer Zeit zu viele Single-Sign-on-Anfragen.
+server-page-rate-limited-global = Dieser Server hat in kurzer Zeit zu viele Single-Sign-on-Anfragen erhalten.
+server-page-rate-limited-retry =
+    { $seconds ->
+        [one] Versuchen Sie es in 1 Sekunde erneut.
+       *[other] Versuchen Sie es in { $seconds } Sekunden erneut.
+    }
+server-page-back-to-sign-in = Zurück zur Anmeldung
+server-page-rate-limited-help = Wenn das wiederholt vorkommt, wenden Sie sich an Ihren Administrator. Die Anmeldung mit einem lokalen Konto und Passwort ist von dieser Begrenzung nicht betroffen.
+server-page-error-code = Fehlercode: { $code }

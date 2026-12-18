@@ -348,14 +348,22 @@ OPTIONS:
     --feeders           Also print the standard-to-safety feeder trace
     --witness           Print witness paths
     --no-kills          Analysis option analysis.kills = off (A-08)
+    --max-graph-nodes <n>
+                        Graph size limit analysis.max_counted_nodes: op and call-linkage
+                        nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                        other than the default is named in the output
+    --is-clone-budget <n>
+                        Budget of analysed block copies in the is mode,
+                        analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
     --json              Canonical JSON instead of text
 
 EXIT CODES:
     0  done
     1  done, with findings to review: a criterion location without node, a refinement that
        fell back to ci, an incomplete boundary (AN-02) or blocking project diagnostics
-    2  usage or I/O error, invalid hints or register, or an internal graph error (output
-       written before the error is incomplete)";"AUFRUF:
+    2  usage or I/O error, invalid hints or register, a graph over
+       analysis.max_counted_nodes, or an internal graph error (output written before the
+       error is incomplete)";"AUFRUF:
     logicproof slice [OPTIONEN] <Ordner>
 
 Baut den Zyklus-Abhängigkeitsgraphen eines zu einem Projekt verknüpften Exportordners und
@@ -380,6 +388,14 @@ OPTIONEN:
     --feeders           Zusätzlich die Spur von Standard- zu Sicherheitsdaten ausgeben
     --witness           Zeugenpfade ausgeben
     --no-kills          Analyseoption analysis.kills = off (A-08)
+    --max-graph-nodes <n>
+                        Grenze der Graphgröße analysis.max_counted_nodes: Operations- und
+                        Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis 100000000;
+                        ADR-0060). Ein anderer Wert als der Standard wird in der Ausgabe
+                        genannt
+    --is-clone-budget <n>
+                        Budget analysierter Bausteinkopien im is-Modus,
+                        analysis.is_clone_budget (Standard 5000000, von 1000 bis 100000000)
     --json              Kanonisches JSON statt Text
 
 EXIT-CODES:
@@ -387,8 +403,9 @@ EXIT-CODES:
     1  fertig, mit Befunden zur Prüfung: eine Kriteriumsstelle ohne Knoten, eine
        Verfeinerung, die auf ci zurückfiel, eine unvollständige Grenze (AN-02) oder
        blockierende Projektdiagnosen
-    2  Aufruf- oder E/A-Fehler, ungültige Hinweise oder ungültiges Register oder ein
-       interner Graphfehler (vor dem Fehler geschriebene Ausgabe ist unvollständig)";"";"sha256:96aa4efd917208b3";"";"";""
+    2  Aufruf- oder E/A-Fehler, ungültige Hinweise oder ungültiges Register, ein Graph über
+       analysis.max_counted_nodes oder ein interner Graphfehler (vor dem Fehler geschriebene
+       Ausgabe ist unvollständig)";"";"sha256:694a8a19ba1cb029";"";"";""
 "cli-help.ftl";"cli-help-diff";"";"USAGE:
     logicproof diff [OPTIONS] <old-folder> <new-folder>
 
@@ -476,6 +493,13 @@ OPTIONS:
     --hints <file>            Model hints (OB kinds, F-runtime groups, F-I/O channels), both versions
     --mode <mode>             ci, is or ci+refine (default ci+refine)
     --no-kills                Analysis option analysis.kills = off (A-08)
+    --max-graph-nodes <n>     Graph size limit analysis.max_counted_nodes: op and
+                              call-linkage nodes (default 5000000, from 1000 to 100000000;
+                              ADR-0060). A value other than the default is named in the
+                              output
+    --is-clone-budget <n>     Budget of analysed block copies in the is mode,
+                              analysis.is_clone_budget (default 5000000, from 1000 to
+                              100000000)
     --revalidation            Also suggest the revalidation scope (tests of the register)
     --vendor-compare <file>   Also reconcile with a typed vendor-compare list (JSON)
     --rules                   Also run the safety rule checks (rule set logicproof.safety-rules)
@@ -494,8 +518,8 @@ EXIT CODES:
        incomplete (calls of unknown code), a version has blocking diagnostics, a test or
        check is suggested or a function flagged, the reconciliation has a finding, or a
        rule has a finding or was not fully checked
-    2  usage or I/O error, invalid hints, register or vendor-compare list, or an internal
-       graph error";"AUFRUF:
+    2  usage or I/O error, invalid hints, register or vendor-compare list, a graph over
+       analysis.max_counted_nodes, or an internal graph error";"AUFRUF:
     logicproof impact [OPTIONEN] --register <Datei> <alter-Ordner> <neuer-Ordner>
 
 Vergleicht die beiden Ordner (siehe `logicproof diff --help`) und markiert für jede
@@ -541,6 +565,13 @@ OPTIONEN:
                               F-Peripheriekanäle), für beide Versionen
     --mode <Modus>            ci, is oder ci+refine (Standard ci+refine)
     --no-kills                Analyseoption analysis.kills = off (A-08)
+    --max-graph-nodes <n>     Grenze der Graphgröße analysis.max_counted_nodes: Operations-
+                              und Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis
+                              100000000; ADR-0060). Ein anderer Wert als der Standard wird
+                              in der Ausgabe genannt
+    --is-clone-budget <n>     Budget analysierter Bausteinkopien im is-Modus,
+                              analysis.is_clone_budget (Standard 5000000, von 1000 bis
+                              100000000)
     --revalidation            Zusätzlich den Revalidierungsumfang vorschlagen (Tests des
                               Registers)
     --vendor-compare <Datei>  Zusätzlich mit einer abgetippten Liste aus dem
@@ -565,7 +596,8 @@ EXIT-CODES:
        Funktion markiert, der Abgleich hat einen Befund, oder eine Regel hat einen Befund
        oder wurde nicht vollständig geprüft
     2  Aufruf- oder E/A-Fehler, ungültige Hinweise, ungültiges Register oder ungültige Liste
-       aus dem Herstellervergleich oder ein interner Graphfehler";"";"sha256:4f57949d248d06a5";"";"";""
+       aus dem Herstellervergleich, ein Graph über analysis.max_counted_nodes oder ein
+       interner Graphfehler";"";"sha256:fe44cf9a7dda3cca";"";"";""
 "cli-help.ftl";"cli-help-cache";"";"USAGE:
     logicproof cache stats  [--cache <dir>]
     logicproof cache verify [--cache <dir>] [--fix]
@@ -656,12 +688,20 @@ OPTIONS:
     --register <file>   Safety-function register (JSON); only confirmed functions are used
     --hints <file>      Model hints, with optional external_access (HMI writability)
     --json              Canonical JSON instead of text
+    --max-graph-nodes <n>
+                        Graph size limit analysis.max_counted_nodes: op and call-linkage
+                        nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                        other than the default is named in the output
+    --is-clone-budget <n>
+                        Budget of analysed block copies in the is mode,
+                        analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
 
 EXIT CODES:
     0  done (list); check: every rule was checked and nothing was flagged
     1  check: a rule flagged something, a rule was not fully checked, or a version has
        blocking project diagnostics
-    2  usage or I/O error, an invalid hints or register file, or an internal error";"AUFRUF:
+    2  usage or I/O error, an invalid hints or register file, a graph over
+       analysis.max_counted_nodes, or an internal error";"AUFRUF:
     logicproof rules list [--json]
     logicproof rules check [--hints <Datei>] [--json] --register <Datei> <Ordner>
     logicproof rules check [--hints <Datei>] [--json] --register <Datei> <alter-Ordner> <neuer-Ordner>
@@ -688,13 +728,21 @@ OPTIONEN:
     --hints <Datei>     Modellhinweise, optional mit external_access (Beschreibbarkeit von
                         der HMI)
     --json              Kanonisches JSON statt Text
+    --max-graph-nodes <n>
+                        Grenze der Graphgröße analysis.max_counted_nodes: Operations- und
+                        Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis 100000000;
+                        ADR-0060). Ein anderer Wert als der Standard wird in der Ausgabe
+                        genannt
+    --is-clone-budget <n>
+                        Budget analysierter Bausteinkopien im is-Modus,
+                        analysis.is_clone_budget (Standard 5000000, von 1000 bis 100000000)
 
 EXIT-CODES:
     0  fertig (list); check: jede Regel wurde geprüft, und nichts wurde markiert
     1  check: eine Regel hat etwas markiert, eine Regel wurde nicht vollständig geprüft,
        oder eine Version hat blockierende Projektdiagnosen
-    2  Aufruf- oder E/A-Fehler, eine ungültige Hinweis- oder Registerdatei oder ein interner
-       Fehler";"";"sha256:41508ef72f2693cf";"";"";""
+    2  Aufruf- oder E/A-Fehler, eine ungültige Hinweis- oder Registerdatei, ein Graph über
+       analysis.max_counted_nodes oder ein interner Fehler";"";"sha256:9b7065aea88c8a2a";"";"";""
 "cli-help.ftl";"cli-help-keygen";"";"USAGE:
     logicproof keygen --out <prefix>
 
@@ -735,6 +783,13 @@ OPTIONS:
     --hints <file>       Model hints, both versions
     --mode <mode>        ci, is or ci+refine (default ci+refine)
     --no-kills           Analysis option analysis.kills = off
+    --max-graph-nodes <n>
+                         Graph size limit analysis.max_counted_nodes: op and call-linkage
+                         nodes (default 5000000, from 1000 to 100000000; ADR-0060). A value
+                         other than the default is named in the output
+    --is-clone-budget <n>
+                         Budget of analysed block copies in the is mode,
+                         analysis.is_clone_budget (default 5000000, from 1000 to 100000000)
     --reviewer <id>      Who reviewed (a pseudonymous person id is recommended)
     --decision <d>       approved, rejected or needs-analysis
     --reason <text>      Why (required, not empty)
@@ -753,9 +808,14 @@ OPTIONS:
                          bind the rule set and its finding ids into the record (binding
                          schema 3); rule findings flag for review and change no verdict
 
+With --max-graph-nodes or --is-clone-budget other than the defaults, the values are bound into
+the record (binding schema 4) and into the impact report; the defaults give the same record
+as without the options.
+
 EXIT CODES:
     0  record written
-    2  usage or I/O error, invalid inputs or key, or an internal error";"AUFRUF:
+    2  usage or I/O error, invalid inputs or key, a graph over analysis.max_counted_nodes,
+       or an internal error";"AUFRUF:
     logicproof record [OPTIONEN] --register <Datei> --reviewer <ID> --decision <Entscheidung>
                       --reason <Text> --at <Zeit> --key <Datei> --out <Datei>
                       <alter-Ordner> <neuer-Ordner>
@@ -774,6 +834,14 @@ OPTIONEN:
     --hints <Datei>      Modellhinweise, für beide Versionen
     --mode <Modus>       ci, is oder ci+refine (Standard ci+refine)
     --no-kills           Analyseoption analysis.kills = off
+    --max-graph-nodes <n>
+                         Grenze der Graphgröße analysis.max_counted_nodes: Operations- und
+                         Aufrufverknüpfungsknoten (Standard 5000000, von 1000 bis 100000000;
+                         ADR-0060). Ein anderer Wert als der Standard wird in der Ausgabe
+                         genannt
+    --is-clone-budget <n>
+                         Budget analysierter Bausteinkopien im is-Modus,
+                         analysis.is_clone_budget (Standard 5000000, von 1000 bis 100000000)
     --reviewer <ID>      Wer geprüft hat (eine pseudonyme Personen-ID wird empfohlen)
     --decision <E>       approved, rejected oder needs-analysis
     --reason <Text>      Warum (Pflicht, nicht leer)
@@ -796,10 +864,14 @@ OPTIONEN:
                          Befunde in den Nachweis binden (Bindungsschema 3); Regelbefunde
                          markieren zur Prüfung und ändern kein Ergebnis
 
+Mit --max-graph-nodes oder --is-clone-budget abweichend vom Standard werden die Werte in den
+Nachweis (Bindungsschema 4) und in den Auswirkungsbericht gebunden; die Standardwerte ergeben
+denselben Nachweis wie ohne die Optionen.
+
 EXIT-CODES:
     0  Nachweis geschrieben
-    2  Aufruf- oder E/A-Fehler, ungültige Eingaben oder ungültiger Schlüssel oder ein
-       interner Fehler";"";"sha256:48893af19caab4bd";"";"";""
+    2  Aufruf- oder E/A-Fehler, ungültige Eingaben oder ungültiger Schlüssel, ein Graph über
+       analysis.max_counted_nodes oder ein interner Fehler";"";"sha256:a827736b69ade565";"";"";""
 "cli-help.ftl";"cli-help-verify";"";"USAGE:
     logicproof verify [OPTIONS] --pubkey <file> <record>
 
@@ -807,9 +879,10 @@ Checks a change record offline and lists each check as ok, FAILED (with the reas
 skipped (with why it could not be run): the envelope form, the Ed25519 signature against the
 trusted public key, the record hash, and every hash that can be recomputed from the files
 given. With --old, --new and --register (and --hints if the record used hints) it re-runs the
-analysis with the recorded options and compares project.sem, the change-set hash and the
-impact-report hash (with --vendor-compare too if the record used a vendor-compare list; with
-the safety rule checks if the record ran them, which needs the same rule set).
+analysis with the recorded options (and the graph size settings of a binding schema 4
+record, ADR-0060) and compares project.sem, the change-set hash and the impact-report hash
+(with --vendor-compare too if the record used a vendor-compare list; with the safety rule
+checks if the record ran them, which needs the same rule set).
 With --approval it also checks an approval statement (approval/v3, /v2 or /v1, from
 lp-server) against the record: signature, the record file it names, the record hash and the
 decision; for approval/v3 with a re-run, also that every finding of the re-run analysis has
@@ -839,7 +912,8 @@ oder skipped (mit dem Grund, warum sie nicht laufen konnte): die Form des Umschl
 Ed25519-Signatur gegen den vertrauenswürdigen öffentlichen Schlüssel, den Nachweis-Hash und
 jeden Hash, der sich aus den angegebenen Dateien neu berechnen lässt. Mit --old, --new und
 --register (und --hints, wenn der Nachweis Hinweise verwendet hat) wiederholt es die Analyse
-mit den aufgezeichneten Optionen und vergleicht project.sem, den Hash der Änderungsliste und
+mit den aufgezeichneten Optionen (und den Graph-Größeneinstellungen eines Nachweises mit
+Bindungsschema 4, ADR-0060) und vergleicht project.sem, den Hash der Änderungsliste und
 den Hash des Auswirkungsberichts (auch mit --vendor-compare, wenn der Nachweis eine Liste aus
 dem Herstellervergleich verwendet hat; mit den Sicherheitsregelprüfungen, wenn der Nachweis
 sie ausgeführt hat, was denselben Regelsatz braucht).
@@ -867,7 +941,7 @@ OPTIONEN:
 EXIT-CODES:
     0  jede Prüfung, die laufen konnte, wurde bestanden
     1  eine Prüfung ist FAILED: verlassen Sie sich nicht auf den Nachweis
-    2  Aufruf- oder E/A-Fehler";"";"sha256:2fceb19aabaee734";"";"";""
+    2  Aufruf- oder E/A-Fehler";"";"sha256:9b03d412787e71f1";"";"";""
 "cli-help.ftl";"cli-help-report";"";"USAGE:
     logicproof report [OPTIONS] --out <file> <result-or-impact>
 
@@ -1223,6 +1297,9 @@ EXIT-CODES:
 "cli.ftl";"cli-cannot-write-output";"Allgemein";"cannot write the output: { $reason }";"die Ausgabe kann nicht geschrieben werden: { $reason }";"";"sha256:e1b26a3e9e015771";"";"";""
 "cli.ftl";"cli-exists-already";"Allgemein";"{ $path }: already exists; give a new path (existing files are never overwritten)";"{ $path }: existiert bereits; geben Sie einen neuen Pfad an (vorhandene Dateien werden nie überschrieben)";"";"sha256:8d4fe41cc5688ed5";"";"";""
 "cli.ftl";"cli-internal-error";"Allgemein";"internal error: { $error }";"interner Fehler: { $error }";"";"sha256:8756263725bc5a3d";"";"";""
+"cli.ftl";"cli-graph-too-large";"Allgemein";"the { $mode } graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed copies of blocks; analysis.max_counted_nodes); nothing was analysed. Use the default mode ci+refine, which keeps the ci results when the is graph is too large, or analyse a smaller folder. If this computer has the memory for a larger graph, the limit can be raised with --max-graph-nodes";"der { $mode }-Graph dieses Projekts hätte mehr als { $limit } Operations- und Aufrufverknüpfungsknoten (mindestens { $counted }; { $frames } analysierte Kopien von Bausteinen; analysis.max_counted_nodes); es wurde nichts analysiert. Verwenden Sie den Standardmodus ci+refine, der die ci-Ergebnisse behält, wenn der is-Graph zu groß ist, oder analysieren Sie einen kleineren Ordner. Wenn dieser Rechner genug Speicher für einen größeren Graphen hat, kann die Grenze mit --max-graph-nodes erhöht werden";"";"sha256:b227546c7b6ec563";"";"";""
+"cli.ftl";"cli-graph-too-large-ci";"Allgemein";"the ci graph of this project would have more than { $limit } op and call-linkage nodes (at least { $counted }; { $frames } analysed blocks; analysis.max_counted_nodes); nothing was analysed. Analyse a smaller folder, for example only the PLC programs that belong together. If this computer has the memory for a larger graph, the limit can be raised with --max-graph-nodes";"der ci-Graph dieses Projekts hätte mehr als { $limit } Operations- und Aufrufverknüpfungsknoten (mindestens { $counted }; { $frames } analysierte Bausteine; analysis.max_counted_nodes); es wurde nichts analysiert. Analysieren Sie einen kleineren Ordner, zum Beispiel nur die zusammengehörenden PLC-Programme. Wenn dieser Rechner genug Speicher für einen größeren Graphen hat, kann die Grenze mit --max-graph-nodes erhöht werden";"";"sha256:e1c60eeb7e31c407";"";"";""
+"cli.ftl";"cli-limit-invalid";"Allgemein";"{ $option } needs a whole number from { $min } to { $max } (digits only), not ""{ $value }""";"{ $option } braucht eine ganze Zahl von { $min } bis { $max } (nur Ziffern), nicht „{ $value }“";"";"sha256:7c7ea66ee202c744";"";"";""
 "cli.ftl";"cli-io-error";"Ein- und Ausgabefehler (der Grund nach ""<Pfad>: "")";"{ $path }: { $reason }";"{ $path }: { $reason }";"";"sha256:ab08e5f1d5fd1769";"";"";""
 "cli.ftl";"cli-io-not-found";"Ein- und Ausgabefehler (der Grund nach ""<Pfad>: "")";"no such file or folder";"Datei oder Ordner nicht gefunden";"";"sha256:9e343f1b50ad6df6";"";"";""
 "cli.ftl";"cli-io-permission-denied";"Ein- und Ausgabefehler (der Grund nach ""<Pfad>: "")";"permission denied; check the access rights";"Zugriff verweigert; prüfen Sie die Zugriffsrechte";"";"sha256:7d8044ed2cf4c28b";"";"";""
@@ -1299,6 +1376,7 @@ Schlüssel-ID            { $key_id }
 Analyse                 { $analysis } (Auswirkungs-Hash { $impact_hash })
 Entscheidung            { $decision } durch { $reviewer } am { $at }";"";"sha256:cdd19612eeb38d9f";"";"";""
 "cli.ftl";"cli-record-vendor-compare";"keygen, record, audit";"vendor list { $sha256 } (typed by { $typed_by }; bound into the record, schema { $schema })";"Herstellervergleich { $sha256 } (erfasst von { $typed_by }; in den Nachweis eingebunden, Schema { $schema })";"";"sha256:22c083899fdafc35";"";"";""
+"cli.ftl";"cli-record-limits";"keygen, record, audit";"graph limits analysis.max_counted_nodes { $max_counted_nodes }, analysis.is_clone_budget { $is_clone_budget } (not the defaults; bound into the record, schema { $schema })";"Graphgrenzen analysis.max_counted_nodes { $max_counted_nodes }, analysis.is_clone_budget { $is_clone_budget } (nicht die Standardwerte; in den Nachweis eingebunden, Schema { $schema })";"";"sha256:8cb10d7f66464446";"";"";""
 "cli.ftl";"cli-record-rules";"keygen, record, audit";"rules       { $set } { $version }: { $findings ->
     [one] 1 finding
    *[other] { $findings } findings
@@ -1758,6 +1836,7 @@ Schlüssel-ID { $key_id }";"";"sha256:1a8cac804e99a744";"";"";""
 "report.ftl";"report-a-intro";"A. Identifikation";"The analysed versions are identified by hashes computed by LogicProof. Vendor signatures (F-signatures, collective signatures) are not in the export files (limitation L7): confirm them from the safety printout.";"Die analysierten Versionen sind durch Hashwerte identifiziert, die LogicProof berechnet. Herstellersignaturen (F-Signaturen, Gesamtsignaturen) sind nicht in den Exportdateien enthalten (Grenze L7): bestätigen Sie sie anhand des Sicherheitsausdrucks.";"";"sha256:8f56d0e473867927";"";"";""
 "report.ftl";"report-field-analysis-version";"A. Identifikation";"Analysis version";"Analyseversion";"";"sha256:f6b31d248225420b";"";"";""
 "report.ftl";"report-field-mode";"A. Identifikation";"Analysis mode";"Analysemodus";"";"sha256:f5e489d57a69ee83";"";"";""
+"report.ftl";"report-field-limits";"A. Identifikation";"Graph size settings (not the defaults)";"Graph-Größeneinstellungen (nicht die Standardwerte)";"";"sha256:7713baddd424a9d4";"";"";""
 "report.ftl";"report-field-old-sem";"A. Identifikation";"Old version (project hash)";"Alte Version (Projekt-Hash)";"";"sha256:21bd037be2f3ea28";"";"";""
 "report.ftl";"report-field-new-sem";"A. Identifikation";"New version (project hash)";"Neue Version (Projekt-Hash)";"";"sha256:49a0024aa4d9e3ca";"";"";""
 "report.ftl";"report-field-register-hash";"A. Identifikation";"Safety-function register (hash)";"Register der Sicherheitsfunktionen (Hash)";"";"sha256:a8932016ec3741b2";"";"";""
@@ -2255,6 +2334,20 @@ SPRACHE:
    *[other] { $added } Audit-Einträge
 } angehängt (store-import, store-migration). Führen Sie als Nächstes `lp-server verify-store --config <Datei>` aus.";"";"sha256:42a4abe74f221bf9";"";"";""
 "server.ftl";"server-sealed";"";"sealed state.json (sha256 { $sha256 })";"state.json versiegelt (sha256 { $sha256 })";"";"sha256:bd2adaae73afe5de";"";"";""
+"server.ftl";"server-page-brand";"Seiten, die lp-server selbst zeigt (ADR-0062)";"LogicProof";"LogicProof";"";"sha256:fad79a55ccc3e8db";"";"";""
+"server.ftl";"server-page-rate-limited-title";"Seiten, die lp-server selbst zeigt (ADR-0062)";"Too many sign-in attempts";"Zu viele Anmeldeversuche";"";"sha256:69384b0ed184a77a";"";"";""
+"server.ftl";"server-page-rate-limited-source";"Seiten, die lp-server selbst zeigt (ADR-0062)";"Too many single sign-on requests came from your network address in a short time.";"Von Ihrer Netzwerkadresse kamen in kurzer Zeit zu viele Single-Sign-on-Anfragen.";"";"sha256:e237a75a9dc74115";"";"";""
+"server.ftl";"server-page-rate-limited-global";"Seiten, die lp-server selbst zeigt (ADR-0062)";"This server received too many single sign-on requests in a short time.";"Dieser Server hat in kurzer Zeit zu viele Single-Sign-on-Anfragen erhalten.";"";"sha256:b90a1c31b89bed95";"";"";""
+"server.ftl";"server-page-rate-limited-retry";"Seiten, die lp-server selbst zeigt (ADR-0062)";"{ $seconds ->
+    [one] Try again in 1 second.
+   *[other] Try again in { $seconds } seconds.
+}";"{ $seconds ->
+    [one] Versuchen Sie es in 1 Sekunde erneut.
+   *[other] Versuchen Sie es in { $seconds } Sekunden erneut.
+}";"";"sha256:3f409f954be23cda";"";"";""
+"server.ftl";"server-page-back-to-sign-in";"Seiten, die lp-server selbst zeigt (ADR-0062)";"Back to sign-in";"Zurück zur Anmeldung";"";"sha256:24e1219492b4bbd4";"";"";""
+"server.ftl";"server-page-rate-limited-help";"Seiten, die lp-server selbst zeigt (ADR-0062)";"If this keeps happening, tell your administrator. Signing in with a local account and password is not affected by this limit.";"Wenn das wiederholt vorkommt, wenden Sie sich an Ihren Administrator. Die Anmeldung mit einem lokalen Konto und Passwort ist von dieser Begrenzung nicht betroffen.";"";"sha256:b7d5f43f78b0ae8a";"";"";""
+"server.ftl";"server-page-error-code";"Seiten, die lp-server selbst zeigt (ADR-0062)";"Error code: { $code }";"Fehlercode: { $code }";"";"sha256:4649c7a221c0f1e1";"";"";""
 "sso.ftl";"login-sso";"Anmeldeseite";"Sign in with { $provider }";"Mit { $provider } anmelden";"";"sha256:1151c7f74ce488ea";"";"";""
 "sso.ftl";"login-sso-or";"Anmeldeseite";"or sign in with a local account";"oder mit einem lokalen Konto anmelden";"";"sha256:1a5b2ae50699c59e";"";"";""
 "sso.ftl";"login-sso-help";"Anmeldeseite";"You are sent to { $provider } and back. Your administrator must have created or approved your account first.";"Sie werden zu { $provider } und zurück geleitet. Ihr Administrator muss Ihr Konto vorher angelegt oder freigegeben haben.";"";"sha256:8ef6cf574e59cf4b";"";"";""
@@ -2264,9 +2357,27 @@ SPRACHE:
 "sso.ftl";"sso-provider-fallback";"Hinweise nach dem Weg über den Identitätsanbieter";"your identity provider";"Ihrem Identitätsanbieter";"";"sha256:56d91188bfbf612c";"";"";""
 "sso.ftl";"account-sso-heading";"Kontoseite";"Single sign-on";"Single Sign-on";"";"sha256:99845cdffaa638b1";"";"";""
 "sso.ftl";"account-sso-linked";"Kontoseite";"Single sign-on with { $provider } is linked to this account.";"Single Sign-on mit { $provider } ist mit diesem Konto verknüpft.";"";"sha256:47fb32018605efba";"";"";""
-"sso.ftl";"account-sso-not-linked";"Kontoseite";"You can sign in with { $provider } instead of your password after you link it to this account. You sign in at { $provider } once to link it.";"Sie können sich statt mit Ihrem Passwort mit { $provider } anmelden, nachdem Sie es mit diesem Konto verknüpft haben. Dazu melden Sie sich einmal bei { $provider } an.";"";"sha256:8b04178902a0bb12";"";"";""
+"sso.ftl";"account-sso-not-linked";"Kontoseite";"You can sign in with { $provider } instead of your password after you link it to this account. To link it, you confirm with your password and then sign in at { $provider } once.";"Sie können sich statt mit Ihrem Passwort mit { $provider } anmelden, nachdem Sie es mit diesem Konto verknüpft haben. Zum Verknüpfen bestätigen Sie mit Ihrem Passwort und melden sich dann einmal bei { $provider } an.";"";"sha256:d0a587ead22e1474";"";"";""
 "sso.ftl";"account-sso-link";"Kontoseite";"Link { $provider }";"{ $provider } verknüpfen";"";"sha256:202356acf302c1a2";"";"";""
 "sso.ftl";"account-sso-no-password";"Kontoseite";"This account has no local password: you sign in only with { $provider }. An administrator can set a password if you need one.";"Dieses Konto hat kein lokales Passwort: Sie melden sich nur mit { $provider } an. Ein Administrator kann bei Bedarf ein Passwort setzen.";"";"sha256:4b06d24c9abf3815";"";"";""
+"sso.ftl";"account-sso-list";"Kontoseite";"Linked identities";"Verknüpfte Identitäten";"";"sha256:3a1e6a559174ce64";"";"";""
+"sso.ftl";"account-sso-issuer";"Kontoseite";"Issuer";"Aussteller";"";"sha256:ea46f091e553f0a1";"";"";""
+"sso.ftl";"account-sso-subject";"Kontoseite";"Subject (identity at the provider)";"Subjekt (Identität beim Anbieter)";"";"sha256:ba148331a897c2a7";"";"";""
+"sso.ftl";"account-sso-linked-at";"Kontoseite";"Linked";"Verknüpft";"";"sha256:bced59c1e0e67b94";"";"";""
+"sso.ftl";"account-sso-linked-by";"Kontoseite";"Linked by";"Verknüpft von";"";"sha256:7b93cbd4049236af";"";"";""
+"sso.ftl";"account-sso-by-self";"Kontoseite";"You, with your password as proof";"Ihnen, mit Ihrem Passwort als Nachweis";"";"sha256:240f10f99680ddda";"";"";""
+"sso.ftl";"account-sso-by-administrator";"Kontoseite";"An administrator";"Einem Administrator";"";"sha256:85fe19a55d8e3a75";"";"";""
+"sso.ftl";"account-sso-by-just-in-time";"Kontoseite";"Automatically at the first sign-in (account created from single sign-on)";"Automatisch bei der ersten Anmeldung (Konto aus Single Sign-on angelegt)";"";"sha256:eee21ea1867ce33e";"";"";""
+"sso.ftl";"account-sso-unlink";"Kontoseite";"Remove link";"Verknüpfung entfernen";"";"sha256:5be177142f818cd3";"";"";""
+"sso.ftl";"account-sso-unlink-question";"Kontoseite";"Remove the link to { $provider }?";"Verknüpfung mit { $provider } entfernen?";"";"sha256:eafb7250c18788df";"";"";""
+"sso.ftl";"account-sso-unlink-body";"Kontoseite";"You can no longer sign in with { $provider } until you link it again. You keep signing in with your password. Your other sessions end; the removal is recorded in the audit log.";"Sie können sich nicht mehr mit { $provider } anmelden, bis Sie es erneut verknüpfen. Sie melden sich weiter mit Ihrem Passwort an. Ihre anderen Sitzungen enden; das Entfernen wird im Audit-Protokoll festgehalten.";"";"sha256:117781039258ac76";"";"";""
+"sso.ftl";"account-sso-unlink-ends-session";"Kontoseite";"This session signed in with { $provider }, so it ends too and you are asked to sign in again.";"Diese Sitzung wurde mit { $provider } angemeldet; sie endet daher ebenfalls, und Sie werden gebeten, sich erneut anzumelden.";"";"sha256:c142f2f53401fa16";"";"";""
+"sso.ftl";"account-sso-unlinked";"Kontoseite";"The link to { $provider } was removed. Your other sessions ended.";"Die Verknüpfung mit { $provider } wurde entfernt. Ihre anderen Sitzungen wurden beendet.";"";"sha256:e67008d15ed9aa05";"";"";""
+"sso.ftl";"account-sso-proof-intro";"Kontoseite";"Enter your password to confirm that it is you. Then you are sent to { $provider } to sign in; the confirmation counts for one link within 5 minutes.";"Geben Sie Ihr Passwort ein, um zu bestätigen, dass Sie es sind. Danach werden Sie zur Anmeldung zu { $provider } weitergeleitet; die Bestätigung gilt für eine Verknüpfung innerhalb von 5 Minuten.";"";"sha256:1e4312725a14a5dc";"";"";""
+"sso.ftl";"account-sso-proof-password";"Kontoseite";"Your password";"Ihr Passwort";"";"sha256:455fd7aebfce8c72";"";"";""
+"sso.ftl";"account-sso-proof-submit";"Kontoseite";"Confirm and continue to { $provider }";"Bestätigen und weiter zu { $provider }";"";"sha256:147b86f008753e7a";"";"";""
+"sso.ftl";"account-sso-password-ends-link";"Kontoseite";"Changing your password also removes the link to { $provider }. You can link it again afterwards.";"Wenn Sie Ihr Passwort ändern, wird auch die Verknüpfung mit { $provider } entfernt. Sie können sie danach erneut anlegen.";"";"sha256:996d5cbf27672b34";"";"";""
+"sso.ftl";"account-sso-ended-by-password";"Kontoseite";"The link to { $provider } was removed with the password change. Link it again if you still want to sign in with { $provider }.";"Die Verknüpfung mit { $provider } wurde mit der Passwortänderung entfernt. Verknüpfen Sie es erneut, wenn Sie sich weiter mit { $provider } anmelden möchten.";"";"sha256:0db75ad035a9f6b7";"";"";""
 "sso.ftl";"approve-sso-heading";"Freigabe mit Single Sign-on (erneute Anmeldung beim Anbieter)";"Confirm your identity";"Identität bestätigen";"";"sha256:0f5d566cb0a5d913";"";"";""
 "sso.ftl";"approve-sso-help";"Freigabe mit Single Sign-on (erneute Anmeldung beim Anbieter)";"Sign in again at { $provider } in a new tab. The confirmation counts for one approval within 5 minutes. A password is not used for this session.";"Melden Sie sich in einem neuen Tab erneut bei { $provider } an. Die Bestätigung gilt für eine Freigabe innerhalb von 5 Minuten. Für diese Sitzung wird kein Passwort verwendet.";"";"sha256:db3eee37ef61536e";"";"";""
 "sso.ftl";"approve-sso-confirm";"Freigabe mit Single Sign-on (erneute Anmeldung beim Anbieter)";"Sign in again at { $provider }";"Erneut bei { $provider } anmelden";"";"sha256:bdf7cde596efcd6e";"";"";""
@@ -2290,6 +2401,7 @@ SPRACHE:
 "sso.ftl";"users-sso-linked";"Verwaltung: Anmeldeanfragen und Verknüpfungen";"linked to single sign-on";"mit Single Sign-on verknüpft";"";"sha256:3ab3829ea187fead";"";"";""
 "sso.ftl";"users-sso-unlink";"Verwaltung: Anmeldeanfragen und Verknüpfungen";"Remove single sign-on link";"Single-Sign-on-Verknüpfung entfernen";"";"sha256:6ca51b4f26227ecf";"";"";""
 "sso.ftl";"users-sso-unlinked";"Verwaltung: Anmeldeanfragen und Verknüpfungen";"The single sign-on link of { $username } was removed; its single sign-on sessions ended.";"Die Single-Sign-on-Verknüpfung von { $username } wurde entfernt; seine Single-Sign-on-Sitzungen wurden beendet.";"";"sha256:ad87c35e48882596";"";"";""
+"sso.ftl";"users-sso-reset";"Verwaltung: Anmeldeanfragen und Verknüpfungen";"Setting a new password also removes the account's single sign-on link (recorded in the audit log). The person can link it again with the new password.";"Ein neues Passwort entfernt auch die Single-Sign-on-Verknüpfung des Kontos (im Audit-Protokoll festgehalten). Die Person kann sie mit dem neuen Passwort erneut anlegen.";"";"sha256:14ddd4e5abd2d00a";"";"";""
 "sso.ftl";"error-sso-not-configured";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"Single sign-on is not configured on this server.";"Single Sign-on ist auf diesem Server nicht eingerichtet.";"";"sha256:d93f434b4d48d45a";"";"";""
 "sso.ftl";"error-sso-unavailable";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"The identity provider could not be reached or answered with an error. Try again later or ask your administrator.";"Der Identitätsanbieter war nicht erreichbar oder hat mit einem Fehler geantwortet. Versuchen Sie es später erneut oder wenden Sie sich an Ihren Administrator.";"";"sha256:67b09132f8aa1521";"";"";""
 "sso.ftl";"error-sso-state";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"The sign-in could not be matched to this browser or took too long. Start again.";"Die Anmeldung konnte diesem Browser nicht zugeordnet werden oder hat zu lange gedauert. Beginnen Sie erneut.";"";"sha256:91de4ed0d6d9b27f";"";"";""
@@ -2305,6 +2417,10 @@ SPRACHE:
 "sso.ftl";"error-sso-reauth-not-sso";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"This session signed in with a password; confirm the approval with your password.";"Diese Sitzung wurde mit einem Passwort angemeldet; bestätigen Sie die Freigabe mit Ihrem Passwort.";"";"sha256:5a2dd9b301688af9";"";"";""
 "sso.ftl";"error-sso-request-not-found";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"This sign-in request no longer exists.";"Diese Anmeldeanfrage gibt es nicht mehr.";"";"sha256:f7d8a2099f6380bc";"";"";""
 "sso.ftl";"error-sso-not-linked";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"This account has no single sign-on link.";"Dieses Konto hat keine Single-Sign-on-Verknüpfung.";"";"sha256:42b4441aee99c9da";"";"";""
+"sso.ftl";"error-sso-link-proof";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"Linking needs your password first, and the confirmation counts for 5 minutes. Open Account, choose the link again and enter your password.";"Zum Verknüpfen ist zuerst Ihr Passwort nötig; die Bestätigung gilt 5 Minuten. Öffnen Sie „Konto“, wählen Sie erneut „verknüpfen“ und geben Sie Ihr Passwort ein.";"";"sha256:227589a67d89efb0";"";"";""
+"sso.ftl";"error-sso-link-needs-password";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"Linking needs the account's password as proof, and this account has none. Ask your administrator.";"Zum Verknüpfen ist das Passwort des Kontos als Nachweis nötig, und dieses Konto hat keines. Wenden Sie sich an Ihren Administrator.";"";"sha256:f1d0ebf3e6fbb521";"";"";""
+"sso.ftl";"error-sso-unlink-last-credential";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"This link is the only way this account can sign in, so it stays. Ask your administrator to set a password first.";"Diese Verknüpfung ist die einzige Möglichkeit, sich mit diesem Konto anzumelden; sie bleibt daher bestehen. Bitten Sie Ihren Administrator, zuerst ein Passwort zu setzen.";"";"sha256:7884fe87682242ee";"";"";""
+"sso.ftl";"error-sso-rate-limited";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"Too many single sign-on requests. Wait a minute and try again.";"Zu viele Single-Sign-on-Anfragen. Warten Sie eine Minute und versuchen Sie es erneut.";"";"sha256:378ff3c624f940e2";"";"";""
 "sso.ftl";"error-reauth-sso-missing";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"Sign in again at the identity provider before you approve.";"Melden Sie sich vor der Freigabe erneut beim Identitätsanbieter an.";"";"sha256:057c19252ae98359";"";"";""
 "sso.ftl";"error-reauth-sso-failed";"Fehlercodes (Single-Sign-on-Routen von lp-server)";"The confirmation at the identity provider is missing, older than 5 minutes or already used. Sign in again there.";"Die Bestätigung beim Identitätsanbieter fehlt, ist älter als 5 Minuten oder wurde schon verwendet. Melden Sie sich dort erneut an.";"";"sha256:7c8b80d67ee0c973";"";"";""
 "trace.ftl";"trace-link";"";"Traceability graph";"Rückverfolgungsgraph";"";"sha256:f48463595c9104fe";"";"";""
@@ -2881,7 +2997,7 @@ SPRACHE:
 "web.ftl";"error-input-folder";"Fehler (eine Meldung je API-Fehlercode)";"A project folder could not be read as a TIA Portal export.";"Ein Projektordner konnte nicht als TIA-Portal-Export gelesen werden.";"";"sha256:d5baf12277f3458d";"";"";""
 "web.ftl";"error-input-register-invalid";"Fehler (eine Meldung je API-Fehlercode)";"The safety-function register could not be read. Check that it is valid register JSON.";"Das Register der Sicherheitsfunktionen konnte nicht gelesen werden. Prüfen Sie, ob es gültiges Register-JSON ist.";"";"sha256:77194af378fb4e90";"";"";""
 "web.ftl";"error-input-hints-invalid";"Fehler (eine Meldung je API-Fehlercode)";"The model hints file could not be read.";"Die Datei mit Modellhinweisen konnte nicht gelesen werden.";"";"sha256:db0e1760b1a7b165";"";"";""
-"web.ftl";"error-inputs-changed";"Fehler (eine Meldung je API-Fehlercode)";"The input files changed after the analysis was run. Create a new analysis from the current files.";"Die Eingabedateien haben sich nach der Analyse geändert. Legen Sie eine neue Analyse mit den aktuellen Dateien an.";"";"sha256:3b567fe9d1357c0c";"";"";""
+"web.ftl";"error-inputs-changed";"Fehler (eine Meldung je API-Fehlercode)";"The input files or the analysis settings of the server changed after the analysis was run. Create a new analysis from the current files.";"Die Eingabedateien oder die Analyseeinstellungen des Servers haben sich nach der Analyse geändert. Legen Sie eine neue Analyse mit den aktuellen Dateien an.";"";"sha256:1b135a80c8a5f90d";"";"";""
 "web.ftl";"error-path-invalid";"Fehler (eine Meldung je API-Fehlercode)";"The path is not valid. Use a relative path with forward slashes, without "".."".";"Der Pfad ist ungültig. Verwenden Sie einen relativen Pfad mit Schrägstrichen, ohne "".."".";"";"sha256:f655a3973ae84815";"";"";""
 "web.ftl";"error-path-kind";"Fehler (eine Meldung je API-Fehlercode)";"The path points to the wrong kind of item (a folder where a file is expected or the other way round).";"Der Pfad zeigt auf die falsche Art von Eintrag (Ordner statt Datei oder umgekehrt).";"";"sha256:3e9c8c355b9d8e9a";"";"";""
 "web.ftl";"error-path-not-found";"Fehler (eine Meldung je API-Fehlercode)";"Nothing exists at this path.";"Unter diesem Pfad gibt es nichts.";"";"sha256:dce30c1c51e0a39c";"";"";""
@@ -2922,6 +3038,7 @@ SPRACHE:
 "web.ftl";"error-analysis-crashed";"Fehler (eine Meldung je API-Fehlercode)";"The analysis process ended abnormally. No result was stored. The details are in the server log.";"Der Analyseprozess wurde unerwartet beendet. Es wurde kein Ergebnis gespeichert. Details stehen im Serverprotokoll.";"";"sha256:8d08945a599fdb4c";"";"";""
 "web.ftl";"error-analysis-output-too-large";"Fehler (eine Meldung je API-Fehlercode)";"The analysis result is larger than the limit set by the administrator. No result was stored.";"Das Analyseergebnis ist größer als das von der Administration festgelegte Limit. Es wurde kein Ergebnis gespeichert.";"";"sha256:f3da9b076f75562b";"";"";""
 "web.ftl";"error-analysis-output-invalid";"Fehler (eine Meldung je API-Fehlercode)";"The analysis result was refused because it did not pass the server's checks. No result was stored.";"Das Analyseergebnis wurde abgelehnt, weil es die Prüfungen des Servers nicht bestanden hat. Es wurde kein Ergebnis gespeichert.";"";"sha256:73a3761f36ea20f3";"";"";""
+"web.ftl";"error-analysis-too-large";"Fehler (eine Meldung je API-Fehlercode)";"The project is too large for the analysis graph size limit (server setting analysis.max_counted_nodes). Nothing was analysed and no result was stored. Analyse a smaller folder, or ask an administrator whether this server has the memory to raise the limit in the analysis section of the server configuration.";"Das Projekt ist zu groß für die Grenze der Graphgröße der Analyse (Servereinstellung analysis.max_counted_nodes). Es wurde nichts analysiert und kein Ergebnis gespeichert. Analysieren Sie einen kleineren Ordner, oder fragen Sie die Administration, ob dieser Server genug Speicher hat, um die Grenze im Abschnitt analysis der Serverkonfiguration zu erhöhen.";"";"sha256:98b0bad93776799a";"";"";""
 "web.ftl";"error-job-limit";"Fehler (eine Meldung je API-Fehlercode)";"Too many of your analyses are waiting or running. Start this one when one of them has finished.";"Zu viele Ihrer Analysen warten oder laufen. Starten Sie diese, wenn eine davon fertig ist.";"";"sha256:1d5bdb1e88491c8d";"";"";""
 "web.ftl";"error-job-not-found";"Fehler (eine Meldung je API-Fehlercode)";"The analysis job does not exist. Jobs are not kept when the server restarts.";"Der Analyseauftrag existiert nicht. Aufträge bleiben bei einem Neustart des Servers nicht erhalten.";"";"sha256:826dd58620de2ddc";"";"";""
 "web.ftl";"error-job-invalid";"Fehler (eine Meldung je API-Fehlercode)";"The analysis job could not be read by the analysis process.";"Der Analyseauftrag konnte vom Analyseprozess nicht gelesen werden.";"";"sha256:e25146a1080c18f5";"";"";""
@@ -3163,6 +3280,9 @@ SPRACHE:
 "web.ftl";"palette-group-prefs";"Entwurf für die muttersprachliche Prüfung.";"Display and keyboard";"Anzeige und Tastatur";"";"sha256:fd66d92978f50d06";"";"";""
 "web.ftl";"palette-go-words";"Entwurf für die muttersprachliche Prüfung.";"go open page";"gehe öffnen seite";"";"sha256:1f8651209783d8d2";"";"";""
 "web.ftl";"palette-section-words";"Entwurf für die muttersprachliche Prüfung.";"section jump";"abschnitt springen";"";"sha256:ddc1320f3a3943b8";"";"";""
+"web.ftl";"palette-trace-words";"Entwurf für die muttersprachliche Prüfung.";"trace traceability graph path";"trace rückverfolgung rückverfolgungsgraph graph pfad";"";"sha256:25a29f6e86cd7aef";"";"";""
+"web.ftl";"palette-trace-current";"Entwurf für die muttersprachliche Prüfung.";"Traceability graph of the current safety function";"Rückverfolgungsgraph der aktuellen Sicherheitsfunktion";"";"sha256:95df19b58e485611";"";"";""
+"web.ftl";"palette-trace-of";"Entwurf für die muttersprachliche Prüfung.";"Traceability graph of { $sf } { $name }";"Rückverfolgungsgraph von { $sf } { $name }";"";"sha256:c9a7d046c11deb43";"";"";""
 "web.ftl";"palette-go-analysis";"Entwurf für die muttersprachliche Prüfung.";"Analysis { $aid }";"Analyse { $aid }";"";"sha256:d62c6382064bd59b";"";"";""
 "web.ftl";"palette-go-changes";"Entwurf für die muttersprachliche Prüfung.";"Rendered changes of { $aid }";"Gerenderte Änderungen von { $aid }";"";"sha256:895c2107ca53121d";"";"";""
 "web.ftl";"palette-go-project";"Entwurf für die muttersprachliche Prüfung.";"Project { $pid }";"Projekt { $pid }";"";"sha256:6198423b38a05eab";"";"";""

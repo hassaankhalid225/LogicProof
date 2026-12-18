@@ -99,8 +99,10 @@ then continues to the provider's sign-out page.
   process: sign-in starts (`GET /api/v1/sso/login`, `purpose=login`) and callbacks that match
   no pending sign-in. Default: per client address 10 at once, then 10 per minute; all
   addresses together 300 at once, then 600 per minute. An IPv6 address counts by its /64
-  prefix. Over the limit, the server answers `429 sso.rate-limited` with `Retry-After`; the
-  browser shows that JSON answer (the request is a page navigation). Link and
+  prefix. Over the limit, the server answers `429 sso.rate-limited` with `Retry-After`. A
+  browser that navigated there (the "Sign in with …" button) gets a short page in English or
+  German (by the browser's language setting) that says how many seconds to wait and links
+  back to the sign-in page; scripts and API clients get the problem JSON (ADR-0062). Link and
   re-authentication starts (they need a session) and the callback of a pending sign-in are
   not limited, so a flood cannot block an approver. Together the limits keep the table of
   pending sign-ins (10 000, 10 minutes each) from filling, so a flood cannot push out a
@@ -124,6 +126,19 @@ then continues to the provider's sign-out page.
   is the per-process allowance times the number of processes it reaches. The password sign-in
   is not rate limited by the server (the failed-login lockout applies); a limit in the
   reverse proxy is still recommended for both.
+- **Start-up warnings** (ADR-0062). With single sign-on configured, the server log says at
+  start-up when the client addresses are probably not what you meant; the server starts
+  anyway:
+  - `warning: rate_limit.trusted_proxies is empty although a reverse proxy is in front …`:
+    `behind_tls` is `true` (or `bind` is not loopback) and no proxy is listed. Every sign-in
+    then counts for the proxy's address, so 10 sign-ins at once and 10 per minute are shared
+    by the whole site. List the address the proxy connects from (`127.0.0.1` for a proxy on
+    the same host), and make the proxy append the client address to `X-Forwarded-For`
+    (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, see the
+    operator guide `deploy/README.md`).
+  - `warning: rate_limit.trusted_proxies lists <addresses> that cannot connect to bind …`:
+    for example `192.0.2.10` with `bind` `127.0.0.1:8080` (only local programs can connect),
+    or `127.0.0.1` with `bind` on a network address. Those entries have no effect.
 
 ## Messages
 
@@ -138,4 +153,4 @@ then continues to the provider's sign-out page.
 | Linking needs your password first | Open **Account**, select **Link <provider>** again and enter your password. |
 | Linking needs the account's password as proof, and this account has none | Ask your administrator to set a password, or to link the account. |
 | This link is the only way this account can sign in | Ask your administrator to set a password before you remove the link. |
-| `429 sso.rate-limited` (JSON in the browser) | Wait the number of seconds the message names and start again. If it happens to many people, the server-wide limit was reached; your administrator finds `single sign-on rate limit` in the server log. |
+| Too many sign-in attempts (`sso.rate-limited`) | Wait the number of seconds the page names, then select **Back to sign-in** and start again. If the page says the server received too many requests, or it happens to many people, tell your administrator: they find `single sign-on rate limit` in the server log, and a start-up warning if `rate_limit.trusted_proxies` is missing. |
