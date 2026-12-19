@@ -31,10 +31,9 @@ option B (offline root + expiring signing key) before general availability, and 
      reviewers (SECURE_DEVELOPMENT CR-2).
    - **Later:** option C for the root, once a token's Ed25519 support through a standard
      interface is verified from vendor documentation (today UNVERIFIED).
-2. **Custodians (founder).** Two people: the founder (Hassaan Khalid) and a co-founder or
-   business partner, to be named in the ceremony record before the key is generated. One holds
-   the encrypted media, the other the passphrase; signing needs both. Until the second
-   custodian is named, no non-test key is generated.
+2. **Custodians (founder).** Two people: the founder (Hassaan Khalid) and the co-founder
+   Suban Khalid (named by the founder on 2026-12-19). One holds
+   the encrypted media, the other the passphrase; signing needs both.
 3. **Storage (founder).** Two encrypted copies of the key file on removable media: one in a safe
    at the founder's home, one in a bank locker. The passphrase is never stored with the media.
 4. **Offline signing machine (founder).** A spare laptop, wiped, used only for key ceremonies and
@@ -67,8 +66,8 @@ any of them before the key ceremony.
 ## Consequences
 
 - ADR-0030 condition 6 is closed as a decision. The key ceremony itself is still to do (two
-  people, about 2–3 hours; ESTIMATE), after the second custodian is named and the offline
-  laptop is prepared.
+  people, about 2–3 hours; ESTIMATE), after the offline laptop and two USB drives are
+  prepared.
 - `deploy/README.md` "Keys" now points to this ADR instead of "open supplier decision".
 - Pilot bundles stay signed with the TEST key, and are not given to a customer, until the
   ceremony record (date, people, commit, fingerprint, bundle hash) exists.
@@ -78,6 +77,5 @@ any of them before the key ceremony.
 
 ## Open items
 
-- Name the second custodian (founder).
 - Prepare the offline laptop and two USB drives (founder).
 - Write and dry-run the ceremony procedure with a TEST key (lead), then hold the ceremony.
